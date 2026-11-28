@@ -7,21 +7,26 @@ import { Label } from "@/components/ui/label";
 import { lerCodigoPromocional } from "./promotion-code";
 
 /**
- * Campo opcional de código promocional, compartilhado pela retomada do
- * pagamento e pelo catálogo de planos da mesma tela.
+ * Campo opcional de código promocional da confirmação de pagamento.
+ *
+ * O formato só é cobrado quando a pessoa tenta seguir (`showError`): avisar
+ * enquanto ela ainda digita a segunda letra é acusar um erro que não existe.
  */
 export function PromotionCodeField({
   value,
   onChange,
   disabled,
+  showError,
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  showError?: boolean;
 }) {
   const id = useId();
   const ajuda = `${id}-ajuda`;
-  const invalido = lerCodigoPromocional(value).estado === "INVALIDO";
+  const invalido =
+    Boolean(showError) && lerCodigoPromocional(value).estado === "INVALIDO";
 
   return (
     <div className="space-y-1.5">
@@ -47,7 +52,7 @@ export function PromotionCodeField({
       >
         {invalido
           ? "Use de 3 a 32 letras, números ou hífens, começando por letra ou número."
-          : "O desconto aparece na página de pagamento, se o código valer para o plano escolhido."}
+          : "Se tiver um código, informe aqui. O desconto aparece na página de pagamento quando o código vale para o plano escolhido."}
       </p>
     </div>
   );

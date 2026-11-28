@@ -70,6 +70,12 @@ const INTERVALO_DE_RECONSULTA_MS = 4000;
 type Confirmacao =
   | { tipo: "CANCELAR" }
   | {
+      /** Contratação pelo catálogo ou retomada do pagamento pendente. */
+      tipo: "PAGAR";
+      planCode: string;
+      intervalo: string;
+    }
+  | {
       tipo: "TROCAR";
       planCode: string;
       intervalo: string;
@@ -107,8 +113,9 @@ export function SubscriptionSettingsTab() {
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  /** Um só código para a retomada do pagamento e para o catálogo da mesma tela. */
+  /** Código digitado na confirmação de pagamento; vale só para aquela contratação. */
   const [codigoPromocional, setCodigoPromocional] = useState("");
+  const [cobrarCodigo, setCobrarCodigo] = useState(false);
 
   /**
    * Trava de mesmo tique.
@@ -187,6 +194,14 @@ export function SubscriptionSettingsTab() {
     trocar.isPending ||
     desfazerTroca.isPending;
 
+  /** Todo pagamento passa pela confirmação, onde o código promocional é oferecido. */
+  const pedirPagamento = (planCode: string, intervalo: string) => {
+    setActionError(null);
+    setCodigoPromocional("");
+    setCobrarCodigo(false);
+    setConfirmacao({ tipo: "PAGAR", planCode, intervalo });
+  };
+
   const iniciarCheckout = (planCode: string, intervalo: string) =>
     void proteger(async () => {
       const sessao = await checkout.mutateAsync({
@@ -217,6 +232,7 @@ export function SubscriptionSettingsTab() {
     void proteger(async () => {
       if (!confirmacao || !assinatura)
         throw new Error("Atualize a página e selecione o plano novamente.");
+      if (confirmacao.tipo === "PAGAR") return;
       if (confirmacao.tipo === "CANCELAR") {
         const { cancellation } = await cancelar.mutateAsync({
           expectedVersion: assinatura.version,
@@ -313,23 +329,12 @@ export function SubscriptionSettingsTab() {
             O plano será liberado após a confirmação do Stripe. Você pode
             retomar o pagamento abaixo ou escolher outro plano.
           </p>
-          {aceitaCodigoPromocional(assinatura) ? (
-            <PromotionCodeField
-              value={codigoPromocional}
-              onChange={setCodigoPromocional}
-              disabled={checkout.isPending || comandoPendente}
-            />
-          ) : null}
           {dados.billing.canCheckout ? (
             <Button
               onClick={() =>
-                iniciarCheckout(assinatura.planCode, assinatura.billingInterval)
+                pedirPagamento(assinatura.planCode, assinatura.billingInterval)
               }
-              disabled={
-                checkout.isPending ||
-                comandoPendente ||
-                lerCodigoPromocional(codigoPromocional).estado === "INVALIDO"
-              }
+              disabled={checkout.isPending || comandoPendente}
             >
               {checkout.isPending
                 ? "Abrindo pagamento…"
@@ -401,7 +406,7 @@ export function SubscriptionSettingsTab() {
 
       <PlanCatalogSection
         overview={dados}
-        onSubscribe={iniciarCheckout}
+        onSubscribe={pedirPagamento}
         onChangePlan={(planCode, intervalo) => {
           setActionError(null);
           setConfirmacao({
@@ -413,21 +418,29 @@ export function SubscriptionSettingsTab() {
             )?.version,
           });
         }}
-        pending={
-          checkout.isPending ||
-          comandoPendente ||
-          (aceitaCodigoPromocional(assinatura) &&
-            lerCodigoPromocional(codigoPromocional).estado === "INVALIDO")
-        }
+        pending={checkout.isPending || comandoPendente}
       />
 
       <ConfirmacaoDialog
         confirmacao={confirmacao}
         overview={dados}
-        pending={comandoPendente}
+        pending={comandoPendente || checkout.isPending}
         error={actionError}
         onCancel={() => setConfirmacao(null)}
         onConfirm={executarConfirmacao}
+        promotionCode={codigoPromocional}
+        onPromotionCodeChange={setCodigoPromocional}
+        showPromotionCodeError={cobrarCodigo}
+        onConfirmPayment={(planCode, intervalo) => {
+          if (
+            aceitaCodigoPromocional(assinatura) &&
+            lerCodigoPromocional(codigoPromocional).estado === "INVALIDO"
+          ) {
+            setCobrarCodigo(true);
+            return;
+          }
+          iniciarCheckout(planCode, intervalo);
+        }}
       />
     </div>
   );
@@ -532,6 +545,10 @@ function ConfirmacaoDialog({
   error,
   onCancel,
   onConfirm,
+  promotionCode,
+  onPromotionCodeChange,
+  showPromotionCodeError,
+  onConfirmPayment,
 }: {
   confirmacao: Confirmacao | null;
   overview: NonNullable<ReturnType<typeof useBillingOverview>["data"]>;
@@ -539,10 +556,63 @@ function ConfirmacaoDialog({
   error: unknown;
   onCancel: () => void;
   onConfirm: () => void;
+  promotionCode: string;
+  onPromotionCodeChange: (value: string) => void;
+  showPromotionCodeError: boolean;
+  onConfirmPayment: (planCode: string, intervalo: string) => void;
 }) {
   const { formatDate } = useDateFormatters();
   const assinatura = overview.subscription;
   if (!confirmacao || !assinatura) return null;
+
+  if (confirmacao.tipo === "PAGAR") {
+    const plano = overview.catalog.plans.find(
+      (item) => item.code === confirmacao.planCode,
+    );
+    const preco = plano?.prices[confirmacao.intervalo as keyof typeof plano.prices];
+    const periodicidade =
+      BILLING_INTERVAL_LABELS[confirmacao.intervalo]?.toLowerCase() ?? "";
+    return (
+      <AlertDialog
+        open
+        onOpenChange={(aberto) => !aberto && !pending && onCancel()}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Seguir para o pagamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Plano {plano?.label ?? "escolhido"}
+              {periodicidade ? `, cobrança ${periodicidade}` : ""}
+              {preco?.formatted ? ` — R$ ${preco.formatted}` : ""}. Você será
+              direcionado ao Stripe para concluir o pagamento. O plano é
+              liberado após a confirmação.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {aceitaCodigoPromocional(assinatura) ? (
+            <PromotionCodeField
+              value={promotionCode}
+              onChange={onPromotionCodeChange}
+              disabled={pending}
+              showError={showPromotionCodeError}
+            />
+          ) : null}
+          <MutationError error={error} />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Voltar</AlertDialogCancel>
+            <Button
+              type="button"
+              onClick={() =>
+                onConfirmPayment(confirmacao.planCode, confirmacao.intervalo)
+              }
+              disabled={pending}
+            >
+              {pending ? "Abrindo pagamento…" : "Ir para o pagamento"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+  }
 
   if (confirmacao.tipo === "CANCELAR") {
     return (

@@ -16,6 +16,14 @@ describe("código promocional na contratação", () => {
       estado: "VALIDO",
       codigo: "ORBIT-INICIO",
     });
+    expect(lerCodigoPromocional("ADM10B\u2013PRO")).toEqual({
+      estado: "VALIDO",
+      codigo: "ADM10B-PRO",
+    });
+    expect(lerCodigoPromocional("adm10b\u2212pro")).toEqual({
+      estado: "VALIDO",
+      codigo: "ADM10B-PRO",
+    });
     expect(lerCodigoPromocional("")).toEqual({ estado: "VAZIO" });
     expect(lerCodigoPromocional("   ")).toEqual({ estado: "VAZIO" });
     for (const texto of ["AB", "-ORBIT", "ORBIT INICIO", "ORBIT_10", "A".repeat(33)]) {

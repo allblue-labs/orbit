@@ -24,8 +24,11 @@ export type CodigoPromocional =
   | { estado: "INVALIDO" }
   | { estado: "VALIDO"; codigo: string };
 
+/** Hífens tipográficos (teclados móveis, texto colado) viram o hífen simples. */
+const HIFENS = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
+
 export function lerCodigoPromocional(texto: string): CodigoPromocional {
-  const codigo = texto.trim().toUpperCase();
+  const codigo = texto.trim().replace(HIFENS, "-").toUpperCase();
   if (!codigo) return { estado: "VAZIO" };
   return FORMATO.test(codigo)
     ? { estado: "VALIDO", codigo }
