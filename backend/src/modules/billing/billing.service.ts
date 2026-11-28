@@ -305,7 +305,7 @@ export class BillingService {
         providerCustomerId: customer.providerCustomerId,
         planCode: input.planCode,
         billingInterval: input.billingInterval,
-        trialDays: endsTrial ? null : this.diasDeAvaliacao(assinatura),
+        trialEndsAt: endsTrial ? null : this.fimDaAvaliacao(assinatura),
         subscriptionId: assinatura.id,
         idempotencyKey: attempt.idempotencyKey,
       });
@@ -936,19 +936,17 @@ export class BillingService {
       );
   }
 
-  private diasDeAvaliacao(assinatura: {
+  private fimDaAvaliacao(assinatura: {
     effectiveStatus: SubscriptionStatus;
     trialEndsAt: Date | null;
-  }): number | null {
+  }): Date | null {
     if (assinatura.effectiveStatus !== SubscriptionStatus.TRIALING) {
       return null;
     }
     if (!assinatura.trialEndsAt) return null;
-    const restantes = Math.ceil(
-      (assinatura.trialEndsAt.getTime() - Date.now()) / 86_400_000,
-    );
-    if (restantes <= 0) return null;
-    return restantes;
+    return assinatura.trialEndsAt.getTime() > Date.now()
+      ? assinatura.trialEndsAt
+      : null;
   }
 
   /** Chave estável: mesmo comando, mesma chave, qualquer que seja a hora. */

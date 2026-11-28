@@ -626,7 +626,7 @@ describe('BillingService checkout intent', () => {
         expect.objectContaining({
           planCode,
           billingInterval,
-          trialDays: null,
+          trialEndsAt: null,
         }),
       );
       expect(repository.beginCheckoutAttempt).toHaveBeenCalledWith(

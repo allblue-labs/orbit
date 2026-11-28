@@ -200,8 +200,12 @@ export interface CheckoutSessionRequest {
   readonly providerCustomerId: string;
   readonly planCode: PlanCode;
   readonly billingInterval: BillingInterval;
-  /** Dias de avaliação **decididos pelo Orbit**. Nunca pelo cliente. */
-  readonly trialDays: number | null;
+  /**
+   * Fim da avaliação **aprovada pelo Orbit**. Nunca decidido pelo cliente.
+   * O provedor recebe o instante, não uma contagem de dias: dias contados a
+   * partir da conclusão do checkout estenderiam o teste aprovado.
+   */
+  readonly trialEndsAt: Date | null;
   readonly idempotencyKey: string;
   readonly subscriptionId: string | null;
 }
