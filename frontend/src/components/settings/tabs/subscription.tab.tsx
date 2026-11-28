@@ -32,6 +32,12 @@ import { CurrentSubscriptionCard } from "@/components/billing/current-subscripti
 import { BillingInvoiceHistory } from "@/components/billing/billing-invoice-history";
 import { PlanCatalogSection } from "@/components/billing/plan-catalog.section";
 import { PlanUsageSection } from "@/components/billing/plan-usage.section";
+import { PromotionCodeField } from "@/components/billing/promotion-code.field";
+import {
+  aceitaCodigoPromocional,
+  lerCodigoPromocional,
+  promocaoDoCheckout,
+} from "@/components/billing/promotion-code";
 import { PanelError, PanelLoading } from "@/components/panels";
 import {
   AlertDialog,
@@ -101,6 +107,8 @@ export function SubscriptionSettingsTab() {
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  /** Um só código para a retomada do pagamento e para o catálogo da mesma tela. */
+  const [codigoPromocional, setCodigoPromocional] = useState("");
 
   /**
    * Trava de mesmo tique.
@@ -187,6 +195,7 @@ export function SubscriptionSettingsTab() {
           (plan) => plan.code === planCode,
         )?.version,
         billingInterval: intervalo,
+        ...promocaoDoCheckout(assinatura, codigoPromocional),
       });
       if (assinatura)
         rememberBillingTarget({
@@ -304,12 +313,23 @@ export function SubscriptionSettingsTab() {
             O plano será liberado após a confirmação do Stripe. Você pode
             retomar o pagamento abaixo ou escolher outro plano.
           </p>
+          {aceitaCodigoPromocional(assinatura) ? (
+            <PromotionCodeField
+              value={codigoPromocional}
+              onChange={setCodigoPromocional}
+              disabled={checkout.isPending || comandoPendente}
+            />
+          ) : null}
           {dados.billing.canCheckout ? (
             <Button
               onClick={() =>
                 iniciarCheckout(assinatura.planCode, assinatura.billingInterval)
               }
-              disabled={checkout.isPending || comandoPendente}
+              disabled={
+                checkout.isPending ||
+                comandoPendente ||
+                lerCodigoPromocional(codigoPromocional).estado === "INVALIDO"
+              }
             >
               {checkout.isPending
                 ? "Abrindo pagamento…"
@@ -393,7 +413,12 @@ export function SubscriptionSettingsTab() {
             )?.version,
           });
         }}
-        pending={checkout.isPending || comandoPendente}
+        pending={
+          checkout.isPending ||
+          comandoPendente ||
+          (aceitaCodigoPromocional(assinatura) &&
+            lerCodigoPromocional(codigoPromocional).estado === "INVALIDO")
+        }
       />
 
       <ConfirmacaoDialog
