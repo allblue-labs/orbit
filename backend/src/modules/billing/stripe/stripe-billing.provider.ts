@@ -47,6 +47,7 @@ import {
   type ProviderCheckoutSession,
   type ProviderPlanChange,
   type ProviderPromotionTerms,
+  type ProviderPlanPrices,
   type ProviderSubscription,
 } from '../billing.types';
 import {
@@ -61,6 +62,7 @@ import {
   activateStripePromotion,
   deactivateStripePromotion,
 } from './stripe-promotions';
+import { ensureStripePlanPrices, retireStripePlanPrices } from './stripe-plans';
 import { toProviderBillingState } from './stripe-status.mapper';
 
 /** Um provedor lento não pode prender uma requisição do produto. */
@@ -156,6 +158,22 @@ export class StripeBillingProvider implements BillingProvider {
   activatePromotion(terms: ProviderPromotionTerms) {
     return this.chamar('activatePromotion', () =>
       activateStripePromotion(this.require(), terms),
+    );
+  }
+
+  ensurePlanPrices(input: ProviderPlanPrices) {
+    return this.chamar('ensurePlanPrices', () =>
+      ensureStripePlanPrices(this.require(), this.mode, input),
+    );
+  }
+
+  retirePlanPrices(input: {
+    code: string;
+    priceIds: readonly string[];
+    retireProduct: boolean;
+  }) {
+    return this.chamar('retirePlanPrices', () =>
+      retireStripePlanPrices(this.require(), input),
     );
   }
 

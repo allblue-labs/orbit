@@ -773,6 +773,8 @@ model Plan {
   commercial      Json?   @db.JsonB
   catalogVersion  Int     @default(1) @map("catalog_version")
   catalogTenantId String? @map("catalog_tenant_id") @db.Uuid
+  /// Archived offers leave the catalog and stay resolvable for existing subscriptions.
+  archivedAt      DateTime? @map("archived_at") @db.Timestamptz(3)
 
   organizations Organization[]
   catalogTenant Organization?     @relation("PrivateCatalog", fields: [catalogTenantId], references: [id], onDelete: Cascade)
@@ -5640,6 +5642,22 @@ model BillingPromotion {
   @@unique([mode, providerPromotionId], map: "billing_promotions_mode_provider_promotion_id_key")
   @@index([status, createdAt, id], map: "billing_promotions_status_created")
   @@map("billing_promotions")
+}
+
+/// Idempotent receipts of the catalog commands sent by the Nexus (ADM-11).
+model CorporatePlanCommand {
+  id                   String   @id @db.Uuid
+  technicalPrincipalId String   @map("technical_principal_id") @db.Uuid
+  planCode             String   @map("plan_code") @db.VarChar(40)
+  operation            String   @db.VarChar(12)
+  keyHash              String   @map("key_hash") @db.Char(64)
+  requestHash          String   @map("request_hash") @db.Char(64)
+  result               Json     @db.JsonB
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([technicalPrincipalId, operation, keyHash], map: "corporate_plan_command_key")
+  @@index([planCode, createdAt, id], map: "corporate_plan_commands_plan")
+  @@map("corporate_plan_commands")
 }
 
 model CorporatePromotionCommand {

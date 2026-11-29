@@ -10,6 +10,8 @@ export const ORGANIZATIONS_PROVISIONING_READ =
 export const ORGANIZATIONS_SUSPEND = 'organizations:suspend';
 export const ORGANIZATIONS_REACTIVATE = 'organizations:reactivate';
 export const PLANS_READ = 'plans:read';
+export const PLANS_MANAGE = 'plans:manage';
+export const PLANS_ARCHIVE = 'plans:archive';
 export const SUBSCRIPTIONS_READ = 'subscriptions:read';
 export const SUBSCRIPTIONS_CHANGE_PLAN = 'subscriptions:change-plan';
 export const SUBSCRIPTIONS_KEEP = 'subscriptions:keep';
@@ -62,6 +64,8 @@ export const CAPABILITIES = [
   PROMOTIONS_ACTIVATE,
   PROMOTIONS_DEACTIVATE,
   PLANS_READ,
+  PLANS_MANAGE,
+  PLANS_ARCHIVE,
   SUBSCRIPTIONS_READ,
   SUBSCRIPTIONS_CHANGE_PLAN,
   SUBSCRIPTIONS_KEEP,

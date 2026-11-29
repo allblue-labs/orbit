@@ -1123,6 +1123,48 @@ contractTest(
         assert.equal(validate({ ...example, force: true }), false);
       }
     }
+    // ADM-11: the public catalog managed by the Nexus.
+    const planManagement = '/api/v1/corporate-admin/plan-management';
+    for (const [suffix, method, capability, status] of [
+      ['', 'get', 'plans:read', 200],
+      ['', 'post', 'plans:manage', 201],
+      ['/{code}', 'patch', 'plans:manage', 200],
+      ['/{code}/activate', 'post', 'plans:manage', 200],
+      ['/{code}/deactivate', 'post', 'plans:manage', 200],
+      ['/{code}/archive', 'post', 'plans:archive', 200],
+      ['/{code}/delete', 'post', 'plans:archive', 200],
+    ]) {
+      const op = api.paths[planManagement + suffix][method];
+      assert.equal(op['x-required-capability'], capability);
+      const parameters = op.parameters.map((p) =>
+        p.$ref ? resolve(p.$ref) : p,
+      );
+      const write = method !== 'get';
+      assert.equal(
+        parameters.find((p) => p.name === 'X-Nexus-Administrator-Id')
+          ?.required ?? false,
+        write,
+      );
+      assert.equal(
+        parameters.some((p) => p.name === 'Idempotency-Key' && p.required),
+        write,
+      );
+      const { schema, example } = op.responses[status].content['application/json'];
+      const validate = ajv.getSchema(base + schemaPointer(schema.$ref));
+      assert.ok(validate(example), JSON.stringify(validate.errors));
+      assert.equal(
+        validate({ ...example, data: { ...example.data, keyHash: 'synthetic' } }),
+        false,
+      );
+      if (op.requestBody) {
+        const body = op.requestBody.content['application/json'];
+        const validateBody = ajv.getSchema(base + schemaPointer(body.schema.$ref));
+        assert.ok(validateBody(body.example), JSON.stringify(validateBody.errors));
+        assert.equal(validateBody({ ...body.example, stripePriceId: 'price_x' }), false);
+        assert.equal(validateBody({ ...body.example, reason: undefined }), false);
+      }
+    }
+    assert.equal(api.paths[planManagement + '/{code}'].delete, undefined);
     const completionGrants = {
       '/tenant-provisionings': 'organizations:provisioning:read',
       '/subscriptions': 'subscriptions:read',

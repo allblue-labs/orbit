@@ -13,6 +13,8 @@ import { CorporateFinanceController } from './corporate-finance.controller';
 import { CorporateFinanceService } from './corporate-finance.service';
 import { CorporatePromotionsController } from './corporate-promotions.controller';
 import { CorporatePromotionsService } from './corporate-promotions.service';
+import { CorporatePlansController } from './corporate-plans.controller';
+import { CorporatePlansService } from './corporate-plans.service';
 import { CorporateCommercialController } from './corporate-commercial.controller';
 import { CorporateCommercialService } from './corporate-commercial.service';
 import { CorporateAdministrationController } from './corporate-administration.controller';
@@ -34,6 +36,7 @@ import { TechnicalCredentialService } from './technical-credential.service';
     CorporateTenantLifecycleController,
     CorporateCommercialController,
     CorporatePromotionsController,
+    CorporatePlansController,
     CorporateFinanceController,
     CorporateAnalyticsController,
     CorporateSupportController,
@@ -43,6 +46,7 @@ import { TechnicalCredentialService } from './technical-credential.service';
     CorporateCompletionService,
     CorporateCommercialService,
     CorporatePromotionsService,
+    CorporatePlansService,
     CorporateFinanceService,
     CorporateAnalyticsService,
     CorporateSupportAccess,

@@ -275,6 +275,16 @@ export interface ProviderEvent {
  * Um método só existe aqui se alguém o chama. Porta com método sem consumidor
  * é promessa que ninguém verificou.
  */
+/** Recurring prices of a commercial plan to ensure in the provider (ADM-11). */
+export interface ProviderPlanPrices {
+  readonly code: string;
+  readonly name: string;
+  readonly prices: ReadonlyArray<{
+    readonly interval: 'MONTHLY' | 'SEMIANNUAL' | 'ANNUAL';
+    readonly amountMinor: number;
+  }>;
+}
+
 export interface BillingProvider {
   readonly name: BillingProviderName;
   readonly mode: BillingMode;
@@ -288,6 +298,16 @@ export interface BillingProvider {
   }): Promise<{ providerCustomerId: string }>;
 
   activatePromotion?(terms: ProviderPromotionTerms): Promise<string>;
+  /** Creates or finds the plan product and prices of the current mode; returns price ids by interval. */
+  ensurePlanPrices?(
+    input: ProviderPlanPrices,
+  ): Promise<Partial<Record<'MONTHLY' | 'SEMIANNUAL' | 'ANNUAL', string>>>;
+  /** Stops offering the given prices (and the product when the plan leaves the catalog). */
+  retirePlanPrices?(input: {
+    code: string;
+    priceIds: readonly string[];
+    retireProduct: boolean;
+  }): Promise<void>;
   deactivatePromotion?(
     terms: ProviderPromotionTerms,
     providerId: string,

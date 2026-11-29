@@ -40,6 +40,7 @@ export const runtimeDefinerFunctions = new Set([
   'app_reserve_registration_document(text,uuid)',
   'app_trial_fingerprint_consumed(text)',
   'app_reserve_billing_promotion(text,text,text,text,text)',
+  'app_plan_reference_count(text)',
   'billing_assert_event_lease(uuid,uuid)',
   'app_identity_user_by_email(text)',
   'app_identity_session_by_refresh(text)',
