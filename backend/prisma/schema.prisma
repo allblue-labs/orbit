@@ -470,6 +470,8 @@ model Organization {
   aiAgents                      AiAgent[]
   aiExecutions                  AiExecution[]
   corporateCommercialCommands   CorporateCommercialCommand[]
+  subscriptionAccessGrants      SubscriptionAccessGrant[]
+  subscriptionAccessCommands    CorporateSubscriptionAccessCommand[]
   auditLogs                     AuditLog[]
   calendars                     SchedulingCalendar[]
   schedulingEvents              SchedulingEvent[]
@@ -926,6 +928,12 @@ model OrganizationSubscription {
   providerUpdatedAt          DateTime? @map("provider_updated_at") @db.Timestamptz(3)
   providerObservationVersion BigInt    @default(0) @map("provider_observation_version")
   recurringObservation       Json?     @map("recurring_observation") @db.JsonB
+
+  /// Período de acesso concedido pela administração corporativa (cortesia ou
+  /// pagamento manual). Enquanto houver, o vencimento expira em vez de renovar.
+  accessGrantId String?                   @map("access_grant_id") @db.Uuid
+  accessGrant   SubscriptionAccessGrant?  @relation("SubscriptionCurrentAccessGrant", fields: [accessGrantId], references: [id], onDelete: SetNull)
+  accessGrants  SubscriptionAccessGrant[] @relation("SubscriptionAccessGrants")
 
   /// Controle otimista: dois comandos concorrentes não produzem estado torto.
   version   Int      @default(1)
@@ -5673,4 +5681,48 @@ model CorporatePromotionCommand {
 
   @@unique([technicalPrincipalId, operation, keyHash], map: "corporate_promotion_command_key")
   @@map("corporate_promotion_commands")
+}
+
+/// ADM-11: período de acesso atribuído por um administrador corporativo.
+model SubscriptionAccessGrant {
+  id                   String   @id @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  subscriptionId       String   @map("subscription_id") @db.Uuid
+  /// `COURTESY` · `MANUAL_PAYMENT`.
+  kind                 String   @db.VarChar(20)
+  planCode             String   @map("plan_code") @db.VarChar(60)
+  billingInterval      String   @map("billing_interval") @db.VarChar(20)
+  catalogVersion       Int      @map("catalog_version")
+  /// `DAYS` · `MONTHS`.
+  durationUnit         String   @map("duration_unit") @db.VarChar(10)
+  duration             Int
+  startsAt             DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime @map("ends_at") @db.Timestamptz(3)
+  reason               String   @db.VarChar(40)
+  technicalPrincipalId String   @map("technical_principal_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription OrganizationSubscription   @relation("SubscriptionAccessGrants", fields: [subscriptionId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  currentOf    OrganizationSubscription[] @relation("SubscriptionCurrentAccessGrant")
+
+  @@index([organizationId, createdAt], map: "subscription_access_grants_organization")
+  @@index([planCode], map: "subscription_access_grants_plan")
+  @@map("subscription_access_grants")
+}
+
+model CorporateSubscriptionAccessCommand {
+  id                   String   @id @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  technicalPrincipalId String   @map("technical_principal_id") @db.Uuid
+  operation            String   @db.VarChar(32)
+  keyHash              String   @map("key_hash") @db.Char(64)
+  requestHash          String   @map("request_hash") @db.Char(64)
+  result               Json
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, technicalPrincipalId, operation, keyHash], map: "corporate_subscription_access_command_key")
+  @@map("corporate_subscription_access_commands")
 }

@@ -19,6 +19,8 @@ export const SUBSCRIPTIONS_CANCEL_SCHEDULED_CHANGE =
   'subscriptions:cancel-scheduled-change';
 export const TRIALS_READ = 'trials:read';
 export const TRIALS_MANAGE = 'trials:manage';
+export const SUBSCRIPTIONS_GRANT_ACCESS = 'subscriptions:grant-access';
+export const SUBSCRIPTIONS_CHECKOUT_LINK = 'subscriptions:checkout-link';
 export const PROMOTIONS_READ = 'promotions:read';
 export const PROMOTIONS_CREATE = 'promotions:create';
 export const PROMOTIONS_UPDATE = 'promotions:update';
@@ -72,6 +74,8 @@ export const CAPABILITIES = [
   SUBSCRIPTIONS_CANCEL_SCHEDULED_CHANGE,
   TRIALS_READ,
   TRIALS_MANAGE,
+  SUBSCRIPTIONS_GRANT_ACCESS,
+  SUBSCRIPTIONS_CHECKOUT_LINK,
   ORGANIZATIONS_PROVISION,
   ORGANIZATIONS_PROVISIONING_READ,
   ORGANIZATIONS_SUSPEND,

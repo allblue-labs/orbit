@@ -17,6 +17,341 @@
     }
   ],
   "paths": {
+    "/api/v1/corporate-admin/organizations/{id}/subscription/access": {
+      "get": {
+        "operationId": "corporateAdminSubscriptionAccess",
+        "summary": "Período de acesso vigente e histórico de atribuições",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:read",
+        "description": "Atribuições de cortesia ou pagamento manual feitas por administradores corporativos (até 25, da mais recente).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/NexusAdministratorId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Períodos de acesso.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionAccessResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "subscriptionVersion": 5,
+                    "effectiveStatus": "ACTIVE",
+                    "current": {
+                      "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                      "kind": "COURTESY",
+                      "planCode": "PROFESSIONAL",
+                      "billingInterval": "MONTHLY",
+                      "catalogVersion": 3,
+                      "durationUnit": "DAYS",
+                      "duration": 30,
+                      "startsAt": "2026-11-29T12:00:00.000Z",
+                      "endsAt": "2026-12-29T12:00:00.000Z",
+                      "reason": "COURTESY",
+                      "createdAt": "2026-11-29T12:00:00.000Z"
+                    },
+                    "history": [
+                      {
+                        "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                        "kind": "COURTESY",
+                        "planCode": "PROFESSIONAL",
+                        "billingInterval": "MONTHLY",
+                        "catalogVersion": 3,
+                        "durationUnit": "DAYS",
+                        "duration": 30,
+                        "startsAt": "2026-11-29T12:00:00.000Z",
+                        "endsAt": "2026-12-29T12:00:00.000Z",
+                        "reason": "COURTESY",
+                        "createdAt": "2026-11-29T12:00:00.000Z"
+                      }
+                    ]
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "corporateAdminGrantSubscriptionAccess",
+        "summary": "Atribui um período de acesso (cortesia ou pagamento manual)",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:grant-access",
+        "description": "A assinatura fica ACTIVE sem provedor de pagamento até endsAt e então expira, sem renovar. Aceita assinaturas pendentes, em trial, expiradas ou canceladas (estas viram uma assinatura nova, preservando a anterior no histórico). Recusa assinaturas geridas pelo provedor, com período vigente ou com contratação em andamento. Repetir com a mesma chave devolve o recibo original.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/OperationalIdempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessRequest"
+              },
+              "example": {
+                "expectedSubscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                "expectedVersion": 4,
+                "planCode": "PROFESSIONAL",
+                "expectedCatalogVersion": 3,
+                "billingInterval": "MONTHLY",
+                "kind": "COURTESY",
+                "durationUnit": "DAYS",
+                "duration": 30,
+                "reason": "COURTESY"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Período atribuído ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAccessResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "018fed15-f0eb-70fa-b28a-25c132da9a02",
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "operation": "GRANT_ACCESS",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "subscriptionVersion": 5,
+                    "previousStatus": "PENDING_PAYMENT",
+                    "grant": {
+                      "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                      "kind": "COURTESY",
+                      "planCode": "PROFESSIONAL",
+                      "billingInterval": "MONTHLY",
+                      "catalogVersion": 3,
+                      "durationUnit": "DAYS",
+                      "duration": 30,
+                      "startsAt": "2026-11-29T12:00:00.000Z",
+                      "endsAt": "2026-12-29T12:00:00.000Z",
+                      "reason": "COURTESY",
+                      "createdAt": "2026-11-29T12:00:00.000Z"
+                    },
+                    "createdAt": "2026-11-29T12:00:00.000Z",
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SubscriptionAccessConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/SubscriptionAccessUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/organizations/{id}/subscription/checkout-link": {
+      "post": {
+        "operationId": "corporateAdminCreateCheckoutLink",
+        "summary": "Gera um link do Stripe Checkout para o cliente pagar",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:checkout-link",
+        "description": "Mesmo fluxo de contratação do cliente, no modo Stripe do ambiente. A assinatura só fica ACTIVE quando o Stripe confirma o pagamento. Repetir com a mesma chave devolve o mesmo link enquanto a sessão estiver aberta.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/OperationalIdempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutLinkRequest"
+              },
+              "example": {
+                "expectedSubscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                "expectedVersion": 4,
+                "planCode": "PROFESSIONAL",
+                "expectedCatalogVersion": 3,
+                "billingInterval": "MONTHLY",
+                "reason": "SALES"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Link criado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutLinkResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "018fed15-f0eb-70fa-b28a-25c132da9a03",
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "operation": "CHECKOUT_LINK",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "planCode": "PROFESSIONAL",
+                    "billingInterval": "MONTHLY",
+                    "promotionCode": null,
+                    "checkoutUrl": "https://checkout.stripe.com/c/pay/cs_test_synthetic",
+                    "expiresAt": "2026-11-30T12:00:00.000Z",
+                    "createdAt": "2026-11-29T12:00:00.000Z",
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SubscriptionAccessConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/SubscriptionAccessUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/corporate-admin/connection": {
       "get": {
         "operationId": "corporateAdminConnection",
@@ -7203,6 +7538,479 @@
       }
     },
     "schemas": {
+      "GrantAccessRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedSubscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,39}$"
+          },
+          "expectedCatalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "MANUAL_PAYMENT"
+            ],
+            "description": "COURTESY: sem cobrança. MANUAL_PAYMENT: pago fora do provedor (transferência, boleto)."
+          },
+          "durationUnit": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "MONTHS"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1095,
+            "description": "Até 1095 dias ou 36 meses."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "PARTNERSHIP",
+              "SUPPORT_COMPENSATION",
+              "MANUAL_PAYMENT",
+              "ADMINISTRATIVE",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedSubscriptionId",
+          "expectedVersion",
+          "planCode",
+          "expectedCatalogVersion",
+          "billingInterval",
+          "kind",
+          "durationUnit",
+          "duration",
+          "reason"
+        ]
+      },
+      "CheckoutLinkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedSubscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,39}$"
+          },
+          "expectedCatalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "promotionCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,31}$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ADMINISTRATIVE",
+              "CUSTOMER_REQUEST",
+              "SALES",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedSubscriptionId",
+          "expectedVersion",
+          "planCode",
+          "expectedCatalogVersion",
+          "billingInterval",
+          "reason"
+        ]
+      },
+      "SubscriptionAccessGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "MANUAL_PAYMENT"
+            ]
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "durationUnit": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "MONTHS"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "PARTNERSHIP",
+              "SUPPORT_COMPENSATION",
+              "MANUAL_PAYMENT",
+              "ADMINISTRATIVE",
+              "CORRECTION"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "planCode",
+          "billingInterval",
+          "catalogVersion",
+          "durationUnit",
+          "duration",
+          "startsAt",
+          "endsAt",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "SubscriptionAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "subscriptionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "effectiveStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PENDING_PAYMENT",
+              "TRIALING",
+              "ACTIVE",
+              "PAST_DUE",
+              "GRACE_PERIOD",
+              "SUSPENDED",
+              "CANCELED",
+              "EXPIRED",
+              null
+            ]
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionAccessGrant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionAccessGrant"
+            }
+          }
+        },
+        "required": [
+          "organizationId",
+          "subscriptionId",
+          "subscriptionVersion",
+          "effectiveStatus",
+          "current",
+          "history"
+        ]
+      },
+      "GrantAccessReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "const": "GRANT_ACCESS"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_PAYMENT",
+              "TRIALING",
+              "CANCELED",
+              "EXPIRED"
+            ]
+          },
+          "grant": {
+            "$ref": "#/components/schemas/SubscriptionAccessGrant"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "operation",
+          "subscriptionId",
+          "subscriptionVersion",
+          "previousStatus",
+          "grant",
+          "createdAt",
+          "replayed"
+        ]
+      },
+      "CheckoutLinkReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "const": "CHECKOUT_LINK"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "promotionCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://checkout\\.stripe\\.com/",
+            "description": "Sessão do Stripe Checkout para enviar ao cliente. Expira em expiresAt."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "operation",
+          "subscriptionId",
+          "planCode",
+          "billingInterval",
+          "promotionCode",
+          "checkoutUrl",
+          "expiresAt",
+          "createdAt",
+          "replayed"
+        ]
+      },
+      "SubscriptionAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionAccess"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "GrantAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/GrantAccessReceipt"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "CheckoutLinkResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CheckoutLinkReceipt"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
       "ConnectionResponse": {
         "type": "object",
         "properties": {
@@ -13324,7 +14132,9 @@
                 "receipts:read",
                 "recovery:provisioning:resume",
                 "subscriptions:cancel-scheduled-change",
+                "subscriptions:checkout-link",
                 "subscriptions:change-plan",
+                "subscriptions:grant-access",
                 "subscriptions:keep",
                 "subscriptions:read",
                 "support:tickets:create",
@@ -13368,7 +14178,9 @@
                 "receipts:read",
                 "recovery:provisioning:resume",
                 "subscriptions:cancel-scheduled-change",
+                "subscriptions:checkout-link",
                 "subscriptions:change-plan",
+                "subscriptions:grant-access",
                 "subscriptions:keep",
                 "subscriptions:read",
                 "support:tickets:create",
@@ -14031,6 +14843,26 @@
       }
     },
     "responses": {
+      "SubscriptionAccessConflict": {
+        "description": "Versão desatualizada (STALE_VERSION), chave reutilizada (IDEMPOTENCY_MISMATCH), assinatura gerida pelo provedor, período vigente, contratação em andamento ou estado que não permite a atribuição (CONFLICT).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "SubscriptionAccessUnavailable": {
+        "description": "Cobrança indisponível ou assinatura em processamento (BILLING_BUSY). Preserve a chave e o pedido originais.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
       "Unauthorized": {
         "description": "Credencial técnica ausente ou inválida.",
         "headers": {

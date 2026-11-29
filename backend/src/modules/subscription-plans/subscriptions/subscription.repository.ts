@@ -49,6 +49,8 @@ export interface SubscriptionRow {
   providerLastEventId: string | null;
   providerUpdatedAt: Date | null;
   providerObservationVersion?: bigint;
+  /** Período de acesso concedido pela administração corporativa (ADM-11). */
+  accessGrantId?: string | null;
 }
 
 @Injectable()

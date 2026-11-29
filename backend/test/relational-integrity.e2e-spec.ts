@@ -215,6 +215,10 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         // promotion links point to global campaigns and keep usage history from being deleted.
         'billing_checkout_attempts_promotion_id_fkey',
         'corporate_commercial_commands_organization_id_fkey',
+        'corporate_subscription_access_commands_organization_id_fkey',
+        'organization_subscriptions_access_grant_fkey',
+        'subscription_access_grants_organization_id_fkey',
+        'subscription_access_grants_subscription_fkey',
         'corporate_promotion_commands_promotion_id_fkey',
         'corporate_support_interaction_administrative_ticket_id_org_fkey',
         'corporate_support_interaction_billing_ticket_id_organizati_fkey',

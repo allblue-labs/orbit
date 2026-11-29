@@ -897,6 +897,7 @@ export class SubscriptionService {
       providerManaged: linha.providerSubscriptionId !== null,
       cancelAtPeriodEnd: linha.cancelAtPeriodEnd,
       pendingEffectiveAt: linha.pendingEffectiveAt,
+      accessGrantId: linha.accessGrantId ?? null,
     };
   }
 }
