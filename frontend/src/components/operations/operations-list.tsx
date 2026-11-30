@@ -53,6 +53,7 @@ import {
   operationKindLabel,
   operationPriorityLabel,
   OperationStatusBadge,
+  PendingCancellationBadge,
 } from "./operation-badges";
 import { OperationActions } from "./operation-actions";
 import { OperationFormDialog } from "./operation-form.dialog";
@@ -266,7 +267,10 @@ function OperationRow({
         </Link>
       </TableCell>
       <TableCell>
-        <OperationStatusBadge status={operation.status} />
+        <div className="flex flex-wrap items-center gap-1">
+          <OperationStatusBadge status={operation.status} />
+          {operation.pendingCancellation ? <PendingCancellationBadge /> : null}
+        </div>
       </TableCell>
       <TableCell className="max-w-40 truncate text-sm text-muted-foreground">
         {operation.customer?.tradeName ?? operation.customer?.legalName ?? "—"}

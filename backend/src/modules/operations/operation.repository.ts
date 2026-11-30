@@ -86,6 +86,23 @@ const operationInclude = {
     },
     orderBy: { createdAt: 'desc' },
   },
+  /**
+   * O pedido de cancelamento vindo do campo, enquanto aguarda decisão.
+   *
+   * No máximo um por atendimento (índice parcial). Vem na lista e na ficha
+   * para o proprietário ver "Cancelamento solicitado" onde olha o atendimento
+   * — antes ele só existia na aba Pendências, e a lista mostrava "Aberto".
+   */
+  cancellationRequests: {
+    where: { status: 'PENDING' },
+    select: {
+      id: true,
+      reason: true,
+      requestedAt: true,
+      requestedBy: { select: { id: true, displayName: true } },
+    },
+    take: 1,
+  },
   checklistExecutions: {
     select: {
       id: true,
