@@ -536,7 +536,7 @@ function EventForm({
   );
 }
 
-function DateTimeConfirmField({
+export function DateTimeConfirmField({
   id,
   value,
   timeZone,
@@ -547,7 +547,7 @@ function DateTimeConfirmField({
   value: string;
   timeZone: string;
   onChange: (value: string) => void;
-  "aria-required": "true";
+  "aria-required"?: "true" | "false";
 }) {
   const [open, setOpen] = useState(false);
   const [draftDate, setDraftDate] = useState("");
