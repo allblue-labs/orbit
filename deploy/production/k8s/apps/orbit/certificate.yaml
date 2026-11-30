@@ -1,0 +1,18 @@
+# Certificado de origem do Orbit em produção (Cloudflare → Traefik).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: portal-orbit-com-br
+  namespace: orbit
+spec:
+  secretName: portal-orbit-com-br-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+  dnsNames:
+    - portal-orbit.com.br
+    - www.portal-orbit.com.br
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
