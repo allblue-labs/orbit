@@ -55,12 +55,12 @@ PendingCommand command({
     commandType: type,
     aggregateId: 'op-a',
     expectedVersion: '2026-09-01T10:00:00.000Z',
-    occurredAt: DateTime.utc(2026, 9, 1, 10, 30),
+    occurredAt: _recent,
     payload: const {},
   ),
   scope: scope,
   state: state,
-  enqueuedAt: DateTime.utc(2026, 9, 1, 10, 30),
+  enqueuedAt: _recent,
   receipt: receipt,
 );
 
@@ -187,6 +187,10 @@ Future<Widget> host(
     ),
   );
 }
+
+/// Uma hora atrás, sempre: com data fixa, o comando passava da janela de
+/// reenvio (90 dias) com o calendário e o teste virava "expirado" sozinho.
+final _recent = DateTime.now().toUtc().subtract(const Duration(hours: 1));
 
 void main() {
   setUpAll(() async => initializeDateFormatting('pt_BR'));

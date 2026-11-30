@@ -28,6 +28,12 @@ const scope = CommandScope(
 String uuid(int n) =>
     '0192f0c0-0000-7000-8000-${n.toString().padLeft(12, '0')}';
 
+/// Uma hora atrás, sempre: com data fixa, o fixture envelhecia até passar da
+/// janela de reenvio (90 dias) e os testes viravam "expirado" sozinhos.
+final _recentOccurredAt = DateTime.now().toUtc().subtract(
+  const Duration(hours: 1),
+);
+
 OfflineCommandEnvelope envelope(
   int n, {
   OfflineCommandType type = OfflineCommandType.operationAddNote,
@@ -39,7 +45,7 @@ OfflineCommandEnvelope envelope(
   commandType: type,
   aggregateId: aggregate,
   expectedVersion: '2026-09-01T10:00:00.000Z',
-  occurredAt: DateTime.utc(2026, 9, 1, 10, 30),
+  occurredAt: _recentOccurredAt,
   payload: payload,
 );
 
