@@ -1,0 +1,48 @@
+# Emissão e renovação automática dos certificados de origem (Let's Encrypt,
+# validação DNS-01 na Cloudflare). Nenhuma porta é aberta para a validação.
+# Aplicado pelo helm-controller do k3s: kubectl apply -f cert-manager.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cert-manager
+  namespace: kube-system
+spec:
+  repo: https://charts.jetstack.io
+  chart: cert-manager
+  version: v1.21.3
+  targetNamespace: cert-manager
+  valuesContent: |-
+    crds:
+      enabled: true
+      keep: true
+    enableCertificateOwnerRef: true
+    # Confere a propagação do TXT nos resolvedores públicos, não no CoreDNS.
+    dns01RecursiveNameservers: "1.1.1.1:53,1.0.0.1:53"
+    dns01RecursiveNameserversOnly: true
+    nodeSelector: &core
+      allblue.io/tier: core
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
+    prometheus:
+      enabled: false
+    webhook:
+      nodeSelector: *core
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {memory: 128Mi}
+    cainjector:
+      nodeSelector: *core
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    startupapicheck:
+      nodeSelector: *core

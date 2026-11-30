@@ -1,0 +1,41 @@
+# Emissores Let's Encrypt via DNS-01 na Cloudflare.
+# O token (Zone:DNS:Edit + Zone:Read, só nas duas zonas) fica no Secret
+# cert-manager/cloudflare-api-token, criado à mão — nunca versionado.
+# Use letsencrypt-staging para testar; troque para letsencrypt-prod depois.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: contato@allblue-labs.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - selector:
+          dnsZones: [allblue-labs.com, portal-orbit.com.br]
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: contato@allblue-labs.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - selector:
+          dnsZones: [allblue-labs.com, portal-orbit.com.br]
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
