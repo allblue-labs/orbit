@@ -1,6 +1,34 @@
 #!/usr/bin/env bash
 # Executar no Mac/CI; nunca no servidor. Um repositório privado. A imagem de backup é opcional.
 set -Eeuo pipefail
+# O Docker Hub às vezes perde um envio ("blob upload unknown") ou demora a
+# expor a assinatura recém-anexada à imagem. O envio é repetido, e a
+# assinatura só é aceita depois de verificada com a chave pública.
+retry_push() {
+    local attempt
+    for attempt in 1 2 3; do
+        "$@" && return 0
+        [[ $attempt == 3 ]] && break
+        echo "Envio ao registro falhou; nova tentativa ($attempt/3) em 15 s." >&2
+        sleep 15
+    done
+    return 1
+}
+sign_verified() {
+    local reference=$1 out=$2 attempt wait
+    for attempt in 1 2 3; do
+        cosign sign --yes --use-signing-config=false --tlog-upload=false --key "$signing_key" "$reference"
+        for wait in 0 5 10 20 30 60; do
+            sleep "$wait"
+            if cosign verify --key "$public_key" --insecure-ignore-tlog "$reference" > "$out" 2>/dev/null; then
+                return 0
+            fi
+        done
+        echo "Assinatura de $reference não apareceu no registro; assinando de novo ($attempt/3)." >&2
+    done
+    echo "Não foi possível publicar a assinatura de $reference." >&2
+    return 1
+}
 cd "$(dirname "$0")/../../.."
 [[ -z $(git -c core.fsmonitor=false status --porcelain) ]] || { echo 'Faça commit das alterações antes de gerar imagens.' >&2; exit 1; }
 sha=$(git rev-parse HEAD)
@@ -60,10 +88,10 @@ for component in "${components[@]}"; do
         build_args+=(--build-arg NEXT_PUBLIC_SENTRY_DSN --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT)
     fi
     # Digest é obtido do próprio resultado do push, não de uma tag mutável.
-    docker buildx build "${build_args[@]}" --builder "$builder" --platform linux/amd64 --pull --provenance=mode=min \
+    retry_push docker buildx build "${build_args[@]}" --builder "$builder" --platform linux/amd64 --pull --provenance=mode=min \
         --build-arg "ORBIT_COMMIT_SHA=$sha" \
         --build-arg "ORBIT_BUILD_TIME=$created" --tag "$image" \
-        --metadata-file "$output/$component.json" --push "$context"
+        --metadata-file "$output/$component.json" --push "$context" || exit 1
 done
 if [[ $deployment == production ]]; then
     references=()
@@ -99,9 +127,7 @@ PY
     for index in "${!references[@]}"; do
         reference=${references[$index]}
         component=${components[$index]}
-        cosign sign --yes --use-signing-config=false --tlog-upload=false --key "$signing_key" "$reference"
-        cosign verify --key "$public_key" --insecure-ignore-tlog "$reference" \
-            > "$output/$component.signature.json"
+        sign_verified "$reference" "$output/$component.signature.json" || exit 1
     done
 fi
 python3 - "$output" "$repository" "$tag" "$sha" "$created" "${ORBIT_BUILD_BACKUP_IMAGE:-false}" "$deployment" <<'PY'
