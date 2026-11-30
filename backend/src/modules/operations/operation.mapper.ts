@@ -146,6 +146,13 @@ interface OperationSource {
     renderStatus: string;
     snapshot: { artifactType: string };
   }>;
+  /** Opcional pelo mesmo motivo de `artifactExecutions`. */
+  cancellationRequests?: ReadonlyArray<{
+    id: string;
+    reason: string;
+    requestedAt: DateValue;
+    requestedBy: { id: string; displayName: string | null } | null;
+  }>;
 }
 
 interface ActorContext {
@@ -264,8 +271,27 @@ export class OperationReadModelMapper {
         updatedAt: this.date(checklist.updatedAt),
       })),
       document: this.document(source),
+      pendingCancellation: this.pendingCancellation(source),
       allowedActions: this.allowedActions(source, actor),
     };
+  }
+
+  /** O pedido de cancelamento aguardando decisão, quando há. */
+  private pendingCancellation(source: OperationSource) {
+    const pedido = source.cancellationRequests?.[0];
+    return pedido
+      ? {
+          id: pedido.id,
+          reason: pedido.reason,
+          requestedAt: this.date(pedido.requestedAt),
+          requestedBy: pedido.requestedBy
+            ? {
+                id: pedido.requestedBy.id,
+                name: pedido.requestedBy.displayName ?? 'Técnico',
+              }
+            : null,
+        }
+      : null;
   }
 
   /** O documento emitido mais recente, no recorte que a linha precisa. */

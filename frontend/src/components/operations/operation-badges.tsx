@@ -42,3 +42,20 @@ export function operationPriorityLabel(priority: string): string {
 export function operationKindLabel(kind: string): string {
   return OPERATION_KIND_LABELS[kind] ?? kind;
 }
+
+/**
+ * O técnico pediu o cancelamento pelo app e o pedido aguarda decisão.
+ * Fica ao lado do status: o atendimento não muda de status até a decisão.
+ */
+export function PendingCancellationBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
+        className,
+      )}
+    >
+      Cancelamento solicitado
+    </span>
+  );
+}

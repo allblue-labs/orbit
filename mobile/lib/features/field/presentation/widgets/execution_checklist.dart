@@ -1,8 +1,18 @@
 /// O checklist do atendimento.
 ///
-/// Os itens, o progresso e a obrigatoriedade vêm do servidor. `required` é
-/// **apresentação**: marcar um item obrigatório não libera a conclusão, e
-/// deixá-lo em branco não a impede — quem decide é `allowedActions`.
+/// Os itens, o progresso e a obrigatoriedade vêm do servidor. Ao avançar, o
+/// checklist é **concluído**, e o servidor recusa a conclusão com item
+/// obrigatório em branco. Por isso a mesma regra roda aqui antes do envio
+/// ([missingRequiredItems]): o técnico vê o que falta na hora, no próprio
+/// campo, em vez de um "Não sincronizou" depois.
+///
+/// Cada tipo tem o seu campo: sim/não vira caixa de marcar, escolha vira
+/// opções tocáveis (nunca texto livre — a resposta precisa ser uma das
+/// opções), número e texto viram campo de digitação.
+///
+/// Foto **não** é item de checklist: é evidência, registrada na etapa de
+/// Evidências. Um item de foto vindo de checklist antigo não é exibido nem
+/// conta para o que falta.
 ///
 /// A identidade de cada item é o ID do backend, nunca o rótulo ou a posição:
 /// dois itens podem se chamar igual, e a ordem pode mudar.
@@ -16,6 +26,34 @@ import '../../../../core/widgets/section_states.dart';
 
 typedef ChecklistAnswer =
     void Function(String checklistId, String itemId, Object? answer);
+
+/// A mesma noção de "em branco" do servidor (`null`, texto vazio, lista
+/// vazia), mais texto só com espaços — que o técnico não vê como resposta.
+bool isBlankAnswer(Object? value) =>
+    value == null ||
+    (value is String && value.trim().isEmpty) ||
+    (value is List && value.isEmpty);
+
+/// Foto é evidência, com etapa própria — nunca item de checklist.
+bool isChecklistPhoto(FieldOperationChecklistItemContract item) =>
+    item.type.toUpperCase() == 'PHOTO';
+
+/// Os itens que o checklist mostra: todos, menos foto.
+List<FieldOperationChecklistItemContract> visibleChecklistItems(
+  FieldOperationChecklistContract checklist,
+) => [
+  for (final item in checklist.items)
+    if (!isChecklistPhoto(item)) item,
+];
+
+/// Os itens obrigatórios ainda sem resposta, na ordem do checklist.
+List<FieldOperationChecklistItemContract> missingRequiredItems(
+  FieldOperationChecklistContract checklist,
+  Map<String, dynamic> answers,
+) => [
+  for (final item in visibleChecklistItems(checklist))
+    if (item.required && isBlankAnswer(answers[item.id])) item,
+];
 
 class ExecutionChecklist extends StatefulWidget {
   const ExecutionChecklist({
@@ -45,6 +83,10 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
   final Map<String, Map<String, dynamic>> _drafts = {};
   bool _saving = false;
   String? _error;
+
+  /// Depois de uma tentativa de avançar com obrigatório em branco, os campos
+  /// que faltam ficam destacados até serem respondidos.
+  bool _showMissing = false;
   Map<String, dynamic> _answers(FieldOperationChecklistContract checklist) =>
       _drafts.putIfAbsent(checklist.id, () => checklist.defaultAnswers);
 
@@ -63,6 +105,22 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
       for (final item in pending)
         item.id: Map<String, dynamic>.of(_answers(item)),
     };
+    if (widget.onSave != null) {
+      final missing = [
+        for (final checklist in pending)
+          ...missingRequiredItems(checklist, drafts[checklist.id]!),
+      ];
+      if (missing.isNotEmpty) {
+        setState(() {
+          _showMissing = true;
+          _error = missing.length == 1
+              ? 'Responda o item obrigatório antes de avançar: ${missing.single.label}.'
+              : 'Responda os ${missing.length} itens obrigatórios antes de avançar: '
+                    '${missing.map((item) => item.label).join(', ')}.';
+        });
+        return false;
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -99,6 +157,15 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
     }
   }
 
+  /// Obrigatórios em branco nos checklists ainda em andamento.
+  List<FieldOperationChecklistItemContract> pendingMissing(
+    List<FieldOperationChecklistContract> checklists,
+  ) => [
+    for (final checklist in checklists)
+      if (checklist.status == 'IN_PROGRESS')
+        ...missingRequiredItems(checklist, _answers(checklist)),
+  ];
+
   @override
   void didUpdateWidget(ExecutionChecklist oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -131,16 +198,22 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
               children: [
                 /// Contagem é leitura, não autorização.
                 Text(
-                  '${widget.onSave == null ? checklist.items.where((item) => item.isAnswered).length : _answers(checklist).values.where((answer) => answer != null).length}'
-                  ' de ${checklist.items.length} itens',
+                  '${widget.onSave == null ? visibleChecklistItems(checklist).where((item) => item.isAnswered).length : visibleChecklistItems(checklist).where((item) => _answers(checklist)[item.id] != null).length}'
+                  ' de ${visibleChecklistItems(checklist).length} itens',
                   style: const TextStyle(
                     fontSize: 12,
                     color: OrbitColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: OrbitSpacing.sm),
-                for (final item in checklist.items)
+                for (final item in visibleChecklistItems(checklist))
                   _ChecklistTile(
+                    missing:
+                        _showMissing &&
+                        widget.onSave != null &&
+                        checklist.status == 'IN_PROGRESS' &&
+                        item.required &&
+                        isBlankAnswer(_answers(checklist)[item.id]),
                     key: ValueKey(
                       '${checklist.id}:${checklist.version}:${item.id}',
                     ),
@@ -155,7 +228,14 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
                         : _answers(checklist)[item.id],
                     onChanged: (answer) {
                       if (widget.onSave != null) {
-                        setState(() => _answers(checklist)[item.id] = answer);
+                        setState(() {
+                          _answers(checklist)[item.id] = answer;
+                          if (_showMissing &&
+                              pendingMissing(widget.checklists).isEmpty) {
+                            _showMissing = false;
+                            _error = null;
+                          }
+                        });
                       } else {
                         widget.onAnswer(checklist.id, item.id, answer);
                       }
@@ -165,7 +245,8 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
                     checklist.status == 'IN_PROGRESS') ...[
                   const SizedBox(height: OrbitSpacing.sm),
                   const Text(
-                    'Os itens vêm marcados. Desmarque o que não foi realizado. Suas respostas serão salvas ao avançar.',
+                    'Os itens de marcar vêm marcados: desmarque o que não foi realizado. '
+                    'Os itens com * são obrigatórios. Suas respostas serão salvas ao avançar.',
                   ),
                 ],
               ],
@@ -183,6 +264,7 @@ class _ChecklistTile extends StatelessWidget {
     required this.enabled,
     required this.onChanged,
     required this.currentAnswer,
+    this.missing = false,
   });
 
   final FieldOperationChecklistItemContract item;
@@ -190,8 +272,14 @@ class _ChecklistTile extends StatelessWidget {
   final bool enabled;
   final ValueChanged<Object?> onChanged;
 
+  /// Obrigatório em branco depois de uma tentativa de avançar.
+  final bool missing;
+
+  String get _label => item.required ? '${item.label} *' : item.label;
+
   @override
   Widget build(BuildContext context) {
+    if (item.type.toUpperCase() == 'SELECT') return _choice(context);
     if (!item.isCheck) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -206,7 +294,8 @@ class _ChecklistTile extends StatelessWidget {
               : TextInputType.text,
           enabled: enabled,
           decoration: InputDecoration(
-            labelText: item.required ? '${item.label} *' : item.label,
+            labelText: _label,
+            errorText: missing ? 'Obrigatório' : null,
           ),
           onChanged: (value) => onChanged(
             item.type == 'NUMBER'
@@ -263,6 +352,51 @@ class _ChecklistTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Escolha: as opções do roteiro, tocáveis. Tocar de novo na escolhida
+  /// limpa a resposta — o técnico pode voltar atrás.
+  Widget _choice(BuildContext context) {
+    final orbit = context.orbit;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _label,
+            style: const TextStyle(
+              fontSize: 14,
+              color: OrbitColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: OrbitSpacing.sm,
+            runSpacing: OrbitSpacing.sm,
+            children: [
+              for (final option in item.options)
+                ChoiceChip(
+                  key: ValueKey('${item.id}:$option'),
+                  label: Text(option),
+                  selected: currentAnswer == option,
+                  onSelected: enabled
+                      ? (selected) => onChanged(selected ? option : null)
+                      : null,
+                ),
+            ],
+          ),
+          if (missing)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Escolha uma opção',
+                style: TextStyle(fontSize: 12, color: orbit.danger),
+              ),
+            ),
+        ],
       ),
     );
   }

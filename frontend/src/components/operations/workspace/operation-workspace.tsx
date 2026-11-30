@@ -30,7 +30,11 @@ import {
 
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { ROUTES } from "@/lib/routes";
-import { OperationStatusBadge } from "../operation-badges";
+import {
+  OperationStatusBadge,
+  PendingCancellationBadge,
+} from "../operation-badges";
+import { PendingCancellationNotice } from "../pending-cancellation.notice";
 import { AssigneesSection } from "./assignees.section";
 import { OperationArtifactExecutionsSection } from "./artifact-executions.section";
 import { AttachmentsSection } from "./attachments.section";
@@ -90,6 +94,9 @@ export function OperationWorkspace({ operationId }: { operationId: string }) {
               {operation.data ? (
                 <>
                   <OperationStatusBadge status={operation.data.status} />
+                  {operation.data.pendingCancellation ? (
+                    <PendingCancellationBadge />
+                  ) : null}
                   <Badge variant="outline" className="font-mono">
                     {operation.data.code}
                   </Badge>
@@ -119,6 +126,12 @@ export function OperationWorkspace({ operationId }: { operationId: string }) {
           <RefreshCw className="size-4" />
         </Button>
       </header>
+
+      {operation.data?.pendingCancellation ? (
+        <PendingCancellationNotice
+          request={operation.data.pendingCancellation}
+        />
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
