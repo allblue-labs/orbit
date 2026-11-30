@@ -1,0 +1,49 @@
+# Postgres de produção do Orbit (CloudNativePG).
+#
+# Equivale ao serviço postgres do docker-compose: o dono do banco ("orbit")
+# é superusuário, como POSTGRES_USER no compose, e só o Job de migração usa
+# essa credencial. O migrador cria os papéis de runtime (orbit_app, worker,
+# documents, backup) com as senhas do Secret orbit-runtime; a aplicação
+# nunca conecta como dono.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: orbit-db
+  namespace: orbit
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-202611300810-standard-trixie@sha256:1c5cf41945f978ab5d0147b48f73f5b39baa06c6c7e369726a25645c69db834f
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: orbit
+      owner: orbit
+      encoding: UTF8
+      localeCollate: C.UTF-8
+      localeCType: C.UTF-8
+      postInitSQL:
+        - ALTER ROLE orbit SUPERUSER
+  postgresql:
+    parameters:
+      timezone: UTC
+      max_connections: "100"
+      shared_buffers: 1GB
+      effective_cache_size: 3GB
+      work_mem: 16MB
+      maintenance_work_mem: 256MB
+      password_encryption: scram-sha-256
+      log_min_duration_statement: "1000"
+      log_lock_waits: "on"
+      idle_in_transaction_session_timeout: "60000"
+  storage:
+    storageClass: local-path
+    size: 30Gi
+  walStorage:
+    storageClass: local-path
+    size: 10Gi
+  affinity:
+    nodeSelector:
+      allblue.io/tier: core
+  resources:
+    requests: {cpu: 500m, memory: 2Gi}
+    limits: {memory: 4Gi}
