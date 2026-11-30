@@ -16,6 +16,7 @@ const base: SubscriptionState = {
   providerManaged: true,
   cancelAtPeriodEnd: false,
   pendingEffectiveAt: null,
+  accessGrantId: null,
 };
 
 describe('projeção do estado da assinatura', () => {
@@ -166,5 +167,27 @@ describe('projeção do estado da assinatura', () => {
   it('projetar duas vezes dá o mesmo resultado', () => {
     const instante = iso('2026-11-20T00:00:00.000Z');
     expect(project(base, instante)).toEqual(project(base, instante));
+  });
+
+  it('um período concedido pela administração expira no fim, sem renovar nem entrar em carência', () => {
+    const concedido = {
+      ...base,
+      providerManaged: false,
+      accessGrantId: '0193a8b0-0000-7000-8000-00000000c001',
+    };
+    expect(project(concedido, iso('2026-10-14T23:59:59.000Z')).status).toBe(
+      SubscriptionStatus.ACTIVE,
+    );
+    const vencido = project(concedido, iso('2026-10-15T00:00:00.000Z'));
+    expect(vencido.status).toBe(SubscriptionStatus.EXPIRED);
+    expect(vencido.renewed).toBe(false);
+    expect(vencido.changed).toBe(true);
+    // Sem o período concedido, o contrato local legado continua renovando.
+    expect(
+      project(
+        { ...concedido, accessGrantId: null },
+        iso('2026-10-15T00:00:00.000Z'),
+      ).renewed,
+    ).toBe(true);
   });
 });

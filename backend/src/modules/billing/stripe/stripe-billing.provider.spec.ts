@@ -398,6 +398,24 @@ describe('StripeBillingProvider subscription commands', () => {
       }),
     );
     expect(subscriptions.update).not.toHaveBeenCalled();
+    expect(billingPortal.configurations.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        is_default: true,
+        expand: ['data.features.subscription_update.products'],
+      }),
+    );
+  });
+
+  it('confere o portal padrão expandindo os preços publicados', async () => {
+    const { provider, billingPortal } = setup();
+    // The catalog read that follows is not stubbed here; only the portal request matters.
+    await provider.verifyPlanChangePortal().catch(() => undefined);
+    expect(billingPortal.configurations.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        is_default: true,
+        expand: ['data.features.subscription_update.products'],
+      }),
+    );
   });
 
   it('recusa configuração que manteria dias grátis em plano não elegível', async () => {
@@ -488,9 +506,42 @@ describe('StripeBillingProvider subscription commands', () => {
     providerCustomerId: 'cus_test_1',
     planCode: PlanCode.PROFESSIONAL_INTELLIGENCE,
     billingInterval: BillingInterval.MONTHLY,
-    trialDays: null,
+    trialEndsAt: null,
     idempotencyKey: 'checkout-stable',
   };
+
+  it('envia ao checkout o fim exato do teste aprovado, sem estendê-lo', async () => {
+    const { provider, checkout } = setup();
+    const trialEndsAt = new Date(Date.now() + 29 * 86_400_000 + 1_192);
+    await provider.createCheckoutSession({ ...checkoutInput, trialEndsAt });
+    const body = (
+      checkout.sessions.create.mock.calls as unknown as [
+        { subscription_data: Record<string, number> },
+      ][]
+    )[0]![0];
+    expect(body.subscription_data.trial_end).toBe(
+      Math.floor(trialEndsAt.getTime() / 1000),
+    );
+    expect(body.subscription_data.trial_end! * 1000).toBeLessThanOrEqual(
+      trialEndsAt.getTime(),
+    );
+    expect(body.subscription_data).not.toHaveProperty('trial_period_days');
+  });
+
+  it('não envia teste ao checkout quando restam menos de dois dias', async () => {
+    const { provider, checkout } = setup();
+    await provider.createCheckoutSession({
+      ...checkoutInput,
+      trialEndsAt: new Date(Date.now() + 47 * 60 * 60_000),
+    });
+    const body = (
+      checkout.sessions.create.mock.calls as unknown as [
+        { subscription_data: Record<string, number> },
+      ][]
+    )[0]![0];
+    expect(body.subscription_data).not.toHaveProperty('trial_end');
+    expect(body.subscription_data).not.toHaveProperty('trial_period_days');
+  });
 
   it('confere o preço antes de criar checkout e mantém a chave de idempotência', async () => {
     const { provider, prices, checkout } = setup();

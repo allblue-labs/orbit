@@ -130,6 +130,8 @@ describe('Catálogo inicial de climatização (e2e)', () => {
         /* O mesmo contrato que o cadastro pela tela exige. */
         const item = plainToInstance(ChecklistItemDto, raw);
         expect(validateSync(item)).toEqual([]);
+        /* Foto é evidência, com etapa própria: nunca item de roteiro. */
+        expect(item.type).not.toBe('PHOTO');
         expect(item.key).toBe(item.key.toLowerCase());
         expect(keysOfItems.has(item.key)).toBe(false);
         keysOfItems.add(item.key);
@@ -145,6 +147,27 @@ describe('Catálogo inicial de climatização (e2e)', () => {
     expect(rows.find((r) => r.key === 'VISTORIA_LAUDO')!.operationKind).toBe(
       'INSPECTION',
     );
+  });
+
+  it('roteiro com item de foto é recusado: foto vai na etapa de evidências', async () => {
+    const response = await api()
+      .post('/api/v1/checklist-templates')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        key: `COM_FOTO_${randomUUID().slice(0, 6).toUpperCase()}`,
+        name: 'Roteiro com foto',
+        items: [
+          { key: 'filtro', label: 'Filtro limpo', type: 'BOOLEAN' },
+          { key: 'foto', label: 'Foto do equipamento', type: 'PHOTO' },
+        ],
+      })
+      .expect(400);
+    expect(JSON.stringify(response.body)).not.toContain('PHOTO');
+    expect(
+      await prisma.checklistTemplate.count({
+        where: { organizationId, name: 'Roteiro com foto' },
+      }),
+    ).toBe(0);
   });
 
   it('as unidades do PMOC chegam, cada uma com o seu roteiro', async () => {

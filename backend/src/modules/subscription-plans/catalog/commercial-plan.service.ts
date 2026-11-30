@@ -20,7 +20,7 @@ interface CommercialPrice {
   stripePriceId?: string;
 }
 
-interface CommercialData {
+export interface CommercialData {
   trialDays: number;
   promotion?: string;
   prices: Record<BillingInterval, CommercialPrice>;
@@ -29,6 +29,16 @@ interface CommercialData {
     allocation: Record<AllocationResource, number | null>;
     usage: Record<UsageResource, number | null>;
   };
+}
+
+export interface PublishInput {
+  expectedVersion: number;
+  name: string;
+  description: string;
+  isActive: boolean;
+  tenantId?: string;
+  permissions: string[];
+  offer: unknown;
 }
 
 export interface CommercialPlan extends PlanDefinition {
@@ -75,6 +85,8 @@ export class CommercialPlanService {
         where: {
           ...identifier,
           commercial: { not: Prisma.DbNull },
+          // Archived offers are no longer sold nor listed; subscriptions resolve them by code.
+          archivedAt: null,
           OR: [
             { catalogTenantId: null },
             ...(tenantId ? [{ catalogTenantId: tenantId }] : []),
@@ -145,20 +157,48 @@ export class CommercialPlanService {
 
   async publish(
     code: string,
-    input: {
-      expectedVersion: number;
-      name: string;
-      description: string;
-      isActive: boolean;
-      tenantId?: string;
-      permissions: string[];
-      offer: unknown;
-    },
+    input: PublishInput,
     actorId: string,
     validatePrices?: (prices: CommercialData['prices']) => Promise<void>,
   ) {
     const commercial = this.validate(input.offer);
     await validatePrices?.(commercial.prices);
+    return this.rls.run(async (tx) => {
+      const { plan, definition } = await this.publishWithin(
+        tx,
+        code,
+        input,
+        commercial,
+      );
+      await tx.auditLog.create({
+        data: {
+          organizationId: plan.catalogTenantId,
+          userId: actorId,
+          action: 'COMMERCIAL_PLAN_PUBLISHED',
+          entityType: 'PLAN',
+          entityId: plan.id,
+          metadata: { code, version: plan.catalogVersion },
+        },
+      });
+      return definition;
+    });
+  }
+
+  /** The offer data accepted by `publish`, for callers that hash or compare it first. */
+  validateOffer(input: unknown): CommercialData {
+    return this.validate(input);
+  }
+
+  /**
+   * Replaces a published offer inside the caller's transaction (platform or
+   * corporate scope), under the per-code lock and the optimistic version.
+   */
+  async publishWithin(
+    tx: PrismaTransactionClient,
+    code: string,
+    input: PublishInput,
+    commercial: CommercialData = this.validate(input.offer),
+  ): Promise<{ plan: Plan; definition: CommercialPlan }> {
     if (
       new Set(input.permissions).size !== input.permissions.length ||
       input.permissions.some(
@@ -168,84 +208,82 @@ export class CommercialPlanService {
       )
     )
       throw new ValidationException('Capacidades de acesso inválidas.');
-    return this.rls.run(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'plan:' + code},0))::text`;
-      const existing = await tx.plan.findUnique({ where: { key: code } });
-      if (existing && !existing.commercial)
-        throw new ConflictException(
-          'Este código pertence a um plano legado. Escolha um novo código.',
-          'CONFLICT',
-        );
-      const version = existing?.commercial ? existing.catalogVersion : 0;
-      if (input.expectedVersion !== version)
-        throw new ConflictException(
-          'O plano foi alterado. Atualize antes de salvar.',
-          'STALE_VERSION',
-        );
-      const catalogTenantId = input.tenantId ?? null;
-      if (existing?.commercial && existing.catalogTenantId !== catalogTenantId)
-        throw new ValidationException(
-          'A organização vinculada a um plano publicado é permanente.',
-        );
-      if (
-        catalogTenantId &&
-        !(await tx.organization.findFirst({
-          where: { id: catalogTenantId, deletedAt: null },
-          select: { id: true },
-        }))
-      )
-        throw new ValidationException('Organização do plano inválida.');
-      const data = {
-        name: input.name.trim(),
-        description: input.description.trim(),
-        isActive: input.isActive,
-        catalogVersion: version + 1,
-        catalogTenantId,
-        commercial: commercial as unknown as Prisma.InputJsonValue,
-        monthlyPrice: (commercial.prices.MONTHLY!.amountMinor / 100).toFixed(2),
-        annualPrice: (commercial.prices.ANNUAL!.amountMinor / 100).toFixed(2),
-        currency: 'BRL',
-        capabilities: input.permissions,
-      };
-      const plan = await tx.plan.upsert({
-        where: { key: code },
-        create: { key: code, ...data },
-        update: data,
-      });
-      for (const interval of Object.values(BillingInterval)) {
-        const price = commercial.prices[interval]!;
-        if (!price.stripePriceId) continue;
-        const mapping = await tx.planStripePrice.upsert({
-          where: { id: price.stripePriceId },
-          create: {
-            id: price.stripePriceId,
-            planCode: code,
-            billingInterval: interval,
-            amountMinor: price.amountMinor,
-          },
-          update: {},
-        });
-        if (
-          mapping.planCode !== code ||
-          mapping.billingInterval !== interval ||
-          mapping.amountMinor !== price.amountMinor
-        )
-          throw new ValidationException(
-            'Use um novo ID de preço do Stripe para o novo valor ou periodicidade.',
-          );
-      }
-      await tx.auditLog.create({
-        data: {
-          organizationId: catalogTenantId,
-          userId: actorId,
-          action: 'COMMERCIAL_PLAN_PUBLISHED',
-          entityType: 'PLAN',
-          entityId: plan.id,
-          metadata: { code, version: plan.catalogVersion },
-        },
-      });
-      return this.toDefinition(plan);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'plan:' + code},0))::text`;
+    const existing = await tx.plan.findUnique({ where: { key: code } });
+    if (existing && !existing.commercial)
+      throw new ConflictException(
+        'Este código pertence a um plano legado. Escolha um novo código.',
+        'CONFLICT',
+      );
+    const version = existing?.commercial ? existing.catalogVersion : 0;
+    if (input.expectedVersion !== version)
+      throw new ConflictException(
+        'O plano foi alterado. Atualize antes de salvar.',
+        'STALE_VERSION',
+      );
+    if (existing?.archivedAt)
+      throw new ConflictException(
+        'Planos arquivados não podem ser republicados.',
+        'CONFLICT',
+      );
+    const catalogTenantId = input.tenantId ?? null;
+    if (existing?.commercial && existing.catalogTenantId !== catalogTenantId)
+      throw new ValidationException(
+        'A organização vinculada a um plano publicado é permanente.',
+      );
+    if (
+      catalogTenantId &&
+      !(await tx.organization.findFirst({
+        where: { id: catalogTenantId, deletedAt: null },
+        select: { id: true },
+      }))
+    )
+      throw new ValidationException('Organização do plano inválida.');
+    const data = {
+      name: input.name.trim(),
+      description: input.description.trim(),
+      isActive: input.isActive,
+      catalogVersion: version + 1,
+      catalogTenantId,
+      commercial: commercial as unknown as Prisma.InputJsonValue,
+      monthlyPrice: (commercial.prices.MONTHLY!.amountMinor / 100).toFixed(2),
+      annualPrice: (commercial.prices.ANNUAL!.amountMinor / 100).toFixed(2),
+      currency: 'BRL',
+      capabilities: input.permissions,
+    };
+    const plan = await tx.plan.upsert({
+      where: { key: code },
+      create: { key: code, ...data },
+      update: data,
     });
+    for (const interval of Object.values(BillingInterval)) {
+      const price = commercial.prices[interval]!;
+      if (!price.stripePriceId) continue;
+      const mapping = await tx.planStripePrice.upsert({
+        where: { id: price.stripePriceId },
+        create: {
+          id: price.stripePriceId,
+          planCode: code,
+          billingInterval: interval,
+          amountMinor: price.amountMinor,
+        },
+        update: {},
+      });
+      if (
+        mapping.planCode !== code ||
+        mapping.billingInterval !== interval ||
+        mapping.amountMinor !== price.amountMinor
+      )
+        throw new ValidationException(
+          'Use um novo ID de preço do Stripe para o novo valor ou periodicidade.',
+        );
+    }
+    return { plan, definition: this.toDefinition(plan) };
+  }
+
+  /** Read model of a stored offer (any state), for management views. */
+  definitionOf(plan: Plan): CommercialPlan {
+    return this.toDefinition(plan);
   }
 
   private validate(input: unknown): CommercialData {

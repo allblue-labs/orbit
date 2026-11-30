@@ -26,6 +26,7 @@ export type PlatformSubscriptionSnapshot = Pick<
   | 'pendingPlanCode'
   | 'pendingBillingInterval'
   | 'cancelAtPeriodEnd'
+  | 'accessGrantId'
 > & { providerManaged: boolean };
 
 export function platformSubscription(

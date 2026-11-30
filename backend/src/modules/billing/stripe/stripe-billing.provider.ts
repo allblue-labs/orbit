@@ -47,6 +47,7 @@ import {
   type ProviderCheckoutSession,
   type ProviderPlanChange,
   type ProviderPromotionTerms,
+  type ProviderPlanPrices,
   type ProviderSubscription,
 } from '../billing.types';
 import {
@@ -61,12 +62,35 @@ import {
   activateStripePromotion,
   deactivateStripePromotion,
 } from './stripe-promotions';
+import { ensureStripePlanPrices, retireStripePlanPrices } from './stripe-plans';
 import { toProviderBillingState } from './stripe-status.mapper';
 
 /** Um provedor lento não pode prender uma requisição do produto. */
 const TIMEOUT_MS = 12_000;
 const MAX_RETRIES = 2;
 
+/**
+ * Stripe Checkout accepts `trial_end` only at least two days ahead. The margin
+ * covers clock skew and the request latency.
+ */
+const STRIPE_CHECKOUT_MIN_TRIAL_MS = 48 * 60 * 60_000 + 10 * 60_000;
+
+/**
+ * The approved trial end, never extended: rounded down to whole seconds. A
+ * shorter remaining trial is not sent and the checkout charges on completion,
+ * which the reconciliation accepts with the paid invoice as proof.
+ */
+export function stripeTrialEnd(
+  trialEndsAt: Date | null,
+  now = Date.now(),
+): { trial_end: number } | Record<string, never> {
+  if (!trialEndsAt) return {};
+  if (trialEndsAt.getTime() - now < STRIPE_CHECKOUT_MIN_TRIAL_MS) return {};
+  return { trial_end: Math.floor(trialEndsAt.getTime() / 1000) };
+}
+
+/** Prices published in the default portal are only returned when expanded. */
+const PORTAL_PRODUCTS_EXPANSION = 'data.features.subscription_update.products';
 @Injectable()
 export class StripeBillingProvider implements BillingProvider {
   readonly name = BillingProviderName.STRIPE;
@@ -137,6 +161,22 @@ export class StripeBillingProvider implements BillingProvider {
     );
   }
 
+  ensurePlanPrices(input: ProviderPlanPrices) {
+    return this.chamar('ensurePlanPrices', () =>
+      ensureStripePlanPrices(this.require(), this.mode, input),
+    );
+  }
+
+  retirePlanPrices(input: {
+    code: string;
+    priceIds: readonly string[];
+    retireProduct: boolean;
+  }) {
+    return this.chamar('retirePlanPrices', () =>
+      retireStripePlanPrices(this.require(), input),
+    );
+  }
+
   deactivatePromotion(terms: ProviderPromotionTerms, providerId: string) {
     return this.chamar('deactivatePromotion', () =>
       deactivateStripePromotion(this.require(), terms, providerId),
@@ -182,9 +222,7 @@ export class StripeBillingProvider implements BillingProvider {
              * decidisse, recriar o cliente lá seria um teste grátis novo e o
              * antifraude do Orbit viraria decoração.
              */
-            ...(request.trialDays && request.trialDays > 0
-              ? { trial_period_days: request.trialDays }
-              : {}),
+            ...stripeTrialEnd(request.trialEndsAt),
             metadata: {
               orbitCheckoutAttemptId: request.checkoutAttemptId,
               orbitOrganizationId: request.organizationId,
@@ -373,6 +411,8 @@ export class StripeBillingProvider implements BillingProvider {
         stripe.billingPortal.configurations.list({
           is_default: true,
           limit: 1,
+          // `subscription_update.products` is includable in the pinned API version.
+          expand: [PORTAL_PRODUCTS_EXPANSION],
         }),
     );
     const configuration = configurations.data[0];
@@ -1216,6 +1256,7 @@ export class StripeBillingProvider implements BillingProvider {
         this.require().billingPortal.configurations.list({
           is_default: true,
           limit: 1,
+          expand: [PORTAL_PRODUCTS_EXPANSION],
         }),
     );
     const configuration = configurations.data[0];

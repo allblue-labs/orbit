@@ -17,6 +17,341 @@
     }
   ],
   "paths": {
+    "/api/v1/corporate-admin/organizations/{id}/subscription/access": {
+      "get": {
+        "operationId": "corporateAdminSubscriptionAccess",
+        "summary": "Período de acesso vigente e histórico de atribuições",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:read",
+        "description": "Atribuições de cortesia ou pagamento manual feitas por administradores corporativos (até 25, da mais recente).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/NexusAdministratorId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Períodos de acesso.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionAccessResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "subscriptionVersion": 5,
+                    "effectiveStatus": "ACTIVE",
+                    "current": {
+                      "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                      "kind": "COURTESY",
+                      "planCode": "PROFESSIONAL",
+                      "billingInterval": "MONTHLY",
+                      "catalogVersion": 3,
+                      "durationUnit": "DAYS",
+                      "duration": 30,
+                      "startsAt": "2026-11-29T12:00:00.000Z",
+                      "endsAt": "2026-12-29T12:00:00.000Z",
+                      "reason": "COURTESY",
+                      "createdAt": "2026-11-29T12:00:00.000Z"
+                    },
+                    "history": [
+                      {
+                        "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                        "kind": "COURTESY",
+                        "planCode": "PROFESSIONAL",
+                        "billingInterval": "MONTHLY",
+                        "catalogVersion": 3,
+                        "durationUnit": "DAYS",
+                        "duration": 30,
+                        "startsAt": "2026-11-29T12:00:00.000Z",
+                        "endsAt": "2026-12-29T12:00:00.000Z",
+                        "reason": "COURTESY",
+                        "createdAt": "2026-11-29T12:00:00.000Z"
+                      }
+                    ]
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "corporateAdminGrantSubscriptionAccess",
+        "summary": "Atribui um período de acesso (cortesia ou pagamento manual)",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:grant-access",
+        "description": "A assinatura fica ACTIVE sem provedor de pagamento até endsAt e então expira, sem renovar. Aceita assinaturas pendentes, em trial, expiradas ou canceladas (estas viram uma assinatura nova, preservando a anterior no histórico). Recusa assinaturas geridas pelo provedor, com período vigente ou com contratação em andamento. Repetir com a mesma chave devolve o recibo original.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/OperationalIdempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessRequest"
+              },
+              "example": {
+                "expectedSubscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                "expectedVersion": 4,
+                "planCode": "PROFESSIONAL",
+                "expectedCatalogVersion": 3,
+                "billingInterval": "MONTHLY",
+                "kind": "COURTESY",
+                "durationUnit": "DAYS",
+                "duration": 30,
+                "reason": "COURTESY"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Período atribuído ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantAccessResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "018fed15-f0eb-70fa-b28a-25c132da9a02",
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "operation": "GRANT_ACCESS",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "subscriptionVersion": 5,
+                    "previousStatus": "PENDING_PAYMENT",
+                    "grant": {
+                      "id": "018fed15-f0eb-70fa-b28a-25c132da9a01",
+                      "kind": "COURTESY",
+                      "planCode": "PROFESSIONAL",
+                      "billingInterval": "MONTHLY",
+                      "catalogVersion": 3,
+                      "durationUnit": "DAYS",
+                      "duration": 30,
+                      "startsAt": "2026-11-29T12:00:00.000Z",
+                      "endsAt": "2026-12-29T12:00:00.000Z",
+                      "reason": "COURTESY",
+                      "createdAt": "2026-11-29T12:00:00.000Z"
+                    },
+                    "createdAt": "2026-11-29T12:00:00.000Z",
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SubscriptionAccessConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/SubscriptionAccessUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/organizations/{id}/subscription/checkout-link": {
+      "post": {
+        "operationId": "corporateAdminCreateCheckoutLink",
+        "summary": "Gera um link do Stripe Checkout para o cliente pagar",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "x-required-capability": "subscriptions:checkout-link",
+        "description": "Mesmo fluxo de contratação do cliente, no modo Stripe do ambiente. A assinatura só fica ACTIVE quando o Stripe confirma o pagamento. Repetir com a mesma chave devolve o mesmo link enquanto a sessão estiver aberta.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/OrganizationId"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/OperationalIdempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutLinkRequest"
+              },
+              "example": {
+                "expectedSubscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                "expectedVersion": 4,
+                "planCode": "PROFESSIONAL",
+                "expectedCatalogVersion": 3,
+                "billingInterval": "MONTHLY",
+                "reason": "SALES"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Link criado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutLinkResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "018fed15-f0eb-70fa-b28a-25c132da9a03",
+                    "organizationId": "018fed15-f0ea-7d7f-aa28-846145f70764",
+                    "operation": "CHECKOUT_LINK",
+                    "subscriptionId": "742f7f26-b4eb-42f2-b97e-13350e061d50",
+                    "planCode": "PROFESSIONAL",
+                    "billingInterval": "MONTHLY",
+                    "promotionCode": null,
+                    "checkoutUrl": "https://checkout.stripe.com/c/pay/cs_test_synthetic",
+                    "expiresAt": "2026-11-30T12:00:00.000Z",
+                    "createdAt": "2026-11-29T12:00:00.000Z",
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SubscriptionAccessConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/SubscriptionAccessUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/corporate-admin/connection": {
       "get": {
         "operationId": "corporateAdminConnection",
@@ -5778,6 +6113,1080 @@
           "503": {"$ref": "#/components/responses/Unavailable"}
         }
       }
+    },
+    "/api/v1/corporate-admin/plan-management": {
+      "get": {
+        "operationId": "corporateAdminListPlanManagement",
+        "summary": "Lista o catálogo público para gestão (inclui arquivados)",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "description": "Ofertas públicas em qualquer estado, com referências (assinaturas, cobranças, promoções, trials) e as opções aceitas pelo formulário. Ofertas privadas de organizações não aparecem.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/NexusAdministratorId"
+          }
+        ],
+        "x-required-capability": "plans:read",
+        "responses": {
+          "200": {
+            "description": "Catálogo para gestão.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanManagementListResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "plans": [
+                      {
+                        "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                        "code": "ADM11_BASIC",
+                        "name": "Plano Básico",
+                        "description": "Oferta sintética.",
+                        "status": "INACTIVE",
+                        "version": 1,
+                        "archivedAt": null,
+                        "updatedAt": "2026-11-29T12:00:00.000Z",
+                        "trialDays": 14,
+                        "promotion": null,
+                        "prices": {
+                          "MONTHLY": {
+                            "amountMinor": 9990,
+                            "listAmountMinor": null,
+                            "providerPriceId": "price_adm11_basic_monthly_9990"
+                          },
+                          "SEMIANNUAL": {
+                            "amountMinor": 54940,
+                            "listAmountMinor": null,
+                            "providerPriceId": "price_adm11_basic_semiannual_54940"
+                          },
+                          "ANNUAL": {
+                            "amountMinor": 99900,
+                            "listAmountMinor": 119880,
+                            "providerPriceId": "price_adm11_basic_annual_99900"
+                          }
+                        },
+                        "entitlements": {
+                          "capabilities": [
+                            "CUSTOMERS",
+                            "OPERATIONS"
+                          ],
+                          "allocation": {
+                            "BUSINESS_UNITS": 1,
+                            "PLATFORM_USERS": 3,
+                            "FIELD_TECHNICIANS": 2,
+                            "AUXILIARY_TECHNICIANS": 2,
+                            "ACTIVE_CUSTOMERS": 100,
+                            "ACTIVE_EQUIPMENT": null
+                          },
+                          "usage": {
+                            "SERVICE_ORDERS_CREATED": 200,
+                            "PMOC_DOCUMENTS_ISSUED": 20,
+                            "RVT_DOCUMENTS_ISSUED": 20,
+                            "OTHER_DOCUMENTS_ISSUED": 50,
+                            "AUTOMATION_RUNS": 0,
+                            "AI_COMPUTE": 0
+                          }
+                        },
+                        "references": 0,
+                        "canDelete": true
+                      }
+                    ],
+                    "options": {
+                      "capabilities": [
+                        "CUSTOMERS",
+                        "OPERATIONS"
+                      ],
+                      "allocation": [
+                        "BUSINESS_UNITS",
+                        "PLATFORM_USERS",
+                        "FIELD_TECHNICIANS",
+                        "AUXILIARY_TECHNICIANS",
+                        "ACTIVE_CUSTOMERS",
+                        "ACTIVE_EQUIPMENT"
+                      ],
+                      "usage": [
+                        "SERVICE_ORDERS_CREATED",
+                        "PMOC_DOCUMENTS_ISSUED",
+                        "RVT_DOCUMENTS_ISSUED",
+                        "OTHER_DOCUMENTS_ISSUED",
+                        "AUTOMATION_RUNS",
+                        "AI_COMPUTE"
+                      ],
+                      "intervals": [
+                        "MONTHLY",
+                        "SEMIANNUAL",
+                        "ANNUAL"
+                      ]
+                    },
+                    "providerMode": "TEST"
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "corporateAdminCreatePlan",
+        "summary": "Cria uma oferta e os preços no provedor",
+        "description": "O Orbit cria no Stripe do modo atual o produto e os três preços recorrentes, com identidades determinísticas, e publica a oferta inativa (salvo isActive). Repetir com a mesma chave devolve o recibo original.",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanRequest"
+              },
+              "example": {
+                "code": "ADM11_BASIC",
+                "name": "Plano Básico",
+                "description": "Oferta sintética.",
+                "trialDays": 14,
+                "prices": {
+                  "MONTHLY": {
+                    "amountMinor": 9990
+                  },
+                  "SEMIANNUAL": {
+                    "amountMinor": 54940
+                  },
+                  "ANNUAL": {
+                    "amountMinor": 99900,
+                    "listAmountMinor": 119880
+                  }
+                },
+                "entitlements": {
+                  "capabilities": [
+                    "CUSTOMERS",
+                    "OPERATIONS"
+                  ],
+                  "allocation": {
+                    "BUSINESS_UNITS": 1,
+                    "PLATFORM_USERS": 3,
+                    "FIELD_TECHNICIANS": 2,
+                    "AUXILIARY_TECHNICIANS": 2,
+                    "ACTIVE_CUSTOMERS": 100,
+                    "ACTIVE_EQUIPMENT": null
+                  },
+                  "usage": {
+                    "SERVICE_ORDERS_CREATED": 200,
+                    "PMOC_DOCUMENTS_ISSUED": 20,
+                    "RVT_DOCUMENTS_ISSUED": 20,
+                    "OTHER_DOCUMENTS_ISSUED": 50,
+                    "AUTOMATION_RUNS": 0,
+                    "AI_COMPUTE": 0
+                  }
+                },
+                "reason": "CATALOG_LAUNCH"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "CREATE",
+                    "code": "ADM11_BASIC",
+                    "plan": {
+                      "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                      "code": "ADM11_BASIC",
+                      "name": "Plano Básico",
+                      "description": "Oferta sintética.",
+                      "status": "INACTIVE",
+                      "version": 1,
+                      "archivedAt": null,
+                      "updatedAt": "2026-11-29T12:00:00.000Z",
+                      "trialDays": 14,
+                      "promotion": null,
+                      "prices": {
+                        "MONTHLY": {
+                          "amountMinor": 9990,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_monthly_9990"
+                        },
+                        "SEMIANNUAL": {
+                          "amountMinor": 54940,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_semiannual_54940"
+                        },
+                        "ANNUAL": {
+                          "amountMinor": 99900,
+                          "listAmountMinor": 119880,
+                          "providerPriceId": "price_adm11_basic_annual_99900"
+                        }
+                      },
+                      "entitlements": {
+                        "capabilities": [
+                          "CUSTOMERS",
+                          "OPERATIONS"
+                        ],
+                        "allocation": {
+                          "BUSINESS_UNITS": 1,
+                          "PLATFORM_USERS": 3,
+                          "FIELD_TECHNICIANS": 2,
+                          "AUXILIARY_TECHNICIANS": 2,
+                          "ACTIVE_CUSTOMERS": 100,
+                          "ACTIVE_EQUIPMENT": null
+                        },
+                        "usage": {
+                          "SERVICE_ORDERS_CREATED": 200,
+                          "PMOC_DOCUMENTS_ISSUED": 20,
+                          "RVT_DOCUMENTS_ISSUED": 20,
+                          "OTHER_DOCUMENTS_ISSUED": 50,
+                          "AUTOMATION_RUNS": 0,
+                          "AI_COMPUTE": 0
+                        }
+                      },
+                      "references": 0,
+                      "canDelete": true
+                    },
+                    "provider": {
+                      "createdPrices": [
+                        "MONTHLY",
+                        "SEMIANNUAL",
+                        "ANNUAL"
+                      ],
+                      "retired": null
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/plan-management/{code}": {
+      "patch": {
+        "operationId": "corporateAdminUpdatePlan",
+        "summary": "Edita uma oferta",
+        "description": "Campos ausentes são mantidos. Um valor alterado gera um preço novo no provedor; assinantes mantêm o preço contratado. Ofertas arquivadas não podem ser editadas.",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanCode"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlanRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "name": "Plano Básico",
+                "reason": "CORRECTION"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "UPDATE",
+                    "code": "ADM11_BASIC",
+                    "plan": {
+                      "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                      "code": "ADM11_BASIC",
+                      "name": "Plano Básico",
+                      "description": "Oferta sintética.",
+                      "status": "INACTIVE",
+                      "version": 2,
+                      "archivedAt": null,
+                      "updatedAt": "2026-11-29T12:00:00.000Z",
+                      "trialDays": 14,
+                      "promotion": null,
+                      "prices": {
+                        "MONTHLY": {
+                          "amountMinor": 9990,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_monthly_9990"
+                        },
+                        "SEMIANNUAL": {
+                          "amountMinor": 54940,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_semiannual_54940"
+                        },
+                        "ANNUAL": {
+                          "amountMinor": 99900,
+                          "listAmountMinor": 119880,
+                          "providerPriceId": "price_adm11_basic_annual_99900"
+                        }
+                      },
+                      "entitlements": {
+                        "capabilities": [
+                          "CUSTOMERS",
+                          "OPERATIONS"
+                        ],
+                        "allocation": {
+                          "BUSINESS_UNITS": 1,
+                          "PLATFORM_USERS": 3,
+                          "FIELD_TECHNICIANS": 2,
+                          "AUXILIARY_TECHNICIANS": 2,
+                          "ACTIVE_CUSTOMERS": 100,
+                          "ACTIVE_EQUIPMENT": null
+                        },
+                        "usage": {
+                          "SERVICE_ORDERS_CREATED": 200,
+                          "PMOC_DOCUMENTS_ISSUED": 20,
+                          "RVT_DOCUMENTS_ISSUED": 20,
+                          "OTHER_DOCUMENTS_ISSUED": 50,
+                          "AUTOMATION_RUNS": 0,
+                          "AI_COMPUTE": 0
+                        }
+                      },
+                      "references": 0,
+                      "canDelete": true
+                    },
+                    "provider": {
+                      "createdPrices": [],
+                      "retired": null
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/plan-management/{code}/activate": {
+      "post": {
+        "operationId": "corporateAdminActivatePlan",
+        "summary": "Ativa a oferta para venda",
+        "description": "Garante os preços do modo atual e marca a oferta como ativa.",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanCode"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanVersionRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "reason": "ADMINISTRATIVE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "ACTIVATE",
+                    "code": "ADM11_BASIC",
+                    "plan": {
+                      "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                      "code": "ADM11_BASIC",
+                      "name": "Plano Básico",
+                      "description": "Oferta sintética.",
+                      "status": "ACTIVE",
+                      "version": 2,
+                      "archivedAt": null,
+                      "updatedAt": "2026-11-29T12:00:00.000Z",
+                      "trialDays": 14,
+                      "promotion": null,
+                      "prices": {
+                        "MONTHLY": {
+                          "amountMinor": 9990,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_monthly_9990"
+                        },
+                        "SEMIANNUAL": {
+                          "amountMinor": 54940,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_semiannual_54940"
+                        },
+                        "ANNUAL": {
+                          "amountMinor": 99900,
+                          "listAmountMinor": 119880,
+                          "providerPriceId": "price_adm11_basic_annual_99900"
+                        }
+                      },
+                      "entitlements": {
+                        "capabilities": [
+                          "CUSTOMERS",
+                          "OPERATIONS"
+                        ],
+                        "allocation": {
+                          "BUSINESS_UNITS": 1,
+                          "PLATFORM_USERS": 3,
+                          "FIELD_TECHNICIANS": 2,
+                          "AUXILIARY_TECHNICIANS": 2,
+                          "ACTIVE_CUSTOMERS": 100,
+                          "ACTIVE_EQUIPMENT": null
+                        },
+                        "usage": {
+                          "SERVICE_ORDERS_CREATED": 200,
+                          "PMOC_DOCUMENTS_ISSUED": 20,
+                          "RVT_DOCUMENTS_ISSUED": 20,
+                          "OTHER_DOCUMENTS_ISSUED": 50,
+                          "AUTOMATION_RUNS": 0,
+                          "AI_COMPUTE": 0
+                        }
+                      },
+                      "references": 0,
+                      "canDelete": true
+                    },
+                    "provider": {
+                      "createdPrices": [],
+                      "retired": null
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/plan-management/{code}/deactivate": {
+      "post": {
+        "operationId": "corporateAdminDeactivatePlan",
+        "summary": "Retira a oferta das vendas",
+        "description": "A oferta continua no catálogo para gestão e para as assinaturas existentes.",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanCode"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanVersionRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "reason": "ADMINISTRATIVE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "DEACTIVATE",
+                    "code": "ADM11_BASIC",
+                    "plan": {
+                      "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                      "code": "ADM11_BASIC",
+                      "name": "Plano Básico",
+                      "description": "Oferta sintética.",
+                      "status": "INACTIVE",
+                      "version": 2,
+                      "archivedAt": null,
+                      "updatedAt": "2026-11-29T12:00:00.000Z",
+                      "trialDays": 14,
+                      "promotion": null,
+                      "prices": {
+                        "MONTHLY": {
+                          "amountMinor": 9990,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_monthly_9990"
+                        },
+                        "SEMIANNUAL": {
+                          "amountMinor": 54940,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_semiannual_54940"
+                        },
+                        "ANNUAL": {
+                          "amountMinor": 99900,
+                          "listAmountMinor": 119880,
+                          "providerPriceId": "price_adm11_basic_annual_99900"
+                        }
+                      },
+                      "entitlements": {
+                        "capabilities": [
+                          "CUSTOMERS",
+                          "OPERATIONS"
+                        ],
+                        "allocation": {
+                          "BUSINESS_UNITS": 1,
+                          "PLATFORM_USERS": 3,
+                          "FIELD_TECHNICIANS": 2,
+                          "AUXILIARY_TECHNICIANS": 2,
+                          "ACTIVE_CUSTOMERS": 100,
+                          "ACTIVE_EQUIPMENT": null
+                        },
+                        "usage": {
+                          "SERVICE_ORDERS_CREATED": 200,
+                          "PMOC_DOCUMENTS_ISSUED": 20,
+                          "RVT_DOCUMENTS_ISSUED": 20,
+                          "OTHER_DOCUMENTS_ISSUED": 50,
+                          "AUTOMATION_RUNS": 0,
+                          "AI_COMPUTE": 0
+                        }
+                      },
+                      "references": 0,
+                      "canDelete": true
+                    },
+                    "provider": {
+                      "createdPrices": [],
+                      "retired": null
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/plan-management/{code}/archive": {
+      "post": {
+        "operationId": "corporateAdminArchivePlan",
+        "summary": "Arquiva a oferta",
+        "description": "Sai do catálogo e não pode mais ser editada; continua válida para as assinaturas que a usam. Os preços deixam de ser oferecidos no provedor depois do registro (provider.retired).",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanCode"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:archive",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanVersionRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "reason": "CATALOG_RETIREMENT"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "ARCHIVE",
+                    "code": "ADM11_BASIC",
+                    "plan": {
+                      "id": "018fed15-f0ea-7ff1-ad52-ddbf8c091b90",
+                      "code": "ADM11_BASIC",
+                      "name": "Plano Básico",
+                      "description": "Oferta sintética.",
+                      "status": "ARCHIVED",
+                      "version": 2,
+                      "archivedAt": "2026-11-29T12:00:00.000Z",
+                      "updatedAt": "2026-11-29T12:00:00.000Z",
+                      "trialDays": 14,
+                      "promotion": null,
+                      "prices": {
+                        "MONTHLY": {
+                          "amountMinor": 9990,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_monthly_9990"
+                        },
+                        "SEMIANNUAL": {
+                          "amountMinor": 54940,
+                          "listAmountMinor": null,
+                          "providerPriceId": "price_adm11_basic_semiannual_54940"
+                        },
+                        "ANNUAL": {
+                          "amountMinor": 99900,
+                          "listAmountMinor": 119880,
+                          "providerPriceId": "price_adm11_basic_annual_99900"
+                        }
+                      },
+                      "entitlements": {
+                        "capabilities": [
+                          "CUSTOMERS",
+                          "OPERATIONS"
+                        ],
+                        "allocation": {
+                          "BUSINESS_UNITS": 1,
+                          "PLATFORM_USERS": 3,
+                          "FIELD_TECHNICIANS": 2,
+                          "AUXILIARY_TECHNICIANS": 2,
+                          "ACTIVE_CUSTOMERS": 100,
+                          "ACTIVE_EQUIPMENT": null
+                        },
+                        "usage": {
+                          "SERVICE_ORDERS_CREATED": 200,
+                          "PMOC_DOCUMENTS_ISSUED": 20,
+                          "RVT_DOCUMENTS_ISSUED": 20,
+                          "OTHER_DOCUMENTS_ISSUED": 50,
+                          "AUTOMATION_RUNS": 0,
+                          "AI_COMPUTE": 0
+                        }
+                      },
+                      "references": 0,
+                      "canDelete": true
+                    },
+                    "provider": {
+                      "createdPrices": [],
+                      "retired": true
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/plan-management/{code}/delete": {
+      "post": {
+        "operationId": "corporateAdminDeletePlan",
+        "summary": "Exclui uma oferta nunca usada",
+        "description": "Só para ofertas sem nenhuma referência; caso contrário responde 409 CONFLICT e a oferta deve ser arquivada.",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanCode"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredNexusAdministratorId"
+          },
+          {
+            "$ref": "#/components/parameters/PlanIdempotency"
+          }
+        ],
+        "x-required-capability": "plans:archive",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanVersionRequest"
+              },
+              "example": {
+                "expectedVersion": 1,
+                "reason": "CORRECTION"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Comando aplicado ou recibo original repetido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReceiptResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "operationId": "018fed15-f0eb-70fa-b28a-25c132da99f1",
+                    "operation": "DELETE",
+                    "code": "ADM11_BASIC",
+                    "plan": null,
+                    "provider": {
+                      "createdPrices": [],
+                      "retired": true
+                    },
+                    "replayed": false
+                  },
+                  "requestId": "c935d32a-9ad2-409c-a28c-c922dcc16f2c",
+                  "timestamp": "2026-11-29T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PlanConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/PlanUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6104,9 +7513,504 @@
         "required": false,
         "description": "Filtra pelo UUID local da fatura após a deduplicação canônica, no mesmo modo e moeda.",
         "schema": {"type": "string", "format": "uuid"}
+      },
+      "PlanCode": {
+        "name": "code",
+        "in": "path",
+        "required": true,
+        "description": "Código do plano no catálogo público.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{1,39}$"
+        },
+        "example": "ADM11_BASIC"
+      },
+      "PlanIdempotency": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Chave original, vinculada ao principal técnico e ao tipo de comando. Repita com o mesmo conteúdo para recuperar o recibo.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,120}$"
+        },
+        "example": "8f3b1a52-6d0e-4d8a-9a1f-2c7c0e5f7b21"
       }
     },
     "schemas": {
+      "GrantAccessRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedSubscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,39}$"
+          },
+          "expectedCatalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "MANUAL_PAYMENT"
+            ],
+            "description": "COURTESY: sem cobrança. MANUAL_PAYMENT: pago fora do provedor (transferência, boleto)."
+          },
+          "durationUnit": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "MONTHS"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1095,
+            "description": "Até 1095 dias ou 36 meses."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "PARTNERSHIP",
+              "SUPPORT_COMPENSATION",
+              "MANUAL_PAYMENT",
+              "ADMINISTRATIVE",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedSubscriptionId",
+          "expectedVersion",
+          "planCode",
+          "expectedCatalogVersion",
+          "billingInterval",
+          "kind",
+          "durationUnit",
+          "duration",
+          "reason"
+        ]
+      },
+      "CheckoutLinkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedSubscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,39}$"
+          },
+          "expectedCatalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "promotionCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,31}$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ADMINISTRATIVE",
+              "CUSTOMER_REQUEST",
+              "SALES",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedSubscriptionId",
+          "expectedVersion",
+          "planCode",
+          "expectedCatalogVersion",
+          "billingInterval",
+          "reason"
+        ]
+      },
+      "SubscriptionAccessGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "MANUAL_PAYMENT"
+            ]
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "durationUnit": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "MONTHS"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "COURTESY",
+              "PARTNERSHIP",
+              "SUPPORT_COMPENSATION",
+              "MANUAL_PAYMENT",
+              "ADMINISTRATIVE",
+              "CORRECTION"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "planCode",
+          "billingInterval",
+          "catalogVersion",
+          "durationUnit",
+          "duration",
+          "startsAt",
+          "endsAt",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "SubscriptionAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "subscriptionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "effectiveStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PENDING_PAYMENT",
+              "TRIALING",
+              "ACTIVE",
+              "PAST_DUE",
+              "GRACE_PERIOD",
+              "SUSPENDED",
+              "CANCELED",
+              "EXPIRED",
+              null
+            ]
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionAccessGrant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionAccessGrant"
+            }
+          }
+        },
+        "required": [
+          "organizationId",
+          "subscriptionId",
+          "subscriptionVersion",
+          "effectiveStatus",
+          "current",
+          "history"
+        ]
+      },
+      "GrantAccessReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "const": "GRANT_ACCESS"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_PAYMENT",
+              "TRIALING",
+              "CANCELED",
+              "EXPIRED"
+            ]
+          },
+          "grant": {
+            "$ref": "#/components/schemas/SubscriptionAccessGrant"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "operation",
+          "subscriptionId",
+          "subscriptionVersion",
+          "previousStatus",
+          "grant",
+          "createdAt",
+          "replayed"
+        ]
+      },
+      "CheckoutLinkReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "const": "CHECKOUT_LINK"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "promotionCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://checkout\\.stripe\\.com/",
+            "description": "Sessão do Stripe Checkout para enviar ao cliente. Expira em expiresAt."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "operation",
+          "subscriptionId",
+          "planCode",
+          "billingInterval",
+          "promotionCode",
+          "checkoutUrl",
+          "expiresAt",
+          "createdAt",
+          "replayed"
+        ]
+      },
+      "SubscriptionAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionAccess"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "GrantAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/GrantAccessReceipt"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "CheckoutLinkResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CheckoutLinkReceipt"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
       "ConnectionResponse": {
         "type": "object",
         "properties": {
@@ -12218,6 +14122,8 @@
                 "organizations:suspend",
                 "organizations:write",
                 "plans:read",
+                "plans:manage",
+                "plans:archive",
                 "promotions:activate",
                 "promotions:create",
                 "promotions:deactivate",
@@ -12226,7 +14132,9 @@
                 "receipts:read",
                 "recovery:provisioning:resume",
                 "subscriptions:cancel-scheduled-change",
+                "subscriptions:checkout-link",
                 "subscriptions:change-plan",
+                "subscriptions:grant-access",
                 "subscriptions:keep",
                 "subscriptions:read",
                 "support:tickets:create",
@@ -12270,7 +14178,9 @@
                 "receipts:read",
                 "recovery:provisioning:resume",
                 "subscriptions:cancel-scheduled-change",
+                "subscriptions:checkout-link",
                 "subscriptions:change-plan",
+                "subscriptions:grant-access",
                 "subscriptions:keep",
                 "subscriptions:read",
                 "support:tickets:create",
@@ -12295,9 +14205,664 @@
         },
         "required": ["success", "data", "requestId", "timestamp"],
         "additionalProperties": false
+      },
+      "PlanEntitlements": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 40,
+            "items": {
+              "type": "string"
+            }
+          },
+          "allocation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "BUSINESS_UNITS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "PLATFORM_USERS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "FIELD_TECHNICIANS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "AUXILIARY_TECHNICIANS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "ACTIVE_CUSTOMERS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "ACTIVE_EQUIPMENT": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "BUSINESS_UNITS",
+              "PLATFORM_USERS",
+              "FIELD_TECHNICIANS",
+              "AUXILIARY_TECHNICIANS",
+              "ACTIVE_CUSTOMERS",
+              "ACTIVE_EQUIPMENT"
+            ]
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "SERVICE_ORDERS_CREATED": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "PMOC_DOCUMENTS_ISSUED": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "RVT_DOCUMENTS_ISSUED": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "OTHER_DOCUMENTS_ISSUED": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "AUTOMATION_RUNS": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "AI_COMPUTE": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "SERVICE_ORDERS_CREATED",
+              "PMOC_DOCUMENTS_ISSUED",
+              "RVT_DOCUMENTS_ISSUED",
+              "OTHER_DOCUMENTS_ISSUED",
+              "AUTOMATION_RUNS",
+              "AI_COMPUTE"
+            ]
+          }
+        },
+        "required": [
+          "capabilities",
+          "allocation",
+          "usage"
+        ]
+      },
+      "PlanPriceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "listAmountMinor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "amountMinor"
+        ]
+      },
+      "PlanPricesInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "MONTHLY": {
+            "$ref": "#/components/schemas/PlanPriceInput"
+          },
+          "SEMIANNUAL": {
+            "$ref": "#/components/schemas/PlanPriceInput"
+          },
+          "ANNUAL": {
+            "$ref": "#/components/schemas/PlanPriceInput"
+          }
+        },
+        "required": [
+          "MONTHLY",
+          "SEMIANNUAL",
+          "ANNUAL"
+        ]
+      },
+      "CreatePlanRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{1,39}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "trialDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 730
+          },
+          "promotion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PlanPricesInput"
+          },
+          "entitlements": {
+            "$ref": "#/components/schemas/PlanEntitlements"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ADMINISTRATIVE",
+              "CATALOG_LAUNCH",
+              "PRICE_CHANGE",
+              "CATALOG_RETIREMENT",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "trialDays",
+          "prices",
+          "entitlements",
+          "reason"
+        ]
+      },
+      "UpdatePlanRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "trialDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 730
+          },
+          "promotion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PlanPricesInput"
+          },
+          "entitlements": {
+            "$ref": "#/components/schemas/PlanEntitlements"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ADMINISTRATIVE",
+              "CATALOG_LAUNCH",
+              "PRICE_CHANGE",
+              "CATALOG_RETIREMENT",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason"
+        ]
+      },
+      "PlanVersionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ADMINISTRATIVE",
+              "CATALOG_LAUNCH",
+              "PRICE_CHANGE",
+              "CATALOG_RETIREMENT",
+              "CORRECTION"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason"
+        ]
+      },
+      "PlanManagementPrice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listAmountMinor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "providerPriceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^price_[A-Za-z0-9_]{1,230}$"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "listAmountMinor",
+          "providerPriceId"
+        ]
+      },
+      "PlanManagementView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trialDays": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "promotion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prices": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "MONTHLY": {
+                "$ref": "#/components/schemas/PlanManagementPrice"
+              },
+              "SEMIANNUAL": {
+                "$ref": "#/components/schemas/PlanManagementPrice"
+              },
+              "ANNUAL": {
+                "$ref": "#/components/schemas/PlanManagementPrice"
+              }
+            },
+            "required": [
+              "MONTHLY",
+              "SEMIANNUAL",
+              "ANNUAL"
+            ]
+          },
+          "entitlements": {
+            "$ref": "#/components/schemas/PlanEntitlements"
+          },
+          "references": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "canDelete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "status",
+          "version",
+          "archivedAt",
+          "updatedAt",
+          "trialDays",
+          "promotion",
+          "prices",
+          "entitlements",
+          "references",
+          "canDelete"
+        ]
+      },
+      "PlanManagementList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanManagementView"
+            }
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allocation": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "usage": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "intervals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "MONTHLY",
+                    "SEMIANNUAL",
+                    "ANNUAL"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "capabilities",
+              "allocation",
+              "usage",
+              "intervals"
+            ]
+          },
+          "providerMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "TEST",
+              "LIVE",
+              null
+            ]
+          }
+        },
+        "required": [
+          "plans",
+          "options",
+          "providerMode"
+        ]
+      },
+      "PlanReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "ACTIVATE",
+              "DEACTIVATE",
+              "ARCHIVE",
+              "DELETE"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanManagementView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "createdPrices": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "MONTHLY",
+                    "SEMIANNUAL",
+                    "ANNUAL"
+                  ]
+                }
+              },
+              "retired": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Retirada dos preços no provedor após arquivar ou excluir; null quando não se aplica ou não está no recibo gravado."
+              }
+            },
+            "required": [
+              "createdPrices",
+              "retired"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operationId",
+          "operation",
+          "code",
+          "plan",
+          "provider",
+          "replayed"
+        ]
+      },
+      "PlanManagementListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlanManagementList"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "PlanReceiptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlanReceipt"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ]
       }
     },
     "responses": {
+      "SubscriptionAccessConflict": {
+        "description": "Versão desatualizada (STALE_VERSION), chave reutilizada (IDEMPOTENCY_MISMATCH), assinatura gerida pelo provedor, período vigente, contratação em andamento ou estado que não permite a atribuição (CONFLICT).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "SubscriptionAccessUnavailable": {
+        "description": "Cobrança indisponível ou assinatura em processamento (BILLING_BUSY). Preserve a chave e o pedido originais.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
       "Unauthorized": {
         "description": "Credencial técnica ausente ou inválida.",
         "headers": {
@@ -12476,6 +15041,26 @@
         "content": {
           "application/json": {
             "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+          }
+        }
+      },
+      "PlanConflict": {
+        "description": "Código já existente, versão anterior, plano arquivado, plano em uso (exclusão de oferta já referenciada) ou reutilização de chave com outro conteúdo.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "PlanUnavailable": {
+        "description": "A cobrança não está configurada para criar preços no provedor, ou o serviço está indisponível. Preserve a chave e o pedido originais.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
           }
         }
       }

@@ -348,7 +348,7 @@ export const CHECKLIST_ITEM_TYPES = [
   { value: "TEXT", label: "Texto" },
   { value: "NUMBER", label: "Número" },
   { value: "SELECT", label: "Escolha" },
-  { value: "PHOTO", label: "Foto" },
+  /* Sem "Foto": fotos são evidências, com etapa própria no atendimento. */
   { value: "SIGNATURE", label: "Assinatura" },
 ] as const;
 

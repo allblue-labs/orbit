@@ -1,0 +1,154 @@
+# Entrada HTTPS única do cluster de produção.
+#
+# O Traefik roda no master (único nó com IP público) usando a rede do host,
+# para que o tráfego 80/443 passe pela cadeia INPUT do UFW — lá só os IPs da
+# Cloudflare são aceitos. hostPort/servicelb fariam DNAT para o pod e o
+# pacote seguiria pela FORWARD, onde o flannel aceita tudo para 10.42.0.0/16:
+# o filtro da Cloudflare deixaria de valer.
+#
+# Requisitos no master (aplicados fora do cluster):
+#   net.ipv4.ip_unprivileged_port_start = 80   (Traefik ouve 80/443 sem root)
+#   ufw allow proto tcp from <faixas Cloudflare> to any port 80,443
+#
+# Aplicado pelo helm-controller do k3s: kubectl apply -f traefik.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress
+  labels:
+    # hostNetwork é proibido em baseline; este namespace só contém o Traefik
+    # (não-root, sem capabilities, rootfs somente leitura). Namespaces de
+    # aplicação usam restricted.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  repo: https://traefik.github.io/charts
+  chart: traefik
+  version: 42.4.3
+  targetNamespace: ingress
+  valuesContent: |-
+    deployment:
+      kind: Deployment
+      replicas: 1
+    # Dois pods não dividem 80/443 no mesmo host: troca um pelo outro.
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0
+    hostNetwork: true
+    nodeSelector:
+      allblue.io/public-ingress: "true"
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+    service:
+      spec:
+        type: ClusterIP
+    providers:
+      kubernetesCRD:
+        enabled: true
+        allowCrossNamespace: false
+        allowExternalNameServices: false
+        safeNaming: true
+      kubernetesIngress:
+        enabled: true
+        allowExternalNameServices: false
+        publishedService:
+          enabled: false
+    ingressClass:
+      enabled: true
+      isDefaultClass: true
+    ingressRoute:
+      dashboard:
+        enabled: false
+    ports:
+      traefik:
+        expose:
+          default: false
+      metrics:
+        expose:
+          default: false
+      web:
+        port: 80
+        http:
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true
+        forwardedHeaders: &cloudflare
+          trustedIPs:
+            - 173.245.48.0/20
+            - 103.21.244.0/22
+            - 103.22.200.0/22
+            - 103.31.4.0/22
+            - 141.101.64.0/18
+            - 108.162.192.0/18
+            - 190.93.240.0/20
+            - 188.114.96.0/20
+            - 197.234.240.0/22
+            - 198.41.128.0/17
+            - 162.158.0.0/15
+            - 104.16.0.0/13
+            - 104.24.0.0/14
+            - 172.64.0.0/13
+            - 131.0.72.0/22
+            - 2400:cb00::/32
+            - 2606:4700::/32
+            - 2803:f800::/32
+            - 2405:b500::/32
+            - 2405:8100::/32
+            - 2a06:98c0::/29
+            - 2c0f:f248::/32
+      websecure:
+        port: 443
+        forwardedHeaders: *cloudflare
+        http3:
+          enabled: false
+    global:
+      checkNewVersion: false
+      sendAnonymousUsage: false
+      # Remove cabeçalhos que imitam outro (X_Auth_User ≈ X-Auth-User):
+      # impede falsificar cabeçalhos que o Traefik controla.
+      aliasHeadersStrategy: delete
+    accessLog:
+      enabled: true
+      format: json
+    resources:
+      requests:
+        cpu: 200m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    extraObjects:
+      - apiVersion: traefik.io/v1alpha1
+        kind: TLSOption
+        metadata:
+          name: default
+          namespace: ingress
+        spec:
+          minVersion: VersionTLS12
+          sniStrict: true
+          # Authenticated Origin Pulls (zone-level, certificado PRÓPRIO):
+          # só aceita conexões que apresentem o certificado de cliente que
+          # enviamos às zonas allblue-labs.com e portal-orbit.com.br.
+          # O Secret ingress/aop-client-ca guarda apenas o certificado da CA
+          # (público; cópia em aop-client-ca.crt ao lado deste manifesto);
+          # a chave da CA foi destruída após assinar o cliente. Recriar:
+          #   kubectl -n ingress create secret generic aop-client-ca \
+          #     --from-file=ca.crt=aop-client-ca.crt
+          # Rotação: gerar CA + cliente novos, incluir o novo Secret nesta
+          # lista, subir o cliente novo na Cloudflare e remover o antigo.
+          # Cliente atual vence em 2029-11-29.
+          clientAuth:
+            secretNames:
+              - aop-client-ca
+            clientAuthType: RequireAndVerifyClientCert

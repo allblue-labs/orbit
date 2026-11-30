@@ -185,7 +185,20 @@ export interface OperationListItemReadModel {
    * por operação. `null` é o caso normal de quem ainda não concluiu.
    */
   document: OperationDocumentReadModel | null;
+  /**
+   * Pedido de cancelamento feito em campo, aguardando a decisão do
+   * proprietário. O atendimento continua no status em que estava até a
+   * decisão; isto é o que a tela mostra como "Cancelamento solicitado".
+   */
+  pendingCancellation: OperationPendingCancellationReadModel | null;
   allowedActions: readonly OperationAllowedAction[];
+}
+
+export interface OperationPendingCancellationReadModel {
+  id: string;
+  reason: string;
+  requestedAt: string;
+  requestedBy: { id: string; name: string } | null;
 }
 
 export interface OperationDocumentReadModel {

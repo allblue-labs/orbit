@@ -27,6 +27,15 @@ export const ChecklistItemType = {
   PHOTO: 'PHOTO',
   SIGNATURE: 'SIGNATURE',
 } as const;
+/**
+ * Os tipos que um roteiro pode **ter**. Foto não está aqui: é evidência, e
+ * evidência tem etapa própria no atendimento. `PHOTO` continua em
+ * [ChecklistItemType] só para ler checklists antigos, já concluídos.
+ */
+export const AUTHORABLE_CHECKLIST_ITEM_TYPES = Object.values(
+  ChecklistItemType,
+).filter((type) => type !== ChecklistItemType.PHOTO);
+
 export const ChecklistExecutionStatus = {
   IN_PROGRESS: 'IN_PROGRESS',
   COMPLETED: 'COMPLETED',
@@ -48,7 +57,10 @@ export class ChecklistItemDto {
   @MaxLength(220)
   label!: string;
 
-  @IsIn(Object.values(ChecklistItemType))
+  @IsIn(AUTHORABLE_CHECKLIST_ITEM_TYPES, {
+    message:
+      'Fotos são registradas na etapa de evidências do atendimento, não no checklist.',
+  })
   type!: (typeof ChecklistItemType)[keyof typeof ChecklistItemType];
 
   @IsOptional()

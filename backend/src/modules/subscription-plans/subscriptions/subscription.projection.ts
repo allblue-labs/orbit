@@ -33,6 +33,11 @@ export interface SubscriptionState {
   readonly providerManaged: boolean;
   readonly cancelAtPeriodEnd: boolean;
   readonly pendingEffectiveAt: Date | null;
+  /**
+   * Período de acesso concedido pela administração (cortesia ou pagamento
+   * manual). Termina na data concedida: nunca renova sozinho.
+   */
+  readonly accessGrantId: string | null;
 }
 
 export interface ProjectedSubscription {
@@ -109,6 +114,8 @@ export function project(
         at >= graceEndsAt
           ? SubscriptionStatus.SUSPENDED
           : SubscriptionStatus.GRACE_PERIOD;
+    } else if (status === SubscriptionStatus.ACTIVE && state.accessGrantId) {
+      status = SubscriptionStatus.EXPIRED;
     } else if (status === SubscriptionStatus.ACTIVE) {
       const periodo = anchoredPeriod(
         state.billingAnchorAt,

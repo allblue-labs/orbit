@@ -154,6 +154,7 @@ export class SubscriptionPlanService {
           providerManaged: subscription.providerSubscriptionId !== null,
           cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
           pendingEffectiveAt: subscription.pendingEffectiveAt,
+          accessGrantId: subscription.accessGrantId ?? null,
         },
         at,
       );

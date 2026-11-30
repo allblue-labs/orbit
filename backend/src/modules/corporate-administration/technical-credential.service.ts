@@ -10,6 +10,8 @@ export const ORGANIZATIONS_PROVISIONING_READ =
 export const ORGANIZATIONS_SUSPEND = 'organizations:suspend';
 export const ORGANIZATIONS_REACTIVATE = 'organizations:reactivate';
 export const PLANS_READ = 'plans:read';
+export const PLANS_MANAGE = 'plans:manage';
+export const PLANS_ARCHIVE = 'plans:archive';
 export const SUBSCRIPTIONS_READ = 'subscriptions:read';
 export const SUBSCRIPTIONS_CHANGE_PLAN = 'subscriptions:change-plan';
 export const SUBSCRIPTIONS_KEEP = 'subscriptions:keep';
@@ -17,6 +19,8 @@ export const SUBSCRIPTIONS_CANCEL_SCHEDULED_CHANGE =
   'subscriptions:cancel-scheduled-change';
 export const TRIALS_READ = 'trials:read';
 export const TRIALS_MANAGE = 'trials:manage';
+export const SUBSCRIPTIONS_GRANT_ACCESS = 'subscriptions:grant-access';
+export const SUBSCRIPTIONS_CHECKOUT_LINK = 'subscriptions:checkout-link';
 export const PROMOTIONS_READ = 'promotions:read';
 export const PROMOTIONS_CREATE = 'promotions:create';
 export const PROMOTIONS_UPDATE = 'promotions:update';
@@ -62,12 +66,16 @@ export const CAPABILITIES = [
   PROMOTIONS_ACTIVATE,
   PROMOTIONS_DEACTIVATE,
   PLANS_READ,
+  PLANS_MANAGE,
+  PLANS_ARCHIVE,
   SUBSCRIPTIONS_READ,
   SUBSCRIPTIONS_CHANGE_PLAN,
   SUBSCRIPTIONS_KEEP,
   SUBSCRIPTIONS_CANCEL_SCHEDULED_CHANGE,
   TRIALS_READ,
   TRIALS_MANAGE,
+  SUBSCRIPTIONS_GRANT_ACCESS,
+  SUBSCRIPTIONS_CHECKOUT_LINK,
   ORGANIZATIONS_PROVISION,
   ORGANIZATIONS_PROVISIONING_READ,
   ORGANIZATIONS_SUSPEND,

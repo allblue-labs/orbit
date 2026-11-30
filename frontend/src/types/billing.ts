@@ -178,6 +178,8 @@ export interface CreateCheckoutInput {
   expectedCatalogVersion?: number;
   planCode: string;
   billingInterval: string;
+  /** Somente num pagamento sem avaliação gratuita (`PENDING_PAYMENT`). */
+  promotionCode?: string;
 }
 
 export interface ChangePlanInput {

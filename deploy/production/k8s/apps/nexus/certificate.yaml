@@ -1,0 +1,18 @@
+# Certificado de origem do site/Nexus em produção (Cloudflare → Traefik).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: allblue-labs-com
+  namespace: nexus
+spec:
+  secretName: allblue-labs-com-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+  dnsNames:
+    - allblue-labs.com
+    - www.allblue-labs.com
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
