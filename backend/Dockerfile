@@ -1,9 +1,10 @@
-FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS dependencies
+FROM node:22.23.5-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS dependencies
 
 WORKDIR /app
 ENV NODE_ENV=development
 
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
 
@@ -60,6 +61,12 @@ ENV ORBIT_BUILD_TIME=$ORBIT_BUILD_TIME
 # mesmo motivo: eles são copiados quando a organização nasce, e sem este passo
 # uma permissão nova valia só para quem se cadastrasse depois. Foi o que deixou
 # o técnico de campo das organizações antigas sem `pmoc.execute`. Só acrescenta.
+# Imagens de execução não carregam gerenciadores de pacote: o npm/yarn
+# embutidos na base trazem dependências próprias (pacote, sigstore…) que
+# o scan de produção acusa e que nada aqui usa em tempo de execução.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 USER node
 CMD ["sh", "-c", "DATABASE_ROLE_BOOTSTRAP_ONLY=true node dist/src/scripts/provision-database-roles.js && ./node_modules/.bin/prisma migrate deploy && node dist/src/scripts/provision-database-roles.js && node dist/src/scripts/seed-plan-catalog.js && node dist/src/scripts/seed-artifact-templates.js && node dist/src/scripts/reconcile-team-roles.js"]
 
@@ -67,7 +74,7 @@ FROM builder AS production-dependencies
 
 RUN npm prune --omit=dev
 
-FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS runner
+FROM node:22.23.5-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS runner
 
 ARG ORBIT_COMMIT_SHA=unknown
 ARG ORBIT_BUILD_TIME=unknown
@@ -82,12 +89,19 @@ ENV ORBIT_BUILD_TIME=$ORBIT_BUILD_TIME
 WORKDIR /app
 
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/* \
   && groupadd --system --gid 1001 orbit \
   && useradd --system --uid 1001 --gid orbit orbit \
   && install -d -m 0700 -o orbit -g orbit /app/staging-media
 
+# Imagens de execução não carregam gerenciadores de pacote: o npm/yarn
+# embutidos na base trazem dependências próprias (pacote, sigstore…) que
+# o scan de produção acusa e que nada aqui usa em tempo de execução.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=production-dependencies /app/dist ./dist
 COPY --from=production-dependencies /app/package.json ./package.json
@@ -101,7 +115,7 @@ EXPOSE 5001
 
 CMD ["node", "dist/src/main.js"]
 
-FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS backup-build
+FROM node:22.23.5-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS backup-build
 WORKDIR /app
 COPY ops/backup-node/package*.json ./
 RUN npm ci --ignore-scripts
@@ -117,7 +131,7 @@ RUN go mod download
 COPY ops/backup-crypto/main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /orbit-backup-crypto .
 
-FROM postgres:17.12-bookworm AS pg-tools
+FROM postgres:17.12-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS pg-tools
 
 FROM pg-tools AS backup
 ARG ORBIT_COMMIT_SHA=unknown
@@ -127,7 +141,12 @@ LABEL org.opencontainers.image.revision=$ORBIT_COMMIT_SHA \
 ENV NODE_ENV=production
 ENV ORBIT_COMMIT_SHA=$ORBIT_COMMIT_SHA
 WORKDIR /app
-RUN mkdir -p /scratch && chown 1001:1001 /scratch
+# O gosu da imagem oficial só serve ao entrypoint do Postgres, que este
+# contêiner não usa (roda como 1001 com o próprio entrypoint); compilado com
+# um Go antigo, ele só traria vulnerabilidades.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+  && rm -f /usr/local/bin/gosu \
+  && mkdir -p /scratch && chown 1001:1001 /scratch
 COPY --from=backup-build /usr/local/bin/node /usr/local/bin/
 COPY --from=backup-build /app/node_modules ./node_modules
 COPY --from=backup-build /compiled/orbit-backup.js ./orbit-backup.js

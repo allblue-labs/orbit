@@ -13,7 +13,8 @@ ARG ORBIT_COMMIT_SHA=development
 ARG ORBIT_BUILD_TIME
 LABEL org.opencontainers.image.revision=$ORBIT_COMMIT_SHA \
       org.opencontainers.image.created=$ORBIT_BUILD_TIME
-RUN apk add --no-cache libevent libssl3 libcrypto3 postgresql17-client \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache libevent libssl3 libcrypto3 postgresql17-client \
     && addgroup -g 1001 pgbouncer \
     && adduser -D -H -u 1001 -G pgbouncer pgbouncer \
     && mkdir -p /run/pgbouncer \
