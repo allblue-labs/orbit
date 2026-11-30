@@ -1,0 +1,62 @@
+# Postgres de produção do Nexus (CloudNativePG).
+#
+# Equivale ao compose do staging: dono nexus_admin (migrações e seed) e
+# papel de runtime nexus_app, sem privilégios além de DML nas tabelas.
+# O ALTER DEFAULT PRIVILEGES precisa de "FOR ROLE nexus_admin": aqui o SQL
+# de inicialização roda como postgres, não como o dono.
+# A senha do nexus_app fica no Secret nexus-db-runtime (criado à mão).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: nexus-db
+  namespace: nexus
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202611300810-standard-trixie@sha256:642f8994614f9cd395c59d29092d2c4b6e8d36694b27c76f16a3a5fecfb0343d
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: allblue_nexus
+      owner: nexus_admin
+      encoding: UTF8
+      localeCollate: C.UTF-8
+      localeCType: C.UTF-8
+      postInitApplicationSQL:
+        - CREATE ROLE nexus_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+        - REVOKE CREATE ON SCHEMA public FROM PUBLIC
+        - GRANT USAGE ON SCHEMA public TO nexus_app
+        - ALTER DEFAULT PRIVILEGES FOR ROLE nexus_admin IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nexus_app
+        - ALTER DEFAULT PRIVILEGES FOR ROLE nexus_admin IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO nexus_app
+  managed:
+    roles:
+      - name: nexus_app
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        passwordSecret:
+          name: nexus-db-runtime
+  postgresql:
+    parameters:
+      timezone: UTC
+      max_connections: "60"
+      shared_buffers: 512MB
+      effective_cache_size: 1536MB
+      password_encryption: scram-sha-256
+      log_min_duration_statement: "1000"
+      idle_in_transaction_session_timeout: "60000"
+  storage:
+    storageClass: local-path
+    size: 10Gi
+  walStorage:
+    storageClass: local-path
+    size: 5Gi
+  affinity:
+    nodeSelector:
+      allblue.io/tier: core
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 2Gi}
