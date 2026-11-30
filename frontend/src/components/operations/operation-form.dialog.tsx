@@ -79,6 +79,7 @@ import { TechnicianAssignment } from "./technician-assignment";
 import { OperationAddressField } from "./operation-address.field";
 import { OperationChecklistField } from "./operation-checklist.field";
 import { OperationEquipmentField } from "./operation-equipment.field";
+import { DateTimeConfirmField } from "@/components/scheduling/event-form.dialog";
 import { useScheduleConfirmation } from "@/hooks/operations/use-schedule-confirmation";
 
 /** `Select` não aceita item de valor vazio; este é o "ninguém ainda". */
@@ -488,22 +489,22 @@ function OperationForm({
         <Label htmlFor="operation-start" required={Boolean(form.endLocal)}>
           Início previsto
         </Label>
-        <Input
+        <DateTimeConfirmField
           id="operation-start"
-          type="datetime-local"
+          aria-required={form.endLocal ? "true" : "false"}
           value={form.startLocal}
-          onChange={(event) => edit({ startLocal: event.target.value })}
+          timeZone={timeZone}
+          onChange={(startLocal) => edit({ startLocal })}
         />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="operation-end">Término previsto</Label>
-        <Input
+        <DateTimeConfirmField
           id="operation-end"
-          type="datetime-local"
           value={form.endLocal}
-          min={form.startLocal || undefined}
-          onChange={(event) => edit({ endLocal: event.target.value })}
+          timeZone={timeZone}
+          onChange={(endLocal) => edit({ endLocal })}
         />
         <p className="text-xs text-muted-foreground">
           Opcional. Horários no fuso {timeZone}.

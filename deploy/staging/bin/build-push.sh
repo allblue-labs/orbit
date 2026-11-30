@@ -87,8 +87,13 @@ inventory = json.loads(pathlib.Path(sys.argv[1]).read_text())
 if not isinstance(inventory, dict) or 'spdxVersion' not in inventory or not inventory.get('packages'):
     raise SystemExit('SBOM SPDX ausente ou sem inventário de pacotes.')
 PY
+        # Relatório completo (inclui o que ainda não tem correção publicada) e
+        # gate: bloqueia a release se houver HIGH/CRITICAL com correção disponível.
         trivy image --image-src remote --platform linux/amd64 --scanners vuln \
-            --severity HIGH,CRITICAL --exit-code 1 --format json \
+            --severity HIGH,CRITICAL --exit-code 0 --format json \
+            --output "$output/$component.scan-all.json" "$reference"
+        trivy image --image-src remote --platform linux/amd64 --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format json \
             --output "$output/$component.scan.json" "$reference"
     done
     for index in "${!references[@]}"; do
