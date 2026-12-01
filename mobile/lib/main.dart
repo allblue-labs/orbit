@@ -267,7 +267,7 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
         container: _runtime!.container,
         child: Consumer(
           builder: (context, scopedRef, _) => MaterialApp.router(
-            title: 'Orbit Operator',
+            title: 'Orbit',
             locale: const Locale('pt', 'BR'),
             supportedLocales: const [Locale('pt', 'BR')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
