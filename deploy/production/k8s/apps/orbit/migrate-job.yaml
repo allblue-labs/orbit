@@ -1,0 +1,106 @@
+# Migração do Orbit (um Job por release). bin/deploy-orbit.sh troca RELEASE_TAG
+# e a imagem pelo digest assinado, aplica o Job e só sobe a aplicação depois
+# que ele termina com sucesso.
+#
+# Único processo que recebe a credencial do dono do banco (Secret orbit-db-app,
+# gerado pelo CloudNativePG) e as senhas dos papéis de runtime, que ele cria
+# e reconcilia (provision-database-roles).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: orbit-migrate-RELEASE_TAG
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-migrate, app.kubernetes.io/part-of: orbit}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-migrate, app.kubernetes.io/part-of: orbit}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      # A política de rede do k3s pode levar alguns segundos para liberar um
+      # pod recém-criado; sem esta espera a primeira conexão é recusada.
+      initContainers:
+        - name: espera-banco
+          image: orbit-migrator
+          command:
+            - node
+            - -e
+            - |
+              const net = require("node:net");
+              const fim = Date.now() + 120000;
+              (function tenta() {
+                const s = net.connect(5432, "orbit-db-rw");
+                s.setTimeout(3000);
+                s.on("connect", () => { s.end(); process.exit(0); });
+                const falha = () => { s.destroy(); if (Date.now() > fim) process.exit(1); setTimeout(tenta, 2000); };
+                s.on("error", falha); s.on("timeout", falha);
+              })();
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: migrate
+          image: orbit-migrator
+          env:
+            - {name: NODE_ENV, value: production}
+            - {name: ORBIT_DEPLOYMENT, value: production}
+            - {name: APP_DATABASE_USER, value: orbit_app}
+            - name: DIRECT_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: orbit-db-app, key: uri}}
+            - name: APP_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: APP_DATABASE_PASSWORD}}
+            - name: WORKER_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: WORKER_DATABASE_PASSWORD}}
+            - name: DOCUMENTS_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: DOCUMENTS_DATABASE_PASSWORD}}
+            - name: BACKUP_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: BACKUP_DATABASE_PASSWORD}}
+            - name: STRIPE_PRICE_ESSENTIAL_MONTHLY
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ESSENTIAL_MONTHLY, optional: true}}
+            - name: STRIPE_PRICE_ESSENTIAL_SEMIANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ESSENTIAL_SEMIANNUAL, optional: true}}
+            - name: STRIPE_PRICE_ESSENTIAL_ANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ESSENTIAL_ANNUAL, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_MONTHLY
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_MONTHLY, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_SEMIANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_SEMIANNUAL, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_ANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_ANNUAL, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_MONTHLY
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_MONTHLY, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_SEMIANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_SEMIANNUAL, optional: true}}
+            - name: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_ANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_PROFESSIONAL_INTELLIGENCE_ANNUAL, optional: true}}
+            - name: STRIPE_PRICE_ENTERPRISE_UNLIMITED_MONTHLY
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ENTERPRISE_UNLIMITED_MONTHLY, optional: true}}
+            - name: STRIPE_PRICE_ENTERPRISE_UNLIMITED_SEMIANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ENTERPRISE_UNLIMITED_SEMIANNUAL, optional: true}}
+            - name: STRIPE_PRICE_ENTERPRISE_UNLIMITED_ANNUAL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: STRIPE_PRICE_ENTERPRISE_UNLIMITED_ANNUAL, optional: true}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

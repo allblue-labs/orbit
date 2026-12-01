@@ -1,0 +1,81 @@
+# Migração do Nexus (um Job por release), com a credencial do dono
+# (nexus_admin, Secret nexus-db-app do CloudNativePG). Equivale ao
+# deploy/staging/migrate.sh: aplica as migrações e retira do runtime
+# qualquer acesso ao histórico delas.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nexus-migrate-RELEASE_TAG
+  namespace: nexus
+  labels: {app.kubernetes.io/name: nexus-migrate, app.kubernetes.io/part-of: nexus}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: nexus-migrate, app.kubernetes.io/part-of: nexus}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      # A política de rede do k3s pode levar alguns segundos para liberar um
+      # pod recém-criado; sem esta espera a primeira conexão é recusada.
+      initContainers:
+        - name: espera-banco
+          image: nexus-migrator
+          command:
+            - node
+            - -e
+            - |
+              const net = require("node:net");
+              const fim = Date.now() + 120000;
+              (function tenta() {
+                const s = net.connect(5432, "nexus-db-rw");
+                s.setTimeout(3000);
+                s.on("connect", () => { s.end(); process.exit(0); });
+                const falha = () => { s.destroy(); if (Date.now() > fim) process.exit(1); setTimeout(tenta, 2000); };
+                s.on("error", falha); s.on("timeout", falha);
+              })();
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: migrate
+          image: nexus-migrator
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              prisma migrate deploy --config prisma.config.ts
+              node -e '
+                const { PrismaClient } = require("@prisma/client");
+                const prisma = new PrismaClient();
+                prisma.$executeRawUnsafe("REVOKE ALL ON TABLE public._prisma_migrations FROM nexus_app")
+                  .finally(() => prisma.$disconnect())
+                  .catch(() => { console.error("Falha ao restringir metadados de migração"); process.exit(1); });
+              '
+          env:
+            - {name: NODE_ENV, value: production}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: nexus-db-app, key: uri}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

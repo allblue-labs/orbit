@@ -1,0 +1,90 @@
+# Configuração NÃO secreta do Orbit em produção (portal-orbit.com.br).
+# Equivale aos valores padrão do docker-compose.yml de produção.
+# Segredos ficam nos Secrets: orbit-app-internal, orbit-trusted-proxy,
+# orbit-redis, orbit-corporate-admin, orbit-db-* (gerados no cluster) e
+# orbit-external (credenciais de serviços externos).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orbit-config
+  namespace: orbit
+data:
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: "5001"
+  ORBIT_DEPLOYMENT: production
+  DATABASE_ENFORCE_RESTRICTED_ROLE: "true"
+  DATABASE_TRANSACTION_MAX_WAIT_MS: "10000"
+  DATABASE_TRANSACTION_TIMEOUT_MS: "20000"
+  FRONTEND_ORIGIN: https://portal-orbit.com.br
+  IDENTITY_PUBLIC_WEB_URL: https://portal-orbit.com.br
+  BILLING_CHECKOUT_SUCCESS_URL: https://portal-orbit.com.br/configuracoes?secao=assinatura&assinatura=sucesso
+  BILLING_CHECKOUT_CANCEL_URL: https://portal-orbit.com.br/configuracoes?secao=assinatura
+  BILLING_PORTAL_RETURN_URL: https://portal-orbit.com.br/configuracoes?secao=assinatura
+  BILLING_EVENTS_WORKER_ENABLED: "true"
+  BILLING_EVENTS_POLL_INTERVAL_MS: "2000"
+  ACCOUNT_EMAIL_DELIVERY_ENABLED: "true"
+  CUSTOMER_PORTAL_ENABLED: "true"
+  AUTH_RATE_LIMIT_MAX: "20"
+  AUTH_RATE_LIMIT_ORIGIN_MAX: "120"
+  AUTH_RATE_LIMIT_WINDOW_MS: "60000"
+  JWT_AUDIENCE: orbit
+  JWT_ISSUER: orbit-api
+  ENCRYPTION_KEY_VERSION: "1"
+  LOG_CLIENT_ERRORS: "false"
+  DOCUMENT_EXPORTS_PENDING_PER_ORG: "20"
+  JOBS_POLL_INTERVAL_MS: "2000"
+  JOBS_PDF_CONCURRENCY: "2"
+  JOBS_PDF_PER_ORG: "2"
+  JOBS_COMMS_CONCURRENCY: "8"
+  JOBS_COMMS_PER_ORG: "4"
+  JOBS_CORE_CONCURRENCY: "2"
+  JOBS_CORE_PER_ORG: "1"
+  JOBS_FISCAL_CONCURRENCY: "1"
+  JOBS_AI_CONCURRENCY: "2"
+  JOBS_AI_RATE_ORG: "10"
+  JOBS_AI_RATE_GLOBAL: "60"
+  STORAGE_PROVIDER: R2
+  STORAGE_PUBLIC_API_URL: https://portal-orbit.com.br/api/v1
+  STORAGE_SIGNED_URL_TTL_SECONDS: "300"
+  R2_LEGACY_PRIVATE_BUCKETS: orbit-artifacts,documents
+  REDIS_HOTPATH_HOST: redis-hotpath
+  REDIS_HOTPATH_TIMEOUT_MS: "150"
+  REDIS_HOTPATH_TENANT_RATE_MAX: "1800"
+  REDIS_HOTPATH_USER_RATE_MAX: "240"
+  OUTBOUND_AI_ORIGINS: https://api.openai.com
+  OUTBOUND_AI_PRIVATE_ROUTES: "[]"
+  OUTBOUND_WEB_PUSH_ORIGINS: https://fcm.googleapis.com,https://updates.push.services.mozilla.com,https://web.push.apple.com
+  VAPID_SUBJECT: mailto:contato@allblue-labs.com
+  SENTRY_ENVIRONMENT: production
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orbit-frontend-config
+  namespace: orbit
+data:
+  NODE_ENV: production
+  PORT: "3000"
+  HOSTNAME: 0.0.0.0
+  NEXT_TELEMETRY_DISABLED: "1"
+  ORBIT_API_URL: http://api:5001/api/v1
+  FRONTEND_ORIGIN: https://portal-orbit.com.br
+  AUTH_COOKIE_SECURE: "true"
+  ALLOW_INSECURE_LOCAL_COOKIES: "false"
+  SENTRY_ENVIRONMENT: production
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orbit-pgbouncer-config
+  namespace: orbit
+data:
+  POSTGRES_DB: orbit
+  PGBOUNCER_DB_HOST: orbit-db-rw
+  PGBOUNCER_DB_PORT: "5432"
+  PGBOUNCER_MAX_CLIENT_CONN: "300"
+  PGBOUNCER_DEFAULT_POOL_SIZE: "16"
+  PGBOUNCER_RESERVE_POOL_SIZE: "4"
+  PGBOUNCER_MAX_DB_CONNECTIONS: "40"
+  PGBOUNCER_QUERY_WAIT_TIMEOUT: "5"
