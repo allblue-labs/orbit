@@ -112,7 +112,7 @@ Copiar o exemplo `config/production.example.json` para o arquivo local
 
 ```json
 {
-  "ORBIT_API_URL": "https://orbit.allblue-labs.com/api/v1",
+  "ORBIT_API_URL": "https://portal-orbit.com.br/api/v1",
   "ORBIT_FLAVOR": "production",
   "ORBIT_FIREBASE_PROJECT_ID": "substituir-pelo-projeto-correto"
 }

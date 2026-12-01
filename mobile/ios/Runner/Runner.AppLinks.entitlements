@@ -4,6 +4,7 @@
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
+		<string>applinks:portal-orbit.com.br</string>
 		<string>applinks:orbit.allblue-labs.com</string>
 	</array>
 </dict>

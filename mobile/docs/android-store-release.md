@@ -1,5 +1,9 @@
 # Primeira publicação Android
 
+> Para gerar os artefatos das lojas use `make build-store` (veja
+> [store-release.md](store-release.md)): produção em `portal-orbit.com.br`,
+> somente a partir da `main`.
+
 O pacote cadastrado no Google Play é `com.allbluelabs.orbit`. O `applicationId`, o `namespace` e os pacotes Kotlin da Activity e do serviço de notificações usam esse mesmo identificador. Ao configurar o Android no Firebase, use também esse pacote no `google-services.json`. A chave de upload local assina o AAB; a Assinatura de apps do Google Play mantém a chave que assina os APKs entregues aos usuários.
 
 ## 1. Criar a chave de upload
@@ -45,7 +49,7 @@ O comando usa release, remoção de código não utilizado, ofuscação Dart e s
 
 1. Crie o app no Console, com nome Orbit e idioma português do Brasil.
 2. Crie uma versão em **Teste interno** e envie o AAB assinado. Para um app novo, use a chave de assinatura gerenciada pelo Google Play; a chave local continua sendo a chave de upload. Confira os certificados na área de Assinatura de apps do Google Play. Os nomes dos menus podem variar com a interface da conta.
-3. Em **Monitorar e melhorar → Políticas e programas → Conteúdo do app → Política de Privacidade**, informe `https://orbit.allblue-labs.com/legal/privacidade`. Abra essa página em uma janela anônima antes de salvar: ela deve mostrar o documento HTML completo sem login. A rota já existe na web; sua disponibilidade depende do deploy.
+3. Em **Monitorar e melhorar → Políticas e programas → Conteúdo do app → Política de Privacidade**, informe `https://portal-orbit.com.br/legal/privacidade`. Abra essa página em uma janela anônima antes de salvar: ela deve mostrar o documento HTML completo sem login. A rota já existe na web; sua disponibilidade depende do deploy.
 4. Preencha as demais declarações de Conteúdo do app e Segurança dos dados conforme as práticas reais do produto. A remoção de permissões amplas de fotos não significa que o app não coleta evidências enviadas pelo usuário.
 5. Adicione testadores e valide o app instalado pelo Google Play antes da publicação em produção. A primeira publicação pode exigir etapas adicionais conforme o tipo e a situação da conta; siga as tarefas mostradas no painel.
 

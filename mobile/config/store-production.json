@@ -1,0 +1,5 @@
+{
+  "ORBIT_API_URL": "https://portal-orbit.com.br/api/v1",
+  "ORBIT_FLAVOR": "production",
+  "ORBIT_FIREBASE_PROJECT_ID": "allblue-service-push"
+}
