@@ -11,6 +11,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/app/session_runtime.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/features/equipment/application/equipment_qr_link.dart'
+    show orbitWebHost;
 import 'package:orbit_operator/core/contracts/session_contracts.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/connectivity_monitor.dart';
@@ -256,7 +258,7 @@ void main() {
     fakeEquipment(token, requests);
     auth.out();
     tester.platformDispatcher.defaultRouteNameTestValue =
-        'https://orbit.allblue-labs.com/q/$token';
+        'https://$orbitWebHost/q/$token';
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -318,9 +320,7 @@ void main() {
     expect(find.byType(EquipmentDetailsScreen), findsOneWidget);
     expect(requests, hasLength(1));
 
-    await tester.binding.handlePushRoute(
-      'https://orbit.allblue-labs.com/q/$token',
-    );
+    await tester.binding.handlePushRoute('https://$orbitWebHost/q/$token');
     await tester.pumpAndSettle();
     expect(requests, hasLength(1));
     await tester.tap(find.byType(BackButton));

@@ -1,5 +1,5 @@
 {
-  "ORBIT_API_URL": "https://api.staging.invalid/api/v1",
+  "ORBIT_API_URL": "https://orbit.allblue-labs.com/api/v1",
   "ORBIT_FLAVOR": "staging",
-  "ORBIT_FIREBASE_PROJECT_ID": "replace-with-firebase-staging-project"
+  "ORBIT_FIREBASE_PROJECT_ID": "allblue-service-push"
 }

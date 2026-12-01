@@ -50,15 +50,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true"/>
+            <!-- Etiquetas de equipamento: produção (portal-orbit.com.br) e
+                 staging local (orbit.allblue-labs.com). O Android só verifica
+                 o domínio que publica /.well-known/assetlinks.json com o
+                 certificado deste app; o app ainda aceita só o domínio do
+                 próprio ambiente (equipment_qr_link.dart). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="http"/>
-                <data
-                    android:scheme="https"
-                    android:host="orbit.allblue-labs.com"
-                    android:pathPrefix="/q/"/>
+                <data android:scheme="https"/>
+                <data android:host="portal-orbit.com.br"/>
+                <data android:host="orbit.allblue-labs.com"/>
+                <data android:pathPrefix="/q/"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
