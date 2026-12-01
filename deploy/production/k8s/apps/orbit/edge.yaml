@@ -105,6 +105,16 @@ data:
       # Sonda interna do kubelet (não passa pelo Traefik).
       location = /__edge/ready { access_log off; return 204; }
 
+      # Associação dos apps às etiquetas de QR (App Links / Universal Links):
+      # únicos caminhos ocultos publicados; o resto continua com 404.
+      location = /.well-known/apple-app-site-association {
+        include /etc/nginx/orbit/proxy.inc;
+        proxy_pass http://orbit_web;
+      }
+      location = /.well-known/assetlinks.json {
+        include /etc/nginx/orbit/proxy.inc;
+        proxy_pass http://orbit_web;
+      }
       location ~ /(?:\.[^/]*|node_modules)(?:/|$) { return 404; }
       location = /health/live { return 404; }
       location = /health/ready { return 404; }
