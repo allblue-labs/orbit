@@ -39,10 +39,23 @@
  */
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Pencil, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Pencil, RefreshCw, Trash2 } from "lucide-react";
 
 import { useAction } from "@/actions";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { ContentContainer } from "@/components/layout/page-primitives";
 import { PanelError, PanelLoading } from "@/components/panels";
 import { Badge } from "@/components/ui/badge";
@@ -50,12 +63,16 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEntityAccess } from "@/entities";
-import { useCustomer } from "@/hooks/customers/use-customers";
+import {
+  useCustomer,
+  useDeleteCustomer,
+} from "@/hooks/customers/use-customers";
 
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { ROUTES } from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 import { PRODUCT_CAPABILITY, PRODUCT_FEATURE } from "@/registry/product-access";
+import { customersService } from "@/services/customers.service";
 import type { Customer } from "@/types/customers";
 import { TabBoundary } from "@/workspace";
 import { CustomerFormDialog } from "../customer-form.dialog";
@@ -125,6 +142,8 @@ function WorkspaceBody({
   customer: Customer;
   onRefresh: () => void;
 }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { formatDateTime } = useDateFormatters();
   const session = useSession();
   const { definition } = useEntityAccess("customer");
@@ -144,8 +163,23 @@ function WorkspaceBody({
    * caminhos que só por acidente concordam. Fica a que também traz o rótulo.
    */
   const edit = useAction("customer.update");
+  const remove = useAction("customer.delete");
+  const deleteCustomer = useDeleteCustomer();
   const canManage = edit.allowed;
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const confirmDelete = () => {
+    deleteCustomer.mutate(customer.id, {
+      onSuccess: async () => {
+        router.replace(ROUTES.customers);
+        await queryClient.invalidateQueries();
+        queryClient.removeQueries({
+          queryKey: customersService.keys.detail(customer.id),
+        });
+      },
+    });
+  };
 
   return (
     <ContentContainer size="wide" className="space-y-6">
@@ -181,6 +215,17 @@ function WorkspaceBody({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {remove.allowed ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="size-4" />
+              {remove.label}
+            </Button>
+          ) : null}
           {edit.allowed ? (
             <Button
               variant="outline"
@@ -204,6 +249,40 @@ function WorkspaceBody({
         onOpenChange={setEditOpen}
         editing={customer}
       />
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!deleteCustomer.isPending) setDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{remove.confirm?.title}</AlertDialogTitle>
+            <AlertDialogDescription className="whitespace-pre-line">
+              {remove.confirm?.body}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <MutationError error={deleteCustomer.error} />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteCustomer.isPending}>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90"
+              disabled={deleteCustomer.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDelete();
+              }}
+            >
+              {deleteCustomer.isPending
+                ? "Excluindo..."
+                : remove.confirm?.confirmLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Tabs defaultValue="geral">
         <TabsList>

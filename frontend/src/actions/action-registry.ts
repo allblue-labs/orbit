@@ -553,6 +553,20 @@ const DEFINITIONS: readonly ActionDefinition[] = [
     permission: "customers.update",
     capability: "crm.manage",
   }),
+  define({
+    id: "customer.delete",
+    entity: "customer",
+    label: "Excluir cliente",
+    icon: Trash2,
+    category: "destructive",
+    permission: "customers.delete",
+    capability: "crm.manage",
+    confirm: {
+      title: "Excluir cliente",
+      body: "Tem certeza de que deseja excluir este cliente?\n\nO cliente será removido da interface e deixará de aparecer nos fluxos operacionais do sistema, incluindo seus agendamentos e registros vinculados. Seus dados permanecerão preservados no banco de dados.",
+      confirmLabel: "Confirmar exclusão",
+    },
+  }),
 
   /* ---------------------------------------------------------------- */
   /* Agenda                                                            */

@@ -258,6 +258,12 @@ export function useUpdateCustomer(id: string) {
   );
 }
 
+export function useDeleteCustomer() {
+  return useApiMutation((id: string) => customersService.remove(id), {
+    notify: "Cliente excluído com sucesso",
+  });
+}
+
 /** Escritas de contato refletem no cliente, que devolve `contacts` embutido. */
 function useContactInvalidation(customerId: string) {
   const queryClient = useQueryClient();
