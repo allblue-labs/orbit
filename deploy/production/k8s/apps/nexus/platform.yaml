@@ -1,0 +1,179 @@
+# Entrada, Services, escala e isolamento do Nexus/site (allblue-labs.com).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: allblue-labs
+  namespace: nexus
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`allblue-labs.com`)
+      kind: Rule
+      services: [{name: nexus-edge, port: 8080}]
+  tls:
+    secretName: allblue-labs-com-tls
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: www-para-apex
+  namespace: nexus
+spec:
+  redirectRegex:
+    regex: ^https://www\.allblue-labs\.com/(.*)
+    replacement: https://allblue-labs.com/${1}
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: allblue-labs-www
+  namespace: nexus
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`www.allblue-labs.com`)
+      kind: Rule
+      middlewares: [{name: www-para-apex}]
+      services: [{name: nexus-edge, port: 8080}]
+  tls:
+    secretName: allblue-labs-com-tls
+# Services da aplicação na etapa de infra: a borda resolve "web" na subida.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # "api" é o host do API_INTERNAL_URL do web.
+  name: api
+  namespace: nexus
+spec:
+  selector: {app.kubernetes.io/name: nexus-api}
+  ports: [{name: http, port: 3002, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: nexus
+spec:
+  selector: {app.kubernetes.io/name: nexus-web}
+  ports: [{name: http, port: 3001, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: nexus-web, namespace: nexus}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: nexus-web}
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: nexus-edge, namespace: nexus}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: nexus-edge}
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: nexus-web, namespace: nexus}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: nexus-web}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: nexus-edge, namespace: nexus}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: nexus-edge}}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: nexus, namespace: nexus}
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "20"
+    persistentvolumeclaims: "6"
+    requests.storage: 40Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: nexus-defaults, namespace: nexus}
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 50m, memory: 64Mi}
+      default: {memory: 512Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-ingress, namespace: nexus}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: edge-from-traefik, namespace: nexus}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: nexus-edge}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.42.0.0/24}
+        - ipBlock: {cidr: 10.88.0.1/32}
+      ports: [{port: 8080}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: nexus-web}}}]
+      ports: [{port: 3001}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web-from-edge, namespace: nexus}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: nexus-web}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: nexus-edge}}}]
+      ports: [{port: 3001}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: api-from-web, namespace: nexus}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: nexus-api}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: nexus-web}}}]
+      ports: [{port: 3002}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: nexus-db-access, namespace: nexus}
+spec:
+  podSelector: {matchLabels: {cnpg.io/cluster: nexus-db}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: nexus-api}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: nexus-migrate}}
+        - podSelector: {matchLabels: {cnpg.io/cluster: nexus-db}}
+      ports: [{port: 5432}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}
+      ports: [{port: 8000}, {port: 5432}]

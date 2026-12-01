@@ -1,0 +1,264 @@
+# Processos do Orbit: api, worker, documents (mesma imagem, papéis distintos)
+# e frontend (Next.js). Cada processo recebe só a própria DATABASE_URL; a
+# credencial corporativa e o Redis vão apenas para a API, como no compose.
+# As imagens (orbit-api, orbit-frontend) são trocadas pelos digests da release
+# assinada no deploy (kustomization.yaml gerado por bin/deploy-orbit.sh).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orbit-api
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-api, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: orbit-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-api, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: orbit-api
+          envFrom:
+            - configMapRef: {name: orbit-config}
+            - secretRef: {name: orbit-external}
+            - secretRef: {name: orbit-app-internal}
+            - secretRef: {name: orbit-trusted-proxy}
+            - secretRef: {name: orbit-redis}
+            - secretRef: {name: orbit-corporate-admin}
+            - secretRef: {name: orbit-db-url-api}
+          env:
+            - {name: ORBIT_PROCESS_ROLE, value: api}
+            - {name: DATABASE_POOL_MAX, value: "12"}
+            - {name: REDIS_HOTPATH_ENABLED, value: "true"}
+            - {name: ORBIT_CORPORATE_ADMIN_ENABLED, value: "true"}
+          ports: [{name: http, containerPort: 5001}]
+          startupProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "4", memory: 3Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orbit-worker
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-worker, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app.kubernetes.io/name: orbit-worker}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-worker, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: orbit-api
+          envFrom:
+            - configMapRef: {name: orbit-config}
+            - secretRef: {name: orbit-external}
+            - secretRef: {name: orbit-app-internal}
+            - secretRef: {name: orbit-trusted-proxy}
+            - secretRef: {name: orbit-db-url-worker}
+          env:
+            - {name: ORBIT_PROCESS_ROLE, value: worker}
+            - {name: DATABASE_POOL_MAX, value: "6"}
+            - {name: REDIS_HOTPATH_ENABLED, value: "false"}
+            - {name: ORBIT_CORPORATE_ADMIN_ENABLED, value: "false"}
+            - {name: JOBS_WORKER_ENABLED, value: "true"}
+          startupProbe:
+            exec: {command: [node, dist/src/runtime/worker-health.js]}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec: {command: [node, dist/src/runtime/worker-health.js]}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orbit-documents
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-documents, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app.kubernetes.io/name: orbit-documents}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-documents, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      # Um PDF em andamento tem até 120 s para terminar (fila pdf).
+      terminationGracePeriodSeconds: 150
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: documents
+          image: orbit-api
+          envFrom:
+            - configMapRef: {name: orbit-config}
+            - secretRef: {name: orbit-external}
+            - secretRef: {name: orbit-app-internal}
+            - secretRef: {name: orbit-trusted-proxy}
+            - secretRef: {name: orbit-db-url-documents}
+          env:
+            - {name: ORBIT_PROCESS_ROLE, value: documents}
+            - {name: DATABASE_POOL_MAX, value: "4"}
+            - {name: REDIS_HOTPATH_ENABLED, value: "false"}
+            - {name: ORBIT_CORPORATE_ADMIN_ENABLED, value: "false"}
+            - {name: JOBS_WORKER_ENABLED, value: "true"}
+          startupProbe:
+            exec: {command: [node, dist/src/runtime/worker-health.js]}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec: {command: [node, dist/src/runtime/worker-health.js]}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 250m, memory: 768Mi}
+            limits: {cpu: "1", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orbit-frontend
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-frontend, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: orbit-frontend}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-frontend, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: frontend
+          image: orbit-frontend
+          envFrom:
+            - configMapRef: {name: orbit-frontend-config}
+          env:
+            - name: TRUSTED_PROXY_SECRET
+              valueFrom: {secretKeyRef: {name: orbit-trusted-proxy, key: TRUSTED_PROXY_SECRET}}
+            - name: SENTRY_DSN
+              valueFrom: {secretKeyRef: {name: orbit-external, key: SENTRY_WEB_DSN, optional: true}}
+            - name: ORBIT_MOBILE_PLAY_STORE_URL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: ORBIT_MOBILE_PLAY_STORE_URL, optional: true}}
+            - name: ORBIT_MOBILE_APP_STORE_URL
+              valueFrom: {secretKeyRef: {name: orbit-external, key: ORBIT_MOBILE_APP_STORE_URL, optional: true}}
+            - name: ORBIT_ANDROID_APP_LINK_SHA256
+              valueFrom: {secretKeyRef: {name: orbit-external, key: ORBIT_ANDROID_APP_LINK_SHA256, optional: true}}
+            - name: ORBIT_IOS_APP_LINK_IDENTIFIER
+              valueFrom: {secretKeyRef: {name: orbit-external, key: ORBIT_IOS_APP_LINK_IDENTIFIER, optional: true}}
+          ports: [{name: http, containerPort: 3000}]
+          startupProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: next-cache, mountPath: /app/.next/cache}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
+        - name: next-cache
+          emptyDir: {sizeLimit: 256Mi}

@@ -1,0 +1,139 @@
+# Camada de dados do Orbit: Redis do caminho rápido (só memória) e PgBouncer
+# (pool em modo transaction na frente do orbit-db). Mesmo endurecimento do
+# docker-compose de produção.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-hotpath
+  namespace: orbit
+  labels: {app.kubernetes.io/name: redis-hotpath, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: redis-hotpath}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: redis-hotpath, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.4-alpine@sha256:ff72f74e4f471df79ed920aa8bbc35efe72ff8a1f8acdc50aad5dbb9b14a4034
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              case "$REDIS_HOTPATH_PASSWORD" in
+                *[!a-fA-F0-9]*) exit 1 ;;
+              esac
+              test "${#REDIS_HOTPATH_PASSWORD}" -ge 32
+              test "${#REDIS_HOTPATH_PASSWORD}" -le 128
+              printf '%s\n' 'protected-mode yes' 'save ""' 'appendonly no' 'maxmemory 128mb' 'maxmemory-policy allkeys-lru' "requirepass $REDIS_HOTPATH_PASSWORD" | exec redis-server -
+          env:
+            - name: REDIS_HOTPATH_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-redis, key: REDIS_HOTPATH_PASSWORD}}
+          ports: [{name: redis, containerPort: 6379}]
+          readinessProbe:
+            exec: {command: [/bin/sh, -c, 'REDISCLI_AUTH="$REDIS_HOTPATH_PASSWORD" redis-cli -e ping']}
+            periodSeconds: 15
+            timeoutSeconds: 2
+          livenessProbe:
+            exec: {command: [/bin/sh, -c, 'REDISCLI_AUTH="$REDIS_HOTPATH_PASSWORD" redis-cli -e ping']}
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes:
+        - name: data
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-hotpath
+  namespace: orbit
+spec:
+  selector: {app.kubernetes.io/name: redis-hotpath}
+  ports: [{name: redis, port: 6379, targetPort: redis}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pgbouncer
+  namespace: orbit
+  labels: {app.kubernetes.io/name: pgbouncer, app.kubernetes.io/part-of: orbit}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: pgbouncer}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: pgbouncer, app.kubernetes.io/part-of: orbit}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: pgbouncer
+          image: orbit-pgbouncer
+          envFrom:
+            - configMapRef: {name: orbit-pgbouncer-config}
+          env:
+            - name: APP_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: APP_DATABASE_PASSWORD}}
+            - name: WORKER_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: WORKER_DATABASE_PASSWORD}}
+            - name: DOCUMENTS_DATABASE_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: DOCUMENTS_DATABASE_PASSWORD}}
+            - name: PGBOUNCER_STATS_PASSWORD
+              valueFrom: {secretKeyRef: {name: orbit-db-roles, key: PGBOUNCER_STATS_PASSWORD}}
+          ports: [{name: pgbouncer, containerPort: 6432}]
+          readinessProbe:
+            exec: {command: [/usr/local/bin/orbit-pgbouncer, healthcheck]}
+            periodSeconds: 10
+            timeoutSeconds: 4
+          livenessProbe:
+            exec: {command: [/usr/local/bin/orbit-pgbouncer, healthcheck]}
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: "1", memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: run, mountPath: /run/pgbouncer}]
+      volumes:
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # O nome "pgbouncer" é exigido: release-environment.ts só aceita
+  # DATABASE_URL com host pgbouncer e porta 6432.
+  name: pgbouncer
+  namespace: orbit
+spec:
+  selector: {app.kubernetes.io/name: pgbouncer}
+  ports: [{name: pgbouncer, port: 6432, targetPort: pgbouncer}]

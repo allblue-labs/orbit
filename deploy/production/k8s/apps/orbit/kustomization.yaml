@@ -1,0 +1,13 @@
+# Base do Orbit em produção. Não aplique direto: bin/deploy-orbit.sh copia esta
+# base, fixa as imagens nos digests da release assinada e aplica em etapas
+# (infra → migração → aplicação).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - certificate.yaml
+  - database.yaml
+  - config.yaml
+  - data.yaml
+  - services.yaml
+  - edge.yaml
+  - platform.yaml
