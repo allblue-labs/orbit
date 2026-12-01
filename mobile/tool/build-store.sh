@@ -74,9 +74,17 @@ XC
         --export-method app-store
     cp build/ios/ipa/*.ipa "$saida/Orbit-$versao.ipa"
     ditto -c -k --keepParent build/ios/archive/Runner.xcarchive "$saida/Runner-$versao.xcarchive.zip"
-    aps=$(codesign -d --entitlements :- "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app" 2>/dev/null \
-        | plutil -extract aps-environment raw -o - - 2>/dev/null || true)
-    [[ $aps == production ]] || { echo "Entitlement aps-environment=$aps; esperado production." >&2; exit 1; }
+    # Confere o app DENTRO do IPA: o archive é assinado para desenvolvimento e
+    # a exportação para a App Store assina de novo com distribuição/produção.
+    ipa_tmp=$(mktemp -d)
+    unzip -q "$saida/Orbit-$versao.ipa" -d "$ipa_tmp"
+    app=$(ls -d "$ipa_tmp"/Payload/*.app)
+    ent=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+    aps=$(plutil -extract aps-environment raw -o - - <<<"$ent" 2>/dev/null || true)
+    tarefa=$(plutil -extract get-task-allow raw -o - - <<<"$ent" 2>/dev/null || true)
+    rm -rf "$ipa_tmp"
+    [[ $aps == production ]] || { echo "IPA com aps-environment=$aps; esperado production." >&2; exit 1; }
+    [[ $tarefa == false ]] || { echo "IPA com get-task-allow=$tarefa; esperado false (distribuição)." >&2; exit 1; }
     echo "    IPA assinado para distribuição, push em produção."
 fi
 
