@@ -57,7 +57,10 @@ void main() {
       'orbit-operator://equipamento/q/$token',
       '/q/$token',
     ]) {
-      expect(equipmentLinkToken(Uri.parse(link)), token);
+      expect(
+        equipmentLinkToken(Uri.parse(link), webHost: 'orbit.allblue-labs.com'),
+        token,
+      );
     }
   });
 
@@ -72,7 +75,31 @@ void main() {
       '/q/$token/outro',
       '/q/curto',
     ]) {
-      expect(equipmentLinkToken(Uri.parse(link)), isNull, reason: link);
+      expect(
+        equipmentLinkToken(Uri.parse(link), webHost: 'orbit.allblue-labs.com'),
+        isNull,
+        reason: link,
+      );
     }
+  });
+
+  test('cada build só abre etiquetas do domínio do próprio ambiente', () {
+    final producao = 'https://portal-orbit.com.br/q/$token';
+    final staging = 'https://orbit.allblue-labs.com/q/$token';
+    expect(
+      equipmentLinkToken(Uri.parse(producao), webHost: 'portal-orbit.com.br'),
+      token,
+    );
+    expect(
+      equipmentLinkToken(Uri.parse(staging), webHost: 'portal-orbit.com.br'),
+      isNull,
+    );
+    expect(
+      equipmentLinkToken(
+        Uri.parse(producao),
+        webHost: 'orbit.allblue-labs.com',
+      ),
+      isNull,
+    );
   });
 }

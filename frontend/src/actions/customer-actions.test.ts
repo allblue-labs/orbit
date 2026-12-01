@@ -18,6 +18,7 @@ const session = (permissions: string[], capabilities: string[]) => ({
 
 const create = resolveAction("customer.create");
 const update = resolveAction("customer.update");
+const remove = resolveAction("customer.delete");
 
 describe("customer.create", () => {
   it("exige o mesmo par que o controlador: customers.create e crm.manage", () => {
@@ -51,7 +52,22 @@ describe("customer.create", () => {
 describe("customer.update", () => {
   it("exige customers.update, e não a de cadastro", () => {
     expect(update.permission).toBe("customers.update");
-    expect(allowsAccess(update, session(["customers.create"], ["crm.manage"])))
-      .toBe(false);
+    expect(
+      allowsAccess(update, session(["customers.create"], ["crm.manage"])),
+    ).toBe(false);
+  });
+});
+
+describe("customer.delete", () => {
+  it("exige a permissão de exclusão e a capability de gerenciamento", () => {
+    expect(remove.permission).toBe("customers.delete");
+    expect(remove.capability).toBe("crm.manage");
+    expect(remove.destructive).toBe(true);
+    expect(remove.confirm?.confirmLabel).toBe("Confirmar exclusão");
+  });
+
+  it("não é oferecida quando falta a permissão ou a capability", () => {
+    expect(allowsAccess(remove, session([], ["crm.manage"]))).toBe(false);
+    expect(allowsAccess(remove, session(["customers.delete"], []))).toBe(false);
   });
 });
