@@ -1,0 +1,151 @@
+# Processos do Nexus/site: api (NestJS, porta 3002) e web (Next.js, 3001).
+# Só a borda fala com o web; só o web fala com a api (API_INTERNAL_URL).
+# Imagens nexus-api / nexus-web são trocadas pelos digests assinados no deploy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  # Logos de clientes e produtos enviados pelo painel.
+  name: nexus-public-storage
+  namespace: nexus
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-api
+  namespace: nexus
+  labels: {app.kubernetes.io/name: nexus-api, app.kubernetes.io/part-of: nexus}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: nexus-api}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: nexus-api, app.kubernetes.io/part-of: nexus}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: nexus-api
+          envFrom:
+            - secretRef: {name: nexus-app-internal}
+          env:
+            - {name: NODE_ENV, value: production}
+            - {name: API_PORT, value: "3002"}
+            - name: NEXUS_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: nexus-db-runtime, key: password}}
+            - name: DATABASE_URL
+              value: postgresql://nexus_app:$(NEXUS_DB_PASSWORD)@nexus-db-rw:5432/allblue_nexus?schema=public&connection_limit=10&pool_timeout=10
+            - {name: WEB_ORIGIN, value: https://allblue-labs.com}
+            - {name: SESSION_COOKIE_SECURE, value: "true"}
+            - {name: ORBIT_ADMIN_ENABLED, value: "true"}
+            - {name: ORBIT_ADMIN_ENVIRONMENT, value: production}
+            - {name: ORBIT_ADMIN_BASE_URL, value: https://portal-orbit.com.br}
+            - {name: ORBIT_ADMIN_TIMEOUT_MS, value: "3000"}
+            - {name: ORBIT_ADMIN_RETRIES, value: "1"}
+            - {name: ORBIT_ADMIN_COMMAND_RETENTION_DAYS, value: "30"}
+            - {name: CUSTOMER_LOGO_STORAGE_DIR, value: /var/lib/allblue-nexus/public/customer-logos}
+            - {name: PRODUCT_LOGO_STORAGE_DIR, value: /var/lib/allblue-nexus/public/product-logos}
+          ports: [{name: http, containerPort: 3002}]
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: public, mountPath: /var/lib/allblue-nexus/public}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: public
+          persistentVolumeClaim: {claimName: nexus-public-storage}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-web
+  namespace: nexus
+  labels: {app.kubernetes.io/name: nexus-web, app.kubernetes.io/part-of: nexus}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app.kubernetes.io/name: nexus-web}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: nexus-web, app.kubernetes.io/part-of: nexus}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {allblue.io/tier: core}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: nexus-web
+          env:
+            - {name: NODE_ENV, value: production}
+            - {name: PORT, value: "3001"}
+            - {name: HOSTNAME, value: 0.0.0.0}
+            - {name: API_INTERNAL_URL, value: http://api:3002/api}
+            - {name: NEXT_TELEMETRY_DISABLED, value: "1"}
+          ports: [{name: http, containerPort: 3001}]
+          startupProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: next-cache, mountPath: /workspace/apps/web/.next/cache}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
+        - name: next-cache
+          emptyDir: {sizeLimit: 256Mi}

@@ -1,0 +1,20 @@
+# Services da aplicação ficam na etapa de infra: a borda (nginx) resolve
+# api e frontend na subida e não inicia se os nomes ainda não existirem.
+apiVersion: v1
+kind: Service
+metadata:
+  # "api" é o host que o frontend usa (ORBIT_API_URL=http://api:5001/api/v1).
+  name: api
+  namespace: orbit
+spec:
+  selector: {app.kubernetes.io/name: orbit-api}
+  ports: [{name: http, port: 5001, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: orbit
+spec:
+  selector: {app.kubernetes.io/name: orbit-frontend}
+  ports: [{name: http, port: 3000, targetPort: http}]
