@@ -69,10 +69,14 @@ ORBIT_PUSH_ENABLED = YES
 ORBIT_ALLOW_NO_PUSH = NO
 ORBIT_APNS_ENVIRONMENT = production
 XC
+    # Exportações anteriores (ex.: outro nome de app) ficariam ao lado do IPA novo.
+    rm -rf build/ios/ipa build/ios/archive
     flutter build ipa --release --obfuscate \
         --split-debug-info="$saida/simbolos/ios" --dart-define-from-file="$config" \
         --export-method app-store
-    cp build/ios/ipa/*.ipa "$saida/Orbit-$versao.ipa"
+    ipas=(build/ios/ipa/*.ipa)
+    [[ ${#ipas[@]} -eq 1 && -f ${ipas[0]} ]] || { echo "Esperado um único IPA em build/ios/ipa; encontrado: ${#ipas[@]}." >&2; exit 1; }
+    cp "${ipas[0]}" "$saida/Orbit-$versao.ipa"
     ditto -c -k --keepParent build/ios/archive/Runner.xcarchive "$saida/Runner-$versao.xcarchive.zip"
     # Confere o app DENTRO do IPA: o archive é assinado para desenvolvimento e
     # a exportação para a App Store assina de novo com distribuição/produção.
