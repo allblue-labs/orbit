@@ -42,6 +42,8 @@ describe('Operation responsible and auxiliary technicians (e2e)', () => {
   let unitId: string;
   let ownerId: string;
   let auxiliaryId: string;
+  let legacyAuxiliaryId: string;
+  let technicianId: string;
   let foreignTechnicianId: string;
 
   const api = () => request(app.getHttpServer());
@@ -98,46 +100,42 @@ describe('Operation responsible and auxiliary technicians (e2e)', () => {
       where: { organizationId, key: 'FIELD_TECHNICIAN' },
       select: { id: true },
     });
-    auxiliaryId = generateUuidV7();
-    const auxiliaryEmail = `aux.${randomUUID()}@orbit.local`;
-    await prisma.user.create({
-      data: {
-        id: auxiliaryId,
-        email: auxiliaryEmail,
-        normalizedEmail: auxiliaryEmail,
-        firstName: 'Pedro',
-        lastName: 'Auxiliar',
-        displayName: 'Pedro Auxiliar',
-        status: 'ACTIVE',
-        organizationMemberships: {
-          create: { organizationId, roleId: role.id },
-        },
-        businessUnitMemberships: {
-          create: { organizationId, businessUnitId: unitId, roleId: role.id },
-        },
-      },
+    const assistantRole = await prisma.role.findFirstOrThrow({
+      where: { organizationId, key: 'ASSISTANT_TECHNICIAN' },
+      select: { id: true },
     });
-    await prisma.professionalProfile.createMany({
-      data: [
-        {
-          id: generateUuidV7(),
-          organizationId,
-          userId: ownerId,
-          fieldTechnicianEnabled: true,
+    const createMember = async (roleId: string, name: string) => {
+      const email = `assignment.${randomUUID()}@orbit.local`;
+      const user = await prisma.user.create({
+        data: {
+          email,
+          normalizedEmail: email,
+          firstName: name,
+          lastName: 'Campo',
+          displayName: `${name} Campo`,
+          status: 'ACTIVE',
+          organizationMemberships: { create: { organizationId, roleId } },
+          businessUnitMemberships: {
+            create: { organizationId, businessUnitId: unitId, roleId },
+          },
         },
-        {
-          id: generateUuidV7(),
-          organizationId,
-          userId: auxiliaryId,
-          fieldTechnicianEnabled: true,
-        },
-      ],
-      skipDuplicates: true,
-    });
-    await prisma.professionalProfile.updateMany({
-      where: { organizationId, userId: { in: [ownerId, auxiliaryId] } },
-      data: { fieldTechnicianEnabled: true },
-    });
+      });
+      return user.id;
+    };
+    [auxiliaryId, legacyAuxiliaryId, technicianId] = await Promise.all([
+      createMember(assistantRole.id, 'Auxiliar'),
+      createMember(assistantRole.id, 'Auxiliar com perfil antigo'),
+      createMember(role.id, 'Operacional'),
+    ]);
+    await Promise.all(
+      [ownerId, legacyAuxiliaryId, technicianId].map((userId) =>
+        prisma.professionalProfile.upsert({
+          where: { organizationId_userId: { organizationId, userId } },
+          create: { organizationId, userId, fieldTechnicianEnabled: true },
+          update: { fieldTechnicianEnabled: true },
+        }),
+      ),
+    );
     // Own the foreign fixture: never depend on another test file leaving a tenant behind.
     const foreignEmail = `assignment.foreign.${randomUUID()}@orbit.local`;
     const foreignUser = await prisma.user.create({
@@ -220,57 +218,104 @@ describe('Operation responsible and auxiliary technicians (e2e)', () => {
     await disconnectAdminPrisma();
   });
 
-  it('distinguishes roles, promotes an auxiliary and preserves startedBy', async () => {
+  const operationInput = () => ({
+    businessUnitId: unitId,
+    code: `OS-${randomUUID().slice(0, 12)}`,
+    kind: 'MAINTENANCE',
+    title: 'Atendimento',
+  });
+
+  it('serves separate lists even when an assistant has a legacy field profile', async () => {
+    const candidates = async (path: string) => {
+      const response = await auth(api().get(`/api/v1/workforce/${path}`))
+        .query({ businessUnitId: unitId })
+        .expect(200);
+      return (response.body as Envelope<{ id: string }[]>).data.map(
+        ({ id }) => id,
+      );
+    };
+
+    expect(await candidates('field-technicians')).toEqual(
+      expect.arrayContaining([ownerId, technicianId]),
+    );
+    expect(await candidates('field-technicians')).not.toContain(
+      legacyAuxiliaryId,
+    );
+    expect((await candidates('field-assistants')).sort()).toEqual(
+      [auxiliaryId, legacyAuxiliaryId].sort(),
+    );
+  });
+
+  it('creates and edits the team, retaining the original startedBy', async () => {
     const created = await auth(api().post('/api/v1/operations'))
       .send({
-        businessUnitId: unitId,
-        code: `OS-${Date.now()}`,
-        kind: 'MAINTENANCE',
-        title: 'Atendimento',
+        ...operationInput(),
         responsibleFieldTechnicianId: ownerId,
         auxiliaryTechnicianIds: [auxiliaryId],
       })
       .expect(201);
-    const operation = (
-      created.body as Envelope<{
-        id: string;
-        responsibleFieldTechnicianId: string;
-        auxiliaryTechnicians: { userId: string }[];
-      }>
-    ).data;
+    type Team = {
+      id: string;
+      responsibleFieldTechnicianId: string;
+      auxiliaryTechnicians: { userId: string }[];
+      startedBy: { id: string };
+    };
+    const operation = (created.body as Envelope<Team>).data;
     expect(operation.responsibleFieldTechnicianId).toBe(ownerId);
     expect(operation.auxiliaryTechnicians.map((item) => item.userId)).toEqual([
       auxiliaryId,
     ]);
 
-    await auth(api().patch(`/api/v1/operations/${operation.id}/status`))
+    const path = `/api/v1/operations/${operation.id}`;
+    await auth(api().patch(`${path}/status`))
       .send({ status: 'IN_PROGRESS' })
       .expect(200);
-    const replaced = await auth(
-      api().patch(
-        `/api/v1/operations/${operation.id}/responsible-field-technician`,
-      ),
-    )
-      .send({ userId: auxiliaryId })
+    await auth(api().patch(`${path}/responsible-field-technician`))
+      .send({ userId: technicianId })
       .expect(200);
-    const result = (
-      replaced.body as Envelope<{
-        responsibleFieldTechnicianId: string;
-        auxiliaryTechnicians: unknown[];
-        startedBy: { id: string };
-      }>
-    ).data;
-    expect(result.responsibleFieldTechnicianId).toBe(auxiliaryId);
-    expect(result.auxiliaryTechnicians).toHaveLength(0);
+    await auth(api().delete(`${path}/auxiliary-technicians/${auxiliaryId}`))
+      .expect(204);
+    await auth(api().post(`${path}/auxiliary-technicians`))
+      .send({ userId: auxiliaryId })
+      .expect(201);
+    const added = await auth(api().post(`${path}/assignments`))
+      .send({ userId: legacyAuxiliaryId })
+      .expect(201);
+    const result = (added.body as Envelope<Team>).data;
+    expect(result.responsibleFieldTechnicianId).toBe(technicianId);
+    expect(result.auxiliaryTechnicians.map((item) => item.userId)).toEqual([
+      auxiliaryId,
+      legacyAuxiliaryId,
+    ]);
     expect(result.startedBy.id).toBe(ownerId);
-    const audit = await prisma.auditLog.findFirst({
-      where: {
-        organizationId,
-        entityId: operation.id,
-        action: 'operation.responsible.changed',
-      },
-    });
-    expect(audit).not.toBeNull();
+  });
+
+  it('rejects exchanging roles in both creation and editing', async () => {
+    const input = operationInput();
+    await auth(api().post('/api/v1/operations'))
+      .send({
+        ...input,
+        responsibleFieldTechnicianId: legacyAuxiliaryId,
+      })
+      .expect(400);
+    await auth(api().post('/api/v1/operations'))
+      .send({
+        ...input,
+        responsibleFieldTechnicianId: technicianId,
+        auxiliaryTechnicianIds: [ownerId],
+      })
+      .expect(400);
+
+    const { body } = await auth(api().post('/api/v1/operations'))
+      .send({ ...input, responsibleFieldTechnicianId: technicianId })
+      .expect(201);
+    const { id } = (body as Envelope<{ id: string }>).data;
+    await auth(api().patch(`/api/v1/operations/${id}/responsible-field-technician`))
+      .send({ userId: legacyAuxiliaryId })
+      .expect(400);
+    await auth(api().post(`/api/v1/operations/${id}/auxiliary-technicians`))
+      .send({ userId: ownerId })
+      .expect(400);
   });
 
   it('fails closed for a cross-tenant technician', async () => {

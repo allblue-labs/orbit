@@ -6,7 +6,7 @@
  * ## A elegibilidade não é calculada aqui
  *
  * `GET /workforce/field-technicians` e
- * `GET /workforce/eligible-technical-responsibles` já devolvem só quem pode:
+ * `GET /workforce/eligible-technical-responsibles` devolvem quem pode exercer o papel:
  * perfil ativo, papel habilitado, usuário ativo na organização e atuando na
  * unidade do atendimento. A tela mostra o que voltou.
  *
@@ -14,12 +14,8 @@
  * — e a metade que falta é justamente a que muda: vínculo de unidade, perfil
  * desativado ontem, papel removido hoje.
  *
- * ## Dois seletores, não um com parâmetro
- *
- * Técnico em Campo e Responsável Técnico são consultas diferentes no backend
- * porque são perguntas diferentes. Um seletor único com uma prop `role`
- * convidaria a reutilizar a resposta de um no outro, que é exatamente o erro
- * que o domínio separa.
+ * O seletor de auxiliares usa a lista de membros da unidade com o papel e o
+ * acesso adequados ao aplicativo de campo.
  */
 import { useMemo, useState } from "react";
 
@@ -39,6 +35,7 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/feedback/states";
 import {
+  useFieldAssistants,
   useFieldTechnicians,
   useTechnicalResponsibles,
 } from "@/hooks/workforce/use-workforce";
@@ -78,11 +75,13 @@ function ProfessionalPicker({
   disabled,
   onSelect,
   children,
+  showCredentials = true,
 }: Omit<SelectorProps, "businessUnitId"> & {
   candidates: readonly EligibleProfessional[] | undefined;
   isPending: boolean;
   error: ApiError | null;
   onRetry: () => void;
+  showCredentials?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -138,14 +137,16 @@ function ProfessionalPicker({
                         className="flex-col items-start gap-1"
                       >
                         <span className="font-medium">{candidate.name}</span>
-                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <ProfessionalCredentialSummary
-                            credential={candidate.professionalCredential}
-                          />
-                          <ProfessionalSignatureStatus
-                            available={candidate.signatureAvailable}
-                          />
-                        </span>
+                        {showCredentials && (
+                          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <ProfessionalCredentialSummary
+                              credential={candidate.professionalCredential}
+                            />
+                            <ProfessionalSignatureStatus
+                              available={candidate.signatureAvailable}
+                            />
+                          </span>
+                        )}
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -174,6 +175,27 @@ export function FieldTechnicianSelector({
       isPending={query.isPending}
       error={query.error}
       onRetry={() => void query.refetch()}
+    />
+  );
+}
+
+/** Escolhe quem acompanha o atendimento. */
+export function FieldAssistantSelector({
+  businessUnitId,
+  ...props
+}: SelectorProps) {
+  const query = useFieldAssistants(
+    businessUnitId ? { businessUnitId } : undefined,
+  );
+  return (
+    <ProfessionalPicker
+      {...props}
+      candidates={query.data}
+      isPending={query.isPending}
+      error={query.error}
+      onRetry={() => void query.refetch()}
+      placeholder="Buscar auxiliar técnico…"
+      showCredentials={false}
     />
   );
 }

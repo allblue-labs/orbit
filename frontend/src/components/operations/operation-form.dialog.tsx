@@ -75,7 +75,10 @@ import {
 } from "@/types/operations";
 import { operationKindLabel, operationPriorityLabel } from "./operation-badges";
 import { comandosDeAtribuicao } from "./operation-assignment-commands";
-import { TechnicianAssignment } from "./technician-assignment";
+import {
+  TECHNICIAN_REQUIRED_FOR_AUXILIARIES,
+  TechnicianAssignment,
+} from "./technician-assignment";
 import { OperationAddressField } from "./operation-address.field";
 import { OperationChecklistField } from "./operation-checklist.field";
 import { OperationEquipmentField } from "./operation-equipment.field";
@@ -212,12 +215,11 @@ function OperationForm({
    * erro da mutação. O que não acontece é fechar a tela com a equipe pela metade: o
    * `await` garante que o fechamento venha depois da última chamada.
    */
-  const aplicarEquipe = async () => {
-    if (!editing) return;
+  const aplicarEquipe = async (current: OperationListItem) => {
     const comandos = comandosDeAtribuicao(
       {
-        responsavel: editing.responsibleFieldTechnicianId ?? "",
-        auxiliares: (editing.auxiliaryTechnicians ?? []).map(
+        responsavel: current.responsibleFieldTechnicianId ?? "",
+        auxiliares: (current.auxiliaryTechnicians ?? []).map(
           (item) => item.userId,
         ),
       },
@@ -274,11 +276,20 @@ function OperationForm({
             "Remova os checklists indisponíveis e escolha os modelos atuais do catálogo.",
           ]
         : [];
+  const needsTechnician =
+    !form.responsibleId &&
+    form.auxiliaryIds.some(
+      (id) => !editing?.auxiliaryTechnicians?.some((item) => item.userId === id),
+    );
   const issues = [
+    ...(needsTechnician && (editing || step >= 2)
+      ? [TECHNICIAN_REQUIRED_FOR_AUXILIARIES]
+      : []),
     ...operationStepIssues(editing ? 4 : step, form, timeZone),
     ...(step >= 3 ? checklistIssues : []),
   ];
   const valid =
+    !needsTechnician &&
     operationStepIssues(4, form, timeZone).length === 0 &&
     checklistIssues.length === 0;
   const schedule = useScheduleConfirmation();
@@ -301,8 +312,8 @@ function OperationForm({
        * erro nele não deve desfazer o que o `PATCH` gravou, que é informação boa.
        */
       update.mutate(buildPayload(form, timeZone, "editar"), {
-        onSuccess: () => {
-          void aplicarEquipe()
+        onSuccess: (current) => {
+          void aplicarEquipe(current)
             .then(onClose)
             .catch(() => {
               /* O erro aparece em erroDeEquipe. */
@@ -532,8 +543,7 @@ function OperationForm({
       <div className="sm:col-span-2">
         <TechnicianAssignment
           businessUnitId={form.businessUnitId}
-          /* O que está gravado, para a tela avisar o que não dá para desfazer. */
-          persistedResponsibleId={editing?.responsibleFieldTechnicianId ?? ""}
+          currentAssignment={editing ?? undefined}
           responsibleId={form.responsibleId}
           auxiliaryIds={form.auxiliaryIds}
           onChange={(patch) => edit(patch)}
@@ -895,26 +905,3 @@ function buildPayload(
     amountVisibleInField: form.amountVisibleInField,
   };
 }
-
-/* ------------------------------------------------------------------ */
-/* Atribuição                                                          */
-/* ------------------------------------------------------------------ */
-
-/**
- * O responsável e os auxiliares do atendimento.
- *
- * ## Os dois papéis não são o mesmo com nomes diferentes
- *
- * O **responsável** executa: inicia, responde o checklist, registra
- * evidência, conclui e assina. O **auxiliar** acompanha: no aplicativo de
- * campo ele lê o atendimento e os documentos já emitidos, e não executa nada.
- *
- * Quem garante isso é o servidor, em `MobileFieldOperationService.actions` —
- * a lista de ações permitidas é dele. Este formulário só declara quem é quem.
- *
- * ## Por que uma pessoa não pode ser as duas coisas
- *
- * Estar nas duas listas tornaria a pergunta "esta pessoa pode concluir?"
- * dependente da ordem em que o servidor olhasse as listas. Quem é escolhido
- * como responsável some das opções de auxiliar, e vice-versa.
- */

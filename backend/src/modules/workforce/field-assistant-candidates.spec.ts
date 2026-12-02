@@ -66,14 +66,6 @@ describe('candidatos a auxiliar de campo', () => {
     expect(resultado.map((item) => item.userId)).toEqual(['aux']);
   });
 
-  it('traz também o técnico de campo — ele lê tudo o que o auxiliar lê', async () => {
-    const { resultado } = await consultar([
-      vinculo('aux', auxiliar),
-      vinculo('tec', campo),
-    ]);
-    expect(resultado.map((item) => item.userId)).toEqual(['aux', 'tec']);
-  });
-
   /** Sem o aplicativo de campo não há como acompanhar em campo. */
   it('deixa de fora quem só tem o painel', async () => {
     const { resultado } = await consultar([vinculo('gestor', painel)]);
@@ -119,6 +111,7 @@ describe('candidatos a auxiliar de campo', () => {
       organizationId: 'org',
       status: 'ACTIVE',
       deletedAt: null,
+      role: { key: 'ASSISTANT_TECHNICIAN' },
       user: { status: 'ACTIVE', deletedAt: null },
     });
   });

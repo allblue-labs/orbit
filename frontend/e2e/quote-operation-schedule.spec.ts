@@ -231,6 +231,7 @@ test("wizard de operação também confirma a agenda antes de criar", async ({
   page,
 }) => {
   const writes = await setup(page);
+  await page.clock.setFixedTime(new Date("2026-11-20T12:00:00Z"));
   await page.goto("/operacoes");
   await page
     .getByRole("button", { name: /Nova opera/i })
@@ -240,9 +241,27 @@ test("wizard de operação também confirma a agenda antes de criar", async ({
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
   await dialog.locator("#operation-title").fill("Atendimento agendado");
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
-  await dialog.locator("#operation-start").fill("2026-11-20T13:00");
-  await dialog.locator("#operation-end").fill("2026-11-20T14:00");
+  for (const [field, hour] of [["start", "13"], ["end", "14"]]) {
+    await dialog.locator(`#operation-${field}`).click();
+    await page.locator(`#operation-${field}-hour`).selectOption(hour);
+    await page.locator(`#operation-${field}-minute`).selectOption("00");
+    await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  }
+  await dialog.locator("#operation-auxiliary").click();
+  await expect(
+    page.getByRole("option", { name: "Carlos Operacional" }),
+  ).toHaveCount(0);
+  await page.getByRole("option", { name: "Joana Auxiliar" }).click();
+  await expect(
+    dialog.getByText("Selecione um técnico operacional antes de salvar os auxiliares."),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Continuar", exact: true }),
+  ).toBeDisabled();
   await dialog.locator("#operation-responsible").click();
+  await expect(
+    page.getByRole("option", { name: "Joana Auxiliar" }),
+  ).toHaveCount(0);
   await page.getByRole("option", { name: "Carlos Operacional" }).click();
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
@@ -267,6 +286,7 @@ test("wizard de operação também confirma a agenda antes de criar", async ({
     writes.find((item) => item.path === "/api/orbit/operations")!.body,
   ).toMatchObject({
     title: "Atendimento agendado",
+    auxiliaryTechnicianIds: ["aux"],
     responsibleFieldTechnicianId: "tech",
     scheduledStart: "2026-11-20T16:00:00.000Z",
   });

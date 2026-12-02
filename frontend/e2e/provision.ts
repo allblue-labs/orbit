@@ -118,51 +118,25 @@ export async function provisionOperation(
   return { id: created.id, code: created.code, title };
 }
 
-/**
- * A mesma operação, já com equipe montada pelos comandos reais.
- *
- * O cenário de promoção precisa encontrar um responsável e um auxiliar. Antes
- * ele contava com a equipe que outro teste tivesse deixado na primeira `OS-`
- * da lista — o que amarrava o resultado à ordem de execução. Agora ele monta a
- * equipe que vai usar, pelos mesmos endpoints que a tela usa.
- */
-export async function provisionOperationWithTeam(
-  page: Page,
-  label: string,
-): Promise<ProvisionedOperation & { responsible: string; auxiliary: string }> {
-  const operation = await provisionOperation(page, label);
-
-  const technicians = await json<Array<{ id: string; name: string }>>(
-    await bff(page, "get", "/api/orbit/workforce/field-technicians"),
+export async function provisionAuxiliaryTechnician(page: Page) {
+  const businessUnitId = await activeBusinessUnit(page);
+  const roles = await json<Array<{ id: string; key: string }>>(
+    await bff(page, "get", "/api/orbit/organizations/current/roles"),
   );
-  expect(
-    technicians.length,
-    "o cenário precisa de dois Técnicos em Campo elegíveis",
-  ).toBeGreaterThanOrEqual(2);
-
-  const [first, second] = technicians;
+  const role = roles.find(({ key }) => key === "ASSISTANT_TECHNICIAN");
+  expect(role).toBeDefined();
+  const suffix = scenarioId();
+  const lastName = `Campo ${suffix}`;
   await json(
-    await bff(
-      page,
-      "patch",
-      `/api/orbit/operations/${operation.id}/responsible-field-technician`,
-      { userId: first.id },
-    ),
+    await bff(page, "post", "/api/orbit/organizations/current/team/members", {
+      email: `auxiliar.${suffix}@orbit.local`,
+      firstName: "Auxiliar",
+      lastName,
+      roleId: role!.id,
+      businessUnitId,
+    }),
   );
-  await json(
-    await bff(
-      page,
-      "post",
-      `/api/orbit/operations/${operation.id}/auxiliary-technicians`,
-      { userId: second.id },
-    ),
-  );
-
-  return {
-    ...operation,
-    responsible: first.name,
-    auxiliary: second.name,
-  };
+  return `Auxiliar ${lastName}`;
 }
 
 /**

@@ -20,7 +20,11 @@
  * no detalhe de cada membro, e é por lá que estes testes o alcançam.
  */
 import { expect, test } from "@playwright/test";
-import { provisionOperation, provisionOperationWithTeam } from "./provision";
+import {
+  operationRow,
+  provisionAuxiliaryTechnician,
+  provisionOperation,
+} from "./provision";
 import { assertClean, login, record, settled } from "./support";
 
 test("o detalhe do membro separa ofício de acesso", async ({ page }) => {
@@ -145,6 +149,7 @@ test("definir responsável e adicionar auxiliares usa os comandos reais", async 
   const recorder = record(page);
   await login(page);
   const operation = await provisionOperation(page, "equipe");
+  const auxiliary = await provisionAuxiliaryTechnician(page);
   await page.goto(`/operacoes/${operation.id}`);
   await settled(page);
 
@@ -155,13 +160,16 @@ test("definir responsável e adicionar auxiliares usa os comandos reais", async 
     .getByRole("button", { name: /Definir responsável|Trocar/ })
     .first()
     .click();
-  await page.getByRole("option", { name: /Ana Campo/ }).click();
-  await expect(team.getByText("Ana Campo")).toBeVisible({ timeout: 20_000 });
+  const technician = page.getByRole("option").first();
+  const technicianName = (await technician.locator("span").first().textContent())!;
+  await technician.click();
+  await expect(team.getByText(technicianName, { exact: true })).toBeVisible();
 
   /** 2 · adiciona um auxiliar */
   await team.getByRole("button", { name: /Adicionar/ }).click();
-  await page.getByRole("option", { name: /Carla Dupla/ }).click();
-  await expect(team.getByText("Carla Dupla")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("option", { name: technicianName })).toHaveCount(0);
+  await page.getByRole("option", { name: auxiliary }).click();
+  await expect(team.getByText(auxiliary)).toBeVisible({ timeout: 20_000 });
 
   /**
    * 3 · quem já está na equipe não é oferecido de novo.
@@ -171,51 +179,39 @@ test("definir responsável e adicionar auxiliares usa os comandos reais", async 
    */
   await team.getByRole("button", { name: /Adicionar/ }).click();
   const remaining = (await page.getByRole("option").allInnerTexts()).join("|");
-  expect(remaining).not.toContain("Ana Campo");
-  expect(remaining).not.toContain("Carla Dupla");
+  expect(remaining).not.toContain(technicianName);
+  expect(remaining).not.toContain(auxiliary);
   await page.keyboard.press("Escape");
 
   assertClean(recorder, "gestão de equipe");
 });
 
-test("promover um auxiliar troca o responsável em um comando", async ({
+test("a edição permite escolher o auxiliar antes do técnico operacional", async ({
   page,
 }) => {
-  const recorder = record(page);
   await login(page);
-  /** A equipe é montada pelo cenário: um responsável e um auxiliar a promover. */
-  const operation = await provisionOperationWithTeam(page, "promover");
+  const operation = await provisionOperation(page, "editar-equipe");
+  const auxiliary = await provisionAuxiliaryTechnician(page);
+  const row = await operationRow(page, operation.code);
+  await row.getByRole("button", { name: /Ações da operação/ }).click();
+  await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Editar ${operation.code}` });
+  await dialog.locator("#operation-auxiliary").click();
+  await page.getByRole("option", { name: auxiliary }).click();
+  const save = dialog.getByRole("button", { name: "Salvar alterações" });
+  await expect(save).toBeDisabled();
+  await dialog.locator("#operation-responsible").click();
+  const technician = page.getByRole("option").filter({ hasNotText: "Definir depois" }).first();
+  const technicianName = (await technician.textContent())!;
+  await technician.click();
+  await save.click();
+  await expect(dialog).toBeHidden();
+
   await page.goto(`/operacoes/${operation.id}`);
-  await settled(page);
-
   const team = page.getByRole("region", { name: "Equipe" });
-  await expect(
-    team.getByRole("button", { name: /Promover/ }).first(),
-  ).toBeVisible();
-
-  await team
-    .getByRole("button", { name: /Promover/ })
-    .first()
-    .click();
-
-  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await expect(dialog).toBeVisible();
-  /** A confirmação diz o efeito, não o nome do comando. */
-  await expect(dialog).toContainText(/responsável pelo atendimento/i);
-  await dialog.getByRole("button", { name: /Promover/ }).click();
-
-  await expect(dialog).toBeHidden({ timeout: 20_000 });
-  await settled(page);
-
-  /**
-   * O invariante é do servidor: quem foi promovido deixa de ser auxiliar. A
-   * tela relê o estado autoritativo e mostra o resultado, sem corrigir nada.
-   */
-  const teamText = await team.innerText();
-  const [, auxiliaryBlock = ""] = teamText.split("auxiliares técnico");
-  expect(auxiliaryBlock).not.toContain(operation.auxiliary);
-
-  assertClean(recorder, "promoção");
+  await expect(team.getByText(auxiliary, { exact: true })).toBeVisible();
+  await expect(team.getByText(technicianName, { exact: true })).toBeVisible();
 });
 
 test("nenhum código de contrato aparece na tela", async ({ page }) => {

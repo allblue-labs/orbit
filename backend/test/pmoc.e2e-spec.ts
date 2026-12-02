@@ -1747,11 +1747,14 @@ describe('PMOC (e2e)', () => {
   it('PR-29 · prova configuração pura, snapshots, concorrência, evidências e rollover por equipamento', async () => {
     const professional = async (
       label: string,
-      roles: { field: boolean; technical: boolean },
+      roles: { field: boolean; technical: boolean; assistant?: boolean },
     ) => {
       const email = `pmoc.v2.${label}.${digits(6)}@orbit.local`;
       const { id: fieldRoleId } = await prisma.role.findFirstOrThrow({
-        where: { organizationId, key: 'FIELD_TECHNICIAN' },
+        where: {
+          organizationId,
+          key: roles.assistant ? 'ASSISTANT_TECHNICIAN' : 'FIELD_TECHNICIAN',
+        },
         select: { id: true },
       });
       const created = await prisma.user.create({
@@ -1811,8 +1814,9 @@ describe('PMOC (e2e)', () => {
       technical: false,
     });
     const ana = await professional('Ana', {
-      field: true,
+      field: false,
       technical: false,
+      assistant: true,
     });
     const assetC = await createAsset(unitA, 'Evaporadora C');
     const assetD = await createAsset(unitA, 'Evaporadora D');

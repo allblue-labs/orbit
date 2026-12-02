@@ -5,7 +5,7 @@
  *
  * ```
  * Responsável            ← um, e só um
- * auxiliares técnico     ← zero ou muitos
+ * Auxiliares técnicos   ← zero ou muitos
  * Execução               ← quem começou e quem concluiu, historicamente
  * ```
  *
@@ -27,13 +27,15 @@
  * não a deduz de quem está na lista.
  */
 import { useState } from "react";
-import { ArrowUpCircle, Plus, UserMinus, UserRound } from "lucide-react";
+import { Plus, UserMinus, UserRound } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/financial/confirm.dialog";
 import {
+  FieldAssistantSelector,
   FieldTechnicianSelector,
   NO_FIELD_TECHNICIAN,
 } from "@/components/professional/professional-selector";
+import { TECHNICIAN_REQUIRED_FOR_AUXILIARIES } from "./technician-assignment";
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -103,10 +105,6 @@ export function OperationTeamPanel({
     );
   };
 
-  const [promoting, setPromoting] = useState<{
-    userId: string;
-    name: string;
-  } | null>(null);
   const [removing, setRemoving] = useState<{
     userId: string;
     name: string;
@@ -174,7 +172,6 @@ export function OperationTeamPanel({
             {canManage ? (
               <FieldTechnicianSelector
                 businessUnitId={operation.businessUnit.id}
-                excludeUserIds={assigned}
                 emptyLabel={NO_FIELD_TECHNICIAN}
                 disabled={replace.isPending || schedule.checking}
                 onSelect={(candidate) =>
@@ -200,18 +197,18 @@ export function OperationTeamPanel({
       <Separator />
 
       {/* -------------------------------------------------------- */}
-      {/* auxiliares técnico                                        */}
+      {/* Auxiliares técnicos                                       */}
       {/* -------------------------------------------------------- */}
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            auxiliares técnico
+            Auxiliares técnicos
           </p>
-          {canManage ? (
-            <FieldTechnicianSelector
+          {canManage && responsible ? (
+            <FieldAssistantSelector
               businessUnitId={operation.businessUnit.id}
               excludeUserIds={assigned}
-              emptyLabel={NO_FIELD_TECHNICIAN}
+              emptyLabel="Nenhum outro auxiliar técnico disponível nesta unidade."
               disabled={addAuxiliary.isPending || schedule.checking}
               onSelect={(candidate) =>
                 checkAssignment(candidate.id, () =>
@@ -227,10 +224,15 @@ export function OperationTeamPanel({
                 <Plus className="size-3.5" />
                 {addAuxiliary.isPending ? "Adicionando…" : "Adicionar"}
               </Button>
-            </FieldTechnicianSelector>
+            </FieldAssistantSelector>
           ) : null}
         </div>
 
+        {canManage && !responsible && (
+          <p className="text-xs text-muted-foreground">
+            {TECHNICIAN_REQUIRED_FOR_AUXILIARIES}
+          </p>
+        )}
         {auxiliaries.length === 0 ? (
           <p className="py-1.5 text-sm text-muted-foreground">
             Nenhum auxiliar técnico neste atendimento.
@@ -244,44 +246,20 @@ export function OperationTeamPanel({
                   detail={`Desde ${formatDateTime(entry.assignedAt)}`}
                   action={
                     canManage ? (
-                      <span className="flex items-center gap-1">
-                        {/**
-                         * Promover é **trocar o responsável**.
-                         *
-                         * O servidor retira a pessoa dos auxiliares e a promove
-                         * na mesma transação. Fazer isso aqui com duas chamadas
-                         * abriria uma janela em que ela é as duas coisas — o
-                         * estado que o domínio proíbe.
-                         */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={replace.isPending || schedule.checking}
-                          onClick={() =>
-                            setPromoting({
-                              userId: entry.userId,
-                              name: entry.user.displayName,
-                            })
-                          }
-                        >
-                          <ArrowUpCircle className="size-3.5" />
-                          Promover
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Remover ${entry.user.displayName} dos auxiliares`}
-                          disabled={removeAuxiliary.isPending}
-                          onClick={() =>
-                            setRemoving({
-                              userId: entry.userId,
-                              name: entry.user.displayName,
-                            })
-                          }
-                        >
-                          <UserMinus className="size-4" />
-                        </Button>
-                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remover ${entry.user.displayName} dos auxiliares`}
+                        disabled={removeAuxiliary.isPending}
+                        onClick={() =>
+                          setRemoving({
+                            userId: entry.userId,
+                            name: entry.user.displayName,
+                          })
+                        }
+                      >
+                        <UserMinus className="size-4" />
+                      </Button>
                     ) : null
                   }
                 />
@@ -331,24 +309,6 @@ export function OperationTeamPanel({
 
       <MutationError error={error} />
       {schedule.confirmation}
-
-      <ConfirmDialog
-        open={promoting !== null}
-        onOpenChange={(open) => {
-          if (!open) setPromoting(null);
-        }}
-        title="Promover a responsável"
-        body={`${promoting?.name ?? ""} passará a ser o responsável pelo atendimento e deixará a lista de auxiliares.`}
-        confirmLabel="Promover"
-        isPending={replace.isPending}
-        onConfirm={() => {
-          if (promoting) {
-            replace.mutate(promoting.userId, {
-              onSuccess: () => setPromoting(null),
-            });
-          }
-        }}
-      />
 
       <ConfirmDialog
         open={removing !== null}

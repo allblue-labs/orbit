@@ -99,23 +99,7 @@ export function executesFieldWork(access: GrantedAccess): boolean {
   return opens(access, MOBILE) && grants(access, EXECUTES_FIELD_WORK);
 }
 
-/**
- * Este acesso descreve alguém que pode acompanhar um atendimento como auxiliar.
- *
- * ## Por que o auxiliar não precisa de perfil profissional
- *
- * O perfil profissional é da pessoa que assina e responde tecnicamente. O
- * auxiliar lê o atendimento e os documentos já emitidos e **não executa nada** —
- * quem garante isso é `MobileFieldOperationService.isAuxiliaryOnly`, pela
- * atribuição e não pelo papel. Exigir dele um perfil de técnico de campo, como
- * `validateTechnicianAssignments` exigia, era pedir a designação de executante a
- * quem o produto define como observador: o papel "Auxiliar técnico" nunca podia
- * ser auxiliar de nada.
- *
- * Um técnico de campo também serve de auxiliar: ele lê tudo o que o auxiliar lê.
- * Quem é responsável num atendimento é auxiliar em outro, e isso é do
- * atendimento, não da pessoa.
- */
+/** Acesso mínimo exigido de quem tem o papel de auxiliar técnico. */
 export function assistsFieldWork(access: GrantedAccess): boolean {
   return opens(access, MOBILE) && grants(access, READS_OPERATIONS);
 }

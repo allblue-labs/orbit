@@ -1,4 +1,5 @@
 "use client";
+
 import {
   useFieldAssistants,
   useFieldTechnicians,
@@ -13,19 +14,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { OperationListItem } from "@/types/operations";
+
 const SEM_RESPONSAVEL = "__none__";
+export const TECHNICIAN_REQUIRED_FOR_AUXILIARIES =
+  "Selecione um técnico operacional antes de salvar os auxiliares.";
+
 export function TechnicianAssignment({
   businessUnitId,
-  persistedResponsibleId = "",
+  currentAssignment,
   responsibleId,
   auxiliaryIds,
   onChange,
 }: {
-  /** O responsável já gravado. Vazio na criação, onde não há o que desfazer. */
-  persistedResponsibleId?: string;
-  /// A unidade do atendimento, não a do contexto: é por ela que o servidor
-  /// confere a atribuição, e é dela que as duas listas têm de sair.
   businessUnitId: string;
+  currentAssignment?: Pick<
+    OperationListItem,
+    "responsibleFieldTechnician" | "auxiliaryTechnicians"
+  >;
   responsibleId: string;
   auxiliaryIds: string[];
   onChange: (patch: {
@@ -33,49 +39,25 @@ export function TechnicianAssignment({
     auxiliaryIds?: string[];
   }) => void;
 }) {
-  /**
-   * Duas listas, porque são duas perguntas.
-   *
-   * Executar pede designação profissional; acompanhar pede vínculo com acesso ao
-   * aplicativo. Os dois campos liam a lista de técnicos, e o resultado era que
-   * **ninguém com o papel "Auxiliar técnico" podia ser auxiliar** — ele não tem
-   * perfil profissional, por não assinar nada, e por isso não aparecia.
-   *
-   * ## Por que a unidade entra na consulta
-   *
-   * `validateTechnicianAssignments` confere a elegibilidade **na unidade do
-   * atendimento**. Sem o recorte aqui, o formulário oferecia o elenco da
-   * organização inteira e o servidor recusava a escolha no envio — a pessoa
-   * perdia o preenchimento por um erro que a tela ajudou a cometer.
-   */
-  const semUnidade = !businessUnitId;
   const scope = businessUnitId ? { businessUnitId } : undefined;
-  const technicians = useFieldTechnicians(scope, Boolean(businessUnitId));
-  const assistants = useFieldAssistants(scope, Boolean(businessUnitId));
-  const pessoas = technicians.data ?? [];
-  const acompanhantes = assistants.data ?? [];
-
-  const nomeDe = (id: string) =>
-    [...pessoas, ...acompanhantes].find((pessoa) => pessoa.id === id)?.name ??
-    "Pessoa selecionada";
-
-  const disponiveisComoAuxiliar = acompanhantes.filter(
-    (pessoa) =>
-      pessoa.id !== responsibleId && !auxiliaryIds.includes(pessoa.id),
+  const technicians = useFieldTechnicians(scope, Boolean(scope));
+  const assistants = useFieldAssistants(scope, Boolean(scope));
+  const candidates = technicians.data ?? [];
+  const assistantCandidates = assistants.data ?? [];
+  const assignedResponsible = currentAssignment?.responsibleFieldTechnician;
+  const selectedTechnician = candidates.find(({ id }) => id === responsibleId);
+  const assistantName = (id: string) =>
+    assistantCandidates.find((person) => person.id === id)?.name ??
+    currentAssignment?.auxiliaryTechnicians?.find((item) => item.userId === id)
+      ?.user.displayName ??
+    "Auxiliar selecionado";
+  const availableAssistants = assistantCandidates.filter(
+    ({ id }) => id !== responsibleId && !auxiliaryIds.includes(id),
   );
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2">
-        {/*
-          "Técnico Operacional", e não "Técnico responsável".
-
-          O produto usava "Técnico responsável" aqui e "Responsável Técnico" no
-          PMOC — as mesmas palavras em ordens diferentes, para coisas opostas: um
-          executa no cliente, o outro responde pelo contrato e assina o documento
-          com a credencial que a norma exige. O rótulo vem do registry, que é onde
-          os dois papéis têm nome.
-        */}
         <Label htmlFor="operation-responsible">
           {PROFESSIONAL_ROLES.FIELD_TECHNICIAN.label}
         </Label>
@@ -84,58 +66,42 @@ export function TechnicianAssignment({
           onValueChange={(value) =>
             onChange({
               responsibleId: value === SEM_RESPONSAVEL ? "" : value,
-              /// Se a pessoa já era auxiliar, deixa de ser ao virar
-              /// responsável: os dois papéis se excluem.
               auxiliaryIds: auxiliaryIds.filter((id) => id !== value),
             })
           }
         >
           <SelectTrigger id="operation-responsible">
-            <SelectValue placeholder="Definir depois" />
+            <SelectValue>
+              {responsibleId
+                ? (selectedTechnician?.name ??
+                  (assignedResponsible?.id === responsibleId
+                    ? assignedResponsible.displayName
+                    : "Técnico selecionado"))
+                : "Definir depois"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={SEM_RESPONSAVEL}>Definir depois</SelectItem>
-            {pessoas
-              .filter((pessoa) => !auxiliaryIds.includes(pessoa.id))
-              .map((pessoa) => (
-                <SelectItem key={pessoa.id} value={pessoa.id}>
-                  {pessoa.name}
-                </SelectItem>
-              ))}
+            {!assignedResponsible && (
+              <SelectItem value={SEM_RESPONSAVEL}>Definir depois</SelectItem>
+            )}
+            {candidates.map((person) => (
+              <SelectItem key={person.id} value={person.id}>
+                {person.name}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
-        {/*
-          A lista vazia se explica.
-
-          Era isto que escondia o problema: o seletor abria sem ninguém dentro,
-          idêntico a "ainda não escolhi", e nada na tela dizia que faltava
-          habilitar o perfil profissional da pessoa. Quem cadastrou o técnico
-          cinco minutos antes não tinha como adivinhar.
-        */}
-        {/*
-          Tirar o responsável não é possível, e a tela diz isso.
-
-          Os comandos de atribuição exigem um `userId`: a API não tem "desatribuir
-          responsável", porque atendimento sem dono é o estado que a atribuição existe
-          para evitar. Deixar o campo esvaziar em silêncio faria quem salvou acreditar
-          que tirou — e o técnico continuaria recebendo no celular.
-        */}
-        {persistedResponsibleId && !responsibleId ? (
-          <p className="text-xs text-warning">
-            Este atendimento já tem responsável, e ele não pode ficar sem um.
-            Para mudar, escolha outra pessoa; deixar em branco mantém quem está.
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {semUnidade
-              ? "Escolha a unidade de negócio para ver quem atende nela."
-              : technicians.isPending
-                ? "Carregando quem atende nesta unidade…"
-                : pessoas.length === 0
-                  ? "Ninguém desta unidade tem o perfil de técnico de campo. Habilite em Equipe › o membro › Perfil profissional."
+        <p className="text-xs text-muted-foreground">
+          {!scope
+            ? "Escolha a unidade de negócio para consultar os técnicos."
+            : technicians.isPending
+              ? "Carregando técnicos operacionais…"
+              : technicians.isError
+                ? "Não foi possível consultar os técnicos operacionais."
+                : candidates.length === 0
+                  ? "Nenhum técnico operacional com perfil ativo nesta unidade."
                   : "Executa o atendimento no aplicativo de campo."}
-          </p>
-        )}
+        </p>
       </div>
 
       <div className="space-y-2">
@@ -145,40 +111,32 @@ export function TechnicianAssignment({
           onValueChange={(value) =>
             onChange({ auxiliaryIds: [...auxiliaryIds, value] })
           }
-          disabled={!responsibleId || disponiveisComoAuxiliar.length === 0}
+          disabled={availableAssistants.length === 0}
         >
           <SelectTrigger id="operation-auxiliary">
-            <SelectValue
-              placeholder={
-                responsibleId
-                  ? "Adicionar auxiliar"
-                  : "Escolha o técnico operacional"
-              }
-            />
+            <SelectValue placeholder="Adicionar auxiliar" />
           </SelectTrigger>
           <SelectContent>
-            {disponiveisComoAuxiliar.map((pessoa) => (
-              <SelectItem key={pessoa.id} value={pessoa.id}>
-                {pessoa.name}
+            {availableAssistants.map((person) => (
+              <SelectItem key={person.id} value={person.id}>
+                {person.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
 
-        {auxiliaryIds.length > 0 ? (
+        {auxiliaryIds.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {auxiliaryIds.map((id) => (
               <li key={id}>
                 <span className="inline-flex items-center gap-1 rounded-md bg-surface-strong px-2 py-0.5 text-xs">
-                  {nomeDe(id)}
+                  {assistantName(id)}
                   <button
                     type="button"
-                    aria-label={`Remover ${nomeDe(id)}`}
+                    aria-label={`Remover ${assistantName(id)}`}
                     onClick={() =>
                       onChange({
-                        auxiliaryIds: auxiliaryIds.filter(
-                          (item) => item !== id,
-                        ),
+                        auxiliaryIds: auxiliaryIds.filter((item) => item !== id),
                       })
                     }
                     className="text-muted-foreground hover:text-destructive"
@@ -189,16 +147,19 @@ export function TechnicianAssignment({
               </li>
             ))}
           </ul>
-        ) : null}
-
+        )}
         <p className="text-xs text-muted-foreground">
-          {semUnidade
-            ? "Escolha a unidade de negócio para ver quem pode acompanhar."
+          {!scope
+            ? "Escolha a unidade de negócio para consultar os auxiliares."
             : assistants.isPending
-              ? "Carregando quem pode acompanhar…"
-              : acompanhantes.length === 0
-                ? "Ninguém desta unidade tem acesso ao aplicativo de campo."
-                : "Acompanham: leem o atendimento e os documentos emitidos, sem executar."}
+              ? "Carregando auxiliares técnicos…"
+              : assistants.isError
+                ? "Não foi possível consultar os auxiliares técnicos."
+                : assistantCandidates.length === 0
+                  ? "Nenhum auxiliar técnico ativo com acesso ao aplicativo nesta unidade."
+                  : availableAssistants.length === 0
+                    ? "Todos os auxiliares disponíveis já foram selecionados."
+                    : "Acompanham o atendimento pelo aplicativo."}
         </p>
       </div>
     </div>

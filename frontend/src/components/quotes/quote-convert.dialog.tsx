@@ -22,7 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { OperationAddressField } from "@/components/operations/operation-address.field";
-import { TechnicianAssignment } from "@/components/operations/technician-assignment";
+import {
+  TECHNICIAN_REQUIRED_FOR_AUXILIARIES,
+  TechnicianAssignment,
+} from "@/components/operations/technician-assignment";
 import { useScheduleConfirmation } from "@/hooks/operations/use-schedule-confirmation";
 import { operationInstant } from "@/components/operations/operation-wizard.model";
 import { useTimeZone } from "@/hooks/use-timezone";
@@ -71,6 +74,10 @@ export function QuoteConvertDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (pending) return;
+            if (form.auxiliaryIds.length && !form.responsibleId) {
+              setError(TECHNICIAN_REQUIRED_FOR_AUXILIARIES);
+              return;
+            }
             setError(null);
             try {
               const scheduledStart = operationInstant(form.start, timeZone),

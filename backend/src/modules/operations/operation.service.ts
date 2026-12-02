@@ -100,9 +100,8 @@ export class OperationService {
        *
        * A vaga de equipe de campo é cobrada quando a pessoa é **habilitada**
        * para operar, e não quando ela aparece numa ordem: designar o mesmo
-       * técnico em dez atendimentos continua sendo uma pessoa. O domínio já
-       * exige que todo designado seja um `FIELD_TECHNICIAN` ativo, então quem
-       * chega aqui ocupa a sua vaga desde a habilitação.
+       * técnico em dez atendimentos continua sendo uma pessoa. Auxiliares são
+       * elegíveis pelo vínculo e pelo acesso ao aplicativo.
        */
       const operation = await this.entitlements.guardUsage(
         organizationId,
@@ -376,11 +375,6 @@ export class OperationService {
     input: AssignOperationUserDto,
   ) {
     const operation = await this.get(id, organizationId);
-    await this.assertFieldTechnician(
-      organizationId,
-      operation.businessUnitId,
-      input.userId,
-    );
     const resultado = operation.responsibleFieldTechnicianId
       ? await this.addAuxiliaryTechnician(
           id,
@@ -593,10 +587,14 @@ export class OperationService {
       throw new ValidationException(
         'Responsible field technician cannot also be an auxiliary technician',
       );
-    await this.assertFieldTechnician(
+    if (!operation.responsibleFieldTechnicianId)
+      throw new ValidationException(
+        'Selecione um técnico operacional antes de salvar os auxiliares.',
+      );
+    await this.assertAuxiliaryTechnicians(
       organizationId,
       operation.businessUnitId,
-      userId,
+      [userId],
     );
     /** Designação não consome vaga: a pessoa já está habilitada (§24). */
     const result = await this.repository.addAuxiliaryTechnician(
@@ -966,54 +964,52 @@ export class OperationService {
       );
     if (!responsibleUserId && auxiliaryUserIds.length)
       throw new ValidationException(
-        'Auxiliary technicians require a responsible field technician',
+        'Selecione um técnico operacional antes de salvar os auxiliares.',
       );
-    if (!responsibleUserId && !auxiliaryUserIds.length) return;
-
-    /**
-     * O responsável precisa da designação profissional; o auxiliar, não.
-     *
-     * Antes os dois passavam pelo mesmo filtro de `FIELD_TECHNICIAN`, e a
-     * consequência era que o papel "Auxiliar técnico" nunca podia ser auxiliar
-     * de nada: a designação de executante era exigida de quem o produto define
-     * como observador. Quem decide o que o auxiliar pode fazer no atendimento é
-     * `MobileFieldOperationService.isAuxiliaryOnly`, pela atribuição.
-     */
-    if (responsibleUserId) {
-      const executantes = await this.workforce.listProfessionals(
-        organizationId,
-        'FIELD_TECHNICIAN',
-        businessUnitId,
-      );
-      if (!executantes.some((item) => item.userId === responsibleUserId))
-        throw new ValidationException(
-          'The responsible technician must be an active FIELD_TECHNICIAN in the operation business unit',
-        );
-    }
-
-    if (auxiliaryUserIds.length) {
-      const acompanhantes = await this.workforce.listFieldAssistantCandidates(
+    if (responsibleUserId)
+      await this.assertFieldTechnician(
         organizationId,
         businessUnitId,
+        responsibleUserId,
       );
-      const permitidos = new Set(acompanhantes.map((item) => item.userId));
-      if (auxiliaryUserIds.some((id) => !permitidos.has(id)))
-        throw new ValidationException(
-          'Every auxiliary technician must be an active member with field app access in the operation business unit',
-        );
-    }
+    if (auxiliaryUserIds.length)
+      await this.assertAuxiliaryTechnicians(
+        organizationId,
+        businessUnitId,
+        auxiliaryUserIds,
+      );
   }
 
-  private assertFieldTechnician(
+  private async assertFieldTechnician(
     organizationId: string,
     businessUnitId: string,
     userId: string,
   ) {
-    return this.validateTechnicianAssignments(
+    const technicians = await this.workforce.listProfessionals(
+      organizationId,
+      'FIELD_TECHNICIAN',
+      businessUnitId,
+    );
+    if (!technicians.some((item) => item.userId === userId))
+      throw new ValidationException(
+        'Selecione um técnico operacional com perfil ativo na unidade da operação.',
+      );
+  }
+
+  private async assertAuxiliaryTechnicians(
+    organizationId: string,
+    businessUnitId: string,
+    userIds: readonly string[],
+  ) {
+    const assistants = await this.workforce.listFieldAssistantCandidates(
       organizationId,
       businessUnitId,
-      userId,
     );
+    const eligible = new Set(assistants.map((item) => item.userId));
+    if (userIds.some((id) => !eligible.has(id)))
+      throw new ValidationException(
+        'Selecione auxiliares técnicos ativos na unidade da operação e com acesso ao aplicativo.',
+      );
   }
 
   private fileName(value: string): string {

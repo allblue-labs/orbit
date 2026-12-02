@@ -562,10 +562,13 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
      * Montar cenário é ato administrativo; o que está sob teste é a
      * **habilitação**, e essa passa pela API restrita como qualquer outra.
      */
-    async function criarPessoa(rotulo: string): Promise<string> {
+    async function criarPessoa(
+      rotulo: string,
+      role = 'FIELD_TECHNICIAN',
+    ): Promise<string> {
       const id = generateUuidV7();
       const { id: fieldRoleId } = await prisma.role.findFirstOrThrow({
-        where: { organizationId, key: 'FIELD_TECHNICIAN' },
+        where: { organizationId, key: role },
         select: { id: true },
       });
       const local = randomUUID().slice(0, 8);
@@ -625,11 +628,13 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
     let pessoaA = '';
     let pessoaB = '';
     let pessoaC = '';
+    let auxiliar = '';
 
     beforeAll(async () => {
       pessoaA = await criarPessoa('a');
       pessoaB = await criarPessoa('b');
       pessoaC = await criarPessoa('c');
+      auxiliar = await criarPessoa('auxiliar', 'ASSISTANT_TECHNICIAN');
     });
 
     it('habilitar duas pessoas ocupa duas vagas', async () => {
@@ -690,20 +695,12 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
             kind: 'MAINTENANCE',
             title: `Ordem ${code}`,
             responsibleFieldTechnicianId: pessoaA,
-            auxiliaryTechnicianIds: [pessoaB],
+            auxiliaryTechnicianIds: [auxiliar],
           })
           .expect(201);
         ordens.push((criada.body as Envelope<{ id: string }>).data.id);
       }
 
-      /**
-       * A mesma pessoa, responsável numa ordem e auxiliar noutra.
-       *
-       * É este o caso que a PR-PL-01 cobrava duas vezes. A ordem abaixo tem
-       * outra pessoa como responsável justamente para que a designação seja
-       * válida no domínio — responsável e auxiliar não podem ser a mesma
-       * pessoa **na mesma ordem**, o que é outra regra.
-       */
       const codigo = `PLPL011-${randomUUID().slice(0, 6).toUpperCase()}`;
       const daOutra = await auth(http().post('/api/v1/operations'))
         .send({
@@ -719,7 +716,7 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
       await auth(
         http().post(`/api/v1/operations/${ordemDeB}/auxiliary-technicians`),
       )
-        .send({ userId: pessoaA })
+        .send({ userId: auxiliar })
         .expect(201);
 
       expect(ordens).toHaveLength(2);
