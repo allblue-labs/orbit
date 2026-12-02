@@ -267,6 +267,34 @@ describe('Operation assignment authorization (e2e)', () => {
       expect(await filaDoTecnico()).not.toContain(pendente);
     });
 
+    it('o proprietário vê a OS de outro técnico na fila, na home e no detalhe', async () => {
+      const fila = await auth(
+        http().get('/api/v1/mobile/field/work-queue'),
+      ).expect(200);
+      expect(fila.body.data.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceId: pendente }),
+        ]),
+      );
+
+      const home = await auth(http().get('/api/v1/mobile/field/home')).expect(
+        200,
+      );
+      const dashboard = home.body.data.dashboard as {
+        today: Array<{ sourceId: string }>;
+        overdue: Array<{ sourceId: string }>;
+      };
+      expect([...dashboard.today, ...dashboard.overdue]).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceId: pendente }),
+        ]),
+      );
+
+      const path = `/api/v1/mobile/field/work-items/SERVICE_OPERATION:${pendente}`;
+      await auth(http().get(path)).expect(200);
+      await auth(http().get(path), tecnicoToken).expect(404);
+    });
+
     it('autorizado, chega — com quem autorizou registrado', async () => {
       const resposta = await auth(
         http().post(`/api/v1/operations/${pendente}/authorization`),

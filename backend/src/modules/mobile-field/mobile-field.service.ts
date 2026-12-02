@@ -132,12 +132,7 @@ export class MobileFieldService {
           actor.businessUnitIds,
           RECENTES,
         ),
-        this.repository.recentlyCompleted(
-          actor.organizationId,
-          actor.businessUnitIds,
-          actor.id,
-          RECENTES,
-        ),
+        this.repository.recentlyCompleted(actor, RECENTES),
       ],
     );
 
@@ -428,9 +423,8 @@ export class MobileFieldService {
    * naquela mesma tela — que por definição ainda não tem atendimento — também
    * não. "Clientes" é a base; ter trabalho é um atributo dela.
    *
-   * A contagem continua sendo **pessoal**: quantos atendimentos em aberto e
-   * concluídos esta pessoa tem com aquele cliente. É o que faz a lista ser
-   * útil em campo sem virar um relatório da organização.
+   * A contagem acompanha o escopo da fila: OS da unidade para o proprietário
+   * e atendimentos atribuídos para o técnico.
    */
   async fieldCustomers(
     actor: MobileFieldActor,
@@ -447,12 +441,7 @@ export class MobileFieldService {
       this.items(actor).then((lista) =>
         lista.filter((item) => this.matchesPermission(item)),
       ),
-      this.repository.recentlyCompleted(
-        actor.organizationId,
-        actor.businessUnitIds,
-        actor.id,
-        200,
-      ),
+      this.repository.recentlyCompleted(actor, 200),
     ]);
 
     /// As contagens são montadas uma vez, num mapa, e não por cliente da
@@ -678,13 +667,7 @@ export class MobileFieldService {
     filters?: MobileFieldProjectionFilters,
   ): Promise<MobileWorkItemReadModel[]> {
     if (!actor.organizationId || !actor.businessUnitIds.length) return [];
-    const source = await this.repository.project(
-      actor.organizationId,
-      actor.id,
-      actor.businessUnitIds,
-      target,
-      filters,
-    );
+    const source = await this.repository.project(actor, target, filters);
     const units = new Map(source.businessUnits.map((unit) => [unit.id, unit]));
     const customers = new Map(
       source.customers.map((customer) => [customer.id, customer]),

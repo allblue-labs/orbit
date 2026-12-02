@@ -19,6 +19,13 @@ export interface MobileFieldProjectionSource {
   canExecuteRvt?: boolean;
 }
 
+type MobileFieldProjectionActor = Pick<
+  MobileFieldActor,
+  'organizationId' | 'id' | 'businessUnitIds' | 'isOrganizationOwner'
+>;
+
+const serviceOrderScope = { serviceOrderNumber: { not: null } } as const;
+
 export type MobileFieldProjectionTarget =
   | { kind: 'SERVICE_OPERATION'; sourceId: string }
   | { kind: 'PMOC'; sourceId: string; equipmentId: string }
@@ -148,12 +155,8 @@ export class MobileFieldRepository {
     );
   }
 
-  recentlyCompleted(
-    organizationId: string,
-    businessUnitIds: readonly string[],
-    actorId: string,
-    take: number,
-  ) {
+  recentlyCompleted(actor: MobileFieldProjectionActor, take: number) {
+    const { organizationId, businessUnitIds, id: actorId } = actor;
     if (businessUnitIds.length === 0) return Promise.resolve([]);
     return this.rls.run((tx) =>
       tx.operation.findMany({
@@ -162,12 +165,9 @@ export class MobileFieldRepository {
           businessUnitId: { in: [...businessUnitIds] },
           status: 'COMPLETED',
           completedAt: { not: null },
-
-          /**
-           * Só o que esta pessoa tocou. A home é pessoal; a lista da
-           * organização inteira é outra tela.
-           */
+          deletedAt: null,
           OR: [
+            ...(actor.isOrganizationOwner === true ? [serviceOrderScope] : []),
             { responsibleFieldTechnicianId: actorId },
             { auxiliaryTechnicians: { some: { userId: actorId } } },
           ],
@@ -511,12 +511,11 @@ export class MobileFieldRepository {
   }
 
   project(
-    organizationId: string,
-    actorId: string,
-    businessUnitIds: readonly string[],
+    actor: MobileFieldProjectionActor,
     target?: MobileFieldProjectionTarget,
     filters?: MobileFieldProjectionFilters,
   ): Promise<MobileFieldProjectionSource> {
+    const { organizationId, businessUnitIds, id: actorId } = actor;
     return this.rls.run(async (tx) => {
       const businessUnits = await tx.businessUnit.findMany({
         where: {
@@ -583,13 +582,8 @@ export class MobileFieldRepository {
         requiresAssignmentAuthorization(organizacao?.settings ?? null),
       );
 
-      const operationWhere = {
-        organizationId,
-        businessUnitId: { in: scopedIds },
-        deletedAt: null,
-        ...recorteDeCliente,
+      const attributedOperations: Prisma.OperationWhereInput = {
         ...recorteDeAutorizacao,
-        ...janela,
         OR: [
           { responsibleFieldTechnicianId: actorId },
           {
@@ -598,6 +592,18 @@ export class MobileFieldRepository {
             },
           },
         ],
+      };
+      const operationWhere = {
+        organizationId,
+        businessUnitId: { in: scopedIds },
+        deletedAt: null,
+        ...recorteDeCliente,
+        ...janela,
+        // O proprietário já pode abrir a preparação destas OS. O número
+        // distingue a OS das operações internas criadas por PMOC ou RVT.
+        ...(actor.isOrganizationOwner === true
+          ? { OR: [serviceOrderScope, attributedOperations] }
+          : attributedOperations),
       };
       /**
        * Tipado, e não um literal solto.

@@ -77,9 +77,7 @@ describe('Mobile Field read projection (e2e)', () => {
     });
   });
 
-  it('projects one canonical Operation, classifies it and hides it cross-tenant', async () => {
-    const me = await auth(api().get('/api/v1/identity/me')).expect(200);
-    const userId = (me.body as Envelope<{ id: string }>).data.id;
+  it('projects an unassigned service order for its owner and hides it cross-tenant', async () => {
     const created = await auth(api().post('/api/v1/operations'))
       .send({
         businessUnitId: unitId,
@@ -88,7 +86,6 @@ describe('Mobile Field read projection (e2e)', () => {
         title: 'Atendimento de campo',
         description: 'Inspecionar equipamento',
         scheduledStart: '2099-08-28T12:00:00.000Z',
-        responsibleFieldTechnicianId: userId,
       })
       .expect(201);
     const operationId = (created.body as Envelope<{ id: string }>).data.id;
@@ -124,6 +121,12 @@ describe('Mobile Field read projection (e2e)', () => {
       workItem: { sourceId: operationId },
     });
 
+    await auth(
+      api().get(
+        `/api/v1/mobile/field/work-items/SERVICE_OPERATION:${operationId}`,
+      ),
+      foreignToken,
+    ).expect(404);
     const foreign = await auth(
       api().get('/api/v1/mobile/field/work-queue'),
       foreignToken,

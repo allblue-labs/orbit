@@ -82,13 +82,7 @@ function servico(operations: any[]) {
   /* Tipado para o teste poder ler os filtros sem `any`. */
   const project = jest.fn<
     Promise<ReturnType<typeof origem>>,
-    [
-      string,
-      string,
-      readonly string[],
-      unknown,
-      { includeCompleted?: boolean }?,
-    ]
+    [MobileFieldActor, unknown, { includeCompleted?: boolean }?]
   >(() => Promise.resolve(origem(operations)));
   return { service: new MobileFieldService({ project } as never), project };
 }
@@ -223,8 +217,7 @@ describe('recortes da fila', () => {
     ] as const) {
       const { service, project } = servico([]);
       await service.workQueue(actor, { view });
-      /* `project(organizationId, actorId, unidades, alvo, filtros)`. */
-      const filtros = project.mock.calls[0]![4];
+      const filtros = project.mock.calls[0]![2];
       pedidos[view] = filtros?.includeCompleted === true;
     }
 

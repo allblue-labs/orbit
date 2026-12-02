@@ -37,11 +37,11 @@ describe('MobileFieldRepository projection bounds', () => {
       const rls = { run: (work: (client: typeof tx) => unknown) => work(tx) };
       const repository = new MobileFieldRepository(rls as never);
 
-      await repository.project(
-        '01900000-0000-7000-8000-000000000002',
-        '01900000-0000-7000-8000-000000000003',
-        ['01900000-0000-7000-8000-000000000001'],
-      );
+      await repository.project({
+        organizationId: '01900000-0000-7000-8000-000000000002',
+        id: '01900000-0000-7000-8000-000000000003',
+        businessUnitIds: ['01900000-0000-7000-8000-000000000001'],
+      });
 
       expect(tx.operation.findMany).toHaveBeenCalledTimes(4);
       for (const method of [
@@ -109,9 +109,11 @@ describe('MobileFieldRepository projection bounds', () => {
     const sourceId = '01900000-0000-7000-8000-000000000004';
 
     await repository.project(
-      '01900000-0000-7000-8000-000000000002',
-      '01900000-0000-7000-8000-000000000003',
-      ['01900000-0000-7000-8000-000000000001'],
+      {
+        organizationId: '01900000-0000-7000-8000-000000000002',
+        id: '01900000-0000-7000-8000-000000000003',
+        businessUnitIds: ['01900000-0000-7000-8000-000000000001'],
+      },
       { kind: 'SERVICE_OPERATION', sourceId },
     );
 
@@ -172,9 +174,11 @@ describe('MobileFieldRepository projection bounds', () => {
     const repository = new MobileFieldRepository(rls as never);
     const actorId = '01900000-0000-7000-8000-000000000003';
 
-    await repository.project('01900000-0000-7000-8000-000000000002', actorId, [
-      '01900000-0000-7000-8000-000000000001',
-    ]);
+    await repository.project({
+      organizationId: '01900000-0000-7000-8000-000000000002',
+      id: actorId,
+      businessUnitIds: ['01900000-0000-7000-8000-000000000001'],
+    });
 
     expect(tx.operation.findMany).toHaveBeenCalledTimes(4);
     for (const [query] of tx.operation.findMany.mock.calls) {
@@ -223,11 +227,11 @@ describe('MobileFieldRepository projection bounds', () => {
     const rls = { run: (work: (client: typeof tx) => unknown) => work(tx) };
     const repository = new MobileFieldRepository(rls as never);
 
-    await repository.project(
-      '01900000-0000-7000-8000-000000000002',
-      '01900000-0000-7000-8000-000000000003',
-      ['01900000-0000-7000-8000-000000000001'],
-    );
+    await repository.project({
+      organizationId: '01900000-0000-7000-8000-000000000002',
+      id: '01900000-0000-7000-8000-000000000003',
+      businessUnitIds: ['01900000-0000-7000-8000-000000000001'],
+    });
 
     for (const [query] of tx.operation.findMany.mock.calls) {
       const [, auxiliar] = (
