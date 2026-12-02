@@ -6,8 +6,8 @@ não verifica o e-mail do visitante e não dispara resposta automática para ele
 
 | Finalidade | Env de remetente | Valor recomendado | Resposta |
 | --- | --- | --- | --- |
-| Conta e segurança: boas-vindas, confirmação, recuperação e senha alterada | `AWS_SES_FROM_TRANSACTIONAL_EMAIL` | `no-reply@allblue-labs.com` | Não espera resposta |
-| Avisos operacionais da conta: plano vencido e limites | `AWS_SES_FROM_INFORMATIONAL_EMAIL` | `avisos-orbit@allblue-labs.com` | `AWS_SES_SUPPORT_REPLY_TO_EMAIL` |
+| Conta, segurança e pagamento confirmado | `AWS_SES_FROM_TRANSACTIONAL_EMAIL` | `no-reply@allblue-labs.com` | Não espera resposta |
+| Trial, fatura pendente, plano vencido, limites e ofertas autorizadas | `AWS_SES_FROM_INFORMATIONAL_EMAIL` | `avisos-orbit@allblue-labs.com` | `AWS_SES_SUPPORT_REPLY_TO_EMAIL` |
 | Suporte e feedback | `AWS_SES_FROM_SUPPORT_EMAIL` | `suporte-orbit@allblue-labs.com` | Visitante no formulário; canal configurado nos demais casos |
 
 ```dotenv
@@ -27,6 +27,45 @@ Env de categoria vazia reutiliza AWS_SES_FROM_EMAIL. Endereços são validados e
 nunca vêm do browser. Os avisos incluem a tag SES orbit_category. Todos os
 modelos HTML usam as logos inline, incluindo o contato público. As credenciais
 AWS existentes continuam estritamente no backend.
+
+## Avisos de assinatura e ofertas
+
+O worker usa o proprietário inicial com e-mail confirmado. O trial tem um
+lembrete em D−5 e outro em D−1. Avisos antigos de trial não são recuperados se
+a janela já passou. Cadastros iniciais de unidade e proprietário ficam fora do
+aviso de limite por atingir a cota. Limites excedidos são considerados mesmo
+nesses dois cadastros.
+
+O pagamento confirmado tem um aviso por fatura de assinatura com valor pago
+positivo. Quando a página hospedada do Stripe está disponível, ela dá acesso
+ao recibo. Caso contrário, o e-mail leva à conta do Orbit. A pendência exige
+fatura de renovação em aberto após a data de vencimento ou falha de cobrança
+há pelo menos 24 horas quando a fatura não tem vencimento explícito. Um
+pagamento observado antes do envio invalida a pendência na fila.
+
+No Nexus, abra **Promoções**, escolha uma oferta ativa e use **Enviar
+promoção por e-mail**. Selecione uma organização e confirme o envio. O Orbit
+repete as regras de elegibilidade do checkout, verifica o aceite do
+proprietário feito em **Minha conta → Preferências** e limita a uma oferta por
+semana e um aviso por campanha. Criar ou ativar uma promoção não enfileira
+e-mails. O registro administrativo mostra o resultado da solicitação, e o
+ledger SES mostra os estados de transporte e feedback.
+
+### Ativação por ambiente
+
+1. Implante primeiro com `ACCOUNT_EMAIL_NOTICES_V2_ENABLED=false`. Aplique a
+   migration e confirme que todas as réplicas do worker executam a nova release.
+2. No Compose de staging, defina `ACCOUNT_EMAIL_NOTICES_V2_ENABLED=true` e
+   `ACCOUNT_PAYMENT_EMAILS_FROM` com a data de ativação em UTC, no formato
+   `AAAA-MM-DDTHH:mm:ssZ`. Recrie API e worker para ler a configuração. O
+   corte evita disparar avisos de pagamentos antigos. O Stripe continua em TEST.
+3. Valide no staging com um proprietário de teste e `npm run email:check --
+   --remote`. A confirmação real do SES pode usar o destinatário reservado
+   `success@simulator.amazonses.com` para evitar mensagens a clientes.
+4. Em produção, aplique a release assinada e a mesma ordem. Configure as duas
+   variáveis no ConfigMap `orbit-config`, com um novo corte UTC a partir da
+   aprovação em produção. Reinicie os deployments que consomem o ConfigMap
+   para propagar os valores. Confirme o SES e o Stripe LIVE separadamente.
 
 ## SES, caixas e respostas
 

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Headers,
   Param,
   ParseUUIDPipe,
@@ -11,6 +12,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { IsUUID } from 'class-validator';
 import type { Response } from 'express';
 import { Public } from '../../decorators';
 import {
@@ -40,6 +42,11 @@ import {
   PROMOTIONS_ACTIVATE,
   PROMOTIONS_DEACTIVATE,
 } from './technical-credential.service';
+
+class PromotionEmailDto {
+  @IsUUID()
+  organizationId!: string;
+}
 
 @Public()
 @UseGuards(TechnicalAuthenticationGuard, CorporateCapabilityGuard)
@@ -164,6 +171,23 @@ export class CorporatePromotionsController {
       key,
       { operation: 'DEACTIVATE', id: id.toLowerCase(), input },
       response,
+    );
+  }
+
+  @Post(':id/email')
+  @HttpCode(200)
+  @RequiresCorporateCapability(PROMOTIONS_ACTIVATE)
+  sendEmail(
+    @CorporateCaller() call: CorporateCall,
+    @Headers('x-nexus-administrator-id') reference: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(corporateValidation) input: PromotionEmailDto,
+  ) {
+    return this.promotions.sendEmail(
+      call,
+      reference,
+      id.toLowerCase(),
+      input.organizationId.toLowerCase(),
     );
   }
 

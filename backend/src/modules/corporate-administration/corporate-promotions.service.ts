@@ -15,6 +15,12 @@ import { RlsTransaction } from '../../database';
 import type { PrismaTransactionClient } from '../../database/prisma.types';
 import { ConflictException } from '../../exceptions';
 import { generateUuidV7 } from '../../utils';
+import { IdentityEmailOutbox } from '../identity/infrastructure/identity-email.outbox';
+import { promotionEmailOffer } from '../email/promotion-email';
+import {
+  accountEmailNoticesV2Enabled,
+  accountEmailOwner,
+} from '../email/account-email-policy';
 import {
   BILLING_PROVIDER,
   type BillingProvider,
@@ -128,6 +134,7 @@ export class CorporatePromotionsService {
     private readonly rls: RlsTransaction,
     private readonly catalog: CommercialPlanService,
     @Inject(BILLING_PROVIDER) private readonly provider: BillingProvider,
+    private readonly emailOutbox: IdentityEmailOutbox,
   ) {}
 
   list(call: CorporateCall, reference: unknown, query: PromotionListDto) {
@@ -732,6 +739,92 @@ export class CorporatePromotionsService {
     return this.rls.runAmbient(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.corporate_promotion_principal', ${audit.technicalPrincipalId}, true)`;
       return work(tx);
+    });
+  }
+
+  async sendEmail(
+    call: CorporateCall,
+    reference: unknown,
+    id: string,
+    organizationId: string,
+  ) {
+    const audit = authorizedCorporateReference(
+      call,
+      reference,
+      PROMOTIONS_ACTIVATE,
+      true,
+    );
+    return this.scope(audit, async (tx) => {
+      if (!accountEmailNoticesV2Enabled()) {
+        await this.audit(
+          tx,
+          audit,
+          id,
+          'RESULT',
+          'SEND_EMAIL',
+          'NOT_ELIGIBLE',
+          { targetOrganizationId: organizationId },
+        );
+        return { promotionId: id, organizationId, status: 'NOT_ELIGIBLE' };
+      }
+      await tx.$queryRaw`SELECT set_config('app.identity_email_worker', 'true', true), set_config('app.organization_id', ${organizationId}, true)`;
+      const target = await tx.accountEmailOwner.findUnique({
+        where: { registrationOrganizationId: organizationId },
+        select: { userId: true, promotionEmailOptedInAt: true },
+      });
+      let status: 'QUEUED' | 'NO_OPT_IN' | 'NOT_ELIGIBLE' | 'THROTTLED' =
+        'NO_OPT_IN';
+      if (target) {
+        await this.lock(tx, `account-email:${target.userId}`);
+        const alreadyQueued = await this.emailOutbox.hasNoticeIn(
+          tx,
+          target.userId,
+          'PROMOTION',
+          id,
+        );
+        if (alreadyQueued) status = 'QUEUED';
+        else if (
+          target.promotionEmailOptedInAt &&
+          (await accountEmailOwner(tx, target.userId))?.verifiedAt
+        ) {
+          const org = await tx.organization.findUnique({
+            where: { id: organizationId },
+            select: {
+              dataPurgeStartedAt: true,
+              dataPurgedAt: true,
+              deletedAt: true,
+            },
+          });
+          const offer =
+            org &&
+            !org.deletedAt &&
+            !org.dataPurgeStartedAt &&
+            !org.dataPurgedAt &&
+            this.provider.isEnabled()
+              ? await promotionEmailOffer(
+                  tx,
+                  id,
+                  organizationId,
+                  this.provider.mode,
+                )
+              : null;
+          if (!offer) status = 'NOT_ELIGIBLE';
+          else
+            status = (await this.emailOutbox.enqueueNoticeIn(
+              tx,
+              target.userId,
+              'PROMOTION',
+              id,
+              { eventKey: id },
+            ))
+              ? 'QUEUED'
+              : 'THROTTLED';
+        }
+      }
+      await this.audit(tx, audit, id, 'RESULT', 'SEND_EMAIL', status, {
+        targetOrganizationId: organizationId,
+      });
+      return { promotionId: id, organizationId, status };
     });
   }
 

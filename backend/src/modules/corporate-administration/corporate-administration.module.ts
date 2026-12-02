@@ -8,6 +8,7 @@ import { CorporateSupportAccess } from './corporate-support-access.service';
 import { CorporateSupportTicketsService } from './corporate-support-tickets.service';
 import { CorporateDiagnosticsService } from './corporate-diagnostics.service';
 import { EmailModule } from '../email/email.module';
+import { AccountEmailModule } from '../email/account-email.module';
 import { BillingModule } from '../billing/billing.module';
 import { CorporateFinanceController } from './corporate-finance.controller';
 import { CorporateFinanceService } from './corporate-finance.service';
@@ -30,7 +31,12 @@ import {
 import { TechnicalCredentialService } from './technical-credential.service';
 
 @Module({
-  imports: [PlatformAdministrationModule, BillingModule, EmailModule],
+  imports: [
+    PlatformAdministrationModule,
+    BillingModule,
+    EmailModule,
+    AccountEmailModule,
+  ],
   controllers: [
     CorporateAdministrationController,
     CorporateCompletionController,

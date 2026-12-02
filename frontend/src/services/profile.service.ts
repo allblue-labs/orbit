@@ -26,6 +26,7 @@ import type {
 
 const RESOURCE = "identity-profile";
 const BASE_PATH = "/identity/me";
+type PromotionEmailPreference = { eligible: boolean; enabled: boolean };
 
 export const profileService = {
   get: (options?: RequestOptions): Promise<UserProfile> =>
@@ -33,6 +34,12 @@ export const profileService = {
 
   update: (input: UpdateProfileInput): Promise<UserProfile> =>
     apiClient.patch<UserProfile>(BASE_PATH, input),
+
+  promotionEmail: (options?: RequestOptions) =>
+    apiClient.get<PromotionEmailPreference>(`${BASE_PATH}/promotion-email`, options),
+
+  setPromotionEmail: (enabled: boolean) =>
+    apiClient.put<PromotionEmailPreference>(`${BASE_PATH}/promotion-email`, { enabled }),
 
   /**
    * Troca a própria senha.
@@ -73,5 +80,6 @@ export const profileService = {
     module: (): QueryKey => queryKeys.module(RESOURCE),
     profile: (): QueryKey => queryKeys.query(RESOURCE, "profile"),
     sessions: (): QueryKey => queryKeys.query(RESOURCE, "sessions"),
+    promotionEmail: (): QueryKey => queryKeys.query(RESOURCE, "promotion-email"),
   },
 } as const;

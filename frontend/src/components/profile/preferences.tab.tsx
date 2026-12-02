@@ -20,7 +20,7 @@
  * A ausência é declarada.
  */
 import { useState } from "react";
-import { Globe, Palette } from "lucide-react";
+import { Globe, Mail, Palette } from "lucide-react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,10 @@ import { PanelError, PanelLoading } from "@/components/panels";
 import { useProfile, useUpdateProfile } from "@/hooks/profile/use-profile";
 import { useTimeZone } from "@/hooks/use-timezone";
 import type { UserProfile } from "@/types/settings";
+import { useQueryClient } from "@tanstack/react-query";
+import { useApiMutation } from "@/hooks/api/use-api-mutation";
+import { useApiQuery } from "@/hooks/api/use-api-query";
+import { profileService } from "@/services/profile.service";
 
 /**
  * Idiomas oferecidos.
@@ -158,6 +162,8 @@ function Form({ profile }: { profile: UserProfile }) {
         </div>
       </section>
 
+      <PromotionEmailPreference />
+
       <section className="space-y-2 rounded-xl border border-dashed border-border p-5">
         <h2 className="flex items-center gap-2 text-sm font-medium">
           <Palette className="size-4 text-muted-foreground" aria-hidden />
@@ -174,5 +180,30 @@ function Form({ profile }: { profile: UserProfile }) {
         </p>
       </section>
     </form>
+  );
+}
+
+function PromotionEmailPreference() {
+  const cache = useQueryClient();
+  const key = profileService.keys.promotionEmail();
+  const preference = useApiQuery(key, ({ signal }) => profileService.promotionEmail({ signal }));
+  const update = useApiMutation(profileService.setPromotionEmail, {
+    onSuccess: (value) => { cache.setQueryData(key, value); },
+  });
+  if (preference.isPending) return <PanelLoading rows={1} />;
+  if (preference.error) return <PanelError error={preference.error} onRetry={() => void preference.refetch()} />;
+  if (!preference.data?.eligible && !preference.data?.enabled) return null;
+  return (
+    <section className="glass-panel space-y-3 rounded-xl p-5">
+      <h2 className="flex items-center gap-2 text-sm font-medium">
+        <Mail className="size-4 text-muted-foreground" aria-hidden /> E-mails promocionais
+      </h2>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={preference.data.enabled} disabled={update.isPending}
+          onChange={(event) => update.mutate(event.target.checked)} />
+        Quero receber ofertas do Orbit por e-mail
+      </label>
+      <MutationError error={update.error} />
+    </section>
   );
 }

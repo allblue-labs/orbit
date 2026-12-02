@@ -692,4 +692,58 @@ describe('ADM-05.A promotions with restricted database role and simulated Stripe
       'promotion',
     );
   });
+  it('queues a manual promotion once for the consenting verified owner', async () => {
+    const previous = process.env.ACCOUNT_EMAIL_NOTICES_V2_ENABLED;
+    process.env.ACCOUNT_EMAIL_NOTICES_V2_ENABLED = 'true';
+    try {
+      const organizationId = await tenant('promo-email');
+      const { ownerUserId } = await db.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+      });
+      const promotion = await activateCampaign(await campaign('EMAILMANUAL'));
+      const route = `/${promotion.id}/email`;
+      const target = { organizationId };
+      const scoped = () =>
+        db.identityEmailDelivery.count({
+          where: { userId: ownerUserId, purpose: 'PROMOTION' },
+        });
+      const denied = auth(http().post(root + route), true)
+        .set('X-Nexus-Administrator-Id', actor)
+        .send(target);
+      await denied.expect(403);
+      expect(data(await send(route, target).expect(200))).toMatchObject({
+        status: 'NO_OPT_IN',
+      });
+      await db.user.update({
+        where: { id: ownerUserId },
+        data: { emailVerifiedAt: new Date() },
+      });
+      await db.accountEmailOwner.create({
+        data: {
+          userId: ownerUserId,
+          registrationOrganizationId: organizationId,
+          promotionEmailOptedInAt: new Date(),
+        },
+      });
+      const results = await Promise.all([
+        send(route, target).expect(200),
+        send(route, target).expect(200),
+      ]);
+      for (const result of results)
+        expect(data(result)).toMatchObject({
+          status: 'QUEUED',
+          organizationId,
+          promotionId: promotion.id,
+        });
+      expect(await scoped()).toBe(1);
+      expect(
+        await db.billingCheckoutAttempt.count({ where: { organizationId } }),
+      ).toBe(0);
+      providerPromotions.delete(promotion.id);
+    } finally {
+      if (previous === undefined)
+        delete process.env.ACCOUNT_EMAIL_NOTICES_V2_ENABLED;
+      else process.env.ACCOUNT_EMAIL_NOTICES_V2_ENABLED = previous;
+    }
+  });
 });

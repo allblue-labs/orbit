@@ -339,6 +339,10 @@ async function provision(): Promise<void> {
     await admin.query(`DO $$ BEGIN
       IF to_regclass('public.account_email_owners') IS NOT NULL THEN
         EXECUTE 'REVOKE INSERT, UPDATE, DELETE ON TABLE public.account_email_owners FROM ${role}';
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+            AND table_name = 'account_email_owners' AND column_name = 'promotion_email_opted_in_at') THEN
+          EXECUTE 'GRANT UPDATE (promotion_email_opted_in_at) ON TABLE public.account_email_owners TO ${role}';
+        END IF;
       END IF;
     END $$`);
 

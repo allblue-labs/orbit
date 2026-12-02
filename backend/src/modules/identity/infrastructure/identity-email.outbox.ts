@@ -63,7 +63,7 @@ export class IdentityEmailOutbox {
       }),
     );
     // INSERT only: normal requests cannot SELECT the outbox, even their own rows.
-    await tx.identityEmailDelivery.createMany({
+    const result = await tx.identityEmailDelivery.createMany({
       data: {
         id,
         purpose: input.purpose,
@@ -78,6 +78,7 @@ export class IdentityEmailOutbox {
       },
       skipDuplicates: true,
     });
+    return result.count > 0;
   }
 
   /** Called INSIDE registration/member creation, so neither fact can be lost. */
@@ -136,48 +137,86 @@ export class IdentityEmailOutbox {
     data: Record<string, unknown> = {},
   ) {
     const owner = await accountEmailOwner(tx, userId);
-    if (!owner || (purpose !== 'PASSWORD_CHANGED' && !owner.verifiedAt)) return;
+    if (!owner || (purpose !== 'PASSWORD_CHANGED' && !owner.verifiedAt))
+      return false;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'account-email:' + userId},0))::text`;
     const [context] = await tx.$queryRaw<
       { previous: string | null }[]
     >`SELECT current_setting('app.identity_email_worker',true) AS previous`;
     await tx.$queryRaw`SELECT set_config('app.identity_email_worker','true',true)`;
     try {
-      const since = new Date(Date.now() - 24 * 60 * 60_000);
-      const recent = await tx.identityEmailDelivery.count({
-        where: {
-          userId,
-          purpose: {
-            in:
-              purpose === 'PASSWORD_CHANGED'
-                ? ['PASSWORD_CHANGED']
-                : ['PLAN_EXPIRED', 'PLAN_LIMIT_REACHED'],
+      if (await this.hasNoticeIn(tx, userId, purpose, eventKey)) return false;
+      const hour = 60 * 60_000;
+      const limits = {
+        PASSWORD_CHANGED: { purposes: ['PASSWORD_CHANGED'], hours: 24, max: 5 },
+        PLAN_EXPIRED: {
+          purposes: ['PLAN_EXPIRED', 'PLAN_LIMIT_REACHED'],
+          hours: 24,
+          max: 2,
+        },
+        PLAN_LIMIT_REACHED: {
+          purposes: ['PLAN_EXPIRED', 'PLAN_LIMIT_REACHED'],
+          hours: 24,
+          max: 2,
+        },
+        TRIAL_ENDING: { purposes: ['TRIAL_ENDING'], hours: 24, max: 1 },
+        PAYMENT_OVERDUE: { purposes: ['PAYMENT_OVERDUE'], hours: 24, max: 1 },
+        PAYMENT_RECEIVED: null,
+        PROMOTION: { purposes: ['PROMOTION'], hours: 7 * 24, max: 1 },
+      }[purpose];
+      if (limits) {
+        const recent = await tx.identityEmailDelivery.count({
+          where: {
+            userId,
+            purpose: { in: limits.purposes },
+            createdAt: { gte: new Date(Date.now() - limits.hours * hour) },
           },
-          createdAt: { gte: since },
-        },
-      });
-      if (recent >= (purpose === 'PASSWORD_CHANGED' ? 5 : 2)) return;
-      const last = await tx.identityEmailDelivery.findFirst({
-        where: {
-          userId,
+        });
+        if (recent >= limits.max) return false;
+      }
+      if (
+        ['PASSWORD_CHANGED', 'PLAN_EXPIRED', 'PLAN_LIMIT_REACHED'].includes(
           purpose,
-          createdAt: { gte: new Date(Date.now() - 60 * 60_000) },
-        },
-        select: { id: true },
-      });
-      if (last) return;
+        ) &&
+        (await tx.identityEmailDelivery.findFirst({
+          where: {
+            userId,
+            purpose,
+            createdAt: { gte: new Date(Date.now() - hour) },
+          },
+          select: { id: true },
+        }))
+      )
+        return false;
       const token = HashHelper.sha256(`${purpose}:${userId}:${eventKey}`);
-      await this.enqueueIn(tx, {
-        purpose,
-        userId,
-        recipient: owner.email,
-        token,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
-        data,
-      });
+      return (
+        (await this.enqueueIn(tx, {
+          purpose,
+          userId,
+          recipient: owner.email,
+          token,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          data,
+        })) ?? false
+      );
     } finally {
       await tx.$queryRaw`SELECT set_config('app.identity_email_worker',${context?.previous ?? ''},true)`;
     }
+  }
+
+  async hasNoticeIn(
+    tx: PrismaTransactionClient,
+    userId: string,
+    purpose: AccountEmailPurpose,
+    eventKey: string,
+  ) {
+    const tokenHash = HashHelper.sha256(
+      HashHelper.sha256(`${purpose}:${userId}:${eventKey}`),
+    );
+    return !!(await tx.identityEmailDelivery.findUnique({
+      where: { purpose_tokenHash: { purpose, tokenHash } },
+      select: { id: true },
+    }));
   }
 
   private asWorker<T>(

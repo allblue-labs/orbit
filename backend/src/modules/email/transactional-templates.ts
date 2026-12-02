@@ -7,6 +7,10 @@ export const TRANSACTIONAL_TEMPLATES = [
   'PASSWORD_CHANGED',
   'PLAN_EXPIRED',
   'PLAN_LIMIT_REACHED',
+  'TRIAL_ENDING',
+  'PAYMENT_OVERDUE',
+  'PAYMENT_RECEIVED',
+  'PROMOTION',
 ] as const;
 export type TransactionalTemplate = (typeof TRANSACTIONAL_TEMPLATES)[number];
 /** Fixed editorial content; callers supply a trusted application URL, never HTML. */
@@ -17,6 +21,12 @@ export function transactionalEmail(
     name?: string;
     organizationName?: string;
     resources?: readonly string[];
+    trialDays?: 1 | 5;
+    amount?: string;
+    receiptAvailable?: boolean;
+    promotionCode?: string;
+    promotionBenefit?: string;
+    promotionDeadline?: string;
   },
 ) {
   const greeting = input.name ? `Olá, ${input.name.slice(0, 100)}. ` : '';
@@ -66,11 +76,49 @@ export function transactionalEmail(
       expiry:
         'Este aviso não altera o plano, não realiza cobranças e não exclui dados. Quando houver prazo de adequação, a data e os acessos afetados são mostrados no Orbit.',
     },
+    TRIAL_ENDING: {
+      title:
+        input.trialDays === 1
+          ? 'Seu teste do Orbit termina em 1 dia'
+          : 'Seu teste do Orbit termina em 5 dias',
+      introduction: `${greeting}O período de teste${organization} está chegando ao fim. Consulte as opções de assinatura para continuar usando o Orbit.`,
+      action: 'Consultar planos e assinatura',
+      expiry:
+        'Se você já escolheu um plano e o pagamento foi confirmado, pode desconsiderar este aviso.',
+    },
+    PAYMENT_OVERDUE: {
+      title: 'Pagamento da assinatura Orbit em aberto',
+      introduction: `${greeting}O vencimento da assinatura${organization} passou e há uma fatura em aberto${input.amount ? ` de ${input.amount}` : ''}. Consulte a situação e as opções de pagamento na sua conta.`,
+      action: 'Consultar minha assinatura',
+      expiry:
+        'Se você já realizou o pagamento, desconsidere esta mensagem. A confirmação pode levar algum tempo, dependendo da forma de pagamento.',
+    },
+    PAYMENT_RECEIVED: {
+      title: 'Pagamento da assinatura Orbit confirmado',
+      introduction: `${greeting}Confirmamos o pagamento${input.amount ? ` de ${input.amount}` : ''} da assinatura${organization}.`,
+      action: input.receiptAvailable
+        ? 'Ver recibo no Stripe'
+        : 'Consultar minha assinatura',
+      expiry:
+        'Você também pode consultar o histórico em Planos e assinatura no Orbit.',
+    },
+    PROMOTION: {
+      title: 'Uma oferta para a sua assinatura Orbit',
+      introduction: `${greeting}Use o código ${input.promotionCode ?? ''}${input.promotionBenefit ? ` para obter ${input.promotionBenefit}` : ''}${input.promotionDeadline ? ` até ${input.promotionDeadline}` : ''}. Confira os planos e as condições da oferta antes de concluir a contratação.`,
+      action: 'Consultar planos e aplicar oferta',
+      expiry:
+        'Você recebe ofertas porque ativou essa opção em Minha conta → Preferências. Você pode desativá-la na mesma tela.',
+    },
   }[template];
-  const category: EmailCategory =
-    template === 'PLAN_EXPIRED' || template === 'PLAN_LIMIT_REACHED'
-      ? 'INFORMATIONAL'
-      : 'TRANSACTIONAL';
+  const category: EmailCategory = [
+    'PLAN_EXPIRED',
+    'PLAN_LIMIT_REACHED',
+    'TRIAL_ENDING',
+    'PAYMENT_OVERDUE',
+    'PROMOTION',
+  ].includes(template)
+    ? 'INFORMATIONAL'
+    : 'TRANSACTIONAL';
   return { ...actionEmail({ ...copy, link: input.link }), category };
 }
 /** Non-secret navigation only. Identity action links use identityTokenLink. */
