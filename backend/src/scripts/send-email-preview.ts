@@ -31,13 +31,17 @@ async function main() {
         name: 'Cliente de teste',
         organizationName: 'Ambiente de staging',
         resources: ['clientes ativos', 'ordens de serviço no mês'],
+        trialDays: 5,
+        amount: 'R$ 99,00',
+        promotionCode: 'EXEMPLO',
+        promotionBenefit: '10% de desconto',
       }),
     }));
     const html = `<!doctype html><html lang="pt-BR"><meta charset="UTF-8"><body style="font-family:Arial,sans-serif;background:#eef2f8;padding:20px"><h1>Orbit — prévia de e-mails transacionais</h1><p>Teste solicitado pelo administrador. Estes exemplos não indicam alterações reais de conta, senha ou plano. Nenhum link de verificação ou redefinição foi emitido.</p>${previews.map((p) => `<section style="margin:32px 0;border:1px solid #ddd;border-radius:20px;padding:12px;background:white"><h2>${p.subject}</h2>${p.html.replace(/<!doctype[^>]*>|<\/?html[^>]*>|<head>[\s\S]*?<\/head>|<\/?body[^>]*>/gi, '')}</section>`).join('')}</body></html>`;
     // Exactly two requested test messages per execution. No retry loop or bulk recipient input.
     for (const message of [
       {
-        subject: '[TESTE STAGING] Orbit — seis modelos de e-mail',
+        subject: '[TESTE STAGING] Orbit — modelos de e-mail',
         text:
           'Prévia de teste. Nenhuma ação real na sua conta.\n\n' +
           previews.map((p) => p.text).join('\n\n---\n\n'),

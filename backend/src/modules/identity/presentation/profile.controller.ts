@@ -28,6 +28,8 @@ import { AuthenticationService } from '../application/authentication.service';
 import { MfaService } from '../application/mfa.service';
 import { AvatarService } from '../application/avatar.service';
 import { ProfileService } from '../application/profile.service';
+import { IsBoolean } from 'class-validator';
+import { AccountNoticesService } from '../../email/account-notices.service';
 import type { IdentityRequest } from '../infrastructure/jwt-authentication.guard';
 import { IdentityReadModelMapper } from '../identity.mapper';
 import { PlatformMfaSetup } from '../platform-mfa-setup.decorator';
@@ -38,6 +40,11 @@ import {
   ReserveAvatarUploadDto,
   UpdateProfileDto,
 } from './dto/identity.dto';
+
+class PromotionEmailPreferenceDto {
+  @IsBoolean()
+  enabled!: boolean;
+}
 
 @ApiTags('Identity Profile')
 @ApiPublicErrors()
@@ -51,6 +58,7 @@ export class ProfileController {
     private readonly avatars: AvatarService,
     private readonly readModels: IdentityReadModelMapper,
     private readonly confirmation: SecurityConfirmation,
+    private readonly notices: AccountNoticesService,
   ) {}
 
   @TenantRecovery('identity')
@@ -88,6 +96,24 @@ export class ProfileController {
   ) {
     return this.readModels.profile(
       await this.profiles.update(request.identity!.id, input),
+    );
+  }
+
+  @TenantRecovery('identity')
+  @Get('promotion-email')
+  promotionEmail(@Req() request: IdentityRequest) {
+    return this.notices.promotionPreference(request.identity!.id);
+  }
+
+  @TenantRecovery('identity')
+  @Put('promotion-email')
+  setPromotionEmail(
+    @Req() request: IdentityRequest,
+    @Body() input: PromotionEmailPreferenceDto,
+  ) {
+    return this.notices.promotionPreference(
+      request.identity!.id,
+      input.enabled,
     );
   }
 

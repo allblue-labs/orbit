@@ -29,7 +29,7 @@ describe('owner transactional templates', () => {
         /cid:allblue-logo@orbit"[^>]*width="32" height="32"/,
       );
       expect(result.html).toMatch(
-        /cid:orbit-logo@orbit"[^>]*width="144" height="46"/,
+        /cid:orbit-logo@orbit"[^>]*width="96" height="30"/,
       );
       expect(result.html).not.toMatch(/<img[^>]+src="https?:/);
       expect(result.text.length).toBeGreaterThan(100);

@@ -22,9 +22,16 @@ export const ACCOUNT_EMAIL_PURPOSES = [
   'PASSWORD_CHANGED',
   'PLAN_EXPIRED',
   'PLAN_LIMIT_REACHED',
+  'TRIAL_ENDING',
+  'PAYMENT_OVERDUE',
+  'PAYMENT_RECEIVED',
+  'PROMOTION',
 ] as const;
 export type AccountEmailPurpose = (typeof ACCOUNT_EMAIL_PURPOSES)[number];
 export const isAccountEmailPurpose = (
   value: string,
 ): value is AccountEmailPurpose =>
   (ACCOUNT_EMAIL_PURPOSES as readonly string[]).includes(value);
+
+export const accountEmailNoticesV2Enabled = () =>
+  process.env.ACCOUNT_EMAIL_NOTICES_V2_ENABLED?.trim() === 'true';

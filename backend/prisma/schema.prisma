@@ -5375,6 +5375,7 @@ model CorporateCommercialCommand {
 model AccountEmailOwner {
   userId                     String   @id @map("user_id") @db.Uuid
   registrationOrganizationId String   @unique @map("registration_organization_id") @db.Uuid
+  promotionEmailOptedInAt      DateTime? @map("promotion_email_opted_in_at") @db.Timestamptz(3)
   createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("account_email_owners")
