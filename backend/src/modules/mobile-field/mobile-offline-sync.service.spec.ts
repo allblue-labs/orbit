@@ -11,7 +11,9 @@ describe('MobileOfflineSyncService', () => {
   };
   const repository = {
     operationScopes: jest.fn().mockResolvedValue([]),
-    currentPermissions: jest.fn().mockResolvedValue(['*']),
+    currentAccess: jest
+      .fn()
+      .mockResolvedValue({ permissions: ['*'], isOrganizationOwner: false }),
     pmocPackage: jest.fn(),
     rvtPackage: jest.fn(),
     journalBounds: jest.fn().mockResolvedValue({ oldest: null, latest: null }),

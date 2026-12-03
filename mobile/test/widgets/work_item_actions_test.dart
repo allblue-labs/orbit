@@ -109,6 +109,36 @@ void main() {
     },
   );
 
+  testWidgets('a preparação recusa um atendimento que a lista ainda oferece', (
+    tester,
+  ) async {
+    final diario = CommandJournal(file: MemoryJournalFile());
+    await tester.pumpWidget(_host(diario: diario, preparacaoRemovida: true));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('não está mais disponível'), findsOneWidget);
+    final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect((await diario.read()).commands, isEmpty);
+  });
+
+  testWidgets('se a OS sair da fila durante o início, informa na ficha', (
+    tester,
+  ) async {
+    final diario = CommandJournal(file: MemoryJournalFile());
+    await tester.pumpWidget(_host(diario: diario, inicioRecusado: true));
+    await tester.pumpAndSettle();
+
+    final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('não está mais disponível'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.text('roteiro'), findsNothing);
+    expect((await diario.read()).commands, isEmpty);
+  });
+
   testWidgets('continuar troca o rótulo, não o lugar', (tester) async {
     await tester.pumpWidget(
       _host(
@@ -307,16 +337,43 @@ Widget _host({
   /// O atendimento já começou — o botão vira "Continuar" e não reenvia início.
   bool emAndamento = false,
   String? motivoIndisponivel,
+  bool preparacaoRemovida = false,
+  bool inicioRecusado = false,
 
   /// O diário de comandos, quando o teste quer inspecioná-lo.
   CommandJournal? diario,
 }) {
   Future<ResponseBody> handler(RequestOptions options) async {
+    if (inicioRecusado && options.uri.path.endsWith('/offline/sync/push')) {
+      final commands = (options.data as Map)['commands'] as List;
+      return jsonResponse({
+        'success': true,
+        'data': {
+          'results': [
+            for (final command in commands.cast<Map>())
+              {
+                'commandId': command['commandId'],
+                'commandType': command['commandType'],
+                'status': 'REJECTED',
+                'error': {
+                  'code': 'RESOURCE_REMOVED',
+                  'message': 'Este atendimento não está mais disponível.',
+                  'retryable': false,
+                },
+              },
+          ],
+          'serverTime': '2026-09-08T12:30:00Z',
+          'nextRecommendedAction': 'PULL',
+        },
+      });
+    }
+
     /// A preparação da execução.
     ///
     /// A tela de detalhe passou a observá-la: é dela que sai a versão do
     /// atendimento, sem a qual o comando de início seria um no-op silencioso.
     if (options.uri.path.endsWith('/execution-preparation')) {
+      if (preparacaoRemovida) return jsonResponse({}, status: 404);
       return jsonResponse({
         'success': true,
         'data': {

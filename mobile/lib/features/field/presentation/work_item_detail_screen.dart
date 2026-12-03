@@ -62,8 +62,14 @@ class WorkItemDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Atendimento')),
       body: RefreshIndicator(
-        onRefresh: () async =>
-            ref.invalidate(fieldWorkItemProvider(workItemId)),
+        onRefresh: () async {
+          final item = context$.asData?.value?.workItem;
+          if (item != null &&
+              item.kind == MobileWorkItemKind.serviceOperation) {
+            ref.invalidate(executionControllerProvider(item.sourceId));
+          }
+          ref.invalidate(fieldWorkItemProvider(workItemId));
+        },
         child: context$.when(
           loading: () => const Padding(
             padding: EdgeInsets.all(OrbitSpacing.gutter),
@@ -90,6 +96,10 @@ class WorkItemDetailScreen extends ConsumerWidget {
   }
 }
 
+const _unavailableMessage =
+    'Este atendimento não está mais disponível para a sua conta. '
+    'Ele pode ter sido removido ou a atribuição foi alterada.';
+
 class _UnavailableAttendance extends StatelessWidget {
   const _UnavailableAttendance();
 
@@ -100,9 +110,7 @@ class _UnavailableAttendance extends StatelessWidget {
       children: const [
         SectionEmpty(
           icon: Icons.event_busy_outlined,
-          message:
-              'Este atendimento não está mais disponível para a sua conta. '
-              'Ele pode ter sido removido ou a atribuição foi alterada.',
+          message: _unavailableMessage,
         ),
         FilledButton(onPressed: null, child: Text('Iniciar o Atendimento')),
       ],
@@ -724,8 +732,7 @@ class _Team extends StatelessWidget {
 /// próprio no roteiro de execução, que é onde elas fazem sentido; aqui só cabem
 /// as duas decisões que se toma antes de entrar.
 ///
-/// O servidor continua mandando: `START`/`RESUME` e `REQUEST_CANCELLATION` são
-/// publicados por ele, e sem a ação na lista o botão não aparece.
+/// A fila oferece as ações e a preparação confirma se o início está disponível.
 class _Actions extends ConsumerWidget {
   const _Actions({required this.item});
 
@@ -733,13 +740,41 @@ class _Actions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final iniciar = _iniciar(context, ref, item);
+    final canEnter = item.allowedActions.any(
+      (action) => [
+        MobileFieldAction.start,
+        MobileFieldAction.resume,
+        MobileFieldAction.executeRvt,
+        MobileFieldAction.executePmoc,
+      ].contains(action),
+    );
+    final preparationProvider = executionControllerProvider(
+      item.navigationContext.sourceId,
+    );
+    final execution =
+        canEnter &&
+            item.unavailabilityReason == null &&
+            item.kind == MobileWorkItemKind.serviceOperation
+        ? ref.watch(preparationProvider)
+        : null;
+    final preparationError = execution?.error;
+    final unavailable =
+        preparationError is OrbitException &&
+        (preparationError.isNotFound ||
+            preparationError.code == 'RESOURCE_REMOVED');
+    final blockers = execution?.preparation?.blockers ?? const <String>[];
+    final iniciar =
+        canEnter &&
+            item.unavailabilityReason == null &&
+            preparationError == null
+        ? _iniciar(context, ref, item, execution)
+        : null;
     final podePedirCancelamento =
         item.allowedActions.contains(MobileFieldAction.requestCancellation) &&
         item.pendingCancellation == null;
 
     final isOwner = ref.watch(sessionProvider)?.isOwner ?? false;
-    final showStart = iniciar != null || item.unavailabilityReason != null;
+    final showStart = canEnter || item.unavailabilityReason != null;
     if (!showStart && !podePedirCancelamento && !isOwner) {
       return const SizedBox.shrink();
     }
@@ -752,6 +787,31 @@ class _Actions extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (unavailable)
+            const Padding(
+              padding: EdgeInsets.only(bottom: OrbitSpacing.sm),
+              child: Text(_unavailableMessage),
+            )
+          else if (preparationError != null)
+            SectionError(
+              error: preparationError,
+              onRetry: () => ref.invalidate(preparationProvider),
+            )
+          else if (execution?.phase == ExecutionPhase.loading)
+            const Padding(
+              padding: EdgeInsets.only(bottom: OrbitSpacing.sm),
+              child: LinearProgressIndicator(),
+            )
+          else if (execution != null && !execution.isBusy && iniciar == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+              child: Text(
+                blockers.isEmpty
+                    ? 'O atendimento mudou de situação. Atualize a tela para '
+                          'ver as ações disponíveis.'
+                    : blockers.map(executionBlockerLabel).join('\n'),
+              ),
+            ),
           if (showStart)
             FilledButton(
               onPressed: iniciar,
@@ -891,27 +951,21 @@ VoidCallback? _iniciar(
   BuildContext context,
   WidgetRef ref,
   MobileWorkItemContract item,
+  ExecutionState? execution,
 ) {
-  if (item.unavailabilityReason != null) return null;
   final comecar = item.allowedActions.contains(MobileFieldAction.start);
   final retomar = item.allowedActions.contains(MobileFieldAction.resume);
-  if (!comecar &&
-      !retomar &&
-      !item.allowedActions.contains(MobileFieldAction.executeRvt) &&
-      !item.allowedActions.contains(MobileFieldAction.executePmoc)) {
-    return null;
-  }
 
   final navegacao = item.navigationContext;
 
   switch (item.kind) {
     case MobileWorkItemKind.serviceOperation:
       final id = navegacao.sourceId;
-      final estado = ref.watch(executionControllerProvider(id));
+      final estado = execution;
 
       /* Sem a preparação em mãos não há versão para o comando, e enviá-lo
          assim seria um no-op silencioso. O botão espera. */
-      if (estado.preparation == null) return null;
+      if (estado == null || estado.preparation == null) return null;
       if (estado.isBusy) return null;
 
       /* Explícito, embora o controlador também recuse iniciar o que não está
@@ -919,7 +973,8 @@ VoidCallback? _iniciar(
          depender do silêncio de um no-op lá dentro. */
       final precisaIniciar = estado.allows(FieldOperationAllowedAction.start);
       if (precisaIniciar && !estado.preparation!.eligible) return null;
-      if (!precisaIniciar && !estado.allows(FieldOperationAllowedAction.resume)) {
+      if (!precisaIniciar &&
+          !estado.allows(FieldOperationAllowedAction.resume)) {
         return null;
       }
 

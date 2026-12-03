@@ -187,18 +187,12 @@ export class MobileOfflineSyncService {
     const blocked = new Set<string>();
     const replayActor: MobileFieldActor = {
       ...actor,
-      permissions: await this.repository.currentPermissions(
-        actor.organizationId,
-        actor.id,
-        actor.businessUnitIds,
-      ),
+      ...(await this.repository.currentAccess(actor.organizationId, actor.id)),
     };
     const scopes = new Map(
       (
         await this.repository.operationScopes(
-          actor.organizationId,
-          actor.id,
-          actor.businessUnitIds,
+          replayActor,
           commands.map((command) => command.aggregateId),
         )
       ).map((scope) => [scope.id, scope.businessUnitId]),

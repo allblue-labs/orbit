@@ -66,8 +66,8 @@ void main() {
     });
 
     /// É o nome do filtro e o que a equipe diz: passou da data sem ser feito.
-    test('o atrasado se chama "Não atendido"', () {
-      expect(dueStateLabel(MobileDueState.overdue), 'Não atendido');
+    test('mostra atendimentos vencidos como em atraso', () {
+      expect(dueStateLabel(MobileDueState.overdue), 'Em atraso');
     });
   });
 
