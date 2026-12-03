@@ -91,6 +91,23 @@ describe('MobileFieldService', () => {
     /* A asserção que dá nome ao teste: estar escalado não autoriza iniciar. */
     expect(queue.data[0]?.allowedActions).not.toContain('START');
     expect(queue.data[0]?.allowedActions).not.toContain('COMPLETE');
+
+    Object.assign(source.operations[0], {
+      status: 'CANCELLED',
+      cancellationRequests: [
+        {
+          id: 'old-request',
+          reason: 'Cliente não estará presente.',
+          requestedAt: new Date(),
+        },
+      ],
+    });
+    const cancelled = await service.workQueue(actor, {});
+    expect(cancelled.data[0]).toMatchObject({
+      operationalStatus: 'CANCELLED',
+      pendingCancellation: null,
+      unavailabilityReason: 'Este atendimento foi cancelado.',
+    });
   });
 
   it('reports a rendered document as available, and a failed one as failed', async () => {

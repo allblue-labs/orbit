@@ -724,14 +724,15 @@ export class MobileFieldService {
           operation.sector,
         ),
         serviceType: OPERATION_KIND_LABELS[operation.kind] ?? null,
-        pendingCancellation: operation.cancellationRequests?.[0]
-          ? {
-              id: operation.cancellationRequests[0].id,
-              reason: operation.cancellationRequests[0].reason,
-              requestedAt:
-                operation.cancellationRequests[0].requestedAt.toISOString(),
-            }
-          : null,
+        pendingCancellation:
+          !blocked && operation.cancellationRequests?.[0]
+            ? {
+                id: operation.cancellationRequests[0].id,
+                reason: operation.cancellationRequests[0].reason,
+                requestedAt:
+                  operation.cancellationRequests[0].requestedAt.toISOString(),
+              }
+            : null,
         scheduledFor: operation.scheduledStart?.toISOString() ?? null,
         scheduledEnd: operation.scheduledEnd?.toISOString() ?? null,
         timezone: unit.timezone,
