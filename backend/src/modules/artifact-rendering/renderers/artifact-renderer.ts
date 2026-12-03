@@ -56,6 +56,7 @@ export interface RenderSignatureInput {
   readonly signatureHash?: string;
   readonly signedAs?: string;
   readonly professionalCredential?: string;
+  readonly signatureImageRecorded?: boolean;
   readonly signatureImage?: Buffer;
   readonly signatureImageMimeType?: string;
 }
@@ -104,6 +105,7 @@ export interface RenderInput {
   };
   readonly sections: readonly RenderSectionInput[];
   readonly signatures: readonly RenderSignatureInput[];
+  readonly customerAttendanceNote?: string;
   readonly evidence?: readonly RenderEvidenceInput[];
   readonly branding: RenderBranding;
   /** `layout` do snapshot, como veio — o renderer lê o que entende. */

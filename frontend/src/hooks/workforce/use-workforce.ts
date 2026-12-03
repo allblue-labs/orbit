@@ -27,6 +27,7 @@ import { useApiMutation } from "@/hooks/api/use-api-mutation";
 import { useApiQuery } from "@/hooks/api/use-api-query";
 import { CACHE, MINUTE, every } from "@/hooks/api/cache-policy";
 import { artifactExecutionsService } from "@/services/artifact-executions.service";
+import { billingService } from "@/services/billing.service";
 import { operationsService } from "@/services/operations.service";
 import { useScheduleWindow } from "@/hooks/scheduling/use-schedule-window";
 import { schedulingService } from "@/services/scheduling.service";
@@ -193,9 +194,12 @@ export function useUpdateProfessionalProfile(userId: string) {
     {
       onSuccess: async () => {
         await invalidate();
-        await client.invalidateQueries({
-          queryKey: commissionsService.keys.all(),
-        });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: commissionsService.keys.all() }),
+          client.invalidateQueries({
+            queryKey: billingService.keys.overview(),
+          }),
+        ]);
       },
       scope: { id: "professional-profile" },
     },
@@ -439,6 +443,9 @@ function useMemberInvalidation() {
       }),
       queryClient.invalidateQueries({
         queryKey: workforceService.keys.roles(),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: billingService.keys.overview(),
       }),
     ]);
   };

@@ -125,6 +125,52 @@ const renderers = [
   new ArtifactPdfRenderer(),
   new ArtifactHtmlRenderer(),
 ];
+const technician = {
+  slotId: 'field_technician',
+  label: 'Técnico em Campo',
+  signerRole: 'FIELD_TECHNICIAN',
+  signerName: 'Rui Oliveira',
+  signedAt: '2026-10-27T22:00:00Z',
+  required: true,
+  order: 1,
+};
+const acknowledgement = {
+  slotId: 'customer',
+  label: 'Assinatura de recebimento',
+  signerRole: 'CUSTOMER',
+  signerName: 'Ana Pereira',
+  signedAt: '2026-10-27T22:00:00Z',
+  required: false,
+  order: 2,
+};
+
+describe.each(['SERVICE_ORDER', 'RVT', 'PMOC'])(
+  '%s com ciência sem assinatura',
+  (type) => {
+    it.each(renderers)(
+      '$id preserva o técnico e exibe somente a observação de quem recebeu',
+      async (renderer) => {
+        const report = {
+          ...input(type),
+          signatures: [technician, acknowledgement],
+        };
+        const prepared = documentContent(report);
+        expect(prepared.signatures).toEqual([technician]);
+        expect(report.signatures).toHaveLength(2);
+        const text = await textOf(renderer, report);
+        expect(text).toContain('Atendimento recebido por Ana Pereira.');
+        expect(text).toContain('Rui Oliveira');
+        expect(text).not.toContain(acknowledgement.label);
+      },
+    );
+  },
+);
+
+it('mantém a assinatura do cliente quando a imagem foi coletada', () => {
+  const signed = { ...acknowledgement, signatureImage: Buffer.from([1]) };
+  const report = { ...input('RVT'), signatures: [technician, signed] };
+  expect(documentContent(report)).toBe(report);
+});
 async function textOf(
   renderer: (typeof renderers)[number],
   source: RenderInput,

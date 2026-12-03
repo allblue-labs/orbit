@@ -39,7 +39,7 @@ import type {
 import { escapeHtml, formatAnswer, safeColor } from './html-safe';
 
 /** Sobe quando a saída muda de forma — fica gravado no manifest. */
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 
 @Injectable()
 export class ArtifactHtmlRenderer implements ArtifactRenderer {
@@ -95,6 +95,9 @@ export class ArtifactHtmlRenderer implements ArtifactRenderer {
         .map((section) => this.section(section)),
       this.evidence(input),
       this.signatures(input.signatures),
+      input.customerAttendanceNote
+        ? `<section><h2>Recebimento do atendimento</h2><p>${escapeHtml(input.customerAttendanceNote)}</p></section>`
+        : '',
       '</main>',
       this.footer(input),
       '</body>',

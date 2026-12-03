@@ -46,7 +46,7 @@ import type {
 } from '../artifact-renderer';
 import { formatAnswer, safeColor } from '../html/html-safe';
 
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 const MARGIN = 48;
 const LABEL_WIDTH = 200;
 
@@ -111,6 +111,15 @@ export class ArtifactPdfRenderer implements ArtifactRenderer {
         }
         this.evidence(document, input);
         this.signatures(document, input.signatures);
+        if (input.customerAttendanceNote) {
+          this.ensureSpace(document, 54);
+          document
+            .moveDown()
+            .font('Helvetica')
+            .fontSize(10)
+            .fillColor('#1c2333')
+            .text(input.customerAttendanceNote);
+        }
         this.footer(document, input);
         document.end();
       } catch (error) {

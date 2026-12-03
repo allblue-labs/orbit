@@ -38,8 +38,59 @@ function performedAt(value: unknown, timezone: string): unknown {
   }
 }
 
-/** Presentation only: snapshots, answers, signatures and acceptance hashes stay intact. */
+const ATTENDANCE_REPORTS = new Set([
+  'SERVICE_ORDER',
+  'ORDEM_SERVICO',
+  'RVT',
+  'RELATORIO_VISITA',
+  'PMOC',
+]);
+
+function attendanceSignatures(input: RenderInput): RenderInput {
+  if (!input.execution.completedAt && input.execution.status !== 'COMPLETED') {
+    return input;
+  }
+  if (
+    !ATTENDANCE_REPORTS.has(input.snapshot.artifactType) &&
+    !input.metadata.fieldSnapshotHash
+  )
+    return input;
+
+  const withoutImage = input.signatures.filter(
+    (item) =>
+      (item.signerRole === 'CUSTOMER' || item.signedAs === 'CUSTOMER') &&
+      !item.signatureImage?.length,
+  );
+  if (!withoutImage.length) return input;
+
+  const acknowledgement = withoutImage.find((item) => item.signerName?.trim());
+  const name = acknowledgement?.signerName?.trim();
+  const status = acknowledgement?.signatureImageRecorded
+    ? 'A assinatura do cliente foi registrada e está indisponível neste documento.'
+    : 'Assinatura do cliente não coletada.';
+  const signatures = input.signatures.filter(
+    (item) => !withoutImage.includes(item),
+  );
+  if (
+    !name &&
+    signatures.some(
+      (item) => item.signerRole === 'CUSTOMER' || item.signedAs === 'CUSTOMER',
+    )
+  ) {
+    return { ...input, signatures };
+  }
+  return {
+    ...input,
+    signatures,
+    customerAttendanceNote: name
+      ? `Atendimento recebido por ${name}. ${status}`
+      : status,
+  };
+}
+
+/** Presentation only: snapshots, answers and acceptance hashes stay intact. */
 export function documentContent(input: RenderInput): RenderInput {
+  input = attendanceSignatures(input);
   if (input.snapshot.artifactType !== 'PMOC') return input;
   const generated = input.sections.find(
     (section) => section.id === 'pmoc_context',

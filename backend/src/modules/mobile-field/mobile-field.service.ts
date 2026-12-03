@@ -242,10 +242,15 @@ export class MobileFieldService {
         : this.repository.documentsPage(
             actor.organizationId,
             actor.businessUnitIds,
-            { ...options, type: query.type, cursorId: positions.fieldId },
+            {
+              ...options,
+              type: query.type,
+              ...(query.artifactId ? { artifactId: query.artifactId } : {}),
+              cursorId: positions.fieldId,
+            },
             actor,
           ),
-      query.type && query.type !== 'QUOTE'
+      query.artifactId || (query.type && query.type !== 'QUOTE')
         ? Promise.resolve([])
         : this.repository.quoteDocumentsPage(
             actor.organizationId,

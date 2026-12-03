@@ -38,6 +38,7 @@ import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
 import '../../features/scheduling/presentation/agenda_screen.dart';
 import '../../features/documents/presentation/documents_screen.dart';
+import '../../features/documents/presentation/notified_document_screen.dart';
 import '../../features/equipment/presentation/equipment_scanner_screen.dart';
 import '../../features/customers/presentation/customers_screen.dart';
 import '../../features/legal/data/legal_repository.dart';
@@ -70,6 +71,8 @@ abstract final class OrbitRoutes {
   /// agora é destino próprio, porque "cadê a OS de ontem?" é pergunta de todo
   /// dia e não tinha resposta a menos de quatro toques.
   static const documents = '/documentos';
+  static String document(String artifactId) =>
+      '$documents/${Uri.encodeComponent(artifactId)}';
   static const customers = '/clientes';
 
   /// Os PMOCs configurados.
@@ -304,6 +307,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: OrbitRoutes.notifications,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const NotificationsScreen(),
+      ),
+
+      // Atalhos de notificações abrem o relatório sobre a tela atual.
+      OrbitPageRoute(
+        path: '${OrbitRoutes.documents}/:artifactId',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => NotifiedDocumentScreen(
+          artifactId: state.pathParameters['artifactId']!,
+        ),
       ),
 
       /// O PMOC abre **por cima** do shell, como a caixa de avisos.

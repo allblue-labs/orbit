@@ -19,6 +19,16 @@ final documentsRepositoryProvider = Provider<DocumentsRepository>(
   (ref) => DocumentsRepository(client: ref.watch(apiClientProvider)),
 );
 
+final notifiedDocumentProvider = FutureProvider.autoDispose
+    .family<MobileRecentDocumentContract?, String>((ref, artifactId) async {
+      final page = await ref
+          .watch(documentsRepositoryProvider)
+          .list(artifactId: artifactId, limit: 1);
+      return page.data
+          .where((item) => item.artifactId == artifactId)
+          .firstOrNull;
+    });
+
 /// O recorte completo da tela: tipo, busca e janela de datas.
 ///
 /// Um objeto só porque ele é a **chave de recarga** do controlador: espalhado

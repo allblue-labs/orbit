@@ -40,8 +40,11 @@ void main() {
     );
   });
 
-  test('documento disponível abre a lista de documentos', () {
-    expect(routeForDeepLink('/field/artifacts/abc-123'), OrbitRoutes.documents);
+  test('documento disponível abre o artefato da notificação', () {
+    expect(
+      routeForDeepLink('/field/artifacts/abc-123'),
+      OrbitRoutes.document('abc-123'),
+    );
   });
 
   test('pendência de sincronização abre o centro de sincronização', () {

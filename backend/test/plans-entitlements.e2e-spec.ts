@@ -748,6 +748,29 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
       );
       await expect(vagasOcupadas()).resolves.toBe(2);
     });
+
+    it('desligar um técnico retira o usuário das duas contagens do resumo', async () => {
+      const current = async (resource: string) => {
+        const response = await auth(http().get('/api/v1/billing/overview'))
+          .expect(200);
+        const { entitlements } = (
+          response.body as Envelope<{
+            entitlements: { allocation: { resource: string; current: number }[] };
+          }>
+        ).data;
+        return entitlements.allocation.find((item) => item.resource === resource)
+          ?.current;
+      };
+      const users = await current(AllocationResource.PLATFORM_USERS);
+      expect(users).toBeGreaterThan(1);
+      expect(await current(AllocationResource.FIELD_TECHNICIANS)).toBe(2);
+      await auth(
+        http().delete(`/api/v1/organizations/current/team/members/${pessoaA}`),
+      ).expect(204);
+      expect(await current(AllocationResource.PLATFORM_USERS)).toBe(users! - 1);
+      expect(await current(AllocationResource.FIELD_TECHNICIANS)).toBe(1);
+      expect(await current(AllocationResource.AUXILIARY_TECHNICIANS)).toBe(1);
+    });
   });
 
   /* ---------------------------------------------------------------- */

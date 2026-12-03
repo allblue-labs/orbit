@@ -306,6 +306,7 @@ export class MobileFieldRepository {
     businessUnitIds: readonly string[],
     options: {
       type?: string;
+      artifactId?: string;
       search?: string;
       customerId?: string;
       from?: Date;
@@ -323,6 +324,7 @@ export class MobileFieldRepository {
           organizationId,
           businessUnitId: { in: [...businessUnitIds] },
           AND: [fieldDocumentAccess(actor), { documentType: { not: 'QUOTE' } }],
+          ...(options.artifactId ? { id: options.artifactId } : {}),
           ...(options.type ? { documentType: options.type } : {}),
 
           /// A janela é sobre a **emissão** do documento, que é a data que

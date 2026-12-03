@@ -278,6 +278,9 @@ export class ArtifactRenderRepository {
         ? frozen.signatures
         : [];
       const frozenAcknowledgement = this.record(frozen.customerAcknowledgement);
+      const acknowledgementAssetId =
+        frozenAcknowledgement.signatureStorageFileId ??
+        frozenAcknowledgement.storageFileId;
       const fieldAssetIds = [
         ...frozenEvidence.flatMap((item) => {
           const id = this.record(item).storageFileId;
@@ -287,8 +290,8 @@ export class ArtifactRenderRepository {
           const id = this.record(item).signatureAssetId;
           return typeof id === 'string' ? [id] : [];
         }),
-        ...(typeof frozenAcknowledgement.signatureStorageFileId === 'string'
-          ? [frozenAcknowledgement.signatureStorageFileId]
+        ...(typeof acknowledgementAssetId === 'string'
+          ? [acknowledgementAssetId]
           : []),
       ];
       const fieldAssets = fieldAssetIds.length

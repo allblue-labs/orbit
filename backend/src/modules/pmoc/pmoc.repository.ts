@@ -2151,6 +2151,32 @@ export class PmocRepository {
         string,
         unknown
       >;
+      const fieldTechnician = physical.responsibleFieldTechnician;
+      const signedOn =
+        physical.completedAt ?? physical.performedAt ?? physical.startedAt;
+      // Só usa a assinatura do técnico quando ele próprio concluiu a execução.
+      const fieldSignature =
+        fieldTechnician.id === technical.userId ||
+        fieldTechnician.id !== physical.completedById
+          ? null
+          : await tx.userSignature.findFirst({
+              where: {
+                organizationId,
+                userId: fieldTechnician.id,
+                createdAt: { lte: signedOn },
+                OR: [
+                  { active: true, revokedAt: null },
+                  { revokedAt: { gt: signedOn } },
+                ],
+              },
+              orderBy: { version: 'desc' },
+              select: {
+                id: true,
+                storageObjectId: true,
+                version: true,
+                sha256: true,
+              },
+            });
       const acknowledgement = physical.operationId
         ? await tx.customerAcknowledgement.findFirst({
             where: {
@@ -2289,13 +2315,21 @@ export class PmocRepository {
           order: 1,
         },
       ];
+      if (fieldSignature)
+        signatureSlots.push({
+          id: 'field_technician',
+          label: 'Técnico em Campo',
+          signerRole: 'FIELD_TECHNICIAN',
+          required: false,
+          order: 2,
+        });
       if (acknowledgement)
         signatureSlots.push({
           id: 'customer',
           label: 'Aceite do cliente',
           signerRole: 'CUSTOMER',
           required: false,
-          order: 2,
+          order: signatureSlots.length + 1,
         });
       const structureHash = createHash('sha256')
         .update(JSON.stringify({ sections, signatureSlots, context }))
@@ -2392,6 +2426,24 @@ export class PmocRepository {
           },
         });
       }
+      if (fieldSignature)
+        await tx.artifactExecutionSignature.create({
+          data: {
+            organizationId,
+            executionId: artifact.id,
+            slotId: 'field_technician',
+            signerRole: 'FIELD_TECHNICIAN',
+            signedAs: 'FIELD_TECHNICIAN',
+            userId: fieldTechnician.id,
+            signerName: fieldTechnician.displayName,
+            signatureData: fieldSignature,
+            signatureHash: fieldSignature.sha256,
+            signatureAssetId: fieldSignature.storageObjectId,
+            signatureAssetHash: fieldSignature.sha256,
+            professionalRole: 'FIELD_TECHNICIAN',
+            capturedAt: signedOn,
+          },
+        });
       if (acknowledgement)
         await tx.artifactExecutionSignature.create({
           data: {

@@ -81,15 +81,7 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
     final bytes = await _pad.exportar();
     if (bytes == null || !mounted) return;
 
-    await ref
-        .read(signatureUploadControllerProvider.notifier)
-        .submit(bytes: bytes, fileName: 'assinatura.png');
-
-    if (!mounted) return;
-    if (ref.read(signatureUploadControllerProvider).phase ==
-        SignatureUploadPhase.done) {
-      _pad.limpar();
-    }
+    await _save(bytes, 'assinatura.png');
   }
 
   @override
@@ -156,18 +148,45 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
   Future<void> _send() async {
     final picked = _picked;
     if (picked == null) return;
+    await _save(picked.bytes, picked.fileName);
+  }
 
-    await ref
+  Future<void> _save(Uint8List bytes, String fileName) async {
+    final result = await ref
         .read(signatureUploadControllerProvider.notifier)
-        .submit(bytes: picked.bytes, fileName: picked.fileName);
+        .submit(bytes: bytes, fileName: fileName);
+    if (!mounted || result == null) return;
 
-    /// Só limpa o que está na tela quando o envio de fato concluiu; uma falha
-    /// mantém a imagem escolhida, para que repetir não exija escolher de novo.
-    if (!mounted) return;
-    if (ref.read(signatureUploadControllerProvider).phase ==
-        SignatureUploadPhase.done) {
-      setState(() => _picked = null);
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    _pad.limpar();
+    setState(() => _picked = null);
+    if (navigator.canPop()) navigator.pop();
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.check_circle_rounded,
+                color: OrbitColors.success,
+              ),
+              const SizedBox(width: OrbitSpacing.sm),
+              Expanded(
+                child: Text(
+                  result.replacedVersion == null
+                      ? 'Assinatura cadastrada com sucesso.'
+                      : 'Assinatura atualizada com sucesso.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
   }
 }
 
@@ -326,15 +345,6 @@ class _UploadSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
               child: SectionError(error: upload.error!),
-            ),
-
-          if (upload.phase == SignatureUploadPhase.done)
-            const Padding(
-              padding: EdgeInsets.only(bottom: OrbitSpacing.sm),
-              child: Text(
-                'Assinatura atualizada.',
-                style: TextStyle(fontSize: 13, color: OrbitColors.success),
-              ),
             ),
 
           /// A imagem escolhida, antes de virar assinatura.

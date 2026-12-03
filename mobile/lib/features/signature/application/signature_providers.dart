@@ -116,11 +116,11 @@ class SignatureUploadController extends StateNotifier<SignatureUploadState> {
   /// A assinatura **não** é marcada como cadastrada antes da confirmação: se a
   /// rede cair entre o envio dos bytes e o `POST` final, o que existe é um
   /// arquivo órfão no storage, não uma assinatura ativa.
-  Future<void> submit({
+  Future<MobileSignatureUploadResult?> submit({
     required Uint8List bytes,
     required String fileName,
   }) async {
-    if (state.isBusy) return;
+    if (state.isBusy) return null;
 
     final check = checkSignatureFile(bytes);
     if (!check.isValid) {
@@ -128,25 +128,27 @@ class SignatureUploadController extends StateNotifier<SignatureUploadState> {
         phase: SignatureUploadPhase.rejected,
         problem: check.problem,
       );
-      return;
+      return null;
     }
 
     state = const SignatureUploadState(phase: SignatureUploadPhase.uploading);
     try {
-      await _repository.upload(
+      final result = await _repository.upload(
         fileName: fileName,
         mimeType: check.mimeType!,
         bytes: bytes,
       );
-      if (!mounted) return;
+      if (!mounted) return null;
       state = const SignatureUploadState(phase: SignatureUploadPhase.done);
       onCompleted();
+      return result;
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted) return null;
       state = SignatureUploadState(
         phase: SignatureUploadPhase.failed,
         error: error,
       );
+      return null;
     }
   }
 

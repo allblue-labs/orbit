@@ -50,6 +50,7 @@ void main() {
       OrbitRoutes.operations,
       OrbitRoutes.agenda,
       OrbitRoutes.documents,
+      '${OrbitRoutes.documents}/:artifactId',
       OrbitRoutes.scanner,
       OrbitRoutes.profile,
     ];

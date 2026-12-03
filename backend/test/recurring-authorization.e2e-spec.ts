@@ -191,8 +191,7 @@ describe('autorização de demandas recorrentes com RLS real', () => {
     await disconnectAdminPrisma();
   });
 
-  const projection = () =>
-    field.project(actor.organizationId, actor.id, actor.businessUnitIds);
+  const projection = () => field.project(actor);
 
   it('lista RVT e PMOC para revisão e oculta as duas demandas na projeção do aplicativo', async () => {
     const pending = await service.list(

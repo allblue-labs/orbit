@@ -150,6 +150,7 @@ Widget wrap(
   double width = 400,
   Uint8List? picks,
   String fileName = 'assinatura.png',
+  bool fromProfile = false,
 }) {
   final dio = Dio()..httpClientAdapter = ScriptedAdapter(backend.call);
   final plain = Dio()..httpClientAdapter = ScriptedAdapter(backend.call);
@@ -161,6 +162,10 @@ Widget wrap(
     retryDio: plain,
   );
 
+  final signature = MySignatureScreen(
+    source: () async =>
+        picks == null ? null : (bytes: picks, fileName: fileName),
+  );
   return ProviderScope(
     overrides: [
       signatureRepositoryProvider.overrideWithValue(
@@ -174,10 +179,18 @@ Widget wrap(
       ),
       child: MaterialApp(
         theme: OrbitTheme.light(),
-        home: MySignatureScreen(
-          source: () async =>
-              picks == null ? null : (bytes: picks, fileName: fileName),
-        ),
+        home: fromProfile
+            ? Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).push(MaterialPageRoute<void>(builder: (_) => signature)),
+                    child: const Text('Perfil · Minha assinatura'),
+                  ),
+                ),
+              )
+            : signature,
       ),
     ),
   );
@@ -311,26 +324,46 @@ void main() {
     expect(backend.paths.where((p) => p.startsWith('POST')), isEmpty);
   });
 
-  testWidgets('confirmar percorre reservar, enviar e confirmar', (
-    tester,
-  ) async {
-    final backend = Backend();
-    await tester.pumpWidget(wrap(backend, picks: validPng));
-    await tester.pumpAndSettle();
+  for (final existing in [false, true]) {
+    testWidgets(
+      'salvar retorna ao perfil com confirmação (substituir: $existing)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1179, 2556);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        final backend = Backend(available: existing);
+        await tester.pumpWidget(
+          wrap(backend, picks: validPng, fromProfile: true),
+        );
+        await tester.tap(find.text('Perfil · Minha assinatura'));
+        await tester.pumpAndSettle();
 
-    await tocarEm(tester, 'Escolher imagem');
-    await tocarEm(tester, 'Confirmar assinatura');
+        final choose = existing ? 'Escolher nova imagem' : 'Escolher imagem';
+        await rolarAte(tester, find.text(choose));
+        await tocarEm(tester, choose);
+        await tocarEm(
+          tester,
+          existing ? 'Confirmar substituição' : 'Confirmar assinatura',
+        );
 
-    expect(backend.paths.take(5), [
-      'GET /mobile/field/me/signature',
-      'POST /mobile/field/me/signature/uploads',
-      'PUT /put/file-1',
-      'POST /mobile/field/me/signature',
-      'GET /mobile/field/me/signature',
-    ]);
-    await voltarAoTopo(tester);
-    expect(find.text('Assinatura cadastrada'), findsOneWidget);
-  });
+        expect(backend.paths.where((path) => !path.startsWith('GET')), [
+          'POST /mobile/field/me/signature/uploads',
+          'PUT /put/file-1',
+          'POST /mobile/field/me/signature',
+        ]);
+        expect(find.text('Perfil · Minha assinatura'), findsOneWidget);
+        expect(find.text('Minha assinatura'), findsNothing);
+        expect(
+          find.text(
+            existing
+                ? 'Assinatura atualizada com sucesso.'
+                : 'Assinatura cadastrada com sucesso.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('grant expirado é renovado uma vez antes do preview', (
     tester,
