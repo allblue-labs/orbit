@@ -755,6 +755,7 @@ describe('PMOC assignment authorizes the field work item', () => {
     existingAssignee?: string,
     plannedAssignee?: string,
     cancelled = false,
+    cycleStatus = 'PENDING',
   ) {
     const source = emptySource();
     source.businessUnits.push({
@@ -765,7 +766,7 @@ describe('PMOC assignment authorizes the field work item', () => {
     source.pmocCycles.push({
       id: 'cycle',
       dueOn: new Date('2099-01-01'),
-      status: 'PENDING',
+      status: cycleStatus,
       updatedAt: new Date(),
       plan: {
         id: 'plan',
@@ -862,13 +863,44 @@ describe('PMOC assignment authorizes the field work item', () => {
     expect(queue.data[0]?.scheduledFor).toBe('2099-02-03T13:00:00.000Z');
     expect(queue.data[0]?.navigationContext.executionId).toBeNull();
   });
-  it('a atribuição individual prevalece sobre a do plano e cancelados saem da fila', async () => {
+  it('mantém o cancelado visível para o técnico atribuído, com status e sem execução', async () => {
     expect(
       (await scenario(undefined, 'other').workQueue(actor, {})).data,
     ).toEqual([]);
-    expect(
-      (await scenario(undefined, actor.id, true).workQueue(actor, {})).data,
-    ).toEqual([]);
+    const cancelled = await scenario(undefined, actor.id, true).workQueue(
+      actor,
+      {},
+    );
+    expect(cancelled.data).toHaveLength(1);
+    expect(cancelled.data[0]).toMatchObject({
+      operationalStatus: 'CANCELLED',
+      dueState: 'UNSCHEDULED',
+      unavailabilityReason: 'Este atendimento foi cancelado.',
+      allowedActions: ['VIEW'],
+    });
+  });
+
+  it('equipamento não atendido em ciclo encerrado fica indisponível, sem parecer concluído', async () => {
+    const queue = await scenario(
+      undefined,
+      actor.id,
+      false,
+      'COMPLETED',
+    ).workQueue({ ...actor, isOrganizationOwner: true }, {});
+    expect(queue.data[0]).toMatchObject({
+      operationalStatus: 'UNAVAILABLE',
+      dueState: 'UNSCHEDULED',
+      unavailabilityReason: 'O ciclo de manutenção está encerrado.',
+      allowedActions: ['VIEW', 'SCAN_EQUIPMENT'],
+    });
+  });
+
+  it('o proprietário retoma o equipamento atribuído a outro técnico', async () => {
+    const queue = await scenario('another-technician').workQueue(
+      { ...actor, isOrganizationOwner: true },
+      {},
+    );
+    expect(queue.data[0]?.allowedActions).toContain('RESUME');
   });
   it('filtra pela data individual antes de paginar a fila', async () => {
     const service = scenario(undefined, actor.id);

@@ -92,6 +92,7 @@ export interface MobileFieldProjectionFilters {
    * documentos existe para o resto.
    */
   readonly includeCompleted?: boolean;
+  readonly includeCancelled?: boolean;
 }
 
 /** Até onde a lista de concluídos olha para trás. */
@@ -719,12 +720,17 @@ export class MobileFieldRepository {
             where: {
               ...operationWhere,
               id: target.sourceId,
-              /* Concluído é encontrável: a lista de concluídos leva ao detalhe
-                 dele, e excluí-lo aqui daria "não encontrado" no toque. */
-              status: { notIn: ['CANCELLED'] },
             },
             take: 1,
-            select: operationSelect,
+            select: {
+              ...operationSelect,
+              history: {
+                where: { toStatus: 'CANCELLED' },
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                take: 1,
+                select: { details: true },
+              },
+            },
           });
         } else {
           const now = new Date();
@@ -828,13 +834,50 @@ export class MobileFieldRepository {
         }
       }
 
+      const recentHistoryStart = new Date(
+        Date.now() - COMPLETED_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+      );
+      if (!target && filters?.includeCancelled) {
+        operations.push(
+          ...(await tx.operation.findMany({
+            where: {
+              ...operationWhere,
+              status: 'CANCELLED',
+              updatedAt: { gte: recentHistoryStart },
+            },
+            take: COMPLETED_PER_CLASS,
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+            select: operationSelect,
+          })),
+        );
+      }
+      const recurringStatuses = [
+        { status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+        ...(filters?.includeCompleted
+          ? [
+              {
+                status: 'COMPLETED',
+                updatedAt: { gte: recentHistoryStart },
+              },
+            ]
+          : []),
+        ...(filters?.includeCancelled
+          ? [
+              {
+                status: 'CANCELLED',
+                updatedAt: { gte: recentHistoryStart },
+              },
+            ]
+          : []),
+      ];
+
       const pmocCycles =
         target?.kind && target.kind !== 'PMOC'
           ? []
           : await tx.pmocExecution.findMany({
               where: {
                 organizationId,
-                ...recorteDeAutorizacao,
+                ...(actor.isOrganizationOwner ? {} : recorteDeAutorizacao),
                 ...(target?.kind === 'PMOC' ? { id: target.sourceId } : {}),
                 /*
                  * Ciclo concluído entra em dois casos: quando alguém procura um
@@ -844,30 +887,11 @@ export class MobileFieldRepository {
                  * fechava, e o técnico via o PMOC que acabou de atender
                  * desaparecer da fila.
                  */
-                ...(target?.kind === 'PMOC'
-                  ? { status: { not: 'CANCELLED' } }
-                  : filters?.includeCompleted
-                    ? {
-                        OR: [
-                          { status: { notIn: ['COMPLETED', 'CANCELLED'] } },
-                          {
-                            status: 'COMPLETED',
-                            updatedAt: {
-                              gte: new Date(
-                                Date.now() -
-                                  COMPLETED_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-                              ),
-                            },
-                          },
-                        ],
-                      }
-                    : { status: { notIn: ['COMPLETED', 'CANCELLED'] } }),
+                ...(!target && { OR: recurringStatuses }),
 
-                /// O ciclo tem `dueOn`, não `scheduledStart`: a janela de
-                /// datas precisa ser traduzida, não copiada.
-                ...(filters?.from || filters?.to
-                  ? {
-                      AND: [
+                AND: [
+                  ...(filters?.from || filters?.to
+                    ? [
                         {
                           OR: [
                             {
@@ -879,7 +903,6 @@ export class MobileFieldRepository {
                             {
                               equipmentSchedules: {
                                 some: {
-                                  cancelledAt: null,
                                   scheduledFor: {
                                     ...(filters.from
                                       ? { gte: filters.from }
@@ -891,48 +914,67 @@ export class MobileFieldRepository {
                             },
                           ],
                         },
-                      ],
-                    }
-                  : {}),
+                      ]
+                    : []),
+                  ...(!actor.isOrganizationOwner
+                    ? [
+                        {
+                          OR: [
+                            {
+                              plan: {
+                                technicianUserId: actorId,
+                                technician: {
+                                  professionalProfiles: {
+                                    some: {
+                                      organizationId,
+                                      active: true,
+                                      fieldTechnicianEnabled: true,
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                            {
+                              equipmentExecutions: {
+                                some: {
+                                  OR: [
+                                    { responsibleFieldTechnicianId: actorId },
+                                    {
+                                      operation: {
+                                        auxiliaryTechnicians: {
+                                          some: {
+                                            userId: actorId,
+                                            removedAt: null,
+                                          },
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                            {
+                              equipmentSchedules: {
+                                some: { responsibleFieldTechnicianId: actorId },
+                              },
+                            },
+                          ],
+                        },
+                      ]
+                    : []),
+                ],
                 plan: {
                   businessUnitId: { in: scopedIds },
-                  status: 'ACTIVE',
-                  schedulingPaused: false,
+                  deletedAt: null,
+                  ...(!target && !filters?.includeCompleted
+                    ? { status: 'ACTIVE' }
+                    : {}),
 
                   /// O cliente do PMOC é do **plano**, não do ciclo.
                   ...(filters?.customerId
                     ? { customerId: filters.customerId }
                     : {}),
                 },
-                OR: [
-                  {
-                    plan: {
-                      technicianUserId: actorId,
-                      technician: {
-                        professionalProfiles: {
-                          some: {
-                            organizationId,
-                            active: true,
-                            fieldTechnicianEnabled: true,
-                          },
-                        },
-                      },
-                    },
-                  },
-                  {
-                    equipmentExecutions: {
-                      some: { responsibleFieldTechnicianId: actorId },
-                    },
-                  },
-                  {
-                    equipmentSchedules: {
-                      some: {
-                        responsibleFieldTechnicianId: actorId,
-                        cancelledAt: null,
-                      },
-                    },
-                  },
-                ],
               },
               take: target?.kind === 'PMOC' ? 1 : 300,
               orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
@@ -958,6 +1000,7 @@ export class MobileFieldRepository {
                     businessUnitId: true,
                     customerId: true,
                     serviceLocation: true,
+                    status: true,
                     technician: { select: { id: true, displayName: true } },
                     technicalResponsibleUserId: true,
                     coverages: {
@@ -1027,6 +1070,7 @@ export class MobileFieldRepository {
                   select: {
                     coverageId: true,
                     cancelledAt: true,
+                    cancellationReason: true,
                     scheduledFor: true,
                     responsibleFieldTechnician: {
                       select: { id: true, displayName: true },
@@ -1042,10 +1086,10 @@ export class MobileFieldRepository {
           : await tx.rvtOccurrence.findMany({
               where: {
                 organizationId,
-                ...recorteDeAutorizacao,
+                ...(actor.isOrganizationOwner ? {} : recorteDeAutorizacao),
                 ...(target?.kind === 'RVT' ? { id: target.sourceId } : {}),
                 businessUnitId: { in: scopedIds },
-                status: { notIn: ['COMPLETED', 'CANCELLED'] },
+                ...(!target && { OR: recurringStatuses }),
                 ...(filters?.from || filters?.to
                   ? {
                       scheduledFor: {
@@ -1077,6 +1121,7 @@ export class MobileFieldRepository {
                   select: {
                     id: true,
                     name: true,
+                    status: true,
                     maintenanceType: {
                       select: { id: true, key: true, label: true },
                     },

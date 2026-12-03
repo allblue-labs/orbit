@@ -191,6 +191,8 @@ const operationalStatusLabels = <String, String>{
   'PENDING': 'Pendente',
   'IN_PROGRESS': 'Em andamento',
   'ON_HOLD': 'Em espera',
+  'PAUSED': 'Pausado',
+  'UNAVAILABLE': 'Indisponível',
   'COMPLETED': 'Concluído',
   'CANCELLED': 'Cancelado',
   'OPEN': 'Aberto',

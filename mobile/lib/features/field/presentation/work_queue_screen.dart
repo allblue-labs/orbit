@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/design/orbit_primitives.dart';
+import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../../core/presentation/field_registry.dart';
 import '../../../core/routing/orbit_router.dart';
 import '../../../core/theme/orbit_theme.dart';
@@ -133,6 +134,15 @@ class _WorkQueueScreenState extends ConsumerState<WorkQueueScreen> {
   }
 }
 
+String _queueGroup(MobileWorkItemContract? item) {
+  if (item == null) return '';
+  if (item.dueState == MobileDueState.unscheduled &&
+      item.unavailabilityReason != null) {
+    return 'Indisponíveis';
+  }
+  return dueStateLabel(item.dueState);
+}
+
 class _Queue extends StatelessWidget {
   const _Queue({
     required this.state,
@@ -186,8 +196,9 @@ class _Queue extends StatelessWidget {
         final proximo = index + 1 >= state.items.length
             ? null
             : state.items[index + 1];
-        final abreGrupo = previous?.dueState != item.dueState;
-        final fechaGrupo = proximo?.dueState != item.dueState;
+        final group = _queueGroup(item);
+        final abreGrupo = _queueGroup(previous) != group;
+        final fechaGrupo = _queueGroup(proximo) != group;
 
         final palette = context.orbit;
 
@@ -216,7 +227,7 @@ class _Queue extends StatelessWidget {
                   bottom: OrbitSpacing.sm,
                 ),
                 child: Text(
-                  dueStateLabel(item.dueState).toUpperCase(),
+                  group.toUpperCase(),
                   style: OrbitType.eyebrow.copyWith(color: palette.inkSubtle),
                 ),
               ),

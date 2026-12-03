@@ -878,11 +878,33 @@ describe('RVT PR-30.1 closure (e2e)', () => {
       .send({})
       .expect(201);
     const execution = (started.body as Envelope<Execution>).data;
+    const assignedEmail = `rvt.assigned.${randomUUID()}@orbit.local`;
+    const assignedTechnician = await prisma.user.create({
+      data: {
+        email: assignedEmail,
+        normalizedEmail: assignedEmail,
+        firstName: 'Técnico',
+        lastName: 'Escalado',
+        displayName: 'Técnico Escalado',
+      },
+      select: { id: true },
+    });
+    await prisma.rvtExecution.update({
+      where: { id: execution.id },
+      data: { responsibleFieldTechnicianId: assignedTechnician.id },
+    });
     await auth(http().post(`/api/v1/rvt/executions/${execution.id}/complete`))
       .send({})
       .expect(201);
     const persisted = await prisma.rvtExecution.findUniqueOrThrow({
       where: { id: execution.id },
+    });
+    expect(persisted.responsibleFieldTechnicianId).toBe(assignedTechnician.id);
+    expect(persisted.completedById).toBe(userId);
+    expect(persisted.fieldTechnicianSignature).toMatchObject({
+      userId,
+      signatureAssetId: signatureFileId,
+      signedAs: 'FIELD_TECHNICIAN',
     });
     expect(persisted.technicalResponsibleUserId).toBe(userId);
     expect(persisted.technicalResponsibleSignature).toMatchObject({

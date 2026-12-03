@@ -191,6 +191,11 @@ export class OperationService {
         'OPERATION_COMPLETED_RESCHEDULE',
       );
     }
+    if (changesSchedule && current.status === OperationStatus.CANCELLED)
+      throw new ConflictException(
+        'Reabra o atendimento cancelado antes de definir um novo horário.',
+        'OPERATION_CANCELLED_RESCHEDULE',
+      );
     const businessUnitId = input.businessUnitId ?? current.businessUnitId;
     const customerId = input.customerId ?? current.customerId ?? undefined;
     const assetIds =
@@ -285,7 +290,12 @@ export class OperationService {
       permissions?.includes('*') ||
       permissions?.includes('operations.assign') ||
       permissions?.includes('operations.update');
-    if (current.responsibleFieldTechnicianId && permissions && !manages) {
+    if (
+      !isOrganizationOwner &&
+      current.responsibleFieldTechnicianId &&
+      permissions &&
+      !manages
+    ) {
       const assigned =
         current.responsibleFieldTechnicianId === actorId ||
         current.auxiliaryTechnicians.some(
@@ -298,11 +308,12 @@ export class OperationService {
     }
     const from = current.status;
     const reopening =
-      from === OperationStatus.COMPLETED &&
+      (from === OperationStatus.COMPLETED ||
+        from === OperationStatus.CANCELLED) &&
       input.status === OperationStatus.OPEN;
     if (reopening && !isOrganizationOwner)
       throw new ForbiddenException(
-        'Somente o proprietário pode reabrir uma operação concluída.',
+        'Somente o proprietário pode reabrir uma operação concluída ou cancelada.',
       );
     if (!reopening && !OperationStateMachine.allows(from, input.status)) {
       throw new ValidationException(

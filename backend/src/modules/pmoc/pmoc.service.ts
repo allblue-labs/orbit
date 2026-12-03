@@ -1918,7 +1918,14 @@ export class PmocService {
           (!row.equipmentExecutions[0] ||
             row.equipmentExecutions[0].status === 'IN_PROGRESS')
             ? ['EDIT', 'ASSIGN', 'CANCEL']
-            : [],
+            : actor.isOrganizationOwner &&
+                plan.status === 'ACTIVE' &&
+                cycle.status === 'PENDING' &&
+                row.schedules?.[0]?.cancelledAt &&
+                (!row.equipmentExecutions[0] ||
+                  row.equipmentExecutions[0].status === 'CANCELLED')
+              ? ['EDIT']
+              : [],
       },
       eligibility: executionEligibility({
         planStatus: plan.status,
@@ -2046,6 +2053,7 @@ export class PmocService {
           ? (data.existing?.notes ?? data.schedule?.notes ?? null)
           : update.notes.trim() || null,
       cancellationReason: cancelling ? input.reason : undefined,
+      canReopen: actor.isOrganizationOwner && !cancelling,
     });
     // Authorization is not granted by assigning a technician. The existing cycle gate remains authoritative.
     if (
@@ -2157,6 +2165,17 @@ export class PmocService {
     }
 
     if (preparation.existing) {
+      if (
+        preparation.plan.status !== 'ACTIVE' ||
+        preparation.cycle.status !== 'PENDING' ||
+        preparation.schedule?.cancelledAt ||
+        preparation.existing.status !== 'IN_PROGRESS' ||
+        preparation.coverage.asset.status !== 'ACTIVE'
+      )
+        throw new ConflictException(
+          'Este atendimento de PMOC não está disponível para continuar.',
+          'PMOC_ATTENDANCE_UNAVAILABLE',
+        );
       return {
         execution: this.mapper.equipmentExecution(preparation.existing),
         created: false,
@@ -2225,7 +2244,13 @@ export class PmocService {
       ),
     ]);
     const eligible = new Set(professionals.map((item) => item.id));
-    if (!eligible.has(input.responsibleFieldTechnicianId))
+    if (
+      !eligible.has(input.responsibleFieldTechnicianId) &&
+      !(
+        actor.isOrganizationOwner &&
+        input.responsibleFieldTechnicianId === actor.actorId
+      )
+    )
       throw new ValidationException(
         'Selecione um técnico de campo habilitado nesta unidade.',
       );
@@ -2489,6 +2514,8 @@ export class PmocService {
       restrictToTechnicianId: actor.isOrganizationOwner ? null : actor.actorId,
       performedAt,
       notes: input.notes,
+      ownerMustSign: actor.isOrganizationOwner,
+      businessUnitIds: actor.businessUnitIds,
     });
 
     if (result.refused === 'NOT_FOUND') {

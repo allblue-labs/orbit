@@ -22,7 +22,12 @@ import '../../../../core/presentation/orbit_format.dart';
 import '../../../../core/routing/orbit_router.dart';
 import '../../../../core/theme/orbit_theme.dart';
 import 'work_item_row.dart'
-    show dueToneOf, equipmentText, locationText, scheduleText;
+    show
+        attendanceBadge,
+        attendanceTone,
+        equipmentText,
+        locationText,
+        scheduleText;
 
 Future<void> showWorkItemSheet(
   BuildContext context,
@@ -62,7 +67,7 @@ class _Folha extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.orbit;
-    final selo = dueStateLabel(item.dueState);
+    final selo = attendanceBadge(item);
 
     /// Documentos prontos para levar. Só os que o servidor liberou: um botão
     /// que baixa nada é pior que botão nenhum.
@@ -93,7 +98,7 @@ class _Folha extends StatelessWidget {
             ),
             if (selo.isNotEmpty) ...[
               const SizedBox(width: OrbitSpacing.sm),
-              OrbitStatusBadge(label: selo, tone: dueToneOf(item.dueState)),
+              OrbitStatusBadge(label: selo, tone: attendanceTone(item)),
             ],
           ],
         ),
@@ -104,6 +109,14 @@ class _Folha extends StatelessWidget {
             style: OrbitType.body.copyWith(color: palette.inkMuted),
           ),
         ],
+        if (item.unavailabilityReason case final String reason)
+          Padding(
+            padding: const EdgeInsets.only(top: OrbitSpacing.sm),
+            child: Text(
+              reason,
+              style: OrbitType.body.copyWith(color: palette.inkMuted),
+            ),
+          ),
         const SizedBox(height: OrbitSpacing.lg),
 
         OrbitCard(

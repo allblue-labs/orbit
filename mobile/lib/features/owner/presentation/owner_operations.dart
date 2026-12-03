@@ -54,7 +54,7 @@ OwnerRecords ownerOperations(OwnerTools tools, {bool today = false}) {
     ),
     icon: Icons.assignment_outlined,
     subtitle: (row) => _operationCaption(row, tools),
-    open: (context, row) => _operationActions(context, tools, row),
+    open: (context, row) => showOwnerOperationActions(context, tools, row),
   );
 }
 
@@ -247,7 +247,7 @@ Future<void> _checkSchedule(
   }
 }
 
-Future<bool> _operationActions(
+Future<bool> showOwnerOperationActions(
   BuildContext context,
   OwnerTools tools,
   OwnerRow summary,
@@ -260,6 +260,21 @@ Future<bool> _operationActions(
     context,
     ownerText(row),
     [
+      if (finished &&
+          tools.session.isOwner &&
+          ownerValues(row['transitions']).contains('OPEN'))
+        OwnerAction('Reabrir atendimento', Icons.lock_open, () async {
+          if (!await ownerConfirm(
+            context,
+            'Reabrir atendimento?',
+            'O histórico e os documentos anteriores ficam disponíveis.',
+            label: 'Reabrir',
+          )) {
+            return false;
+          }
+          await tools.repo.update('$path/status', {'status': 'OPEN'});
+          return true;
+        }),
       if (!finished && tools.can('operations', 'operations.update'))
         OwnerAction(
           'Editar ou reagendar',

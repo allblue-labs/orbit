@@ -104,7 +104,13 @@ import {
 import { operationPriorityLabel } from "./operation-badges";
 
 type ActionKind =
-  "reschedule" | "priority" | "status" | "delete" | "receipt" | "documents";
+  | "reschedule"
+  | "priority"
+  | "status"
+  | "cancel"
+  | "delete"
+  | "receipt"
+  | "documents";
 
 export function OperationActions({
   operation,
@@ -138,6 +144,8 @@ export function OperationActions({
   const canDelete = session.hasPermission("operations.delete");
 
   const completed = operation.status === "COMPLETED";
+  const closed = completed || operation.status === "CANCELLED";
+  const reopen = closed && session.isOwner && canChangeStatus;
   const canIssueReceipt =
     completed && session.hasPermission("financial.manage");
   const canDownload =
@@ -180,7 +188,7 @@ export function OperationActions({
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setAction("reschedule")}>
                 <CalendarClock className="size-4" />
-                Reagendar
+                {closed ? "Reagendamento indisponível" : "Reagendar"}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setAction("priority")}>
                 <MoreHorizontal className="size-4" />
@@ -192,7 +200,17 @@ export function OperationActions({
           {canChangeStatus ? (
             <DropdownMenuItem onSelect={() => setAction("status")}>
               <XCircle className="size-4" />
-              Alterar status
+              {reopen ? "Reabrir atendimento" : "Alterar status"}
+            </DropdownMenuItem>
+          ) : null}
+
+          {!closed && session.isOwner && canChangeStatus ? (
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={() => setAction("cancel")}
+            >
+              <XCircle className="size-4" />
+              Cancelar atendimento
             </DropdownMenuItem>
           ) : null}
 
@@ -263,8 +281,15 @@ export function OperationActions({
               onClose={() => setAction(null)}
             />
           ) : null}
-          {action === "status" ? (
-            <StatusForm operation={operation} onClose={() => setAction(null)} />
+          {action === "status" || action === "cancel" ? (
+            <StatusForm
+              key={action}
+              operation={operation}
+              fixedStatus={
+                action === "cancel" ? "CANCELLED" : reopen ? "OPEN" : undefined
+              }
+              onClose={() => setAction(null)}
+            />
           ) : null}
           {action === "delete" ? (
             <DeleteForm operation={operation} onClose={() => setAction(null)} />
@@ -293,15 +318,14 @@ function RescheduleForm({
     toLocalInput(operation.scheduledStart, timeZone),
   );
 
-  if (operation.status === "COMPLETED") {
+  if (operation.status === "COMPLETED" || operation.status === "CANCELLED") {
     return (
       <>
         <DialogHeader>
-          <DialogTitle>Operação concluída</DialogTitle>
+          <DialogTitle>Reagendamento indisponível</DialogTitle>
           <DialogDescription>
-            Uma operação concluída não pode ser reagendada. O proprietário pode
-            reabri-la pelo menu Alterar status. O atendimento anterior permanece
-            no histórico.
+            O proprietário pode reabrir este atendimento para definir um novo
+            horário. O atendimento anterior permanece no histórico.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -443,13 +467,17 @@ function PriorityForm({
 
 function StatusForm({
   operation,
+  fixedStatus,
   onClose,
 }: {
   operation: OperationListItem;
+  fixedStatus?: Operation["status"];
   onClose: () => void;
 }) {
   const change = useChangeOperationStatus(operation.id);
-  const [status, setStatus] = useState<string>(operation.status);
+  const [status, setStatus] = useState<string>(fixedStatus ?? operation.status);
+  const reopen = fixedStatus === "OPEN";
+  const cancel = fixedStatus === "CANCELLED";
   const [reason, setReason] = useState("");
 
   /**
@@ -469,53 +497,67 @@ function StatusForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Status de {operation.code}</DialogTitle>
+        <DialogTitle>
+          {reopen
+            ? "Reabrir atendimento"
+            : cancel
+              ? "Cancelar atendimento"
+              : `Status de ${operation.code}`}
+        </DialogTitle>
         <DialogDescription>
-          Apenas as mudanças possíveis a partir da situação atual são
-          oferecidas.
+          {reopen
+            ? "O histórico e os documentos anteriores ficam disponíveis. Depois de reabrir, você pode definir uma nova data."
+            : cancel
+              ? "O atendimento ficará indisponível. O motivo será registrado no histórico."
+              : "Selecione um status disponível para este atendimento."}
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="operation-status">Novo status</Label>
-          <Select
-            value={status === operation.status ? "" : status}
-            onValueChange={setStatus}
-            disabled={detail.isPending || transitions?.length === 0}
-          >
-            <SelectTrigger id="operation-status">
-              <SelectValue
-                placeholder={
-                  detail.isPending
-                    ? "Carregando destinos…"
-                    : "Selecione o novo status"
-                }
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {(transitions ?? []).map((value) => (
-                <SelectItem key={value} value={value}>
-                  {OPERATION_STATUS_LABELS[value] ?? value}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {transitions?.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Este atendimento está em{" "}
-              {OPERATION_STATUS_LABELS[operation.status] ?? operation.status} e
-              não pode mais mudar de situação.
-            </p>
-          ) : null}
-        </div>
+        {!fixedStatus ? (
+          <div className="space-y-2">
+            <Label htmlFor="operation-status">Novo status</Label>
+            <Select
+              value={status === operation.status ? "" : status}
+              onValueChange={setStatus}
+              disabled={detail.isPending || transitions?.length === 0}
+            >
+              <SelectTrigger id="operation-status">
+                <SelectValue
+                  placeholder={
+                    detail.isPending
+                      ? "Carregando destinos…"
+                      : "Selecione o novo status"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {(transitions ?? []).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {OPERATION_STATUS_LABELS[value] ?? value}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {transitions?.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Este atendimento está em{" "}
+                {OPERATION_STATUS_LABELS[operation.status] ?? operation.status}{" "}
+                e não pode mais mudar de situação.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="space-y-2">
-          <Label htmlFor="operation-status-reason">Motivo</Label>
+          <Label htmlFor="operation-status-reason">
+            {cancel ? "Motivo (obrigatório)" : "Motivo"}
+          </Label>
           <Textarea
             id="operation-status-reason"
             rows={2}
             value={reason}
+            required={cancel}
             maxLength={OPERATION_LIMITS.statusReasonMaxLength}
             placeholder="Registrado no histórico da operação"
             onChange={(event) => setReason(event.target.value)}
@@ -533,6 +575,7 @@ function StatusForm({
           disabled={
             change.isPending ||
             detail.isPending ||
+            (cancel && !reason.trim()) ||
             status === operation.status ||
             !transitions?.includes(status as Operation["status"])
           }
@@ -546,7 +589,13 @@ function StatusForm({
             )
           }
         >
-          {change.isPending ? "Aplicando…" : "Aplicar"}
+          {change.isPending
+            ? "Aplicando…"
+            : reopen
+              ? "Reabrir"
+              : cancel
+                ? "Confirmar cancelamento"
+                : "Aplicar"}
         </Button>
       </DialogFooter>
     </>

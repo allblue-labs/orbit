@@ -65,7 +65,7 @@ class WorkItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final assignment = assignmentOf(item, currentUserId);
-    final selo = dueStateLabel(item.dueState);
+    final selo = attendanceBadge(item);
 
     return Semantics(
       button: true,
@@ -88,7 +88,7 @@ class WorkItemRow extends StatelessWidget {
         subtitle: item.customer == null ? null : item.title,
         detail: _apoio(assignment, locationText(item)),
         emphasis: emphasis,
-        tone: dueToneOf(item.dueState),
+        tone: attendanceTone(item),
 
         /// Um pedido de cancelamento em aberto vence o prazo na etiqueta.
         ///
@@ -103,7 +103,7 @@ class WorkItemRow extends StatelessWidget {
               )
             : selo.isEmpty
             ? null
-            : OrbitStatusBadge(label: selo, tone: dueToneOf(item.dueState)),
+            : OrbitStatusBadge(label: selo, tone: attendanceTone(item)),
         onTap: onOpen,
       ),
     );
@@ -204,13 +204,32 @@ String equipmentText(List<MobileEquipmentSummaryContract> equipment) =>
     ? equipment.first.name
     : '${equipment.length} equipamentos';
 
+String attendanceBadge(MobileWorkItemContract item) {
+  switch (item.operationalStatus) {
+    case 'COMPLETED':
+    case 'CANCELLED':
+    case 'PAUSED':
+      return operationalStatusLabel(item.operationalStatus)!;
+    default:
+      return item.unavailabilityReason == null
+          ? dueStateLabel(item.dueState)
+          : 'Indisponível';
+  }
+}
+
+OrbitTone attendanceTone(MobileWorkItemContract item) {
+  if (item.operationalStatus == 'CANCELLED') return OrbitTone.danger;
+  if (item.operationalStatus == 'PAUSED') return OrbitTone.warning;
+  return dueToneOf(item.dueState);
+}
+
 /// O que um leitor de tela anuncia.
 String semanticLabel(
   MobileWorkItemContract item, {
   OrbitDateTimeFormat? format,
 }) => [
   workItemKindLabel(item.kind),
-  dueStateLabel(item.dueState),
+  attendanceBadge(item),
   scheduleText(item, format: format),
   item.customer?.name ?? item.title,
 ].where((part) => part.isNotEmpty).join(', ');

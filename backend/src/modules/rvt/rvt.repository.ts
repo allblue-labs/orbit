@@ -923,6 +923,7 @@ export class RvtRepository {
     responsibleId: string;
     auxiliaries: string[];
     authorizationBypass?: boolean;
+    ownerExecuting?: boolean;
   }) {
     return this.rls.run(async (tx) => {
       const target = await tx.rvtOccurrence.findFirstOrThrow({
@@ -982,17 +983,23 @@ export class RvtRepository {
         throw new ForbiddenException(
           'A visita ainda aguarda autorização do proprietário.',
         );
-      if (occurrence.execution)
-        return { id: occurrence.execution.id, created: false };
-      if (occurrence.status !== 'SCHEDULED')
+      if (
+        occurrence.status === 'CANCELLED' ||
+        occurrence.configuration.status === 'CANCELLED'
+      )
         throw new Error('RVT_OCCURRENCE_NOT_STARTABLE');
-      await this.assertProfessional(
-        tx,
-        input.organizationId,
-        occurrence.businessUnitId,
-        input.responsibleId,
-        'FIELD_TECHNICIAN',
-      );
+      if (occurrence.execution?.status === 'IN_PROGRESS')
+        return { id: occurrence.execution.id, created: false };
+      if (occurrence.status !== 'SCHEDULED' || occurrence.execution)
+        throw new Error('RVT_OCCURRENCE_NOT_STARTABLE');
+      if (!input.ownerExecuting || input.responsibleId !== input.actorId)
+        await this.assertProfessional(
+          tx,
+          input.organizationId,
+          occurrence.businessUnitId,
+          input.responsibleId,
+          'FIELD_TECHNICIAN',
+        );
       for (const userId of input.auxiliaries)
         await this.assertMember(
           tx,
@@ -1791,12 +1798,15 @@ export class RvtRepository {
         include: { occurrence: { include: { configuration: true } } },
       });
       if (execution.status === 'COMPLETED') return { id, created: false };
-      if (execution.status !== 'IN_PROGRESS')
+      if (
+        execution.status !== 'IN_PROGRESS' ||
+        execution.occurrence.configuration.status === 'CANCELLED'
+      )
         throw new Error('RVT_EXECUTION_NOT_COMPLETABLE');
       const signature = await tx.userSignature.findFirst({
         where: {
           organizationId,
-          userId: execution.responsibleFieldTechnicianId,
+          userId: actorId,
           active: true,
           revokedAt: null,
         },
@@ -1804,7 +1814,7 @@ export class RvtRepository {
       });
       if (!signature) throw new Error('FIELD_TECHNICIAN_SIGNATURE_MISSING');
       const fieldSnapshot = {
-        userId: execution.responsibleFieldTechnicianId,
+        userId: actorId,
         name: signature.user.displayName,
         signatureAssetId: signature.storageObjectId,
         hash: signature.sha256,

@@ -1513,6 +1513,7 @@ export class PmocRepository {
     scheduledFor: Date | null;
     notes: string | null;
     cancellationReason?: string;
+    canReopen?: boolean;
   }) {
     return this.rls.run(async (tx) => {
       await tx.$executeRaw`SELECT id FROM pmoc_executions WHERE id=${input.cycleId}::uuid AND organization_id=${input.organizationId}::uuid FOR UPDATE`;
@@ -1555,10 +1556,16 @@ export class PmocRepository {
           },
         },
       });
+      const reopening =
+        input.canReopen &&
+        previous?.cancelledAt &&
+        (!existing ||
+          (existing.status === 'CANCELLED' && !existing.artifactExecutionId));
       if (
         cycle.status !== 'PENDING' ||
-        previous?.cancelledAt ||
-        (existing && existing.status !== 'IN_PROGRESS')
+        (!reopening &&
+          (previous?.cancelledAt ||
+            (existing && existing.status !== 'IN_PROGRESS')))
       )
         throw new ConflictException(
           'Esta execução já foi concluída ou cancelada.',
@@ -1605,6 +1612,7 @@ export class PmocRepository {
           data: input.cancellationReason
             ? { status: 'CANCELLED' }
             : {
+                ...(reopening ? { status: 'IN_PROGRESS' } : {}),
                 responsibleFieldTechnicianId:
                   input.responsibleFieldTechnicianId!,
                 notes: input.notes,
@@ -1616,6 +1624,7 @@ export class PmocRepository {
             data: input.cancellationReason
               ? { status: 'CANCELLED' }
               : {
+                  ...(reopening ? { status: 'IN_PROGRESS' } : {}),
                   responsibleFieldTechnicianId:
                     input.responsibleFieldTechnicianId,
                   scheduledStart: input.scheduledFor,
@@ -1653,7 +1662,9 @@ export class PmocRepository {
               userId: input.actorId,
               action: input.cancellationReason
                 ? 'PMOC_EQUIPMENT_EXECUTION_CANCELLED'
-                : 'PMOC_EQUIPMENT_ASSIGNMENT_UPDATED',
+                : reopening
+                  ? 'PMOC_EQUIPMENT_EXECUTION_REOPENED'
+                  : 'PMOC_EQUIPMENT_ASSIGNMENT_UPDATED',
               details: {
                 reason: input.cancellationReason ?? null,
                 responsibleFieldTechnicianId:
@@ -1675,7 +1686,9 @@ export class PmocRepository {
         input.actorId,
         input.cancellationReason
           ? 'PMOC_EQUIPMENT_EXECUTION_CANCELLED'
-          : 'PMOC_EQUIPMENT_SCHEDULE_UPDATED',
+          : reopening
+            ? 'PMOC_EQUIPMENT_EXECUTION_REOPENED'
+            : 'PMOC_EQUIPMENT_SCHEDULE_UPDATED',
         {},
         { cycleId: input.cycleId, coverageId: input.coverageId, ...data },
       );
@@ -2082,6 +2095,7 @@ export class PmocRepository {
           responsibleFieldTechnician: {
             select: { id: true, displayName: true },
           },
+          completedBy: { select: { id: true, displayName: true } },
           operation: {
             include: {
               materials: {
@@ -2151,10 +2165,11 @@ export class PmocRepository {
         string,
         unknown
       >;
-      const fieldTechnician = physical.responsibleFieldTechnician;
+      const fieldTechnician =
+        physical.completedBy ?? physical.responsibleFieldTechnician;
       const signedOn =
         physical.completedAt ?? physical.performedAt ?? physical.startedAt;
-      // Só usa a assinatura do técnico quando ele próprio concluiu a execução.
+      // A assinatura acompanha o autor da conclusão, inclusive quando o proprietário cobre a escala.
       const fieldSignature =
         fieldTechnician.id === technical.userId ||
         fieldTechnician.id !== physical.completedById
@@ -2281,7 +2296,7 @@ export class PmocRepository {
           physical.cycle.plan.procedure,
           physical.cycle.plan.units,
         ),
-        fieldTechnician: physical.responsibleFieldTechnician,
+        fieldTechnician,
         auxiliaries:
           physical.operation?.auxiliaryTechnicians.map((item) => item.user) ??
           [],
@@ -2711,6 +2726,8 @@ export class PmocRepository {
     restrictToTechnicianId: string | null;
     performedAt: Date;
     notes: string | undefined;
+    ownerMustSign?: boolean;
+    businessUnitIds?: readonly string[];
   }) {
     return this.rls.run(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:cycle-completion:${input.cycleId}`}))`;
@@ -2732,12 +2749,24 @@ export class PmocRepository {
             'O ciclo PMOC ainda aguarda autorização do proprietário.',
           );
       }
+      const scope = {
+        id: input.executionId,
+        organizationId: input.organizationId,
+        cycleId: input.cycleId,
+        cycle: { planId: input.planId },
+        ...(input.businessUnitIds?.length
+          ? { businessUnitId: { in: [...input.businessUnitIds] } }
+          : {}),
+      };
       const claimed = await tx.pmocEquipmentExecution.updateMany({
         where: {
-          id: input.executionId,
-          organizationId: input.organizationId,
-          cycleId: input.cycleId,
+          ...scope,
           status: 'IN_PROGRESS',
+          cycle: {
+            planId: input.planId,
+            status: 'PENDING',
+            plan: { status: 'ACTIVE', deletedAt: null },
+          },
           ...(input.restrictToTechnicianId
             ? { responsibleFieldTechnicianId: input.restrictToTechnicianId }
             : {}),
@@ -2752,23 +2781,49 @@ export class PmocRepository {
       });
       if (!claimed.count) {
         const atual = await tx.pmocEquipmentExecution.findFirst({
-          where: {
-            id: input.executionId,
-            organizationId: input.organizationId,
-            cycleId: input.cycleId,
-          },
+          where: scope,
           select: { status: true, responsibleFieldTechnicianId: true },
         });
         if (!atual) return { refused: 'NOT_FOUND' as const } as const;
-        if (atual.status !== 'IN_PROGRESS') {
-          return { refused: 'NOT_IN_PROGRESS' as const };
-        }
-        return { refused: 'NOT_ASSIGNED' as const };
+        if (
+          atual.status === 'IN_PROGRESS' &&
+          input.restrictToTechnicianId &&
+          atual.responsibleFieldTechnicianId !== input.restrictToTechnicianId
+        )
+          return { refused: 'NOT_ASSIGNED' as const };
+        return { refused: 'NOT_IN_PROGRESS' as const };
       }
       const row = await tx.pmocEquipmentExecution.findFirstOrThrow({
         where: { id: input.executionId },
-        select: { operationId: true, businessUnitId: true, assetId: true },
+        select: {
+          operationId: true,
+          businessUnitId: true,
+          assetId: true,
+          technicalResponsibleSnapshot: true,
+        },
       });
+      if (input.ownerMustSign) {
+        const technical = row.technicalResponsibleSnapshot as Record<
+          string,
+          unknown
+        >;
+        if (technical.userId !== input.actorId || !technical.signature) {
+          const signature = await tx.userSignature.findFirst({
+            where: {
+              organizationId: input.organizationId,
+              userId: input.actorId,
+              active: true,
+              revokedAt: null,
+            },
+            select: { id: true },
+          });
+          if (!signature)
+            throw new ConflictException(
+              'Cadastre sua assinatura no perfil antes de concluir este atendimento.',
+              'FIELD_TECHNICIAN_SIGNATURE_MISSING',
+            );
+        }
+      }
       if (row.operationId)
         await tx.operation.update({
           where: { id: row.operationId },

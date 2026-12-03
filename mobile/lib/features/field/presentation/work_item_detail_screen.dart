@@ -42,6 +42,10 @@ import '../../../core/widgets/section_states.dart';
 import '../../../core/contracts/field_operation_contracts.dart';
 import '../application/execution_controller.dart';
 import '../application/field_providers.dart';
+import '../../owner/data/owner_repository.dart';
+import '../../owner/presentation/owner_operations.dart';
+import '../../owner/presentation/owner_recurring.dart';
+import '../../owner/presentation/owner_tools.dart';
 import 'widgets/cancellation_sheet.dart';
 import 'widgets/work_item_row.dart';
 
@@ -65,29 +69,43 @@ class WorkItemDetailScreen extends ConsumerWidget {
             padding: EdgeInsets.all(OrbitSpacing.gutter),
             child: SectionLoading(lines: 6),
           ),
-          error: (error, _) => ListView(
-            padding: const EdgeInsets.all(OrbitSpacing.gutter),
-            children: [
-              SectionError(
-                error: error,
-                onRetry: () =>
-                    ref.invalidate(fieldWorkItemProvider(workItemId)),
-              ),
-            ],
-          ),
-          data: (value) => value == null
-              ? ListView(
+          error: (error, _) => error is OrbitException && error.isNotFound
+              ? const _UnavailableAttendance()
+              : ListView(
                   padding: const EdgeInsets.all(OrbitSpacing.gutter),
-                  children: const [
-                    SectionEmpty(
-                      icon: Icons.search_off,
-                      message: 'Este item não está mais disponível.',
+                  children: [
+                    SectionError(
+                      error: error,
+                      onRetry: () =>
+                          ref.invalidate(fieldWorkItemProvider(workItemId)),
                     ),
                   ],
-                )
+                ),
+          data: (value) => value == null
+              ? const _UnavailableAttendance()
               : _Detail(context$: value, currentUserId: session?.user.id),
         ),
       ),
+    );
+  }
+}
+
+class _UnavailableAttendance extends StatelessWidget {
+  const _UnavailableAttendance();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(OrbitSpacing.gutter),
+      children: const [
+        SectionEmpty(
+          icon: Icons.event_busy_outlined,
+          message:
+              'Este atendimento não está mais disponível para a sua conta. '
+              'Ele pode ter sido removido ou a atribuição foi alterada.',
+        ),
+        FilledButton(onPressed: null, child: Text('Iniciar o Atendimento')),
+      ],
     );
   }
 }
@@ -107,6 +125,9 @@ class _Detail extends StatelessWidget {
       padding: const EdgeInsets.all(OrbitSpacing.gutter),
       children: [
         _Capa(item: item, assignment: assignment),
+
+        if (item.unavailabilityReason case final String reason)
+          _Bloco(titulo: 'Atendimento indisponível', child: Text(reason)),
 
         if (item.pendingCancellation
             case final MobilePendingCancellationContract pedido)
@@ -204,8 +225,9 @@ class _Capa extends StatelessWidget {
               /// e aguardando uma decisão sobre o cancelamento.
               if (item.pendingCancellation != null)
                 const _Tag(label: 'Aguardando cancelamento', enfase: true),
-              _Tag(label: dueStateLabel(item.dueState)),
-              if (status != null) _Tag(label: status),
+              _Tag(label: attendanceBadge(item)),
+              if (status != null && status != attendanceBadge(item))
+                _Tag(label: status),
               if (assignment != FieldAssignment.none)
                 _Tag(label: assignmentLabel(assignment)),
             ],
@@ -716,7 +738,9 @@ class _Actions extends ConsumerWidget {
         item.allowedActions.contains(MobileFieldAction.requestCancellation) &&
         item.pendingCancellation == null;
 
-    if (iniciar == null && !podePedirCancelamento) {
+    final isOwner = ref.watch(sessionProvider)?.isOwner ?? false;
+    final showStart = iniciar != null || item.unavailabilityReason != null;
+    if (!showStart && !podePedirCancelamento && !isOwner) {
       return const SizedBox.shrink();
     }
 
@@ -728,7 +752,7 @@ class _Actions extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (iniciar != null)
+          if (showStart)
             FilledButton(
               onPressed: iniciar,
               style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
@@ -737,10 +761,17 @@ class _Actions extends ConsumerWidget {
               ),
             ),
 
-          if (iniciar != null && podePedirCancelamento)
+          if (showStart && (podePedirCancelamento || isOwner))
             const SizedBox(height: OrbitSpacing.sm),
 
-          if (podePedirCancelamento)
+          if (isOwner)
+            OutlinedButton.icon(
+              onPressed: () => _manage(context, ref),
+              icon: const Icon(Icons.edit_calendar_outlined),
+              label: const Text('Gerenciar atendimento'),
+            ),
+
+          if (podePedirCancelamento && !isOwner)
             OutlinedButton(
               onPressed: () => _pedirCancelamento(context, ref),
               style: OutlinedButton.styleFrom(
@@ -750,7 +781,7 @@ class _Actions extends ConsumerWidget {
               child: const Text('Cancelar o Atendimento'),
             ),
 
-          if (podePedirCancelamento)
+          if (podePedirCancelamento && !isOwner)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -764,6 +795,61 @@ class _Actions extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _manage(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(sessionProvider);
+    if (session == null || !session.isOwner) return;
+    try {
+      final grants = await ref.read(ownerAccessProvider.future);
+      if (!context.mounted) return;
+      final tools = OwnerTools(
+        ref.read(ownerRepositoryProvider),
+        session,
+        grants,
+        ref.read(userTimezoneProvider),
+      );
+      final link = item.navigationContext;
+      switch (item.kind) {
+        case MobileWorkItemKind.serviceOperation:
+          await showOwnerOperationActions(context, tools, {
+            'id': link.sourceId,
+          });
+        case MobileWorkItemKind.pmoc:
+          final planId = link.planId;
+          final cycleId = link.cycleId;
+          final assetId = link.equipmentId;
+          if (planId == null || cycleId == null || assetId == null) return;
+          await showOwnerPmocAttendance(
+            context,
+            tools,
+            planId,
+            cycleId,
+            assetId,
+          );
+        case MobileWorkItemKind.rvt:
+          await showOwnerRvtAttendance(context, tools, link.sourceId);
+      }
+      if (!context.mounted) return;
+      ref.invalidate(fieldWorkItemProvider(item.id));
+      ref.invalidate(fieldHomeProvider);
+      ref.invalidate(workQueueControllerProvider);
+      ref.invalidate(agendaWorkItemIndexProvider);
+      if (item.kind == MobileWorkItemKind.serviceOperation) {
+        ref.invalidate(executionControllerProvider(link.sourceId));
+      }
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is OrbitException
+                ? error.publicMessage
+                : 'Não foi possível abrir as opções do atendimento.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _pedirCancelamento(BuildContext context, WidgetRef ref) async {
@@ -806,6 +892,7 @@ VoidCallback? _iniciar(
   WidgetRef ref,
   MobileWorkItemContract item,
 ) {
+  if (item.unavailabilityReason != null) return null;
   final comecar = item.allowedActions.contains(MobileFieldAction.start);
   final retomar = item.allowedActions.contains(MobileFieldAction.resume);
   if (!comecar &&
@@ -832,6 +919,9 @@ VoidCallback? _iniciar(
          depender do silêncio de um no-op lá dentro. */
       final precisaIniciar = estado.allows(FieldOperationAllowedAction.start);
       if (precisaIniciar && !estado.preparation!.eligible) return null;
+      if (!precisaIniciar && !estado.allows(FieldOperationAllowedAction.resume)) {
+        return null;
+      }
 
       return () async {
         if (precisaIniciar) {
@@ -861,12 +951,10 @@ VoidCallback? _iniciar(
          tela — "Abrir atendimento" depois de "Iniciar o atendimento". */
       return () => enterPmocAttendance(
         context,
-        PmocAddressContract(
-          planId: planId,
-          cycleId: cycleId,
-          assetId: assetId,
-        ),
-        start: comecar || retomar ||
+        PmocAddressContract(planId: planId, cycleId: cycleId, assetId: assetId),
+        start:
+            comecar ||
+            retomar ||
             item.allowedActions.contains(MobileFieldAction.executePmoc),
       );
 

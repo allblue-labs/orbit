@@ -577,7 +577,11 @@ export class MobileFieldOperationService {
     source: OperationPreparation,
     actor: MobileFieldActor,
   ): boolean {
-    if (source.responsibleFieldTechnicianId === actor.id) return false;
+    if (
+      actor.isOrganizationOwner ||
+      source.responsibleFieldTechnicianId === actor.id
+    )
+      return false;
     return source.auxiliaryTechnicians.some(
       (item) => item.user.id === actor.id,
     );
@@ -650,6 +654,7 @@ export class MobileFieldOperationService {
     else if (!this.has(actor, 'operations.status.update'))
       values.push('EXECUTION_PERMISSION_REQUIRED');
     if (
+      !actor.isOrganizationOwner &&
       !source.responsibleFieldTechnicianId &&
       !source.auxiliaryTechnicians.length
     )

@@ -707,6 +707,17 @@ describe('PMOC (e2e)', () => {
     await auth(
       http().get(`/api/v1/mobile/field/offline/packages/${workItemId}`),
     ).expect(404);
+    const unavailable = await auth(
+      http().get(`/api/v1/mobile/field/work-items/${workItemId}`),
+    ).expect(200);
+    expect(unavailable.body).toMatchObject({
+      data: {
+        workItem: {
+          operationalStatus: 'UNAVAILABLE',
+          unavailabilityReason: 'O plano de manutenção não está ativo.',
+        },
+      },
+    });
   }, 120000);
 
   it('3 · suspender para a avaliação; cancelar é terminal', async () => {
@@ -2305,13 +2316,21 @@ describe('PMOC (e2e)', () => {
       sourceEntityId: firstExecutionId,
       equipment: { id: assetA },
     });
-    expect(rendered.signatures).toHaveLength(1);
-    expect(rendered.signatures[0]).toMatchObject({
-      signedAs: 'TECHNICAL_RESPONSIBLE',
-      userId: carlos,
-      credentialType: 'CREA',
-      credentialRegion: 'PE',
-    });
+    expect(rendered.signatures).toHaveLength(2);
+    expect(rendered.signatures).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          signedAs: 'TECHNICAL_RESPONSIBLE',
+          userId: carlos,
+          credentialType: 'CREA',
+          credentialRegion: 'PE',
+        }),
+        expect.objectContaining({
+          signedAs: 'FIELD_TECHNICIAN',
+          userId: ownerUserId,
+        }),
+      ]),
+    );
     const htmlManifest = rendered.manifests.find(
       (manifest) => manifest.format === 'HTML',
     );

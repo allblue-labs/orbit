@@ -148,6 +148,7 @@ export interface MobileWorkItemReadModel {
   timezone: string;
   dueState: MobileDueState;
   operationalStatus: string;
+  unavailabilityReason?: string | null;
   /**
    * Quando foi concluído. `null` enquanto não foi.
    *

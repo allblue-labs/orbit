@@ -46,8 +46,8 @@ void main() {
    * cada asserção testaria o `ListView`, não a tela.
    */
   setUp(() {
-    final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views
-        .first;
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
     view.physicalSize = const Size(1200, 4000);
     view.devicePixelRatio = 1;
     addTearDown(() {
@@ -58,8 +58,15 @@ void main() {
 
   testWidgets('oferece iniciar e cancelar, e nada além', (tester) async {
     await tester.pumpWidget(
-      _host(acoes: const ['VIEW', 'START', 'ADD_EVIDENCE', 'SCAN_EQUIPMENT',
-          'REQUEST_CANCELLATION']),
+      _host(
+        acoes: const [
+          'VIEW',
+          'START',
+          'ADD_EVIDENCE',
+          'SCAN_EQUIPMENT',
+          'REQUEST_CANCELLATION',
+        ],
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -84,6 +91,23 @@ void main() {
     expect(find.text('Iniciar o Atendimento'), findsOneWidget);
     expect(find.text('Cancelar o Atendimento'), findsNothing);
   });
+
+  testWidgets(
+    'um atendimento cancelado mostra o motivo e desabilita o início',
+    (tester) async {
+      const reason = 'O local ficará fechado.';
+      await tester.pumpWidget(
+        _host(acoes: const ['VIEW'], motivoIndisponivel: reason),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelado'), findsOneWidget);
+      expect(find.text(reason), findsOneWidget);
+      final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+      await tester.scrollUntilVisible(start, 240);
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    },
+  );
 
   testWidgets('continuar troca o rótulo, não o lugar', (tester) async {
     await tester.pumpWidget(
@@ -269,15 +293,21 @@ Widget _host({
   List<String> acoes = const ['VIEW', 'START', 'REQUEST_CANCELLATION'],
   bool pedidoPendente = false,
   bool comValor = false,
+
   /// Liberado para o campo, mas sem orçamento vinculado.
   bool semOrcamento = false,
+
   /// Endereço cadastrado sem complemento nem ponto de referência — o estado
   /// real de um cliente recém-cadastrado.
   bool enderecoIncompleto = false,
+
   /// Cliente sem contato nenhum.
   bool semContato = false,
+
   /// O atendimento já começou — o botão vira "Continuar" e não reenvia início.
   bool emAndamento = false,
+  String? motivoIndisponivel,
+
   /// O diário de comandos, quando o teste quer inspecioná-lo.
   CommandJournal? diario,
 }) {
@@ -301,7 +331,7 @@ Widget _host({
           'checklist': <Map<String, dynamic>>[],
           'materialPolicy': {'enabled': false},
           'allowedActions': emAndamento
-              ? ['COMPLETE', 'ADD_NOTE']
+              ? ['RESUME', 'COMPLETE', 'ADD_NOTE']
               : ['START'],
           'primaryAction': emAndamento ? 'COMPLETE' : 'START',
           'version': 'v1',
@@ -354,8 +384,13 @@ Widget _host({
                 : null,
             'timezone': 'America/Recife',
             'scheduledFor': '2026-09-08T12:30:00.000Z',
-            'dueState': 'DUE_TODAY',
-            'operationalStatus': 'SCHEDULED',
+            'dueState': motivoIndisponivel == null
+                ? 'DUE_TODAY'
+                : 'UNSCHEDULED',
+            'operationalStatus': motivoIndisponivel == null
+                ? 'SCHEDULED'
+                : 'CANCELLED',
+            'unavailabilityReason': motivoIndisponivel,
             'auxiliaryTechnicians': const <Map<String, dynamic>>[],
             'equipmentSummary': const <Map<String, dynamic>>[],
             'allowedActions': acoes,
@@ -407,6 +442,7 @@ Widget _host({
         SyncProjectionStore(file: MemoryJournalFile()),
       ),
     ],
+
     /// Com roteador de verdade: iniciar **navega** depois de enviar o
     /// comando, e sem um `GoRouter` no contexto o `push` levanta antes de a
     /// asserção acontecer.

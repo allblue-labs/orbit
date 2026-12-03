@@ -146,6 +146,28 @@ describe('gerenciamento de execução PMOC por equipamento', () => {
       expect(tx.pmocEquipmentSchedule.upsert).not.toHaveBeenCalled();
     },
   );
+  it('permite ao proprietário reagendar o equipamento cancelado com ciclo ainda aberto', async () => {
+    const { repository, tx } = repositoryFixture();
+    tx.pmocEquipmentSchedule.findUnique.mockResolvedValue({
+      cancelledAt: stamp,
+      updatedAt: stamp,
+    });
+    const command = { ...input, expectedVersion: stamp.toISOString() };
+    await expect(
+      repository.manageEquipmentSchedule(command),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await repository.manageEquipmentSchedule({ ...command, canReopen: true });
+    expect(tx.pmocEquipmentSchedule.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          cancelledAt: null,
+          cancellationReason: null,
+          scheduledFor: stamp,
+        }),
+      }),
+    );
+    expect(tx.pmocEquipmentExecution.update).not.toHaveBeenCalled();
+  });
   it('recusa uma versão antiga, sem sobrescrever a atribuição atual', async () => {
     const { repository, tx } = repositoryFixture();
     tx.pmocEquipmentSchedule.findUnique.mockResolvedValue({ updatedAt: stamp });

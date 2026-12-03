@@ -454,8 +454,9 @@ export class RvtService {
     const execution = executionSource
       ? this.mapper.execution(executionSource)
       : null;
-    const responsibleId =
-      occurrence.responsibleFieldTechnicianId ?? actor.actorId;
+    const responsibleId = actor.isOrganizationOwner
+      ? actor.actorId
+      : (occurrence.responsibleFieldTechnicianId ?? actor.actorId);
     const eligibility = await this.workforce.professionalEligibility(
       actor.organizationId,
       responsibleId,
@@ -483,7 +484,10 @@ export class RvtService {
           !actor.permissions.includes('*')))
     )
       blockers.push('ACTOR_NOT_ELIGIBLE');
-    if (occurrence.status === 'CANCELLED')
+    if (
+      occurrence.status === 'CANCELLED' ||
+      occurrence.configuration.status === 'CANCELLED'
+    )
       blockers.push('OCCURRENCE_CANCELLED');
     if (occurrence.execution) blockers.push('OCCURRENCE_ALREADY_EXECUTED');
     if (
@@ -561,6 +565,8 @@ export class RvtService {
         responsibleId,
         auxiliaries: [...new Set(input.auxiliaryTechnicianIds ?? [])],
         authorizationBypass: managesRecurringAssignments(actor, 'RVT'),
+        ownerExecuting:
+          actor.isOrganizationOwner && responsibleId === actor.actorId,
       });
       return this.execution(result.id, actor);
     } catch (e) {

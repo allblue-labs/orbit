@@ -374,6 +374,7 @@ class MobileWorkItemContract {
     this.serviceAddress,
     this.serviceType,
     this.pendingCancellation,
+    this.unavailabilityReason,
   });
 
   /// Identidade canônica do item, **opaca**.
@@ -396,6 +397,7 @@ class MobileWorkItemContract {
   final String timezone;
   final MobileDueState dueState;
   final String operationalStatus;
+  final String? unavailabilityReason;
 
   /// Quando foi concluído. Na lista de concluídos é a data que importa: a
   /// agendada diz quando deveria ter sido.
@@ -459,6 +461,7 @@ class MobileWorkItemContract {
       timezone: json['timezone'] as String? ?? '',
       dueState: dueState,
       operationalStatus: json['operationalStatus'] as String? ?? '',
+      unavailabilityReason: json['unavailabilityReason'] as String?,
       completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
       priority: json['priority'] as String?,
       responsibleFieldTechnician: json['responsibleFieldTechnician'] == null

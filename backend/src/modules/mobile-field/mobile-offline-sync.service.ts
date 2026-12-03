@@ -44,6 +44,8 @@ export class MobileOfflineSyncService {
   ): Promise<FieldPackageReadModel> {
     const context = await this.field.fieldContext(actor, workItemId);
     const item = context.workItem;
+    if (['UNAVAILABLE', 'CANCELLED'].includes(item.operationalStatus))
+      throw new EntityNotFoundException('FieldPackage', workItemId);
     const operation =
       item.kind === 'SERVICE_OPERATION'
         ? await this.operations.preparation(actor, item.sourceId)

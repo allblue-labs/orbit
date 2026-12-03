@@ -401,6 +401,49 @@ OwnerRecords _pmocCycles(OwnerTools tools, String planId) => OwnerRecords(
   },
 );
 
+Future<bool> showOwnerPmocAttendance(
+  BuildContext context,
+  OwnerTools tools,
+  String planId,
+  String cycleId,
+  String assetId,
+) async {
+  final records = _pmocExecutions(tools, planId, cycleId);
+  final rows = await tools.repo.options(
+    '/pmoc/plans/$planId/cycles/$cycleId/equipment-executions',
+  );
+  if (!context.mounted) return false;
+  for (final row in rows) {
+    if (ownerId(ownerRow(row['equipment'])) != assetId) continue;
+    final actions = ownerValues(ownerRow(row['management'])['allowedActions']);
+    if (actions.isNotEmpty) return records.open!(context, row);
+    break;
+  }
+  return _pmocActions(context, tools, {'id': planId});
+}
+
+Future<bool> showOwnerRvtAttendance(
+  BuildContext context,
+  OwnerTools tools,
+  String occurrenceId,
+) async {
+  final preparation = await tools.repo.read(
+    '/rvt/occurrences/$occurrenceId/preparation',
+  );
+  final configurationId = ownerId(ownerRow(preparation['configuration']));
+  final path = '/rvt/configurations/$configurationId';
+  final configuration = await tools.repo.read(path);
+  if (!context.mounted) return false;
+  final records = _rvtVisits(tools, path, configuration);
+  for (final row in ownerRows(configuration['occurrences'])) {
+    if (ownerId(row) == occurrenceId && row['executionId'] == null) {
+      return records.open!(context, row);
+    }
+  }
+  await ownerOpenRecords(context, records);
+  return false;
+}
+
 OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
   final cycle = '/pmoc/plans/$planId/cycles/$cycleId';
   return OwnerRecords(
@@ -449,7 +492,9 @@ OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
             ),
           if (actions.contains('EDIT') && version is String)
             OwnerAction(
-              'Agendar ou reatribuir',
+              row['status'] == 'CANCELLED'
+                  ? 'Reabrir e reagendar'
+                  : 'Agendar ou reatribuir',
               Icons.edit_calendar_outlined,
               () => ownerForm(
                 context,

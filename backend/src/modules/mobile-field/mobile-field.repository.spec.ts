@@ -122,9 +122,13 @@ describe('MobileFieldRepository projection bounds', () => {
         take: 1,
         where: expect.objectContaining({
           id: sourceId,
-          /* Concluído é encontrável: a lista de concluídos leva ao detalhe
-             dele. Cancelado continua fora. */
-          status: { notIn: ['CANCELLED'] },
+          businessUnitId: { in: ['01900000-0000-7000-8000-000000000001'] },
+          OR: expect.arrayContaining([
+            {
+              responsibleFieldTechnicianId:
+                '01900000-0000-7000-8000-000000000003',
+            },
+          ]),
         }),
       }),
     );
