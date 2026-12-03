@@ -199,10 +199,10 @@ test("o atendimento vai de aberto a relatório emitido", async ({
   ]);
   await expect(dialogo.getByText("Evidências por imagem (2/6)")).toBeVisible();
   await expect(
-    dialogo.getByText("filtro-antes.png", { exact: true }),
+    dialogo.getByText("filtro-antes.webp", { exact: true }),
   ).toBeVisible();
   await expect(
-    dialogo.getByText("filtro-depois.png", { exact: true }),
+    dialogo.getByText("filtro-depois.webp", { exact: true }),
   ).toBeVisible();
 
   /* Avançar exige a confirmação de quem percorreu o roteiro. */
