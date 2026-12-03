@@ -773,6 +773,7 @@ describe('PMOC assignment authorizes the field work item', () => {
     plannedAssignee?: string,
     cancelled = false,
     cycleStatus = 'PENDING',
+    plannedAuxiliaries: string[] = [],
   ) {
     const source = emptySource();
     source.businessUnits.push({
@@ -844,6 +845,7 @@ describe('PMOC assignment authorizes the field work item', () => {
               },
               scheduledFor: new Date('2099-02-03T13:00:00Z'),
               cancelledAt: cancelled ? new Date() : null,
+              auxiliaryTechnicianIds: plannedAuxiliaries,
             },
           ]
         : [],
@@ -910,6 +912,13 @@ describe('PMOC assignment authorizes the field work item', () => {
       unavailabilityReason: 'O ciclo de manutenção está encerrado.',
       allowedActions: ['VIEW', 'SCAN_EQUIPMENT'],
     });
+  });
+
+  it('o auxiliar escalado pode abrir o detalhe quando a notificação chega', async () => {
+    const queue = await scenario(undefined, 'other', false, 'PENDING', [
+      actor.id,
+    ]).workQueue({ ...actor, permissions: ['pmoc.read'] }, {});
+    expect(queue.data[0]?.allowedActions).toEqual(['VIEW']);
   });
 
   it('o proprietário retoma o equipamento atribuído a outro técnico', async () => {

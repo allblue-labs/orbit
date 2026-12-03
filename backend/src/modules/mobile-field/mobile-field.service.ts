@@ -797,9 +797,11 @@ export class MobileFieldService {
         const assigned =
           (execution?.responsibleFieldTechnician.id ??
             plannedTechnician?.id) === actor.id;
-        const auxiliary = execution?.operation?.auxiliaryTechnicians.some(
-          (value: any) => value.user.id === actor.id,
-        );
+        const auxiliary = execution
+          ? execution.operation?.auxiliaryTechnicians.some(
+              (value: any) => value.user.id === actor.id,
+            )
+          : schedule?.auxiliaryTechnicianIds?.includes(actor.id);
         if (
           !actor.isOrganizationOwner &&
           !assigned &&

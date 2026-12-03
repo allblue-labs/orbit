@@ -955,7 +955,14 @@ export class MobileFieldRepository {
                             },
                             {
                               equipmentSchedules: {
-                                some: { responsibleFieldTechnicianId: actorId },
+                                some: {
+                                  OR: [
+                                    { responsibleFieldTechnicianId: actorId },
+                                    {
+                                      auxiliaryTechnicianIds: { has: actorId },
+                                    },
+                                  ],
+                                },
                               },
                             },
                           ],
@@ -1071,6 +1078,7 @@ export class MobileFieldRepository {
                     coverageId: true,
                     cancelledAt: true,
                     cancellationReason: true,
+                    auxiliaryTechnicianIds: true,
                     scheduledFor: true,
                     responsibleFieldTechnician: {
                       select: { id: true, displayName: true },

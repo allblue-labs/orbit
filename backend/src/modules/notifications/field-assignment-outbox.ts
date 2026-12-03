@@ -125,6 +125,7 @@ export class FieldAssignmentOutbox {
             deletedAt: true,
             status: true,
             technicianUserId: true,
+            schedulingPaused: true,
             coverages: {
               where: { deletedAt: null },
               select: { assetId: true },
@@ -178,6 +179,7 @@ export class FieldAssignmentOutbox {
       if (change && change.assetId !== coverage.assetId) continue;
       const schedule = schedules.get(coverage.assetId);
       const execution = executions.get(coverage.assetId);
+      if (row.plan.schedulingPaused && !schedule && !execution) continue;
       if (
         schedule?.cancelledAt ||
         (execution && ['CANCELLED', 'COMPLETED'].includes(execution.status))
