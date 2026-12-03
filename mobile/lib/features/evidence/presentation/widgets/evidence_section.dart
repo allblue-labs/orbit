@@ -17,6 +17,7 @@ import '../../../../core/widgets/section_states.dart';
 import '../../../sync/presentation/widgets/pending_badge.dart';
 import '../../application/evidence_providers.dart';
 import '../../data/local_media.dart';
+import '../../data/media_capture.dart' show evidenceGalleryBatchLimit;
 import '../capture_sheet.dart';
 import 'evidence_preview.dart';
 
@@ -39,6 +40,14 @@ class EvidenceSection extends ConsumerWidget {
     final pending =
         ref.watch(pendingMediaProvider(target)).valueOrNull ??
         const <LocalMedia>[];
+
+    final pmoc = target.type == FieldEvidenceTarget.pmocEquipmentExecution;
+    final maximum = pmoc ? 6 : evidenceGalleryBatchLimit;
+    final occupied = pmoc
+        ? (confirmed.valueOrNull?.length ?? 0) +
+              pending.where((item) => item.isSendable).length
+        : 0;
+    final remaining = maximum - occupied;
 
     return SectionBlock(
       title: 'Evidências',
@@ -114,7 +123,9 @@ class EvidenceSection extends ConsumerWidget {
           if (canCapture) ...[
             const SizedBox(height: OrbitSpacing.sm),
             OutlinedButton.icon(
-              onPressed: () => showCaptureSheet(context, target),
+              onPressed: remaining > 0
+                  ? () => showCaptureSheet(context, target, limit: remaining)
+                  : null,
               icon: const Icon(Icons.add_a_photo_outlined),
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               label: const Text('Registrar evidência'),

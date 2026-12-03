@@ -2034,12 +2034,15 @@ export class PmocService {
           'Escolha auxiliares técnicos ativos nesta unidade.',
         );
     }
-    const schedule = await this.repository.manageEquipmentSchedule({
+    await this.repository.manageEquipmentSchedule({
       organizationId: actor.organizationId,
       businessUnitId: data.plan.businessUnitId,
       planId,
       cycleId,
       coverageId: data.coverage.id,
+      assetId,
+      explicitAssignment: update.responsibleFieldTechnicianId !== undefined,
+      explicitAuxiliaries: update.auxiliaryTechnicianIds !== undefined,
       actorId: actor.actorId,
       expectedVersion: input.expectedVersion,
       responsibleFieldTechnicianId: technician ?? null,
@@ -2055,50 +2058,7 @@ export class PmocService {
       cancellationReason: cancelling ? input.reason : undefined,
       canReopen: actor.isOrganizationOwner && !cancelling,
     });
-    // Authorization is not granted by assigning a technician. The existing cycle gate remains authoritative.
-    if (
-      !cancelling &&
-      technician &&
-      technician !== previousTechnician &&
-      (!data.assignmentAuthorizationRequired || data.cycle.authorizedAt)
-    ) {
-      await this.notifyEquipmentAssignment(
-        actor,
-        data.plan.businessUnitId,
-        technician,
-        cycleId,
-        assetId,
-        schedule.id,
-      );
-    }
     return { saved: true };
-  }
-
-  private async notifyEquipmentAssignment(
-    actor: PmocActor,
-    businessUnitId: string,
-    recipientUserId: string,
-    cycleId: string,
-    assetId: string,
-    factId: string,
-  ) {
-    if (!this.mobileNotifications || recipientUserId === actor.actorId) return;
-    try {
-      await this.mobileNotifications.materialize({
-        organizationId: actor.organizationId,
-        businessUnitId,
-        recipientUserId,
-        type: 'WORK_ASSIGNED',
-        factId,
-        resourceId: factId,
-        workItemId: `PMOC:${cycleId}:${assetId}`,
-        correlationId: generateUuidV7(),
-      });
-    } catch {
-      this.logger.warn(
-        JSON.stringify({ event: 'pmoc_assignment_notification_failed' }),
-      );
-    }
   }
 
   /**
@@ -2181,11 +2141,17 @@ export class PmocService {
         created: false,
       };
     }
-    return this.startEquipmentExecution(planId, cycleId, assetId, actor, {
-      /* Abre para si mesmo. É o que distingue esta porta da outra. */
-      responsibleFieldTechnicianId: actor.actorId,
-      auxiliaryTechnicianIds: preparation.schedule?.auxiliaryTechnicianIds,
-    });
+    return this.startEquipmentExecution(
+      planId,
+      cycleId,
+      assetId,
+      actor,
+      {
+        responsibleFieldTechnicianId: actor.actorId,
+        auxiliaryTechnicianIds: preparation.schedule?.auxiliaryTechnicianIds,
+      },
+      { notifySelf: false },
+    );
   }
 
   async startEquipmentExecution(
@@ -2194,6 +2160,7 @@ export class PmocService {
     assetId: string,
     actor: PmocActor,
     input: StartPmocEquipmentExecutionDto,
+    options: { notifySelf: boolean } = { notifySelf: true },
   ) {
     const preparation = await this.repository.executionPreparation(
       actor.organizationId,
@@ -2306,7 +2273,7 @@ export class PmocService {
         input.responsibleFieldTechnicianId,
         ...auxiliaries,
       ]) {
-        if (recipientUserId === actor.actorId) continue;
+        if (recipientUserId === actor.actorId && !options.notifySelf) continue;
         try {
           await this.mobileNotifications.materialize({
             organizationId: actor.organizationId,

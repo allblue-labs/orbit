@@ -18,7 +18,7 @@ import { PanelFrame, PanelState, type PanelQuery } from "@/components/panels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useUpload } from "@/hooks/api/use-transfer";
+import { uploadFiles, useUpload } from "@/hooks/api/use-transfer";
 import { useRemoveOperationAttachment } from "@/hooks/operations/use-operations";
 import { formatBytes } from "@/lib/formatters";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
@@ -41,6 +41,7 @@ export function AttachmentsSection({
   const session = useSession();
   const inputRef = useRef<HTMLInputElement>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const canCreate = session.hasPermission(CREATE_PERMISSION);
   const canDelete = session.hasPermission(DELETE_PERMISSION);
@@ -51,16 +52,29 @@ export function AttachmentsSection({
   );
   const removeAttachment = useRemoveOperationAttachment(operationId);
 
-  async function handleFile(file: File) {
+  async function handleFiles(files: File[]) {
+    if (!files.length || sending) return;
+    setSending(true);
     try {
-      await uploader.upload(file);
-      toast.success("Anexo enviado");
-    } catch (error) {
-      toast.error("Não foi possível enviar o anexo", {
-        description: error instanceof Error ? error.message : undefined,
-      });
+      const { uploaded, failed } = await uploadFiles(files, uploader.upload);
+      if (uploaded)
+        toast.success(
+          uploaded === 1 ? "Anexo enviado" : `${uploaded} anexos enviados`,
+        );
+      if (failed.length) {
+        toast.error(
+          failed.length === 1
+            ? "Não foi possível enviar um anexo"
+            : `Não foi possível enviar ${failed.length} anexos`,
+          {
+            description: failed
+              .map(({ name, message }) => `${name} — ${message}`)
+              .join(" · "),
+          },
+        );
+      }
     } finally {
-      if (inputRef.current) inputRef.current.value = "";
+      setSending(false);
     }
   }
 
@@ -103,20 +117,23 @@ export function AttachmentsSection({
             <input
               ref={inputRef}
               type="file"
+              multiple
+              disabled={sending}
               className="sr-only"
               aria-label="Selecionar arquivo"
               onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void handleFile(file);
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                void handleFiles(files);
               }}
             />
             <Button
               variant="outline"
               size="sm"
-              disabled={uploader.isUploading}
+              disabled={sending}
               onClick={() => inputRef.current?.click()}
             >
-              {uploader.isUploading ? (
+              {sending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <Upload className="size-4" />

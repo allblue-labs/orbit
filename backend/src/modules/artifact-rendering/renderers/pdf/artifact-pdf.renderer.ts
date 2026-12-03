@@ -46,7 +46,7 @@ import type {
 } from '../artifact-renderer';
 import { formatAnswer, safeColor } from '../html/html-safe';
 
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 const MARGIN = 48;
 const LABEL_WIDTH = 200;
 

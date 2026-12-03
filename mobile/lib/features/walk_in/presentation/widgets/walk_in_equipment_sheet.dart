@@ -273,6 +273,7 @@ class _FolhaState extends State<_Folha> {
           ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(top: OrbitSpacing.sm),
             title: const Text('Identificação e detalhes técnicos'),
             subtitle: const Text('Informações opcionais'),
             children: [
@@ -381,11 +382,10 @@ class _FolhaState extends State<_Folha> {
                         : 'Cadastrar equipamento',
                   ),
           ),
-          if (widget.onSave != null)
-            TextButton(
-              onPressed: _saving ? null : () => Navigator.of(context).pop(),
-              child: const Text('Cancelar'),
-            ),
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
         ],
       ),
     );

@@ -164,12 +164,19 @@ function tabelasPorFonte(
  * procuram trechos contíguos.
  */
 export function pdfText(pdf: Buffer): string {
+  return pdfTextByPage(pdf).join('');
+}
+
+export function pdfTextByPage(pdf: Buffer): string[] {
   const objetos = lerObjetos(pdf);
   const porFonte = tabelasPorFonte(objetos);
-
-  const pedacos: string[] = [];
-  for (const objeto of objetos.values()) {
-    const conteudo = objeto.stream;
+  const pages: string[] = [];
+  for (const page of objetos.values()) {
+    if (!/\/Type\s*\/Page\b/.test(page.corpo)) continue;
+    const content = /\/Contents\s+(\d+) 0 R/.exec(page.corpo);
+    const objeto = content ? objetos.get(Number(content[1])) : undefined;
+    const pedacos: string[] = [];
+    const conteudo = objeto?.stream;
     if (!conteudo || conteudo.includes('begincmap')) continue;
 
     let ativa: Map<number, string> | undefined;
@@ -199,11 +206,9 @@ export function pdfText(pdf: Buffer): string {
 
       if (literal !== undefined) pedacos.push(literal);
     }
+    pages.push(pedacos.join('').replace(/\u{00a0}/gu, ' '));
   }
-
-  /* `Intl` separa número e unidade com espaço inquebrável: certo para
-     impressão, ruim para comparar em teste. */
-  return pedacos.join('').replace(/\u{00a0}/gu, ' ');
+  return pages;
 }
 
 /** Quantas páginas o documento tem. */

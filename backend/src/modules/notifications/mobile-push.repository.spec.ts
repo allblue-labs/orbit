@@ -218,6 +218,7 @@ describe('MobilePushRepository tenant isolation and cleanup', () => {
       authorizedAt: { not: null },
     });
     expect(query?.where?.OR).toContainEqual({
+      equipmentExecutions: { none: { assetId: asset } },
       equipmentSchedules: {
         some: {
           organizationId: org,

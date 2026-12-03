@@ -317,31 +317,24 @@ describe('autoridade e liberação da atribuição PMOC', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(repository.manageEquipmentSchedule).not.toHaveBeenCalled();
   });
-  it.each([
-    [false, false, 1],
-    [true, false, 0],
-    [true, true, 1],
-  ])(
-    'atribui sem liberar indevidamente nem avisar antes da autorização (%s/%s)',
-    async (required, authorized, count) => {
-      const { service, repository, notifications } = serviceFixture(
-        Boolean(required),
-        Boolean(authorized),
-      );
-      await service.manageEquipmentSchedule(
-        'plan',
-        'cycle',
-        'asset',
-        actor,
-        update,
-      );
-      expect(repository.manageEquipmentSchedule).toHaveBeenCalledWith(
-        expect.objectContaining({
-          cycleId: 'cycle',
-          responsibleFieldTechnicianId: 'field',
-        }),
-      );
-      expect(notifications.materialize).toHaveBeenCalledTimes(Number(count));
-    },
-  );
+  it('persiste a atribuição explícita do proprietário no escopo do equipamento', async () => {
+    const { service, repository, notifications } = serviceFixture(true, false);
+    await service.manageEquipmentSchedule(
+      'plan',
+      'cycle',
+      'asset',
+      actor,
+      update,
+    );
+    expect(repository.manageEquipmentSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cycleId: 'cycle',
+        assetId: 'asset',
+        responsibleFieldTechnicianId: 'field',
+        explicitAssignment: true,
+        explicitAuxiliaries: true,
+      }),
+    );
+    expect(notifications.materialize).not.toHaveBeenCalled();
+  });
 });

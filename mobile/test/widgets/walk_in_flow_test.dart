@@ -555,6 +555,25 @@ void main() {
     expect(find.text('Execução op-nova'), findsOneWidget);
   });
 
+  testWidgets('cancelar o formulário de equipamento descarta o rascunho', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      Backend(),
+      initial: OrbitRoutes.walkIn(
+        customerId: 'cliente-1',
+        customerName: 'Cliente existente',
+      ),
+    );
+    await tap(tester, 'Avançar · Equipamentos');
+    await tap(tester, 'Acrescentar equipamento');
+    await fill(tester, 'Nome do equipamento', 'Equipamento descartado');
+    await tap(tester, 'Cancelar');
+    expect(find.text('Equipamento descartado'), findsNothing);
+    expect(find.text('Acrescentar equipamento'), findsOneWidget);
+  });
+
   testWidgets(
     'equipamento envia identificação, data e informação técnica opcionais',
     (tester) async {

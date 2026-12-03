@@ -217,6 +217,7 @@ describe('autoridade para abrir o próprio atendimento', () => {
       'asset-1',
       expect.objectContaining({ actorId: TECNICO }),
       { responsibleFieldTechnicianId: TECNICO },
+      { notifySelf: false },
     );
   });
 

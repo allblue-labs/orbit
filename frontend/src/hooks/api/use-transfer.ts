@@ -89,6 +89,23 @@ export function useUpload<TData>(
   return { upload: run, cancel, progress, isUploading, error, data };
 }
 
+export async function uploadFiles(
+  files: readonly File[],
+  upload: (file: File) => Promise<unknown>,
+) {
+  const failed: { name: string; message: string }[] = [];
+  let uploaded = 0;
+  for (const file of files) {
+    try {
+      await upload(file);
+      uploaded++;
+    } catch (error) {
+      failed.push({ name: file.name, message: toApiError(error).message });
+    }
+  }
+  return { uploaded, failed };
+}
+
 export interface UseDownloadResult {
   download: (path: string, fileName?: string) => Promise<DownloadResult>;
   isDownloading: boolean;

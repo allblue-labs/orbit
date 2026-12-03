@@ -59,6 +59,7 @@ export interface DocumentEquipment {
   readonly model?: string;
   readonly capacity?: string;
   readonly identifier?: string;
+  readonly serialNumber?: string;
 }
 
 /** O atendimento que originou o documento. */

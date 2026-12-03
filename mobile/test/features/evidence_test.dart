@@ -4,13 +4,18 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit_operator/core/contracts/mobile_evidence_contracts.dart';
 import 'package:orbit_operator/core/media/media_type.dart';
 import 'package:orbit_operator/core/presentation/field_registry.dart';
+import 'package:orbit_operator/features/evidence/application/evidence_providers.dart';
 import 'package:orbit_operator/features/evidence/data/evidence_intake.dart';
 import 'package:orbit_operator/features/evidence/data/local_media.dart';
 import 'package:orbit_operator/features/evidence/data/media_store.dart';
+import 'package:orbit_operator/features/evidence/data/media_capture.dart';
+import 'package:orbit_operator/features/evidence/presentation/capture_sheet.dart';
 import 'package:orbit_operator/features/sync/data/command_journal.dart'
     show CommandScope;
 import 'package:orbit_operator/features/sync/data/journal_file.dart';
@@ -38,7 +43,72 @@ MediaQueue queue({JournalFile? file, MemoryMediaFileStore? files}) =>
       files: files ?? MemoryMediaFileStore(),
     );
 
+class _GalleryFixture implements MediaCaptureSource {
+  int? selectedLimit;
+
+  @override
+  Future<CapturedSelection> pickImages({required int limit}) async {
+    selectedLimit = limit;
+    return (
+      files: [
+        for (final name in ['antes.png', 'depois.png'])
+          CapturedFile(
+            bytes: png,
+            filename: name,
+            origin: CaptureOrigin.gallery,
+          ),
+      ],
+      failed: 1,
+    );
+  }
+
+  @override
+  Future<CapturedFile?> takePhoto() async => null;
+
+  @override
+  Future<CapturedFile?> pickDocument() async => null;
+}
+
 void main() {
+  testWidgets(
+    'a galeria mostra várias fotos e permite retirar uma da seleção',
+    (tester) async {
+      final gallery = _GalleryFixture();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaCaptureSourceProvider.overrideWithValue(gallery)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showCaptureSheet(context, target, limit: 6),
+                  child: const Text('Abrir evidências'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir evidências'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Escolher fotos da galeria'));
+      await tester.pumpAndSettle();
+
+      expect(gallery.selectedLimit, 6);
+      expect(find.text('2 fotos selecionadas'), findsOneWidget);
+      expect(find.text('Uma imagem não pôde ser adicionada.'), findsOneWidget);
+      expect(find.text('antes.png'), findsOneWidget);
+      expect(find.text('depois.png'), findsOneWidget);
+
+      final remove = find.byTooltip('Retirar antes.png');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('antes.png'), findsNothing);
+      expect(find.text('depois.png'), findsOneWidget);
+    },
+  );
+
   group('tipo real do arquivo', () {
     test('reconhece os quatro formatos que o backend aceita', () {
       expect(detectMimeType(Uint8List.fromList(png)), 'image/png');

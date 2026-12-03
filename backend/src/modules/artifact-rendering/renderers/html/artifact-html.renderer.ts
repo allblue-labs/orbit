@@ -39,7 +39,7 @@ import type {
 import { escapeHtml, formatAnswer, safeColor } from './html-safe';
 
 /** Sobe quando a saída muda de forma — fica gravado no manifest. */
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 
 @Injectable()
 export class ArtifactHtmlRenderer implements ArtifactRenderer {
@@ -113,6 +113,9 @@ export class ArtifactHtmlRenderer implements ArtifactRenderer {
       '.meta{color:#5b6478;font-size:10px;margin:0}',
       /* Quebra lógica: uma seção não é partida entre páginas. */
       'section{margin:20px 0;break-inside:avoid;page-break-inside:avoid}',
+      'section.pmoc-details{break-inside:auto;page-break-inside:auto}',
+      '.pmoc-details h2,.pmoc-details .meta{break-after:avoid;page-break-after:avoid}',
+      '.pmoc-details tr{break-inside:avoid;page-break-inside:avoid}',
       'table{width:100%;border-collapse:collapse}',
       'th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #e6e9f0}',
       'th{width:38%;font-weight:600;color:#3b455c}',
@@ -197,7 +200,9 @@ export class ArtifactHtmlRenderer implements ArtifactRenderer {
       : '<p class="pending">Sem campos preenchidos nesta seção.</p>';
 
     return [
-      '<section>',
+      section.id === 'pmoc_context'
+        ? '<section class="pmoc-details">'
+        : '<section>',
       `<h2>${escapeHtml(section.title)}</h2>`,
       description,
       body,

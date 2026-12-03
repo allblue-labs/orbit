@@ -1506,6 +1506,9 @@ export class PmocRepository {
     planId: string;
     cycleId: string;
     coverageId: string;
+    assetId?: string;
+    explicitAssignment?: boolean;
+    explicitAuxiliaries?: boolean;
     actorId: string;
     expectedVersion: string;
     responsibleFieldTechnicianId: string | null;
@@ -1536,6 +1539,7 @@ export class PmocRepository {
           planId: input.planId,
           organizationId: input.organizationId,
           deletedAt: null,
+          ...(input.assetId ? { assetId: input.assetId } : {}),
         },
       });
       if (!cycle || !coverage)
@@ -1692,7 +1696,31 @@ export class PmocRepository {
         {},
         { cycleId: input.cycleId, coverageId: input.coverageId, ...data },
       );
-      if (input.cancellationReason) await this.resolveEquipmentCycle(tx, input);
+      if (input.cancellationReason) {
+        await this.resolveEquipmentCycle(tx, input);
+      } else if (input.assetId && this.assignmentPush) {
+        const previousRecipients = new Set([
+          existing?.responsibleFieldTechnicianId ??
+            previous?.responsibleFieldTechnicianId,
+          ...(previous?.auxiliaryTechnicianIds ?? []),
+        ]);
+        const recipients = [
+          ...new Set([
+            ...(input.responsibleFieldTechnicianId &&
+            (reopening || input.explicitAssignment)
+              ? [input.responsibleFieldTechnicianId]
+              : []),
+            ...(reopening || input.explicitAuxiliaries
+              ? input.auxiliaryTechnicianIds
+              : []),
+          ]),
+        ].filter((id) => reopening || !previousRecipients.has(id));
+        if (recipients.length)
+          await this.assignmentPush.pmoc(tx, input.cycleId, {
+            assetId: input.assetId,
+            recipients,
+          });
+      }
       return schedule;
     });
   }

@@ -44,7 +44,7 @@ import { composeAirQuality } from './documents/air-quality.document';
 import { documentTitleFor } from './documents/labels';
 import { composeGeneric } from './documents/generic.document';
 
-const VERSION = '2.0.5';
+const VERSION = '2.0.6';
 
 @Injectable()
 export class ArtifactPremiumPdfRenderer implements ArtifactRenderer {

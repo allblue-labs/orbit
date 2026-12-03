@@ -3,7 +3,7 @@ import { ArtifactPdfRenderer } from './pdf/artifact-pdf.renderer';
 import { ArtifactHtmlRenderer } from './html/artifact-html.renderer';
 import { documentContent } from './document-content';
 import type { RenderInput } from './artifact-renderer';
-import { pdfText } from '../../../../test/support/pdf-text';
+import { pdfText, pdfTextByPage } from '../../../../test/support/pdf-text';
 
 const equipment = {
   id: 'private-equipment-id',
@@ -211,6 +211,64 @@ describe('generated PMOC context is presented as a maintenance report', () => {
       expect(text).not.toContain('2026-10-27T21:55');
     },
   );
+  it.each(renderers)(
+    '$id shows the start as Realizada em and prints equipment once',
+    async (renderer) => {
+      const report = input();
+      const text = await textOf(renderer, {
+        ...report,
+        execution: {
+          ...report.execution,
+          startedAt: '2026-10-27T21:07:00Z',
+          completedAt: '2026-10-27T22:09:00Z',
+        },
+      });
+      expect(text).toMatch(/realizada em/i);
+      expect(text).toContain('18:07');
+      expect(text).not.toContain('19:09');
+      expect(text.match(/Split Freeze/g)).toHaveLength(1);
+    },
+  );
+
+  it('keeps the equipment execution title beside its content even when there are several pages', async () => {
+    const report = input();
+    const section = report.sections[0]!;
+    const result = await new ArtifactPremiumPdfRenderer().render({
+      ...report,
+      sections: [
+        {
+          ...section,
+          fields: [
+            {
+              id: 'scope',
+              label: 'Escopo',
+              type: 'TEXT',
+              order: -1,
+              required: false,
+              hidden: false,
+              value: 'Primeira informação desta seção',
+            },
+            ...section.fields,
+            ...Array.from({ length: 22 }, (_, n) => ({
+              id: `field_${n}`,
+              label: `Campo ${n}`,
+              type: 'TEXT',
+              order: 100 + n,
+              required: false,
+              hidden: false,
+              value: `Medição ${n}. ${'Valor registrado durante a execução. '.repeat(7)}`,
+            })),
+          ],
+        },
+      ],
+    });
+    const pages = pdfTextByPage(result.bytes);
+    expect(pages.find((page) => page.includes(section.title))).toContain(
+      'Primeira informação desta seção',
+    );
+    expect(pages.join('')).toContain('Medição 21');
+  });
+
   it('changes presentation without modifying frozen answers or inventing checklist confirmations', () => {
     const source = input();
     const original = JSON.stringify(source);

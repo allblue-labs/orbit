@@ -1,4 +1,5 @@
 import type { RenderInput, RenderSectionInput } from './artifact-renderer';
+import { readDocumentContext } from './pdf/kit/document-context';
 import { pmocProcedure } from '../../pmoc/pmoc-procedure';
 import {
   documentLabel,
@@ -36,6 +37,22 @@ function performedAt(value: unknown, timezone: string): unknown {
       timeZone: 'America/Recife',
     }).format(instant);
   }
+}
+
+export const PMOC_EQUIPMENT_SECTION = 'pmoc_equipment';
+export const PMOC_TIMING_SECTION = 'pmoc_operational_timing';
+
+export function pmocStartedAt(input: RenderInput): string | undefined {
+  const startedAt =
+    readDocumentContext(input.metadata).operation?.startedAt ??
+    input.execution.startedAt ??
+    input.metadata.performedAt;
+  const timezone =
+    typeof input.metadata.timezone === 'string'
+      ? input.metadata.timezone
+      : 'America/Recife';
+  const display = performedAt(startedAt, timezone);
+  return typeof display === 'string' && display.trim() ? display : undefined;
 }
 
 const ATTENDANCE_REPORTS = new Set([
@@ -104,16 +121,14 @@ export function documentContent(input: RenderInput): RenderInput {
         .map((field) => [field.id, field.value]),
     ),
   };
-  const timezone =
-    typeof input.metadata.timezone === 'string'
-      ? input.metadata.timezone
-      : 'America/Recife';
   const technical = record(context.technicalResponsible);
   const omit = new Set([
     'procedure',
     'procedureAnswers',
     'evidence',
     'reviewRequired',
+    'equipment',
+    'performedAt',
   ]);
   const fields = generated.fields
     .filter(
@@ -158,9 +173,6 @@ export function documentContent(input: RenderInput): RenderInput {
           value = sequence ? `${sequence}${total ? ` de ${total}` : ''}` : null;
           break;
         }
-        case 'performedAt':
-          value = performedAt(value, timezone);
-          break;
         case 'customer':
         case 'fieldTechnician':
           value = name(value);
@@ -184,6 +196,43 @@ export function documentContent(input: RenderInput): RenderInput {
   const sections: RenderSectionInput[] = input.sections.map((section) =>
     section === generated ? { ...section, fields } : section,
   );
+  const displaySections = [
+    {
+      id: PMOC_TIMING_SECTION,
+      title: 'Dados operacionais',
+      order: generated.order - 0.02,
+      label: 'Realizada em',
+      value: pmocStartedAt(input),
+    },
+    {
+      id: PMOC_EQUIPMENT_SECTION,
+      title: 'Equipamentos',
+      order: generated.order - 0.01,
+      label: 'Equipamento',
+      value: context.equipment,
+    },
+  ];
+  for (const section of displaySections) {
+    if (!section.value || sections.some((item) => item.id === section.id))
+      continue;
+    sections.push({
+      id: section.id,
+      title: section.title,
+      order: section.order,
+      type: 'FORM',
+      fields: [
+        {
+          id: section.id,
+          label: section.label,
+          order: 1,
+          type: 'TEXT',
+          required: false,
+          hidden: false,
+          value: section.value,
+        },
+      ],
+    });
+  }
   // Old generated snapshots store the unit checklist in metadata, rather than
   // form fields. Publish the same recorded answers to every rendering format.
   if (!sections.some((section) => section.type === 'CHECKLIST')) {

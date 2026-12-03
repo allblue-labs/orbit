@@ -106,7 +106,11 @@ export class FieldAssignmentOutbox {
     ]);
   }
 
-  async pmoc(tx: PrismaTransactionClient, id: string) {
+  async pmoc(
+    tx: PrismaTransactionClient,
+    id: string,
+    change?: { assetId: string; recipients: readonly string[] },
+  ) {
     const row = await tx.pmocExecution.findUnique({
       where: { id },
       select: {
@@ -120,7 +124,6 @@ export class FieldAssignmentOutbox {
             businessUnitId: true,
             deletedAt: true,
             status: true,
-            schedulingPaused: true,
             technicianUserId: true,
             coverages: {
               where: { deletedAt: null },
@@ -157,8 +160,7 @@ export class FieldAssignmentOutbox {
       !row ||
       ['CANCELLED', 'COMPLETED'].includes(row.status) ||
       row.plan.deletedAt ||
-      row.plan.status !== 'ACTIVE' ||
-      row.plan.schedulingPaused
+      row.plan.status !== 'ACTIVE'
     )
       return;
     if (
@@ -173,6 +175,7 @@ export class FieldAssignmentOutbox {
       row.equipmentExecutions.map((x) => [x.assetId, x]),
     );
     for (const coverage of row.plan.coverages) {
+      if (change && change.assetId !== coverage.assetId) continue;
       const schedule = schedules.get(coverage.assetId);
       const execution = executions.get(coverage.assetId);
       if (
@@ -197,7 +200,9 @@ export class FieldAssignmentOutbox {
         tx,
         { ...row, businessUnitId: row.plan.businessUnitId },
         `PMOC:${id}:${coverage.assetId}`,
-        recipients,
+        change
+          ? recipients.filter((id) => id && change.recipients.includes(id))
+          : recipients,
       );
     }
   }
