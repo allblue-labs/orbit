@@ -426,10 +426,10 @@ services:
       ORBIT_API_URL: http://api:5001/api/v1
       TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET:?TRUSTED_PROXY_SECRET is required}
       # Links públicos do app mobile, configuráveis sem rebuild da imagem.
-      ORBIT_MOBILE_PLAY_STORE_URL: ${ORBIT_MOBILE_PLAY_STORE_URL:-https://example.com/orbit/android}
+      ORBIT_MOBILE_PLAY_STORE_URL: ${ORBIT_MOBILE_PLAY_STORE_URL:-https://play.google.com/store/apps/details?id=com.allbluelabs.orbit}
       ORBIT_ANDROID_APP_LINK_SHA256: ${ORBIT_ANDROID_APP_LINK_SHA256:-}
       ORBIT_IOS_APP_LINK_IDENTIFIER: ${ORBIT_IOS_APP_LINK_IDENTIFIER:-}
-      ORBIT_MOBILE_APP_STORE_URL: ${ORBIT_MOBILE_APP_STORE_URL:-https://example.com/orbit/ios}
+      ORBIT_MOBILE_APP_STORE_URL: ${ORBIT_MOBILE_APP_STORE_URL:-https://apps.apple.com/br/app/orbit-hvac-r/id6841488526}
       # Origem pública canônica usada pela proteção same-origin do BFF. Não é
       # inferida do host interno do container/reverse proxy.
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?FRONTEND_ORIGIN is required}

@@ -2,13 +2,19 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-const PLACEHOLDER_LINKS = {
-  playStore: "https://example.com/orbit/android",
-  appStore: "https://example.com/orbit/ios",
+/**
+ * Páginas oficiais do app nas lojas. ORBIT_MOBILE_PLAY_STORE_URL e
+ * ORBIT_MOBILE_APP_STORE_URL ainda podem substituí-las por ambiente.
+ */
+export const OFFICIAL_STORE_LINKS = {
+  playStore:
+    "https://play.google.com/store/apps/details?id=com.allbluelabs.orbit",
+  appStore: "https://apps.apple.com/br/app/orbit-hvac-r/id6841488526",
 };
 
-type MobileAppLinks = typeof PLACEHOLDER_LINKS;
-const MobileAppLinksContext = createContext<MobileAppLinks>(PLACEHOLDER_LINKS);
+type MobileAppLinks = typeof OFFICIAL_STORE_LINKS;
+const MobileAppLinksContext =
+  createContext<MobileAppLinks>(OFFICIAL_STORE_LINKS);
 
 function storeLink(value: string | undefined, fallback: string): string {
   try {
@@ -32,8 +38,8 @@ export function MobileAppLinksProvider({
   return (
     <MobileAppLinksContext.Provider
       value={{
-        playStore: storeLink(links.playStore, PLACEHOLDER_LINKS.playStore),
-        appStore: storeLink(links.appStore, PLACEHOLDER_LINKS.appStore),
+        playStore: storeLink(links.playStore, OFFICIAL_STORE_LINKS.playStore),
+        appStore: storeLink(links.appStore, OFFICIAL_STORE_LINKS.appStore),
       }}
     >
       {children}

@@ -14,6 +14,8 @@ import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/artifact/application/artifact_providers.dart';
+import 'package:orbit_operator/features/artifact/application/document_delivery.dart';
+import 'package:orbit_operator/features/artifact/application/document_downloader.dart';
 import 'package:orbit_operator/features/artifact/data/artifact_repository.dart';
 import 'package:orbit_operator/features/artifact/data/document_file.dart';
 import 'package:orbit_operator/features/artifact/presentation/widgets/document_section.dart';
@@ -73,10 +75,28 @@ Map<String, Object?> preparationJson({
   'allowedActions': actions,
 };
 
+/// O "Salvar como" do sistema, simulado: devolve o desfecho escolhido.
+class _FakeDelivery implements DocumentDelivery {
+  const _FakeDelivery(this.saveResult);
+
+  final DownloadPhase saveResult;
+
+  @override
+  Future<DeliveryResult> saveAs({
+    required String path,
+    required String fileName,
+  }) async => DeliveryResult(saveResult);
+
+  @override
+  Future<DeliveryResult> open(String path) async =>
+      const DeliveryResult(DownloadPhase.opened);
+}
+
 Widget host(
   Map<String, Object?> preparation, {
   double textScale = 1.0,
   double width = 400,
+  DownloadPhase saveResult = DownloadPhase.saved,
 }) {
   Future<ResponseBody> handler(RequestOptions options) async {
     if (options.uri.host == 'storage.example') {
@@ -119,6 +139,7 @@ Widget host(
         ArtifactRepository(client: client),
       ),
       documentFileStoreProvider.overrideWithValue(MemoryDocumentFileStore()),
+      documentDeliveryProvider.overrideWithValue(_FakeDelivery(saveResult)),
     ],
     child: MediaQuery(
       data: MediaQueryData(
@@ -297,7 +318,32 @@ void main() {
     await tester.tap(find.text('Baixar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Documento salvo neste aparelho'), findsOneWidget);
+    /// "Salvo" só depois que a pessoa escolhe o lugar no seletor do sistema.
+    expect(find.text('Documento salvo no local escolhido'), findsOneWidget);
+    expect(find.text('Documento salvo neste aparelho'), findsNothing);
+  });
+
+  testWidgets('fechar o seletor sem escolher lugar avisa que não salvou', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        preparationJson(
+          actions: const ['DOWNLOAD_DOCUMENT'],
+          existing: artifactJson(actions: const ['DOWNLOAD_DOCUMENT']),
+        ),
+        saveResult: DownloadPhase.saveCancelled,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Baixar'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Nenhum local escolhido: o documento não foi salvo'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a tela não mostra hash nem jargão do motor', (tester) async {

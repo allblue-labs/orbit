@@ -234,11 +234,11 @@ test("reuses account controls and ends with the mobile app on a small screen", a
   await expect(playStore).toHaveAttribute(
     "href",
     process.env.ORBIT_MOBILE_PLAY_STORE_URL ||
-      "https://example.com/orbit/android",
+      "https://play.google.com/store/apps/details?id=com.allbluelabs.orbit",
   );
   await expect(appStore).toHaveAttribute(
     "href",
-    process.env.ORBIT_MOBILE_APP_STORE_URL || "https://example.com/orbit/ios",
+    process.env.ORBIT_MOBILE_APP_STORE_URL || "https://apps.apple.com/br/app/orbit-hvac-r/id6841488526",
   );
   for (const link of [playStore, appStore]) {
     await expect(link).toHaveAttribute("target", "_blank");

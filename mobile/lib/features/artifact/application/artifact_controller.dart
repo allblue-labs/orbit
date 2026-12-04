@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../data/artifact_repository.dart';
 import '../data/document_file.dart';
+import 'document_delivery.dart';
 import 'document_downloader.dart';
 
 /// O estado do download continua sendo lido por quem já o lia.
@@ -107,8 +108,10 @@ class ArtifactController extends StateNotifier<ArtifactState> {
     required DocumentFileStore files,
     required this.sourceType,
     required this.sourceId,
+    DocumentDelivery delivery = const SystemDocumentDelivery(),
   }) : _repository = repository,
        _files = files,
+       _delivery = delivery,
        _downloader = DocumentDownloader(repository: repository, files: files),
        super(const ArtifactState()) {
     load();
@@ -116,6 +119,7 @@ class ArtifactController extends StateNotifier<ArtifactState> {
 
   final ArtifactRepository _repository;
   final DocumentFileStore _files;
+  final DocumentDelivery _delivery;
   final DocumentDownloader _downloader;
   final FieldArtifactSourceType sourceType;
   final String sourceId;
@@ -279,18 +283,44 @@ class ArtifactController extends StateNotifier<ArtifactState> {
         : FieldArtifactAllowedAction.downloadDocument;
     if (!state.allows(action)) return;
 
+    final fileName = documentFileName(
+      documentType: artifact.documentType.name,
+      snapshotVersion: artifact.snapshotVersion,
+    );
     final stream = _downloader.fetch(
       artifactId: artifact.id,
-      fileName: documentFileName(
-        documentType: artifact.documentType.name,
-        snapshotVersion: artifact.snapshotVersion,
-      ),
+      fileName: fileName,
       preview: preview,
     );
     await for (final etapa in stream) {
       if (!mounted) return;
       state = state.copyWith(download: etapa);
     }
+
+    /// O arquivo baixado fica numa pasta interna do app. Visualizar abre o
+    /// PDF; Baixar pede ao sistema o lugar onde salvar e só então diz "salvo".
+    final path = state.download.path;
+    if (state.download.phase != DownloadPhase.availableLocally ||
+        path == null) {
+      return;
+    }
+    final entrega = preview
+        ? await _delivery.open(path)
+        : await _delivery.saveAs(path: path, fileName: fileName);
+    if (!mounted) return;
+    state = state.copyWith(
+      download: DownloadState(
+        phase: entrega.phase,
+        error: entrega.error,
+        // Aberta no visualizador, a cópia continua existindo e precisa
+        // continuar descartável (discardLocalCopy).
+        path: preview ? path : null,
+      ),
+    );
+    // Depois de salvo (ou recusado) no seletor, a cópia interna não serve
+    // mais. Aberta no visualizador, ela fica: o visualizador ainda a lê; a
+    // limpeza das cópias antigas acontece como antes.
+    if (!preview) await _files.delete(path);
   }
 
   /// Apaga o arquivo temporário.

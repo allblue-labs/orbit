@@ -10,6 +10,7 @@ import 'package:orbit_operator/core/contracts/mobile_field_artifact_contracts.da
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/features/artifact/application/artifact_controller.dart';
+import 'package:orbit_operator/features/artifact/application/document_delivery.dart';
 import 'package:orbit_operator/features/artifact/data/artifact_repository.dart';
 import 'package:orbit_operator/features/artifact/data/document_file.dart';
 
@@ -153,7 +154,38 @@ class Backend {
   }
 }
 
-ArtifactController build(Backend backend, {MemoryDocumentFileStore? files}) {
+/// Substitui o "Salvar como" e o visualizador do sistema nos testes.
+class FakeDelivery implements DocumentDelivery {
+  FakeDelivery({this.saveResult = DownloadPhase.saved});
+
+  final DownloadPhase saveResult;
+  final saves = <({String path, String fileName})>[];
+  final opens = <String>[];
+
+  @override
+  Future<DeliveryResult> saveAs({
+    required String path,
+    required String fileName,
+  }) async {
+    saves.add((path: path, fileName: fileName));
+    return DeliveryResult(
+      saveResult,
+      error: saveResult == DownloadPhase.error ? StateError('falhou') : null,
+    );
+  }
+
+  @override
+  Future<DeliveryResult> open(String path) async {
+    opens.add(path);
+    return const DeliveryResult(DownloadPhase.opened);
+  }
+}
+
+ArtifactController build(
+  Backend backend, {
+  MemoryDocumentFileStore? files,
+  DocumentDelivery? delivery,
+}) {
   final dio = Dio()..httpClientAdapter = ScriptedAdapter(backend.call);
   final plain = Dio()..httpClientAdapter = ScriptedAdapter(backend.call);
   final client = OrbitApiClient.create(
@@ -168,6 +200,7 @@ ArtifactController build(Backend backend, {MemoryDocumentFileStore? files}) {
     files: files ?? MemoryDocumentFileStore(),
     sourceType: FieldArtifactSourceType.operation,
     sourceId: 'op-1',
+    delivery: delivery ?? FakeDelivery(),
   );
 }
 
@@ -430,18 +463,97 @@ void main() {
           ),
         ),
       );
-      final controller = build(backend, files: files);
+      final delivery = FakeDelivery();
+      final controller = build(backend, files: files, delivery: delivery);
       await settle(controller);
 
       await controller.download();
 
       expect(backend.accesses, hasLength(1));
-      expect(controller.state.download.phase, DownloadPhase.availableLocally);
-      expect(files.files, hasLength(1));
+
+      /// Baixar abre o "Salvar como" do sistema: "salvo" só depois que a
+      /// pessoa escolhe o lugar. Antes, o app dizia "baixado" com o arquivo
+      /// numa pasta interna que ninguém encontrava.
+      expect(delivery.saves, hasLength(1));
+      expect(controller.state.download.phase, DownloadPhase.saved);
 
       /// O arquivo tem nome legível, não o identificador do artefato.
-      expect(files.files.keys.single, contains('.pdf'));
-      expect(files.files.keys.single, isNot(contains('art-1')));
+      expect(delivery.saves.single.fileName, contains('.pdf'));
+      expect(delivery.saves.single.fileName, isNot(contains('art-1')));
+
+      /// A cópia interna não fica para trás depois de salva.
+      expect(files.files, isEmpty);
+      controller.dispose();
+    });
+
+    test('fechar o seletor sem escolher lugar não finge que salvou', () async {
+      final files = MemoryDocumentFileStore();
+      final backend = Backend(
+        preparation: preparationJson(
+          actions: const ['DOWNLOAD_DOCUMENT'],
+          existing: artifactJson(
+            status: 'READY',
+            actions: const ['DOWNLOAD_DOCUMENT'],
+          ),
+        ),
+      );
+      final controller = build(
+        backend,
+        files: files,
+        delivery: FakeDelivery(saveResult: DownloadPhase.saveCancelled),
+      );
+      await settle(controller);
+      await controller.download();
+
+      expect(controller.state.download.phase, DownloadPhase.saveCancelled);
+      expect(files.files, isEmpty);
+      controller.dispose();
+    });
+
+    test('falha ao salvar aparece como erro', () async {
+      final backend = Backend(
+        preparation: preparationJson(
+          actions: const ['DOWNLOAD_DOCUMENT'],
+          existing: artifactJson(
+            status: 'READY',
+            actions: const ['DOWNLOAD_DOCUMENT'],
+          ),
+        ),
+      );
+      final controller = build(
+        backend,
+        delivery: FakeDelivery(saveResult: DownloadPhase.error),
+      );
+      await settle(controller);
+      await controller.download();
+
+      expect(controller.state.download.phase, DownloadPhase.error);
+      expect(controller.state.download.error, isNotNull);
+      controller.dispose();
+    });
+
+    test('visualizar abre o PDF no visualizador do sistema', () async {
+      final files = MemoryDocumentFileStore();
+      final backend = Backend(
+        preparation: preparationJson(
+          actions: const ['VIEW_DOCUMENT'],
+          existing: artifactJson(
+            status: 'READY',
+            actions: const ['VIEW_DOCUMENT'],
+          ),
+        ),
+      );
+      final delivery = FakeDelivery();
+      final controller = build(backend, files: files, delivery: delivery);
+      await settle(controller);
+      await controller.download(preview: true);
+
+      expect(delivery.opens, hasLength(1));
+      expect(delivery.saves, isEmpty);
+      expect(controller.state.download.phase, DownloadPhase.opened);
+
+      /// O visualizador ainda lê o arquivo: a cópia não é apagada aqui.
+      expect(files.files, hasLength(1));
       controller.dispose();
     });
 
@@ -534,16 +646,19 @@ void main() {
       final files = MemoryDocumentFileStore();
       final backend = Backend(
         preparation: preparationJson(
-          actions: const ['DOWNLOAD_DOCUMENT'],
+          actions: const ['VIEW_DOCUMENT'],
           existing: artifactJson(
             status: 'READY',
-            actions: const ['DOWNLOAD_DOCUMENT'],
+            actions: const ['VIEW_DOCUMENT'],
           ),
         ),
       );
       final controller = build(backend, files: files);
       await settle(controller);
-      await controller.download();
+
+      /// Só a visualização deixa cópia interna (o visualizador a lê); salvar
+      /// já a apaga.
+      await controller.download(preview: true);
       expect(files.files, hasLength(1));
 
       await controller.discardLocalCopy();
