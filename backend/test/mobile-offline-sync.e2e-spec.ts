@@ -198,6 +198,34 @@ describe('Mobile Offline Command & Sync Protocol (e2e)', () => {
       responsibleFieldTechnicianId: technician.userId,
       startedByUserId: actorId,
     });
+
+    await prisma.operation.update({
+      where: { id: operationId },
+      data: { startedByUserId: technician.userId },
+    });
+    const prepared = await auth(
+      api().get(
+        `/api/v1/mobile/field/operations/${operationId}/customer-acknowledgement/preparation`,
+      ),
+    ).expect(200);
+    const { contentVersion, contentHash } = (
+      prepared.body as Envelope<{
+        contentVersion: string;
+        contentHash: string;
+      }>
+    ).data;
+    const acknowledged = await push([
+      envelope('CUSTOMER_ACKNOWLEDGEMENT', operationId, contentVersion, {
+        signerName: 'Responsável pelo cliente',
+        contentHash,
+      }),
+    ]);
+    expect(acknowledged.results[0].status).toBe('APPLIED');
+    expect(
+      await prisma.customerAcknowledgement.count({
+        where: { executionId: operationId, capturedByUserId: actorId },
+      }),
+    ).toBe(1);
   });
 
   it('enforces OCC, causal blocking and continues an independent aggregate', async () => {

@@ -106,6 +106,7 @@ import { issuerLogo, type BrandedIssuer } from '../../common/issuer-brand';
 
 /** Quem pediu, e o que ele pode. */
 export interface PmocActor {
+  mobile?: boolean;
   organizationId: string;
   actorId: string;
   permissions: readonly string[];
@@ -1730,12 +1731,19 @@ export class PmocService {
       : (data.schedule
           ? data.schedule.responsibleFieldTechnicianId
           : data.plan.technicianUserId) === actor.actorId;
+    const assignedAsAuxiliary = data.existing
+      ? data.existing.operation?.auxiliaryTechnicians.some(
+          ({ user }) => user.id === actor.actorId,
+        )
+      : data.schedule?.auxiliaryTechnicianIds?.includes(actor.actorId);
     if (
       !actor.isOrganizationOwner &&
       !assigned &&
-      !['*', 'pmoc.read', 'pmoc.manage'].some((permission) =>
-        actor.permissions.includes(permission),
-      )
+      !assignedAsAuxiliary &&
+      (actor.mobile ||
+        !['*', 'pmoc.read', 'pmoc.manage'].some((permission) =>
+          actor.permissions.includes(permission),
+        ))
     )
       throw new ForbiddenException(
         'Este atendimento de PMOC não está atribuído a você.',
@@ -1829,29 +1837,37 @@ export class PmocService {
       plannedFieldTechnicianId: data.schedule
         ? data.schedule.responsibleFieldTechnicianId
         : data.plan.technicianUserId,
-      eligibility: data.schedule?.cancelledAt
-        ? { ready: false, blockedReasons: ['EXECUTION_CANCELLED'] }
-        : eligibility,
+      eligibility:
+        data.schedule?.cancelledAt ||
+        data.existing?.operation?.status === 'CANCELLED'
+          ? { ready: false, blockedReasons: ['EXECUTION_CANCELLED'] }
+          : eligibility,
       existingExecution: data.existing
         ? this.mapper.equipmentExecution(data.existing)
         : null,
-      allowedActions: data.existing
-        ? data.existing.status === 'IN_PROGRESS'
-          ? actor.isOrganizationOwner ||
-            data.existing.responsibleFieldTechnician.id === actor.actorId
-            ? ['COMPLETE', 'ADD_EVIDENCE']
-            : ['VIEW']
-          : ['VIEW']
-        : blockedReasons.length || data.schedule?.cancelledAt
-          ? []
-          : actor.isOrganizationOwner ||
-              actor.permissions.includes('*') ||
-              actor.permissions.includes('pmoc.manage') ||
-              (data.schedule
-                ? data.schedule.responsibleFieldTechnicianId
-                : data.plan.technicianUserId) === actor.actorId
-            ? ['START']
-            : [],
+      allowedActions:
+        data.schedule?.cancelledAt ||
+        data.existing?.operation?.status === 'CANCELLED' ||
+        data.plan.status !== 'ACTIVE' ||
+        data.cycle.status !== 'PENDING' ||
+        data.coverage.asset.status !== 'ACTIVE'
+          ? ['VIEW']
+          : data.existing
+            ? data.existing.status === 'IN_PROGRESS'
+              ? actor.isOrganizationOwner ||
+                data.existing.responsibleFieldTechnician.id === actor.actorId
+                ? ['COMPLETE', 'ADD_EVIDENCE']
+                : ['VIEW']
+              : ['VIEW']
+            : blockedReasons.length || data.schedule?.cancelledAt
+              ? []
+              : actor.isOrganizationOwner ||
+                  assigned ||
+                  (!actor.mobile &&
+                    (actor.permissions.includes('*') ||
+                      actor.permissions.includes('pmoc.manage')))
+                ? ['START']
+                : [],
     };
   }
 
@@ -1891,16 +1907,40 @@ export class PmocService {
         : Promise.resolve(null),
     ]);
     if (!cycle) throw new EntityNotFoundException('PmocExecution', cycleId);
+    const visible =
+      actor.mobile && !actor.isOrganizationOwner
+        ? rows.filter((row) => {
+            const execution = row.equipmentExecutions[0];
+            const schedule = row.schedules?.[0];
+            if (execution) {
+              return (
+                execution.responsibleFieldTechnician.id === actor.actorId ||
+                execution.operation?.auxiliaryTechnicians.some(
+                  ({ user }) => user.id === actor.actorId,
+                )
+              );
+            }
+            const technician = schedule
+              ? schedule.responsibleFieldTechnician
+              : plan.technician;
+            return (
+              technician?.id === actor.actorId ||
+              schedule?.auxiliaryTechnicianIds?.includes(actor.actorId)
+            );
+          })
+        : rows;
 
-    return rows.map((row) => ({
+    return visible.map((row) => ({
       coverageId: row.id,
       equipment: row.asset,
       execution: row.equipmentExecutions[0]
         ? this.mapper.equipmentExecution(row.equipmentExecutions[0])
         : null,
-      status: row.schedules?.[0]?.cancelledAt
-        ? 'CANCELLED'
-        : (row.equipmentExecutions[0]?.status ?? 'NOT_STARTED'),
+      status:
+        row.schedules?.[0]?.cancelledAt ||
+        row.equipmentExecutions[0]?.operation?.status === 'CANCELLED'
+          ? 'CANCELLED'
+          : (row.equipmentExecutions[0]?.status ?? 'NOT_STARTED'),
       schedule: this.equipmentScheduleView(row.schedules?.[0]),
       plannedFieldTechnician: row.schedules?.[0]
         ? row.schedules[0].responsibleFieldTechnician
@@ -2129,6 +2169,7 @@ export class PmocService {
         preparation.plan.status !== 'ACTIVE' ||
         preparation.cycle.status !== 'PENDING' ||
         preparation.schedule?.cancelledAt ||
+        preparation.existing.operation?.status === 'CANCELLED' ||
         preparation.existing.status !== 'IN_PROGRESS' ||
         preparation.coverage.asset.status !== 'ACTIVE'
       )

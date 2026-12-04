@@ -343,6 +343,7 @@ describe('RVT execution authority', () => {
         responsibleFieldTechnicianId: 'tech',
         status: 'IN_PROGRESS',
         startedAt: new Date(),
+        occurrence: { ...current, configuration },
         equipment: [],
         evidence: [],
       }),
@@ -433,6 +434,25 @@ describe('RVT execution authority', () => {
         { responsibleFieldTechnicianId: 'another' },
       ),
     ).rejects.toThrow(/atribuída a outro/);
+    expect(repository.startExecution).not.toHaveBeenCalled();
+  });
+  it('hides another technician visit from a mobile user with management grants', async () => {
+    const { repository, service } = setup();
+    const manager = {
+      ...actor,
+      mobile: true,
+      actorId: 'another',
+      permissions: ['*'],
+    };
+    await expect(service.preparation('visit', manager)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(service.execution('execution', manager)).rejects.toMatchObject(
+      { status: 404 },
+    );
+    await expect(service.start('visit', manager, {})).rejects.toMatchObject({
+      status: 404,
+    });
     expect(repository.startExecution).not.toHaveBeenCalled();
   });
   it('allows the owner to execute as the actual field attendant', async () => {

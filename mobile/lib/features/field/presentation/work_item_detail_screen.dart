@@ -37,6 +37,8 @@ import '../../../core/presentation/field_registry.dart';
 import '../../../core/presentation/orbit_format.dart';
 import '../../../core/routing/orbit_router.dart';
 import '../../pmoc/presentation/pmoc_entry.dart';
+import '../../pmoc/application/pmoc_providers.dart';
+import '../../pmoc/presentation/pmoc_labels.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
 import '../../../core/contracts/field_operation_contracts.dart';
@@ -71,6 +73,7 @@ class WorkItemDetailScreen extends ConsumerWidget {
           ref.invalidate(fieldWorkItemProvider(workItemId));
         },
         child: context$.when(
+          skipLoadingOnRefresh: false,
           loading: () => const Padding(
             padding: EdgeInsets.all(OrbitSpacing.gutter),
             child: SectionLoading(lines: 6),
@@ -733,6 +736,46 @@ class _Team extends StatelessWidget {
 /// as duas decisões que se toma antes de entrar.
 ///
 /// A fila oferece as ações e a preparação confirma se o início está disponível.
+final _recurringBlockerProvider = FutureProvider.autoDispose
+    .family<String?, MobileWorkItemContract>((ref, item) async {
+      final link = item.navigationContext;
+      if (item.kind == MobileWorkItemKind.pmoc) {
+        final plan = link.planId;
+        final cycle = link.cycleId;
+        final asset = link.equipmentId;
+        if (plan == null || cycle == null || asset == null)
+          return _unavailableMessage;
+        final preparation = await ref
+            .watch(pmocRepositoryProvider)
+            .preparation(planId: plan, cycleId: cycle, assetId: asset);
+        final action = preparation.existingExecution == null
+            ? 'START'
+            : 'COMPLETE';
+        if (preparation.allowedActions.contains(action)) return null;
+        final reason = preparation.eligibility.blockedReasons.firstOrNull;
+        return reason == null
+            ? _unavailableMessage
+            : pmocBlockedReasonLabel(reason);
+      }
+
+      final api = ref.watch(apiClientProvider);
+      final executionId = link.executionId;
+      final path = executionId == null
+          ? '/rvt/occurrences/${Uri.encodeComponent(link.sourceId)}/preparation'
+          : '/rvt/executions/${Uri.encodeComponent(executionId)}';
+      final result = await api.get<Map<String, dynamic>>(path);
+      final actions = ownerValues(result['allowedActions']);
+      if (actions.contains(executionId == null ? 'START' : 'COMPLETE'))
+        return null;
+      final occurrence = ownerRow(result['occurrence']);
+      final operation = ownerRow(result['operation']);
+      if (occurrence['status'] == 'CANCELLED' ||
+          operation['status'] == 'CANCELLED') {
+        return 'Esta visita técnica foi cancelada.';
+      }
+      return _unavailableMessage;
+    });
+
 class _Actions extends ConsumerWidget {
   const _Actions({required this.item});
 
@@ -757,16 +800,28 @@ class _Actions extends ConsumerWidget {
             item.kind == MobileWorkItemKind.serviceOperation
         ? ref.watch(preparationProvider)
         : null;
-    final preparationError = execution?.error;
+    final recurringProvider = _recurringBlockerProvider(item);
+    final recurring =
+        canEnter &&
+            item.unavailabilityReason == null &&
+            item.kind != MobileWorkItemKind.serviceOperation
+        ? ref.watch(recurringProvider)
+        : null;
+    final preparationError = execution?.error ?? recurring?.error;
     final unavailable =
         preparationError is OrbitException &&
         (preparationError.isNotFound ||
-            preparationError.code == 'RESOURCE_REMOVED');
+            preparationError.isForbidden ||
+            preparationError.code == 'RESOURCE_REMOVED' ||
+            preparationError.code == 'AUTHORIZATION_CHANGED');
+    final recurringBlocker = recurring?.asData?.value;
     final blockers = execution?.preparation?.blockers ?? const <String>[];
     final iniciar =
         canEnter &&
             item.unavailabilityReason == null &&
-            preparationError == null
+            preparationError == null &&
+            recurringBlocker == null &&
+            recurring?.isLoading != true
         ? _iniciar(context, ref, item, execution)
         : null;
     final podePedirCancelamento =
@@ -787,17 +842,24 @@ class _Actions extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (unavailable)
-            const Padding(
-              padding: EdgeInsets.only(bottom: OrbitSpacing.sm),
-              child: Text(_unavailableMessage),
+          if (unavailable || recurringBlocker != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+              child: Text(recurringBlocker ?? _unavailableMessage),
             )
           else if (preparationError != null)
             SectionError(
               error: preparationError,
-              onRetry: () => ref.invalidate(preparationProvider),
+              onRetry: () {
+                if (recurring != null) {
+                  ref.invalidate(recurringProvider);
+                } else {
+                  ref.invalidate(preparationProvider);
+                }
+              },
             )
-          else if (execution?.phase == ExecutionPhase.loading)
+          else if (execution?.phase == ExecutionPhase.loading ||
+              recurring?.isLoading == true)
             const Padding(
               padding: EdgeInsets.only(bottom: OrbitSpacing.sm),
               child: LinearProgressIndicator(),
@@ -1004,14 +1066,21 @@ VoidCallback? _iniciar(
       /* Inicia **e** entra, como o atendimento comum. Antes este ramo só
          navegava, e quem abria de fato era um segundo botão, dentro da
          tela — "Abrir atendimento" depois de "Iniciar o atendimento". */
-      return () => enterPmocAttendance(
-        context,
-        PmocAddressContract(planId: planId, cycleId: cycleId, assetId: assetId),
-        start:
-            comecar ||
-            retomar ||
-            item.allowedActions.contains(MobileFieldAction.executePmoc),
-      );
+      return () async {
+        await enterPmocAttendance(
+          context,
+          PmocAddressContract(
+            planId: planId,
+            cycleId: cycleId,
+            assetId: assetId,
+          ),
+          start:
+              comecar ||
+              retomar ||
+              item.allowedActions.contains(MobileFieldAction.executePmoc),
+        );
+        if (context.mounted) ref.invalidate(fieldWorkItemProvider(item.id));
+      };
 
     case MobileWorkItemKind.rvt:
       return () async {
@@ -1032,8 +1101,10 @@ VoidCallback? _iniciar(
           if (operationId == null || executionId == null) {
             throw const FormatException('Atendimento sem operação vinculada');
           }
+          if (!ownerValues(execution['allowedActions']).contains('COMPLETE'))
+            return;
           if (context.mounted) {
-            context.push(
+            await context.push(
               OrbitRoutes.operationExecution(
                 operationId,
                 rvtExecutionId: executionId,
@@ -1052,6 +1123,8 @@ VoidCallback? _iniciar(
               ),
             );
           }
+        } finally {
+          if (context.mounted) ref.invalidate(fieldWorkItemProvider(item.id));
         }
       };
   }

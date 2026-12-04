@@ -48,6 +48,7 @@ import type {
 } from './rvt.read-models';
 
 export interface RvtActor {
+  mobile?: boolean;
   organizationId: string;
   isOrganizationOwner?: boolean;
   actorId: string;
@@ -334,6 +335,8 @@ export class RvtService {
     const rows = await this.repository.listOccurrences(actor.organizationId, {
       ...query,
       businessUnitIds: actor.businessUnitIds,
+      mobileActorId:
+        actor.mobile && !actor.isOrganizationOwner ? actor.actorId : undefined,
     });
     return {
       data: rows.map((x) =>
@@ -444,6 +447,13 @@ export class RvtService {
     if (!occurrence) throw new EntityNotFoundException('RvtOccurrence', id);
     this.assertAuthorized(actor, occurrence);
     this.assertUnit(actor, occurrence.businessUnitId);
+    this.assertMobileAssignment(
+      actor,
+      occurrence.execution
+        ? occurrence.execution.responsibleFieldTechnicianId
+        : occurrence.responsibleFieldTechnicianId,
+      id,
+    );
     const configuration = await this.get(occurrence.configurationId, actor);
     const executionSource = occurrence.execution
       ? await this.repository.execution(
@@ -532,6 +542,20 @@ export class RvtService {
     if (!occurrence) throw new EntityNotFoundException('RvtOccurrence', id);
     this.assertAuthorized(actor, occurrence);
     this.assertUnit(actor, occurrence.businessUnitId);
+    this.assertMobileAssignment(
+      actor,
+      occurrence.responsibleFieldTechnicianId,
+      id,
+    );
+    if (
+      actor.mobile &&
+      !actor.isOrganizationOwner &&
+      input.responsibleFieldTechnicianId &&
+      input.responsibleFieldTechnicianId !== actor.actorId
+    )
+      throw new ForbiddenException(
+        'Você só pode iniciar a visita atribuída a você.',
+      );
     await this.assertExecutor(actor, occurrence.businessUnitId);
     if (
       !actor.isOrganizationOwner &&
@@ -581,17 +605,21 @@ export class RvtService {
       assignmentAuthorizationRequired: value.assignmentAuthorizationRequired,
     });
     this.assertUnit(actor, value.businessUnitId);
+    this.assertMobileAssignment(actor, value.responsibleFieldTechnicianId, id);
     const result = this.mapper.execution(value);
     if (
-      !actor.isOrganizationOwner &&
-      (value.responsibleFieldTechnicianId !== actor.actorId ||
-        (!actor.permissions.includes('rvt.execute') &&
-          !actor.permissions.includes('*')) ||
-        !(await this.repository.canExecute(
-          actor.organizationId,
-          actor.actorId,
-          value.businessUnitId,
-        )))
+      value.occurrence.status === 'CANCELLED' ||
+      value.occurrence.configuration.status === 'CANCELLED' ||
+      value.operation?.status === 'CANCELLED' ||
+      (!actor.isOrganizationOwner &&
+        (value.responsibleFieldTechnicianId !== actor.actorId ||
+          (!actor.permissions.includes('rvt.execute') &&
+            !actor.permissions.includes('*')) ||
+          !(await this.repository.canExecute(
+            actor.organizationId,
+            actor.actorId,
+            value.businessUnitId,
+          ))))
     )
       return { ...result, allowedActions: ['VIEW'] };
     return result;
@@ -800,6 +828,12 @@ export class RvtService {
       assignmentAuthorizationRequired: value.assignmentAuthorizationRequired,
     });
     this.assertUnit(actor, value.businessUnitId);
+    if (
+      value.occurrence.status === 'CANCELLED' ||
+      value.occurrence.configuration.status === 'CANCELLED' ||
+      value.operation?.status === 'CANCELLED'
+    )
+      throw new ConflictException('Esta visita técnica foi cancelada.');
     await this.assertExecutor(actor, value.businessUnitId);
     if (
       !actor.isOrganizationOwner &&
@@ -809,6 +843,19 @@ export class RvtService {
         'Somente o técnico responsável ou o proprietário pode executar esta visita.',
       );
     return value;
+  }
+  private assertMobileAssignment(
+    actor: RvtActor,
+    assignedTo: string | null,
+    id: string,
+  ) {
+    if (
+      actor.mobile &&
+      !actor.isOrganizationOwner &&
+      assignedTo &&
+      assignedTo !== actor.actorId
+    )
+      throw new EntityNotFoundException('RvtAttendance', id);
   }
   private async assertExecutor(actor: RvtActor, businessUnitId: string) {
     if (

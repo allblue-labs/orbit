@@ -2790,6 +2790,10 @@ export class PmocRepository {
         where: {
           ...scope,
           status: 'IN_PROGRESS',
+          OR: [
+            { operationId: null },
+            { operation: { status: { not: 'CANCELLED' }, deletedAt: null } },
+          ],
           cycle: {
             planId: input.planId,
             status: 'PENDING',

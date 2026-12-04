@@ -627,7 +627,12 @@ export class RvtRepository {
     return this.rls.run(async (tx) => {
       const occurrence = await tx.rvtOccurrence.findFirst({
         where: { id, organizationId, deletedAt: null },
-        include: { execution: { select: { id: true } }, configuration: true },
+        include: {
+          execution: {
+            select: { id: true, responsibleFieldTechnicianId: true },
+          },
+          configuration: true,
+        },
       });
       return occurrence
         ? {
@@ -641,7 +646,7 @@ export class RvtRepository {
 
   listOccurrences(
     organizationId: string,
-    query: ScopedRvtQuery<RvtOccurrenceQueryDto>,
+    query: ScopedRvtQuery<RvtOccurrenceQueryDto> & { mobileActorId?: string },
   ) {
     return this.rls.run((tx) =>
       tx.rvtOccurrence.findMany({
@@ -652,6 +657,22 @@ export class RvtRepository {
           },
           status: query.status,
           deletedAt: null,
+          ...(query.mobileActorId
+            ? {
+                OR: [
+                  {
+                    execution: {
+                      responsibleFieldTechnicianId: query.mobileActorId,
+                    },
+                  },
+                  {
+                    execution: null,
+                    responsibleFieldTechnicianId: query.mobileActorId,
+                  },
+                  { execution: null, responsibleFieldTechnicianId: null },
+                ],
+              }
+            : {}),
           ...(query.assignedToUserId
             ? {
                 responsibleFieldTechnicianId: query.assignedToUserId,
@@ -1800,6 +1821,7 @@ export class RvtRepository {
       if (execution.status === 'COMPLETED') return { id, created: false };
       if (
         execution.status !== 'IN_PROGRESS' ||
+        execution.occurrence.status === 'CANCELLED' ||
         execution.occurrence.configuration.status === 'CANCELLED'
       )
         throw new Error('RVT_EXECUTION_NOT_COMPLETABLE');

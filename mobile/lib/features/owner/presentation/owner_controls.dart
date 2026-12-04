@@ -158,6 +158,8 @@ class OwnerFormField {
     this.date = false,
     this.time = false,
     this.toggle = false,
+    this.suffixText,
+    this.suggestion,
   });
 
   final String key;
@@ -175,6 +177,8 @@ class OwnerFormField {
   final bool date;
   final bool time;
   final bool toggle;
+  final String? suffixText;
+  final String Function(OwnerRow values)? suggestion;
 }
 
 Future<bool> ownerForm(
@@ -246,12 +250,21 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
   @override
   void dispose() {
     _scroll.dispose();
+    for (final controller in _suggestions.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   late final _values = <String, dynamic>{
     for (final field in widget.fields) field.key: field.initial,
   };
+  late final _suggestions = {
+    for (final field in widget.fields)
+      if (field.suggestion case final suggest?)
+        field.key: TextEditingController(text: suggest(_values)),
+  };
+  final _editedSuggestions = <String>{};
   bool _saving = false;
   String? _error;
 
@@ -477,12 +490,15 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
       );
     }
     return TextFormField(
-      initialValue: value?.toString(),
+      controller: _suggestions[field.key],
+      initialValue: _suggestions.containsKey(field.key)
+          ? null
+          : value?.toString(),
       enabled: !_saving,
       /* O contador só ajuda em texto longo; num nome, é ruído. */
       decoration: field.lines > 1
           ? decoration
-          : decoration.copyWith(counterText: ''),
+          : decoration.copyWith(counterText: '', suffixText: field.suffixText),
       minLines: 1,
       maxLines: field.lines,
       maxLength: field.maxLength,
@@ -502,6 +518,20 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
         return null;
       },
       onSaved: (input) => _values[field.key] = present(input),
+      onChanged: _suggestions.isEmpty
+          ? null
+          : (input) {
+              _values[field.key] = present(input);
+              if (_suggestions.containsKey(field.key)) {
+                _editedSuggestions.add(field.key);
+              }
+              for (final target in widget.fields) {
+                if (target.suggestion case final suggest?
+                    when !_editedSuggestions.contains(target.key)) {
+                  _suggestions[target.key]!.text = suggest(_values);
+                }
+              }
+            },
     );
   }
 

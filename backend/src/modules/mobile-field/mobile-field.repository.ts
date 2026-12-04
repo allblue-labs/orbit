@@ -170,7 +170,11 @@ export class MobileFieldRepository {
           OR: [
             ...(actor.isOrganizationOwner === true ? [serviceOrderScope] : []),
             { responsibleFieldTechnicianId: actorId },
-            { auxiliaryTechnicians: { some: { userId: actorId } } },
+            {
+              auxiliaryTechnicians: {
+                some: { userId: actorId, removedAt: null },
+              },
+            },
           ],
         },
         orderBy: { completedAt: 'desc' },
@@ -602,6 +606,7 @@ export class MobileFieldRepository {
         deletedAt: null,
         ...recorteDeCliente,
         ...janela,
+        pmocEquipmentExecution: null,
         // O proprietário já pode abrir a preparação destas OS. O número
         // distingue a OS das operações internas criadas por PMOC ou RVT.
         ...(actor.isOrganizationOwner === true
@@ -1063,6 +1068,7 @@ export class MobileFieldRepository {
                     },
                     operation: {
                       select: {
+                        status: true,
                         auxiliaryTechnicians: {
                           where: { removedAt: null },
                           select: {
@@ -1097,6 +1103,22 @@ export class MobileFieldRepository {
                 ...(actor.isOrganizationOwner ? {} : recorteDeAutorizacao),
                 ...(target?.kind === 'RVT' ? { id: target.sourceId } : {}),
                 businessUnitId: { in: scopedIds },
+                ...(!actor.isOrganizationOwner && {
+                  AND: [
+                    {
+                      OR: [
+                        {
+                          execution: { responsibleFieldTechnicianId: actorId },
+                        },
+                        {
+                          execution: null,
+                          responsibleFieldTechnicianId: actorId,
+                        },
+                        { execution: null, responsibleFieldTechnicianId: null },
+                      ],
+                    },
+                  ],
+                }),
                 ...(!target && { OR: recurringStatuses }),
                 ...(filters?.from || filters?.to
                   ? {

@@ -809,10 +809,11 @@ export class MobileFieldService {
         )
           continue;
 
-        const status = schedule?.cancelledAt
-          ? 'CANCELLED'
-          : (execution?.status ??
-            (cycle.status === 'COMPLETED' ? 'UNAVAILABLE' : cycle.status));
+        const status =
+          schedule?.cancelledAt || execution?.operation?.status === 'CANCELLED'
+            ? 'CANCELLED'
+            : (execution?.status ??
+              (cycle.status === 'COMPLETED' ? 'UNAVAILABLE' : cycle.status));
         const blocked =
           (schedule?.cancelledAt && schedule.cancellationReason) ||
           this.terminalReason(status) ||
@@ -918,6 +919,11 @@ export class MobileFieldService {
       const unit = units.get(occurrence.businessUnitId);
       if (!unit) continue;
       const configuration = occurrence.configuration;
+      const assignedTo = occurrence.execution
+        ? occurrence.execution.responsibleFieldTechnicianId
+        : occurrence.responsibleFieldTechnicianId;
+      if (!actor.isOrganizationOwner && assignedTo && assignedTo !== actor.id)
+        continue;
       const status =
         occurrence.status === 'CANCELLED'
           ? 'CANCELLED'

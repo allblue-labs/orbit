@@ -4,6 +4,7 @@ import '../../../core/design/orbit_primitives.dart';
 
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_login.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 
@@ -45,6 +46,12 @@ Future<bool> _customerActions(
           Icons.edit_outlined,
           () => _customerForm(context, tools, current: row),
         ),
+      if (tools.session.isOwner && tools.can('customers', 'customers.update'))
+        OwnerAction(
+          'Acesso do cliente',
+          Icons.key_outlined,
+          () => _customerAccess(context, tools, row),
+        ),
       OwnerAction('Endereços', Icons.location_on_outlined, () async {
         await ownerOpenRecords(context, _addresses(tools, row));
         return false;
@@ -77,6 +84,113 @@ Future<bool> _customerActions(
       ('Observações', ownerText(row, ['notes'])),
     ],
   );
+}
+
+Future<bool> _customerAccess(
+  BuildContext context,
+  OwnerTools tools,
+  OwnerRow customer,
+) async {
+  final path = '/customers/${ownerId(customer)}/portal';
+  final access = await tools.repo.read('$path/access');
+  if (!context.mounted) return false;
+
+  final identity = ownerRow(access['identity']);
+  final email = ownerText(identity, ['email']);
+  const instructions =
+      'No app Orbit, escolha “Sou cliente”. No primeiro acesso, defina uma nova senha.';
+
+  Future<void> showCredentials(OwnerRow result) async {
+    if (!context.mounted) return;
+    await showOwnerTemporaryCredentials(
+      context,
+      email: ownerText(ownerRow(result['identity']), ['email']),
+      password: ownerText(result, ['temporaryPassword']),
+      instructions: instructions,
+    );
+  }
+
+  if (identity['status'] == 'active') {
+    final identityPath = '$path/identities/${ownerId(identity)}';
+    return ownerActions(
+      context,
+      'Acesso do cliente',
+      [
+        OwnerAction('Gerar nova senha', Icons.key_outlined, () async {
+          if (!await ownerConfirm(
+            context,
+            'Gerar nova senha?',
+            'A senha atual deixa de valer. O cliente entra novamente com a senha temporária.',
+            label: 'Gerar nova senha',
+          ))
+            return false;
+          await showCredentials(
+            await tools.repo.create('$identityPath/password', {}),
+          );
+          return true;
+        }),
+        OwnerAction('Desativar acesso', Icons.block_outlined, () async {
+          if (!await ownerConfirm(
+            context,
+            'Desativar acesso?',
+            'As sessões do cliente serão encerradas. Você poderá ativar o acesso novamente.',
+            label: 'Desativar',
+          ))
+            return false;
+          await tools.repo.post('$identityPath/disable');
+          return true;
+        }),
+      ],
+      subtitle: ownerText(customer),
+      facts: [
+        ('E-mail de acesso', email),
+        (
+          'Situação',
+          identity['mustChangePassword'] == true
+              ? 'Aguardando primeiro acesso'
+              : 'Ativo',
+        ),
+      ],
+    );
+  }
+
+  final domain = present(ownerString(access, 'domain'));
+  if (domain == null) {
+    throw const OwnerInputError(
+      'O domínio de acesso da organização está indisponível.',
+    );
+  }
+  OwnerRow? credentials;
+  final created = await ownerForm(
+    context,
+    title: '${email.isEmpty ? 'Criar' : 'Ativar'} acesso do cliente',
+    action: email.isEmpty ? 'Criar acesso' : 'Ativar acesso',
+    fields: [
+      OwnerFormField(
+        'localPart',
+        'E-mail de acesso',
+        initial: email.isEmpty
+            ? access['suggestedLocalPart']
+            : email.split('@').first,
+        required: true,
+        maxLength: 64,
+        suffixText: '@$domain',
+      ),
+    ],
+    save: (values, _) async {
+      final localPart = ownerLoginLocalPart(ownerText(values, ['localPart']));
+      if (localPart.isEmpty) {
+        throw const OwnerInputError(
+          'Informe um nome de acesso com letras ou números.',
+        );
+      }
+      credentials = await tools.repo.create('$path/access', {
+        'localPart': localPart,
+      });
+    },
+  );
+  if (created && credentials != null) await showCredentials(credentials!);
+  return created;
 }
 
 Future<bool> _customerForm(

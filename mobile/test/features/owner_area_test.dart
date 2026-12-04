@@ -9,12 +9,175 @@ import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/owner/data/owner_repository.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_controls.dart';
+import 'package:orbit_operator/features/owner/presentation/owner_login.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_screen.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
 
 void main() {
+  test('formata domínio canônico e sugere o login dos técnicos', () {
+    expect(ownerOrganizationDomain('  Clímã -- Nórte  '), 'clima-norte.com');
+    expect(ownerSuggestedLogin('João', 'da Silva'), 'joao.silva');
+    expect(ownerLoginLocalPart(' Maria Souza@externo.com '), 'maria.souza');
+  });
+
+  testWidgets('cadastro técnico envia login sugerido, papel e unidade', (
+    tester,
+  ) async {
+    final requests = <OwnerRow>[];
+    final adapter = ScriptedAdapter((request) async {
+      final path = request.uri.path;
+      final Object payload;
+      if (path.endsWith('/team/members') && request.method == 'POST') {
+        requests.add(Map<String, dynamic>.from(request.data as Map));
+        payload = {'temporaryPassword': 'senha-temporaria'};
+      } else if (path.endsWith('/current/roles')) {
+        payload = [
+          {'id': 'field-role', 'key': 'FIELD_TECHNICIAN'},
+        ];
+      } else if (path.endsWith('/organizations/current')) {
+        payload = {
+          'slug': 'clima-norte',
+          'businessUnits': [
+            {'id': 'bu1', 'status': 'ACTIVE', 'legalName': 'Matriz'},
+          ],
+        };
+      } else {
+        payload = {'data': []};
+      }
+      return jsonResponse({'success': true, 'data': payload});
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerRepositoryProvider.overrideWithValue(
+            OwnerRepository(client, 'bu1'),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'team'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Equipe de campo', 'Novo técnico operacional']) {
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byType(TextFormField).at(0), 'João');
+    await tester.enterText(find.byType(TextFormField).at(1), 'da Silva');
+    await tester.pumpAndSettle();
+    expect(find.text('joao.silva'), findsOneWidget);
+    expect(find.text('@clima-norte.com'), findsOneWidget);
+    await tester.tap(find.text('Avançar · Unidades de acesso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cadastrar técnico'));
+    await tester.pumpAndSettle();
+    expect(requests, [
+      {
+        'firstName': 'João',
+        'lastName': 'da Silva',
+        'email': 'joao.silva@clima-norte.com',
+        'businessUnitIds': ['bu1'],
+        'roleId': 'field-role',
+      },
+    ]);
+    expect(find.text('joao.silva@clima-norte.com'), findsOneWidget);
+  });
+
+  testWidgets(
+    'o proprietário ativa o acesso de um cliente pelo portal existente',
+    (tester) async {
+      final requests = <OwnerRow>[];
+      final adapter = ScriptedAdapter((request) async {
+        final path = request.uri.path;
+        const customer = {
+          'id': 'cliente-1',
+          'legalName': 'Clínica das Acácias',
+        };
+        final Object payload;
+        if (path.endsWith('/portal/access') && request.method == 'POST') {
+          requests.add(Map<String, dynamic>.from(request.data as Map));
+          payload = {
+            'identity': {'email': 'clinica.acacias@clima-norte.com'},
+            'temporaryPassword': 'senha-temporaria',
+          };
+        } else if (path.endsWith('/portal/access')) {
+          payload = {
+            'domain': 'clima-norte.com',
+            'suggestedLocalPart': 'clinica.acacias',
+          };
+        } else if (path.endsWith('/customers/cliente-1')) {
+          payload = customer;
+        } else {
+          payload = {
+            'data': [customer],
+          };
+        }
+        return jsonResponse({'success': true, 'data': payload});
+      });
+      final client = OrbitApiClient.create(
+        environment: OrbitEnvironment.fromDefines(),
+        storage: InMemoryTokenStorage(),
+        logger: const OrbitLogger(isProduction: true),
+        dio: Dio()..httpClientAdapter = adapter,
+        retryDio: Dio()..httpClientAdapter = adapter,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(client),
+            sessionProvider.overrideWithValue(
+              sessionFrom(isOrganizationOwner: true),
+            ),
+            ownerAccessProvider.overrideWith(
+              (_) async => const OwnerAccess({'customers'}, false),
+            ),
+          ],
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const OwnerScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Clientes',
+        'Clínica das Acácias',
+        'Acesso do cliente',
+      ]) {
+        await tester.tap(find.text(label).first);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('clinica.acacias'), findsOneWidget);
+      expect(find.text('@clima-norte.com'), findsOneWidget);
+      await tester.tap(find.text('Criar acesso'));
+      await tester.pumpAndSettle();
+
+      expect(requests, [
+        {'localPart': 'clinica.acacias'},
+      ]);
+      expect(find.text('clinica.acacias@clima-norte.com'), findsOneWidget);
+      expect(find.text('A senha aparece uma única vez.'), findsOneWidget);
+    },
+  );
+
   testWidgets('exibe somente as funções delegadas pelo servidor', (
     tester,
   ) async {

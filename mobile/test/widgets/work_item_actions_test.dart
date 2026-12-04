@@ -122,6 +122,22 @@ void main() {
     expect((await diario.read()).commands, isEmpty);
   });
 
+  testWidgets('a preparação do PMOC impede continuar após o cancelamento', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(acoes: const ['VIEW', 'RESUME'], pmocCanceladoNaPreparacao: true),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('O atendimento deste equipamento foi cancelado.'),
+      findsOneWidget,
+    );
+    final button = find.widgetWithText(FilledButton, 'Continuar o Atendimento');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+  });
+
   testWidgets('se a OS sair da fila durante o início, informa na ficha', (
     tester,
   ) async {
@@ -338,12 +354,26 @@ Widget _host({
   bool emAndamento = false,
   String? motivoIndisponivel,
   bool preparacaoRemovida = false,
+  bool pmocCanceladoNaPreparacao = false,
   bool inicioRecusado = false,
 
   /// O diário de comandos, quando o teste quer inspecioná-lo.
   CommandJournal? diario,
 }) {
   Future<ResponseBody> handler(RequestOptions options) async {
+    if (pmocCanceladoNaPreparacao &&
+        options.uri.path.endsWith('/execution-preparation')) {
+      return jsonResponse({
+        'success': true,
+        'data': {
+          'eligibility': {
+            'ready': false,
+            'blockedReasons': ['EXECUTION_CANCELLED'],
+          },
+          'allowedActions': ['VIEW'],
+        },
+      });
+    }
     if (inicioRecusado && options.uri.path.endsWith('/offline/sync/push')) {
       final commands = (options.data as Map)['commands'] as List;
       return jsonResponse({
@@ -402,7 +432,7 @@ Widget _host({
         'data': {
           'workItem': {
             'id': 'SERVICE_OPERATION:op-1',
-            'kind': 'SERVICE_OPERATION',
+            'kind': pmocCanceladoNaPreparacao ? 'PMOC' : 'SERVICE_OPERATION',
             'sourceId': 'op-1',
             'title': 'Manutenção preventiva — Chiller 40TR',
             'businessUnit': {'id': 'bu', 'name': 'Matriz'},
@@ -452,8 +482,13 @@ Widget _host({
             'equipmentSummary': const <Map<String, dynamic>>[],
             'allowedActions': acoes,
             'navigationContext': {
-              'kind': 'SERVICE_OPERATION',
+              'kind': pmocCanceladoNaPreparacao ? 'PMOC' : 'SERVICE_OPERATION',
               'sourceId': 'op-1',
+              if (pmocCanceladoNaPreparacao) ...{
+                'planId': 'plan-1',
+                'cycleId': 'cycle-1',
+                'equipmentId': 'asset-1',
+              },
             },
             'updatedAt': '2026-09-08T10:00:00.000Z',
           },

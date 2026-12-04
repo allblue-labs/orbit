@@ -729,7 +729,7 @@ describe('RVT demand visibility and execution', () => {
     } as never);
   }
   it('shows an unassigned demand to an auxiliary without execution actions', async () => {
-    const service = rvtScenario(false, 'another');
+    const service = rvtScenario(false, null);
     const result = await service.workQueue(
       { ...actor, permissions: ['rvt.read', 'rvt.execute'] },
       {},
@@ -744,12 +744,12 @@ describe('RVT demand visibility and execution', () => {
     );
     expect(result.data[0]!.allowedActions).toContain('EXECUTE_RVT');
   });
-  it('lets another technician view but does not execute someone else demand', async () => {
+  it('hides a visit assigned to another technician even with broad role permissions', async () => {
     const result = await rvtScenario(true, 'another').workQueue(
-      { ...actor, permissions: ['rvt.read', 'rvt.execute'] },
+      { ...actor, permissions: ['*'] },
       {},
     );
-    expect(result.data[0]!.allowedActions).toEqual(['VIEW']);
+    expect(result.data).toEqual([]);
   });
   it('allows an eligible technician to start an unassigned visit', async () => {
     const result = await rvtScenario(true, null).workQueue(

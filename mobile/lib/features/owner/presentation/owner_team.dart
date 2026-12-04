@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/design/orbit_primitives.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_login.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 
@@ -41,103 +41,97 @@ OwnerRecords ownerTeam(OwnerTools tools) => OwnerRecords(
 
 Future<bool> _createMember(BuildContext context, OwnerTools tools) async {
   final roles = await tools.repo.options('/organizations/current/roles');
+  final organization = await tools.repo.read('/organizations/current');
+  if (!context.mounted) return false;
+
   final field = roles
       .where((row) => row['key'] == 'FIELD_TECHNICIAN')
       .firstOrNull;
-  if (!context.mounted) return false;
   if (field == null) {
     throw const OwnerInputError(
       'O papel Técnico Operacional está indisponível.',
     );
   }
-  String? password;
+  final domain = ownerOrganizationDomain(ownerString(organization, 'slug'));
+  if (domain == null) {
+    throw const OwnerInputError(
+      'O domínio de acesso da organização está indisponível.',
+    );
+  }
+  final units = ownerRows(
+    organization['businessUnits'],
+  ).where((unit) => unit['status'] == 'ACTIVE').toList();
+  final currentUnit = units
+      .where((unit) => ownerId(unit) == tools.unitId)
+      .toList();
+
+  OwnerRow? access;
   final created = await ownerForm(
     context,
     title: 'Novo técnico operacional',
     action: 'Cadastrar técnico',
-    fields: const [
-      OwnerFormField('firstName', 'Nome', required: true, maxLength: 120),
-      OwnerFormField('lastName', 'Sobrenome', required: true, maxLength: 120),
+    sections: const {
+      'firstName': 'Identificação',
+      'units': 'Unidades de acesso',
+    },
+    fields: [
+      const OwnerFormField('firstName', 'Nome', required: true, maxLength: 120),
+      const OwnerFormField(
+        'lastName',
+        'Sobrenome',
+        required: true,
+        maxLength: 120,
+      ),
       OwnerFormField(
-        'email',
+        'localPart',
         'E-mail de acesso',
         required: true,
-        maxLength: 255,
-        keyboard: TextInputType.emailAddress,
+        maxLength: 64,
+        suffixText: '@$domain',
+        suggestion: (values) => ownerSuggestedLogin(
+          ownerText(values, ['firstName']),
+          ownerText(values, ['lastName']),
+        ),
+      ),
+      OwnerFormField(
+        'units',
+        'Unidades do técnico operacional',
+        initial: currentUnit,
+        required: true,
+        many: true,
+        pick: (search) async =>
+            units.where((unit) => matches(unit, search)).toList(),
       ),
     ],
     save: (values, _) async {
-      final result = await tools.repo.create(
-        '/organizations/current/team/members',
-        {...values, 'businessUnitId': tools.unitId, 'roleId': ownerId(field)},
-      );
-      password = ownerString(result, 'temporaryPassword');
+      final localPart = ownerLoginLocalPart(ownerText(values, ['localPart']));
+      if (localPart.isEmpty) {
+        throw const OwnerInputError(
+          'Informe um nome de acesso com letras ou números.',
+        );
+      }
+      final email = '$localPart@$domain';
+      final result = await tools.repo
+          .create('/organizations/current/team/members', {
+            'firstName': values['firstName'],
+            'lastName': values['lastName'],
+            'email': email,
+            'businessUnitIds': pickIds(values['units']),
+            'roleId': ownerId(field),
+          });
+      access = {...result, 'email': email};
     },
   );
-  final temporaryPassword = password;
-  if (!created || temporaryPassword == null || !context.mounted) return created;
-  await showDialog<void>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: const Text('Senha temporária'),
-      icon: Icon(Icons.key_rounded, color: dialog.orbit.accent),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Compartilhe com o técnico. O app solicitará a troca no primeiro acesso.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: OrbitSpacing.md),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              vertical: OrbitSpacing.ms,
-              horizontal: OrbitSpacing.md,
-            ),
-            decoration: BoxDecoration(
-              color: dialog.orbit.surfaceMuted,
-              borderRadius: OrbitRadius.field,
-            ),
-            child: SelectableText(
-              temporaryPassword,
-              textAlign: TextAlign.center,
-              style: OrbitType.sectionTitle.copyWith(
-                fontFamily: 'monospace',
-                letterSpacing: 1.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: OrbitSpacing.xs),
-          Text(
-            'Ela aparece só agora.',
-            textAlign: TextAlign.center,
-            style: OrbitType.caption.copyWith(color: dialog.orbit.inkMuted),
-          ),
-        ],
-      ),
-      actions: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: temporaryPassword));
-                if (dialog.mounted) Navigator.pop(dialog);
-              },
-              icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copiar senha'),
-            ),
-            const SizedBox(height: OrbitSpacing.xs),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Fechar'),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+  final credentials = access;
+  if (created && credentials != null && context.mounted) {
+    await showOwnerTemporaryCredentials(
+      context,
+      email: ownerText(credentials, ['email']),
+      password: ownerText(credentials, ['temporaryPassword']),
+      instructions:
+          'O técnico entra no app com esses dados e troca a senha no primeiro acesso.',
+    );
+  }
   return created;
 }
 
