@@ -24,6 +24,7 @@ class DocumentSection extends ConsumerStatefulWidget {
     required this.source,
     this.fileName,
     this.subject,
+    this.shareText,
     this.automatic = false,
   });
 
@@ -36,6 +37,9 @@ class DocumentSection extends ConsumerStatefulWidget {
 
   /// O assunto da folha de compartilhamento, lido antes do anexo.
   final String? subject;
+
+  /// O texto que vai com o PDF: a legenda no WhatsApp, o corpo no e-mail.
+  final String? shareText;
 
   @override
   ConsumerState<DocumentSection> createState() => _DocumentSectionState();
@@ -140,6 +144,7 @@ class _DocumentSectionState extends ConsumerState<DocumentSection> {
                 fileName:
                     widget.fileName ?? documentFileNameOf(const ['documento']),
                 subject: widget.subject,
+                text: widget.shareText,
                 origin: origem,
               )) {
         if (estado.phase != SharePhase.error) continue;

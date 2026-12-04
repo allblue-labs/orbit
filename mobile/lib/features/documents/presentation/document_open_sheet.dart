@@ -38,6 +38,8 @@ import '../../artifact/data/document_name.dart';
 import '../application/document_sharing.dart';
 import '../application/documents_providers.dart';
 import 'documents_screen.dart' show documentStateBadge;
+import '../../../app/providers.dart' show sessionProvider;
+import '../application/share_caption.dart';
 
 /// O nome do arquivo que chega ao destino.
 ///
@@ -74,6 +76,12 @@ Future<void> compartilharDocumento(
       document.label,
       if (document.customerName case final String cliente) cliente,
     ].join(' · '),
+    // Vai com o PDF: a legenda no WhatsApp, o corpo no e-mail.
+    text: documentShareCaption(
+      organizationName: ref.read(sessionProvider)?.organization?.displayName,
+      customerName: document.customerName,
+      label: document.label,
+    ),
   )) {
     if (estado.phase != SharePhase.error) continue;
     mensageiro?.showSnackBar(
@@ -261,9 +269,8 @@ class _DocumentOpenSheetState extends ConsumerState<DocumentOpenSheet> {
                             _Dado(rotulo: 'Cliente', valor: cliente),
                           _Dado(
                             rotulo: 'Emitido em',
-                            valor: OrbitFormat.of(
-                              context,
-                            ).dateHourOf(documento.createdAt),
+                            valor: OrbitFormat.of(context)
+                                .dateHourOf(documento.createdAt),
                           ),
 
                           /// O nome do arquivo é o que o cliente vê chegar no

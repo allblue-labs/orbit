@@ -27,31 +27,22 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { browserUrlFor } from "@/lib/backend-url";
 import { errorCopy } from "@/lib/error-copy";
 import { notifyError, notifyInfo } from "@/lib/notify";
-import { documentsService } from "@/services/documents.service";
-import { managementReportsService } from "@/services/management-reports.service";
 import {
   isDocumentIssued,
-  issuedFileName,
-  pickIssuedManifest,
   shareOutcomeOf,
   shareSupport,
 } from "./issued-document";
+import {
+  FetchBlocked,
+  fetchIssuedDocumentFile,
+  NoIssuedRevision,
+  saveFile,
+  type IssuedDocumentOrigin,
+} from "./issued-document-file";
 
-/**
- * De onde vem o arquivo.
- *
- * Documento de atendimento (execução) tem revisões, e o arquivo é o da revisão
- * emitida ativa. Relatório gerencial tem um arquivo só, entregue pelo próprio
- * relatório. A lista de "Documentos emitidos" mostra os dois lado a lado.
- */
-type Origem =
-  | { readonly executionId: string; readonly reportId?: never }
-  | { readonly reportId: string; readonly executionId?: never };
-
-type Props = Origem & {
+type Props = IssuedDocumentOrigin & {
   readonly renderStatus: string | null | undefined;
   /** Para o nome do arquivo: "OS-000072 - Clínica Sol.pdf". */
   readonly code?: string | null;
@@ -62,18 +53,6 @@ type Props = Origem & {
    */
   readonly variant?: "icon" | "full";
 };
-
-class NoIssuedRevision extends Error {}
-
-/** O arquivo não pôde ser lido pela página, mas o link assinado existe. */
-class FetchBlocked extends Error {
-  constructor(
-    readonly url: string,
-    readonly cause: unknown,
-  ) {
-    super("fetch blocked");
-  }
-}
 
 export function IssuedDocumentActions({
   executionId,
@@ -104,49 +83,13 @@ export function IssuedDocumentActions({
 
   if (!isDocumentIssued(renderStatus) || !download.allowed) return null;
 
-  /** A URL assinada do arquivo, pedida agora — ela vence em minutos. */
-  const assinar = async () => {
-    if (reportId)
-      return managementReportsService.signedUrl(reportId, "download");
-    const revisoes = await documentsService.manifests(executionId!);
-    const revisao = pickIssuedManifest(revisoes.data);
-    if (!revisao) throw new NoIssuedRevision();
-    return documentsService.signedUrl(revisao.id, "download");
-  };
+  const buscarArquivo = (): Promise<File> =>
+    fetchIssuedDocumentFile(
+      reportId ? { reportId } : { executionId: executionId! },
+      { code, title },
+    );
 
-  const buscarArquivo = async (): Promise<File> => {
-    const assinada = await assinar();
-    const endereco = browserUrlFor(assinada.url);
-    let resposta: Response;
-    try {
-      resposta = await fetch(endereco, {
-        headers: assinada.requiredHeaders,
-        credentials: "same-origin",
-      });
-    } catch (error) {
-      /* Falha de rede antes de qualquer resposta — no armazenamento externo,
-         tipicamente a CORS do bucket. O link assinado continua válido. */
-      throw new FetchBlocked(endereco, error);
-    }
-    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
-    const blob = await resposta.blob();
-    return new File([blob], issuedFileName({ code, title }, blob.type), {
-      type: blob.type || "application/pdf",
-    });
-  };
-
-  const salvar = (arquivo: File) => {
-    const url = URL.createObjectURL(arquivo);
-    const ancora = document.createElement("a");
-    ancora.href = url;
-    ancora.download = arquivo.name;
-    document.body.appendChild(ancora);
-    ancora.click();
-    ancora.remove();
-    /* O navegador precisa do endereço até começar a gravar; liberar no mesmo
-       ciclo cancelaria o download em alguns deles. */
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  };
+  const salvar = saveFile;
 
   const avisarFalha = (error: unknown) => {
     if (error instanceof FetchBlocked) {
@@ -284,7 +227,11 @@ function Acao({
   destaque?: boolean;
   onClick: () => void;
 }) {
-  const conteudo = ocupado ? <Loader2 className="size-4 animate-spin" /> : icone;
+  const conteudo = ocupado ? (
+    <Loader2 className="size-4 animate-spin" />
+  ) : (
+    icone
+  );
   if (variant === "full") {
     return (
       <Button
