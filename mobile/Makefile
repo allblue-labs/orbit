@@ -4,7 +4,7 @@ STAGING_CONFIG ?= config/staging.json
 PRODUCTION_CONFIG ?= config/production.json
 ANDROID_SYMBOLS_DIR ?= build/symbols/android
 
-.PHONY: run-local run-android run-ios run-staging build-android-prod build-ios-prod build-store
+.PHONY: run-local run-android run-ios run-staging build-android-prod build-ios-prod build-store install-staging-ios
 
 run-local:
 	@test -f "$(LOCAL_CONFIG)" || (echo "Copie config/local.example.json para $(LOCAL_CONFIG) e ajuste o IP da API." && exit 1)
@@ -32,3 +32,7 @@ build-ios-prod:
 # Veja docs/store-release.md.
 build-store:
 	bash tool/build-store.sh
+
+# "Orbit Staging" no iPhone conectado, ao lado do app oficial (API de staging).
+install-staging-ios:
+	DEVICE="$(DEVICE)" bash tool/install-staging-ios.sh
