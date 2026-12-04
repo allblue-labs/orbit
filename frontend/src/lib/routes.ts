@@ -91,6 +91,8 @@ export const ROUTES = {
   serviceRequests: "/chamados",
   /** Notification Center. */
   notifications: "/notificacoes",
+  /** Feedback da operação para o time do Orbit. */
+  feedback: "/feedback",
   /** Landing do Platform Administrator (painel será implementado adiante). */
   platform: "/plataforma",
   designSystem: "/design-system",
@@ -119,6 +121,7 @@ export const PROTECTED_PREFIXES: readonly string[] = [
   ROUTES.customers,
   ROUTES.serviceRequests,
   ROUTES.notifications,
+  ROUTES.feedback,
   ROUTES.pmoc,
   ROUTES.rvt,
   /**

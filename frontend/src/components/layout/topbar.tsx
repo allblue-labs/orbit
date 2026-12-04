@@ -1,8 +1,8 @@
 "use client";
 
-import { Search, LogOut, UserRound } from "lucide-react";
+import { Search, LogOut, MessageSquareText, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +41,7 @@ export function Topbar({
   className?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const session = useOptionalSession();
 
   /**
@@ -145,6 +146,15 @@ export function Topbar({
               <Link href={ROUTES.profile}>
                 <UserRound className="size-4" />
                 Minha conta
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              {/* Leva a tela atual: "deu erro aqui" precisa do "aqui". */}
+              <Link
+                href={`${ROUTES.feedback}?de=${encodeURIComponent(pathname ?? "")}`}
+              >
+                <MessageSquareText className="size-4" />
+                Enviar feedback
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem

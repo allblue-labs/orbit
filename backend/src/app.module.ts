@@ -1,4 +1,5 @@
 import { PublicContactModule } from './modules/public-contact/public-contact.module';
+import { ProductFeedbackModule } from './modules/product-feedback/product-feedback.module';
 import './configure-environment';
 import { TenantOperationsModule } from './modules/tenant-operations/tenant-operations.module';
 import { TenantOperationGuard } from './modules/tenant-operations/tenant-operation.guard';
@@ -62,6 +63,7 @@ import {
   imports: [
     LegalModule,
     PublicContactModule,
+    ProductFeedbackModule,
     FoundationModule,
     PrismaModule,
     IdentityModule,
