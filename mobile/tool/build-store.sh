@@ -38,7 +38,9 @@ copia() { # origem destino
     [[ -r "$privado/$1" ]] || { echo "Falta $privado/$1 (veja docs/store-release.md)." >&2; exit 1; }
     install -m 600 "$privado/$1" "$2"
 }
-limpa() { rm -f android/app/google-services.json android/key.properties ios/Runner/GoogleService-Info.plist ios/Flutter/Push.local.xcconfig ios/Flutter/AppLinks.local.xcconfig; }
+limpa() { rm -f android/app/google-services.json android/key.properties ios/Runner/GoogleService-Info.plist ios/Flutter/Push.local.xcconfig ios/Flutter/AppLinks.local.xcconfig ios/Flutter/Variant.local.xcconfig; }
+# O app das lojas usa sempre o identificador oficial: nenhuma variante local.
+limpa
 trap limpa EXIT
 
 echo "==> Orbit $versao (${sha:0:12}) para as lojas — API $(python3 -c 'import json;print(json.load(open("config/store-production.json"))["ORBIT_API_URL"])')"
