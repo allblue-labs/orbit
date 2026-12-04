@@ -95,3 +95,8 @@ for d in orbit-api orbit-worker orbit-documents orbit-frontend orbit-edge; do
     kubectl -n orbit rollout status "deploy/$d" --timeout=600s
 done
 echo "Orbit $TAG implantado."
+
+# Backup no R2 com a imagem `backup` desta release. Sem os Secrets ele avisa
+# e não bloqueia o deploy (a aplicação já está no ar).
+echo "==> Backup"
+bash "$here/apply-orbit-backup.sh" "$release" || echo "    ATENÇÃO: backup no R2 não atualizado (veja a mensagem acima)." >&2
