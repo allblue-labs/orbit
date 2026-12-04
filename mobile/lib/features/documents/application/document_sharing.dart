@@ -51,16 +51,20 @@ class DocumentSharing {
   /// O iPad ancora o popover nesse retângulo e **lança exceção** sem ele — no
   /// iPhone o parâmetro é ignorado. Um `null` aqui é um travamento que só
   /// aparece no aparelho que ninguém usou para testar.
+  ///
+  /// [text] vai junto com o arquivo — a legenda no WhatsApp, o corpo no e-mail.
   Stream<ShareState> share({
     required String artifactId,
     required String fileName,
     String? subject,
+    String? text,
     Rect? origin,
   }) => shareWith(
     access: null,
     artifactId: artifactId,
     fileName: fileName,
     subject: subject,
+    text: text,
     origin: origin,
   );
 
@@ -74,18 +78,21 @@ class DocumentSharing {
     String? artifactId,
     required String fileName,
     String? subject,
+    String? text,
     Rect? origin,
   }) => shareDownloaded(
     download: access == null
         ? _downloader.fetch(artifactId: artifactId!, fileName: fileName)
         : _downloader.fetchWith(access: access, fileName: fileName),
     subject: subject,
+    text: text,
     origin: origin,
   );
 
   Stream<ShareState> shareDownloaded({
     required Stream<DownloadState> download,
     String? subject,
+    String? text,
     Rect? origin,
   }) async* {
     yield const ShareState(phase: SharePhase.preparing);
@@ -108,6 +115,7 @@ class DocumentSharing {
         ShareParams(
           files: [XFile(caminho, mimeType: 'application/pdf')],
           subject: subject,
+          text: text,
           sharePositionOrigin: origin,
         ),
       );

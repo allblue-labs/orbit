@@ -19,6 +19,8 @@ import '../../../core/routing/orbit_router.dart';
 import '../../artifact/application/artifact_providers.dart';
 import '../../artifact/data/document_name.dart';
 import '../../artifact/presentation/widgets/document_section.dart';
+import '../../documents/application/share_caption.dart';
+import '../../../app/providers.dart' show sessionProvider;
 import '../../evidence/presentation/widgets/evidence_section.dart';
 import '../../sync/data/command_journal.dart';
 import '../../sync/presentation/widgets/pending_badge.dart';
@@ -291,27 +293,47 @@ class _Body extends StatelessWidget {
               completedAt: preparation.operation.completedAt,
             ),
             if (preparation.operation.completedAt != null)
-              DocumentSection(
-                automatic: true,
-                source: ArtifactSourceRef(
-                  type: rvtExecutionId == null
-                      ? FieldArtifactSourceType.operation
-                      : FieldArtifactSourceType.rvtExecution,
-                  id: rvtExecutionId ?? operationId,
+              Consumer(
+                builder: (context, ref, _) => DocumentSection(
+                  automatic: true,
+                  source: ArtifactSourceRef(
+                    type: rvtExecutionId == null
+                        ? FieldArtifactSourceType.operation
+                        : FieldArtifactSourceType.rvtExecution,
+                    id: rvtExecutionId ?? operationId,
+                  ),
+                  fileName: documentFileNameOf([
+                    preparation.operation.serviceOrderCode ??
+                        preparation.operation.code,
+                    preparation.customer?.name ?? '',
+                  ]),
+                  subject: [
+                    rvtExecutionId == null
+                        ? 'Ordem de Serviço'
+                        : 'Visita técnica',
+                    preparation.operation.serviceOrderCode ??
+                        preparation.operation.code,
+                    preparation.customer?.name,
+                  ].whereType<String>().join(' · '),
+                  // Vai com o PDF: a legenda no WhatsApp, o corpo no e-mail.
+                  shareText: completedShareCaption(
+                    organizationName: ref
+                        .watch(sessionProvider)
+                        ?.organization
+                        ?.displayName,
+                    customerName: preparation.customer?.name,
+                    title: preparation.operation.title,
+                    reference:
+                        preparation.operation.serviceOrderCode ??
+                        preparation.operation.code,
+                    completedAt: preparation.operation.completedAt,
+                    technicianName:
+                        preparation.responsibleFieldTechnician?.name,
+                    assets: [
+                      for (final item in preparation.equipment) item.name,
+                    ],
+                  ),
                 ),
-                fileName: documentFileNameOf([
-                  preparation.operation.serviceOrderCode ??
-                      preparation.operation.code,
-                  preparation.customer?.name ?? '',
-                ]),
-                subject: [
-                  rvtExecutionId == null
-                      ? 'Ordem de Serviço'
-                      : 'Visita técnica',
-                  preparation.operation.serviceOrderCode ??
-                      preparation.operation.code,
-                  preparation.customer?.name,
-                ].whereType<String>().join(' · '),
               ),
           ],
         ),

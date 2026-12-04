@@ -19,6 +19,8 @@ import '../../artifact/application/document_downloader.dart';
 import '../../documents/application/document_sharing.dart';
 import '../../documents/application/documents_providers.dart';
 import '../application/pmoc_providers.dart';
+import '../../../app/providers.dart' show sessionProvider;
+import '../../documents/application/share_caption.dart';
 
 class PmocDocumentSection extends ConsumerStatefulWidget {
   const PmocDocumentSection({
@@ -131,6 +133,14 @@ class _PmocDocumentSectionState extends ConsumerState<PmocDocumentSection> {
                 access: () => repositorio.documentAccess(revisao.id),
                 fileName: widget.fileName,
                 subject: widget.subject,
+                // Vai com o PDF: a legenda no WhatsApp, o corpo no e-mail.
+                text: documentShareCaption(
+                  organizationName: ref
+                      .read(sessionProvider)
+                      ?.organization
+                      ?.displayName,
+                  label: widget.subject,
+                ),
                 origin: origem,
               )) {
         if (estado.phase != SharePhase.error) continue;

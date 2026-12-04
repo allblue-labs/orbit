@@ -59,6 +59,11 @@ import { OperationActions } from "./operation-actions";
 import { OperationFormDialog } from "./operation-form.dialog";
 import { OperationsFilters } from "./operations-filters";
 import { resumoDaEquipe } from "./operation-team-summary";
+import { OperationWhatsappAction } from "./whatsapp/operation-whatsapp";
+import {
+  operationWhatsappContext,
+  whatsappKindFor,
+} from "./whatsapp/operation-whatsapp-context";
 import {
   ListState,
   Pagination,
@@ -180,7 +185,7 @@ export function OperationsList() {
                   <TableHead>Agendamento</TableHead>
                   <TableHead>Equipe</TableHead>
                   <TableHead>Acesso rápido</TableHead>
-                  <TableHead className="w-20" />
+                  <TableHead className="w-28" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -317,6 +322,14 @@ function OperationRow({
       </TableCell>
       <TableCell>
         <div className="flex items-center justify-end gap-0.5">
+          {whatsappKindFor(operation) ? (
+            <OperationWhatsappAction
+              kind={whatsappKindFor(operation)!}
+              customerId={operation.customerId}
+              context={operationWhatsappContext(operation, timeZone)}
+              document={operation.document}
+            />
+          ) : null}
           <OperationActions
             operation={operation}
             timeZone={timeZone}
