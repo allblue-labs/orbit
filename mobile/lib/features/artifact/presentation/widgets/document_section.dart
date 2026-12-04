@@ -308,10 +308,16 @@ class _DownloadStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = documentDownloadLabels[download.phase.name];
-    if (label == null) return const SizedBox.shrink();
+    final rotulo = documentDownloadLabels[download.phase.name];
+    if (rotulo == null) return const SizedBox.shrink();
 
     final failed = download.phase == DownloadPhase.error;
+
+    /// Ao salvar ou abrir, a falha tem orientação própria ("nenhum app para
+    /// abrir PDF…"); no download, o texto genérico basta.
+    final label = failed && download.error is OrbitException
+        ? OrbitException.publicCopyForAny(download.error)
+        : rotulo;
     return Semantics(
       liveRegion: true,
       child: Row(
@@ -319,7 +325,13 @@ class _DownloadStatus extends StatelessWidget {
           Icon(
             failed
                 ? Icons.error_outline
-                : download.phase == DownloadPhase.availableLocally
+                : download.phase == DownloadPhase.saveCancelled
+                ? Icons.info_outline
+                : const {
+                    DownloadPhase.availableLocally,
+                    DownloadPhase.saved,
+                    DownloadPhase.opened,
+                  }.contains(download.phase)
                 ? Icons.check_circle_outline
                 : Icons.downloading_outlined,
             size: 14,

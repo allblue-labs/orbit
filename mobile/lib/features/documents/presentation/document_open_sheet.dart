@@ -32,6 +32,7 @@ import '../../../core/presentation/field_registry.dart';
 import '../../../core/presentation/orbit_format.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
+import '../../artifact/application/artifact_providers.dart';
 import '../../artifact/application/document_downloader.dart';
 import '../../artifact/data/document_name.dart';
 import '../application/document_sharing.dart';
@@ -135,6 +136,22 @@ class _DocumentOpenSheetState extends ConsumerState<DocumentOpenSheet> {
       if (!mounted) return;
       setState(() => _download = etapa);
     }
+
+    /// O download fica numa pasta interna do app, invisível no app Arquivos.
+    /// Salvar de verdade é pedir ao sistema o lugar e só então dizer "salvo".
+    final path = _download.path;
+    if (_download.phase != DownloadPhase.availableLocally || path == null) {
+      return;
+    }
+    final entrega = await ref
+        .read(documentDeliveryProvider)
+        .saveAs(path: path, fileName: documentFileName(widget.document));
+    await ref.read(documentFileStoreProvider).delete(path);
+    if (!mounted) return;
+    setState(
+      () =>
+          _download = DownloadState(phase: entrega.phase, error: entrega.error),
+    );
   }
 
   Future<void> _compartilhar() async {
@@ -262,20 +279,25 @@ class _DocumentOpenSheetState extends ConsumerState<DocumentOpenSheet> {
                     const SizedBox(height: OrbitSpacing.ml),
 
                     /// O andamento do download, quando há um.
-                    if (_download.phase == DownloadPhase.availableLocally)
+                    if (_download.phase == DownloadPhase.saved ||
+                        _download.phase == DownloadPhase.saveCancelled)
                       OrbitPanel(
                         tone: OrbitTone.info,
                         child: Row(
                           children: [
                             Icon(
-                              Icons.check_circle_outline,
+                              _download.phase == DownloadPhase.saved
+                                  ? Icons.check_circle_outline
+                                  : Icons.info_outline,
                               size: 18,
-                              color: palette.success,
+                              color: _download.phase == DownloadPhase.saved
+                                  ? palette.success
+                                  : palette.ink,
                             ),
                             const SizedBox(width: OrbitSpacing.sm),
                             Expanded(
                               child: Text(
-                                'Documento salvo neste aparelho.',
+                                '${documentDownloadLabels[_download.phase.name]}.',
                                 style: OrbitType.body.copyWith(
                                   color: palette.ink,
                                 ),

@@ -8,6 +8,7 @@ import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../data/artifact_repository.dart';
 import '../data/document_file.dart';
 import 'artifact_controller.dart';
+import 'document_delivery.dart';
 
 final artifactRepositoryProvider = Provider<ArtifactRepository>(
   (ref) => ArtifactRepository(client: ref.watch(apiClientProvider)),
@@ -44,5 +45,11 @@ final artifactControllerProvider = StateNotifierProvider.autoDispose
         files: ref.watch(documentFileStoreProvider),
         sourceType: source.type,
         sourceId: source.id,
+        delivery: ref.watch(documentDeliveryProvider),
       ),
     );
+
+/// Salvar onde a pessoa escolher / abrir no visualizador do sistema.
+final documentDeliveryProvider = Provider<DocumentDelivery>(
+  (_) => const SystemDocumentDelivery(),
+);
