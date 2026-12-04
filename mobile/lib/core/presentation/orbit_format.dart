@@ -34,6 +34,7 @@ abstract final class OrbitFormat {
   static final _shortDate = DateFormat('dd/MM/y', 'pt_BR');
   static final _hour = DateFormat('HH:mm', 'pt_BR');
   static final _dateHour = DateFormat('dd/MM HH:mm', 'pt_BR');
+  static final _shortDateTime = DateFormat("dd/MM/y 'às' HH:mm", 'pt_BR');
   static final _dayShort = DateFormat('dd/MM', 'pt_BR');
   static final _weekdayDay = DateFormat("EEEE, dd 'de' MMMM", 'pt_BR');
   static final _currency = NumberFormat.currency(
@@ -93,6 +94,8 @@ class OrbitDateTimeFormat {
       instant == null ? '--:--' : OrbitFormat._hour.format(at(instant));
   String dateHourOf(DateTime? instant) =>
       instant == null ? '—' : OrbitFormat._dateHour.format(at(instant));
+  String shortDateTimeOf(DateTime instant) =>
+      OrbitFormat._shortDateTime.format(at(instant));
   String weekdayAndDay(DateTime instant) =>
       OrbitFormat._weekdayDay.format(at(instant));
 

@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,34 @@ void main() {
     expect(find.byKey(const Key('login.password')), findsOneWidget);
     // O símbolo da marca aparece na autenticação.
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('Conheça o Orbit abre o endereço oficial no navegador', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(wrap(const LoginScreen(), repository: repository));
+    final link = find.text('Conheça o Orbit');
+    await tester.ensureVisible(link);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+
+    final launch = calls.single;
+    expect(launch.method, 'launch');
+    expect(
+      launch.arguments,
+      containsPair('url', 'https://portal-orbit.com.br'),
+    );
+    expect(launch.arguments, containsPair('useWebView', false));
+    expect(launch.arguments, containsPair('useSafariVC', false));
   });
 
   testWidgets('valida e-mail e senha antes de chamar o backend', (

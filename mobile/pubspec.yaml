@@ -17,6 +17,7 @@ dependencies:
 
   # Navegação
   go_router: ^14.6.2
+  url_launcher: ^6.3.3
 
   # Rede
   dio: ^5.7.0

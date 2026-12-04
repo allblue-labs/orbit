@@ -22,18 +22,15 @@ import '../../../../core/presentation/orbit_format.dart';
 import '../../../../core/routing/orbit_router.dart';
 import '../../../../core/theme/orbit_theme.dart';
 import 'work_item_row.dart'
-    show
-        attendanceBadge,
-        attendanceTone,
-        equipmentText,
-        locationText,
-        scheduleText;
+    show attendanceBadge, attendanceTone, equipmentText, locationText;
 
 Future<void> showWorkItemSheet(
   BuildContext context,
   MobileWorkItemContract item, {
   String? currentUserId,
 }) {
+  final format = OrbitFormat.of(context);
+  final scheduledFor = item.scheduledFor;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -46,6 +43,9 @@ Future<void> showWorkItemSheet(
       maxChildSize: 0.92,
       builder: (context, scrollController) => _Folha(
         item: item,
+        schedule: scheduledFor == null
+            ? 'Sem data'
+            : format.shortDateTimeOf(scheduledFor),
         currentUserId: currentUserId,
         scrollController: scrollController,
       ),
@@ -56,11 +56,13 @@ Future<void> showWorkItemSheet(
 class _Folha extends StatelessWidget {
   const _Folha({
     required this.item,
+    required this.schedule,
     required this.scrollController,
     this.currentUserId,
   });
 
   final MobileWorkItemContract item;
+  final String schedule;
   final ScrollController scrollController;
   final String? currentUserId;
 
@@ -123,10 +125,7 @@ class _Folha extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              _Dado(
-                rotulo: 'Quando',
-                valor: scheduleText(item, format: OrbitFormat.of(context)),
-              ),
+              _Dado(rotulo: 'Quando', valor: schedule),
               const OrbitRowDivider(),
               _Dado(rotulo: 'Natureza', valor: workItemKindLabel(item.kind)),
               if (locationText(item) case final local?

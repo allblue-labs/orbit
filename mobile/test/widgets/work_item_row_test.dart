@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/core/contracts/mobile_field_contracts.dart';
+import 'package:orbit_operator/core/presentation/orbit_format.dart';
+import 'package:orbit_operator/core/time/orbit_timezone.dart';
 import 'package:orbit_operator/features/field/presentation/widgets/work_item_row.dart';
+import 'package:orbit_operator/features/field/presentation/widgets/work_item_sheet.dart';
 
 MobileWorkItemContract item({
   String id = 'SERVICE_OPERATION:1',
@@ -78,6 +81,30 @@ void main() {
     /// Nenhum código de domínio na tela.
     expect(find.textContaining('SERVICE_OPERATION'), findsNothing);
     expect(find.textContaining('DUE_TODAY'), findsNothing);
+  });
+
+  testWidgets('a ficha exibe a data e hora agendadas no fuso da conta', (
+    tester,
+  ) async {
+    final scheduled = item(scheduledFor: '2026-09-01T01:15:00.000Z');
+    await tester.pumpWidget(
+      host(
+        OrbitTimeScope(
+          timezone: OrbitTimezone.resolve(['America/Manaus']),
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showWorkItemSheet(context, scheduled),
+              child: const Text('Abrir ficha'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir ficha'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quando'), findsOneWidget);
+    expect(find.text('31/08/2026 às 21:15'), findsOneWidget);
   });
 
   testWidgets('PMOC e RVT ganham o nome do produto', (tester) async {

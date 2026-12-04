@@ -6,14 +6,16 @@
 library;
 
 import 'package:flutter/material.dart';
-import '../../legal/presentation/legal_document_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/errors/orbit_exception.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/orbit_brand.dart';
 import '../../customer_portal/application/portal_session.dart';
+import '../../legal/presentation/legal_document_screen.dart';
 import '../application/biometric_login.dart';
 import '../domain/session.dart';
 
@@ -57,6 +59,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   bool get _customer => _audience == LoginAudience.customer;
+
+  Future<void> _openOrbitWebsite() async {
+    try {
+      final opened = await launchUrl(
+        Uri.https('portal-orbit.com.br'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened) return;
+    } on PlatformException {
+      // O endereço continua disponível para abrir manualmente.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Abra portal-orbit.com.br no navegador.')),
+    );
+  }
 
   BiometricAudience get _biometricAudience =>
       _customer ? BiometricAudience.customer : BiometricAudience.team;
@@ -406,6 +424,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       const LegalLinks(),
+                      const SizedBox(height: OrbitSpacing.sm),
+                      TextButton.icon(
+                        onPressed: _openOrbitWebsite,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        iconAlignment: IconAlignment.end,
+                        label: const Text('Conheça o Orbit'),
+                      ),
                     ],
                   ),
                 ),
