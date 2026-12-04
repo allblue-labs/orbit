@@ -295,7 +295,7 @@ describe('generated PMOC context is presented as a maintenance report', () => {
   });
 
   it.each(renderers)(
-    '$id shows the start as Realizada em and prints equipment once',
+    '$id shows the performed date instead of the opening time and prints equipment once',
     async (renderer) => {
       const report = input();
       const text = await textOf(renderer, {
@@ -307,12 +307,34 @@ describe('generated PMOC context is presented as a maintenance report', () => {
         },
       });
       expect(text).toMatch(/realizada em/i);
-      expect(text).toContain('18:07');
+      expect(text).toContain('18:55');
+      expect(text).not.toContain('18:07');
       expect(text).not.toContain('19:09');
       expect(text.match(/Split Freeze/g)).toHaveLength(1);
     },
   );
 
+  it.each(renderers)(
+    '$id publishes justifications without exposing internal result codes',
+    async (renderer) => {
+      const report = input();
+      const text = await textOf(renderer, {
+        ...report,
+        metadata: {
+          ...report.metadata,
+          procedureResults: {
+            '0:0': { status: 'NOT_PERFORMED', reason: 'Filtro indisponível.' },
+            '0:1': { status: 'NOT_APPLICABLE', reason: 'Sem dreno instalado.' },
+          },
+        },
+      });
+      expect(text).toContain('Não realizado');
+      expect(text).toContain('Filtro indisponível.');
+      expect(text).toContain('Não aplicável');
+      expect(text).toContain('Sem dreno instalado.');
+      expect(text).not.toMatch(/NOT_PERFORMED|NOT_APPLICABLE|procedureResults/);
+    },
+  );
   it('keeps the equipment execution title beside its content even when there are several pages', async () => {
     const report = input();
     const section = report.sections[0]!;

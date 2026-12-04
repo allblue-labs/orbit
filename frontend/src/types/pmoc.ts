@@ -28,6 +28,7 @@ import type {
   PmocCoverageReadModel,
   PmocCursorPageReadModel,
   PmocEquipmentExecutionReadModel,
+  PmocProcedureResults,
   PmocExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
@@ -304,12 +305,13 @@ export interface StartPmocExecutionInput {
 /**
  * `POST .../equipment-executions/:executionId/complete`.
  *
- * `performedAt` ausente significa agora. O servidor recusa data no futuro — uma
- * manutenção que ainda não aconteceu não se registra como feita.
+ * A data informada corresponde à realização da manutenção.
  */
 export interface CompletePmocExecutionInput {
-  performedAt?: string;
+  performedAt: string;
   notes?: string;
+  procedureResults: PmocProcedureResults;
+  expectedVersion?: string;
 }
 
 /**

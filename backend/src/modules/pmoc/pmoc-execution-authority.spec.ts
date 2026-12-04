@@ -71,7 +71,9 @@ const sucesso = {
 };
 
 const concluir = (service: PmocService, quem: PmocActor) =>
-  service.completeEquipmentExecution('plan-1', 'cycle-1', 'exec-1', quem, {});
+  service.completeEquipmentExecution('plan-1', 'cycle-1', 'exec-1', quem, {
+    performedAt: new Date(),
+  });
 
 /**
  * Quem pode **abrir** o atendimento pelo celular.
@@ -468,7 +470,7 @@ describe('autoridade para concluir a execução de um equipamento', () => {
         ator(TECNICO),
         { performedAt: amanha },
       ),
-    ).rejects.toThrow(/future/i);
+    ).rejects.toThrow(/futuro/i);
     expect(repository.completeEquipmentExecution).not.toHaveBeenCalled();
   });
 });

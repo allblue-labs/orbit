@@ -157,13 +157,15 @@ class PmocRepository {
     required String cycleId,
     required String executionId,
     required String expectedVersion,
-    required Map<String, bool> answers,
+    required Map<String, PmocProcedureResult> results,
     String? notes,
   }) => _client.patch<Object?>(
     '${_cycle(planId, cycleId)}/equipment-executions/${Uri.encodeComponent(executionId)}/work/mine',
     body: {
       'expectedVersion': expectedVersion,
-      'answers': answers,
+      'procedureResults': results.map(
+        (key, result) => MapEntry(key, result.toJson()),
+      ),
       if (notes != null) 'notes': notes,
     },
   );
@@ -174,21 +176,20 @@ class PmocRepository {
   /// resolvidos — não há passo separado para isso, e `cycleCompleted` diz se
   /// aconteceu agora.
   ///
-  /// `performedAt` ausente vale **agora**, pelo relógio do servidor: a hora da
-  /// manutenção é registro legal, e o relógio do aparelho pode estar errado.
   Future<PmocCompletionContract> complete({
     required String planId,
     required String cycleId,
     required String executionId,
-    DateTime? performedAt,
+    required DateTime performedAt,
+    required String expectedVersion,
     String? notes,
   }) async {
     final data = await _client.post<Map<String, dynamic>>(
       '${_cycle(planId, cycleId)}'
       '/equipment-executions/${Uri.encodeComponent(executionId)}/complete/mine',
       body: <String, Object?>{
-        if (performedAt != null)
-          'performedAt': performedAt.toUtc().toIso8601String(),
+        'performedAt': performedAt.toUtc().toIso8601String(),
+        'expectedVersion': expectedVersion,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       },
     );

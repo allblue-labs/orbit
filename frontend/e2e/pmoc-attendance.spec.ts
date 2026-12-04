@@ -208,11 +208,24 @@ test("o atendimento vai de aberto a relatório emitido", async ({
   /* Avançar exige a confirmação de quem percorreu o roteiro. */
   const continuar = dialogo.getByRole("button", { name: /^Continuar$/ });
   await expect(continuar).toBeDisabled();
-  await dialogo.getByRole("checkbox").check();
+  await dialogo.getByRole("combobox", { name: "Limpar filtros de ar" }).click();
+  await page
+    .getByRole("option", { name: "Não realizado", exact: true })
+    .click();
+  await expect(continuar).toBeDisabled();
+  await dialogo
+    .getByLabel("Justificativa obrigatória")
+    .fill("Filtro indisponível.");
   await expect(continuar).toBeEnabled();
   await continuar.click();
 
-  /* Passo 3 — registrar. Em branco, a hora é a do servidor. */
+  /* Passo 3 — informar quando o serviço foi realizado. */
+  await expect(
+    dialogo.getByRole("button", { name: /Revisar atendimento/i }),
+  ).toBeDisabled();
+  await dialogo
+    .getByRole("button", { name: "Usar data e hora atuais" })
+    .click();
   await dialogo
     .getByLabel("Observações")
     .fill("Filtros lavados; dreno desobstruído.");

@@ -2496,10 +2496,24 @@ export class PmocService {
     actor: PmocActor,
     input: CompletePmocEquipmentExecutionDto,
   ) {
-    const performedAt = input.performedAt ?? new Date();
+    const performedAt = input.performedAt;
+    if (!performedAt || !Number.isFinite(performedAt.getTime()))
+      throw new ValidationException(
+        'Informe a data e a hora em que a manutenção foi realizada.',
+      );
     if (performedAt.getTime() > Date.now() + 60_000)
       throw new ValidationException(
-        'A maintenance cannot be recorded in the future',
+        'A manutenção não pode ser registrada no futuro.',
+      );
+    const expectedVersion = input.expectedVersion
+      ? new Date(input.expectedVersion)
+      : undefined;
+    if (
+      (input.procedureResults && !expectedVersion) ||
+      (expectedVersion && !Number.isFinite(expectedVersion.getTime()))
+    )
+      throw new ValidationException(
+        'Atualize a execução antes de confirmar o roteiro.',
       );
     /*
      * Quem atende é quem foi escalado — ou o dono.
@@ -2523,6 +2537,8 @@ export class PmocService {
       performedAt,
       notes: input.notes,
       ownerMustSign: actor.isOrganizationOwner,
+      procedureResults: input.procedureResults,
+      expectedVersion,
       businessUnitIds: actor.businessUnitIds,
     });
 
@@ -2537,6 +2553,11 @@ export class PmocService {
         'ATTENDANCE_NOT_ASSIGNED',
       );
     }
+    if (result.refused === 'STALE_VERSION')
+      throw new ConflictException(
+        'Este atendimento foi atualizado. Confira o roteiro antes de concluir.',
+        'RESOURCE_VERSION_CONFLICT',
+      );
     if (result.refused === 'NOT_IN_PROGRESS') {
       throw new ConflictException(
         'Este atendimento já saiu de andamento. Atualize para ver a situação.',

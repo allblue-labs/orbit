@@ -32,6 +32,7 @@ const plano = 'plan-1';
 const ciclo = 'cycle-1';
 const equipamento = 'asset-1';
 const execucaoId = 'exec-1';
+final performedAt = DateTime.utc(2026, 9, 29, 11, 30);
 
 Map<String, Object?> execucaoJson({
   String status = 'IN_PROGRESS',
@@ -40,6 +41,7 @@ Map<String, Object?> execucaoJson({
   String? notes,
 }) => {
   'id': execucaoId,
+  'version': '2026-09-29T12:00:00.000Z',
   'status': status,
   'sequenceNumber': sequenceNumber,
   'startedAt': '2026-09-29T12:00:00.000Z',
@@ -84,6 +86,7 @@ class Backend {
 
   final preparations = <String>[];
   final starts = <String>[];
+  final workBodies = <Map<String, dynamic>>[];
   final completes = <String>[];
   final completeBodies = <Map<String, dynamic>>[];
   final generates = <String>[];
@@ -119,6 +122,14 @@ class Backend {
         existing: execucao,
       );
       return jsonResponse({'success': true, 'data': {'execution': execucao}});
+    }
+
+    if (path.endsWith('/work/mine') && options.method == 'PATCH') {
+      final body = options.data;
+      workBodies.add(
+        body is String ? jsonDecode(body) as Map<String, dynamic> : body as Map<String, dynamic>,
+      );
+      return jsonResponse({'success': true, 'data': {'saved': true}});
     }
 
     if (path.endsWith('/complete/mine')) {
@@ -328,6 +339,31 @@ void main() {
     });
   });
 
+  test('salva o resultado e a justificativa que serão apresentados no aceite', () async {
+    final backend = Backend();
+    final controller = build(backend);
+    await settle(controller);
+    await controller.start();
+
+    final saved = await controller.saveWork(
+      results: const {
+        '0:0': PmocProcedureResult(
+          PmocProcedureStatus.notApplicable,
+          reason: '  Equipamento sem dreno. ',
+        ),
+      },
+    );
+
+    expect(saved, isTrue);
+    expect(backend.workBodies.single, {
+      'expectedVersion': '2026-09-29T12:00:00.000Z',
+      'procedureResults': {
+        '0:0': {'status': 'NOT_APPLICABLE', 'reason': 'Equipamento sem dreno.'},
+      },
+    });
+    controller.dispose();
+  });
+
   group('concluir', () {
     test('usa a porta de execução e manda só o que foi preenchido', () async {
       final backend = Backend();
@@ -335,14 +371,21 @@ void main() {
       await settle(controller);
       await controller.start();
 
-      await controller.complete(notes: '  Filtros lavados  ');
+      await controller.complete(
+        performedAt: performedAt,
+        notes: '  Filtros lavados  ',
+      );
 
       expect(backend.completes.single, endsWith('/complete/mine'));
 
-      /// Sem `performedAt`: em branco significa **agora**, e o agora é o do
-      /// servidor — o relógio do aparelho pode estar errado, e a hora da
-      /// manutenção é registro legal.
-      expect(backend.completeBodies.single.containsKey('performedAt'), isFalse);
+      expect(
+        backend.completeBodies.single['performedAt'],
+        performedAt.toIso8601String(),
+      );
+      expect(
+        backend.completeBodies.single['expectedVersion'],
+        '2026-09-29T12:00:00.000Z',
+      );
       expect(backend.completeBodies.single['notes'], 'Filtros lavados');
       controller.dispose();
     });
@@ -353,7 +396,7 @@ void main() {
       await settle(controller);
       await controller.start();
 
-      await controller.complete();
+      await controller.complete(performedAt: performedAt);
 
       /// Contar equipamentos resolvidos no aparelho daria a resposta errada assim
       /// que outra pessoa atendesse um do mesmo ciclo em paralelo.
@@ -366,7 +409,10 @@ void main() {
       final controller = build(backend);
       await settle(controller);
 
-      await controller.complete(notes: 'seria um registro sem dono');
+      await controller.complete(
+        performedAt: performedAt,
+        notes: 'seria um registro sem dono',
+      );
 
       expect(backend.completes, isEmpty);
       controller.dispose();
@@ -379,7 +425,7 @@ void main() {
       final controller = build(backend);
       await settle(controller);
       await controller.start();
-      await controller.complete();
+      await controller.complete(performedAt: performedAt);
 
       /// Concluir não emitiu: a manutenção aconteceu e o documento é outro ato.
       expect(backend.generates, isEmpty);

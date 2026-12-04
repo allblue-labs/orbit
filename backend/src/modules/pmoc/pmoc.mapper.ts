@@ -1,4 +1,4 @@
-import { pmocProcedureAnswers } from './pmoc-procedure';
+import { pmocProcedureAnswers, pmocProcedureResults } from './pmoc-procedure';
 /**
  * Mapeadores do domínio PMOC.
  *
@@ -247,6 +247,7 @@ export class PmocMapper {
       notes: source.notes,
       version: source.updatedAt.toISOString(),
       procedureAnswers: pmocProcedureAnswers(source.operation?.data),
+      procedureResults: pmocProcedureResults(source.operation?.data),
       asset: source.asset,
       responsibleFieldTechnician: source.responsibleFieldTechnician,
       auxiliaryTechnicians:

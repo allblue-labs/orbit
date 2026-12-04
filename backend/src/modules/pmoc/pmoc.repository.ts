@@ -25,17 +25,24 @@ import { FieldAssignmentOutbox } from '../notifications/field-assignment-outbox'
  * nascerem duas ordens para a mesma manutenção.
  */
 import { Injectable, Logger } from '@nestjs/common';
-import { executionPmocProcedure } from './pmoc-procedure';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { RequestContextService } from '../../context';
+import type { PmocProcedureResults } from './pmoc.read-models';
 import {
   ConflictException,
   EntityNotFoundException,
   ForbiddenException,
   ValidationException,
 } from '../../exceptions';
-import { pmocProcedureAnswers, pmocProcedureItems } from './pmoc-procedure';
+import {
+  executionPmocProcedure,
+  pmocProcedure,
+  pmocProcedureAnswers,
+  pmocProcedureItems,
+  pmocProcedureResults,
+  validatePmocProcedureResults,
+} from './pmoc-procedure';
 import {
   PaginationHelper,
   PrismaService,
@@ -1032,6 +1039,36 @@ export class PmocRepository {
     notes: string | null;
   }) {
     return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM pmoc_executions WHERE id=${input.executionId}::uuid AND organization_id=${input.organizationId}::uuid FOR UPDATE`;
+      const cycle = await tx.pmocExecution.findFirst({
+        where: {
+          id: input.executionId,
+          planId: input.planId,
+          organizationId: input.organizationId,
+          status: 'PENDING',
+        },
+        select: {
+          equipmentExecutions: { take: 1, select: { id: true } },
+          equipmentSchedules: { take: 1, select: { id: true } },
+          plan: {
+            select: {
+              procedure: true,
+              units: { include: { unit: { include: unitView } } },
+            },
+          },
+        },
+      });
+      if (!cycle) return null;
+      if (
+        cycle.equipmentExecutions.length ||
+        cycle.equipmentSchedules.length ||
+        Object.keys(pmocProcedure(cycle.plan.procedure, cycle.plan.units))
+          .length
+      )
+        throw new ConflictException(
+          'Conclua a manutenção de cada equipamento pelo seu atendimento, com o resultado do roteiro.',
+          'PMOC_EQUIPMENT_COMPLETION_REQUIRED',
+        );
       const claimed = await tx.$queryRaw<{ id: string }[]>`
         UPDATE pmoc_executions
            SET status = 'COMPLETED',
@@ -1909,19 +1946,6 @@ export class PmocRepository {
         )
         RETURNING id
       `;
-      await tx.operation.update({
-        where: { id: operation.id },
-        data: {
-          data: {
-            pmocChecklistAnswers: Object.fromEntries(
-              pmocProcedureItems(input.procedureSnapshot).map((item) => [
-                item.key,
-                true,
-              ]),
-            ),
-          },
-        },
-      });
       if (schedule?.notes)
         await tx.pmocEquipmentExecution.update({
           where: { id: inserido[0]!.id },
@@ -2279,6 +2303,7 @@ export class PmocRepository {
           }),
         },
         performedAt: physical.performedAt?.toISOString() ?? null,
+        timezone: physical.cycle.plan.businessUnit.timezone,
         /*
          * A observação de quem atendeu.
          *
@@ -2319,6 +2344,7 @@ export class PmocRepository {
           location: physical.asset.location,
         },
         procedureAnswers: pmocProcedureAnswers(physical.operation?.data),
+        procedureResults: pmocProcedureResults(physical.operation?.data),
         procedure: executionPmocProcedure(
           physical.procedureSnapshot,
           physical.cycle.plan.procedure,
@@ -2558,7 +2584,8 @@ export class PmocRepository {
     isOwner: boolean;
     businessUnitIds: readonly string[];
     expectedVersion: string;
-    answers: Record<string, boolean>;
+    answers?: Record<string, boolean>;
+    procedureResults?: PmocProcedureResults;
     notes?: string;
   }) {
     return this.rls.run(async (tx) => {
@@ -2612,25 +2639,32 @@ export class PmocRepository {
         execution.plan.procedure,
         execution.plan.units,
       );
-      const items = pmocProcedureItems(procedure);
-      const keys = new Set(items.map((item) => item.key));
-      if (
-        Object.keys(input.answers).some(
-          (key) => !keys.has(key) || typeof input.answers[key] !== 'boolean',
-        ) ||
-        items.some((item) => typeof input.answers[item.key] !== 'boolean')
-      )
-        throw new ValidationException(
-          'Confira as respostas de todos os itens do roteiro.',
-        );
-      const metadata = execution.operation.data as Record<
-        string,
-        Prisma.InputJsonValue
-      >;
+      const results =
+        input.procedureResults === undefined
+          ? undefined
+          : validatePmocProcedureResults(procedure, input.procedureResults);
+      const answers = input.answers;
+      if (!results) {
+        const items = pmocProcedureItems(procedure);
+        if (
+          !answers ||
+          Object.keys(answers).length !== items.length ||
+          items.some(({ key }) => typeof answers[key] !== 'boolean')
+        )
+          throw new ValidationException(
+            'Confira as respostas de todos os itens do roteiro.',
+          );
+      }
+      const metadata = execution.operation.data as Prisma.JsonObject | null;
       await tx.operation.update({
         where: { id: execution.operation.id },
         data: {
-          data: { ...metadata, pmocChecklistAnswers: input.answers },
+          data: {
+            ...metadata,
+            ...(results
+              ? { pmocProcedureResults: results }
+              : { pmocChecklistAnswers: answers }),
+          },
           updatedAt: new Date(),
         },
       });
@@ -2649,7 +2683,10 @@ export class PmocRepository {
         input.actorId,
         'PMOC_EQUIPMENT_WORK_SAVED',
         {},
-        { executionId: execution.id, answers: input.answers },
+        {
+          executionId: execution.id,
+          ...(results ? { procedureResults: results } : { answers }),
+        },
       );
       return { saved: true };
     });
@@ -2755,6 +2792,8 @@ export class PmocRepository {
     performedAt: Date;
     notes: string | undefined;
     ownerMustSign?: boolean;
+    procedureResults?: PmocProcedureResults;
+    expectedVersion?: Date;
     businessUnitIds?: readonly string[];
   }) {
     return this.rls.run(async (tx) => {
@@ -2790,6 +2829,9 @@ export class PmocRepository {
         where: {
           ...scope,
           status: 'IN_PROGRESS',
+          ...(input.expectedVersion
+            ? { updatedAt: input.expectedVersion }
+            : {}),
           OR: [
             { operationId: null },
             { operation: { status: { not: 'CANCELLED' }, deletedAt: null } },
@@ -2814,7 +2856,11 @@ export class PmocRepository {
       if (!claimed.count) {
         const atual = await tx.pmocEquipmentExecution.findFirst({
           where: scope,
-          select: { status: true, responsibleFieldTechnicianId: true },
+          select: {
+            status: true,
+            responsibleFieldTechnicianId: true,
+            updatedAt: true,
+          },
         });
         if (!atual) return { refused: 'NOT_FOUND' as const } as const;
         if (
@@ -2823,6 +2869,12 @@ export class PmocRepository {
           atual.responsibleFieldTechnicianId !== input.restrictToTechnicianId
         )
           return { refused: 'NOT_ASSIGNED' as const };
+        if (
+          atual.status === 'IN_PROGRESS' &&
+          input.expectedVersion &&
+          atual.updatedAt.getTime() !== input.expectedVersion.getTime()
+        )
+          return { refused: 'STALE_VERSION' as const };
         return { refused: 'NOT_IN_PROGRESS' as const };
       }
       const row = await tx.pmocEquipmentExecution.findFirstOrThrow({
@@ -2832,6 +2884,14 @@ export class PmocRepository {
           businessUnitId: true,
           assetId: true,
           technicalResponsibleSnapshot: true,
+          procedureSnapshot: true,
+          operation: { select: { data: true } },
+          plan: {
+            select: {
+              procedure: true,
+              units: { include: { unit: { include: unitView } } },
+            },
+          },
         },
       });
       if (input.ownerMustSign) {
@@ -2856,6 +2916,25 @@ export class PmocRepository {
             );
         }
       }
+      const procedure = executionPmocProcedure(
+        row.procedureSnapshot,
+        row.plan.procedure,
+        row.plan.units,
+      );
+      const results = validatePmocProcedureResults(
+        procedure,
+        input.procedureResults === undefined
+          ? pmocProcedureResults(row.operation?.data)
+          : input.procedureResults,
+      );
+      if (
+        !Object.keys(pmocProcedure(row.procedureSnapshot)).length &&
+        Object.keys(procedure).length
+      )
+        await tx.pmocEquipmentExecution.update({
+          where: { id: input.executionId },
+          data: { procedureSnapshot: procedure },
+        });
       if (row.operationId)
         await tx.operation.update({
           where: { id: row.operationId },
@@ -2863,6 +2942,10 @@ export class PmocRepository {
             status: 'COMPLETED',
             completedAt: new Date(),
             completedByUserId: input.actorId,
+            data: {
+              ...(row.operation?.data as Prisma.JsonObject | null),
+              pmocProcedureResults: results,
+            },
           },
         });
       const { allResolved, nextDueOn } = await this.resolveEquipmentCycle(
@@ -2880,6 +2963,7 @@ export class PmocRepository {
           cycleId: input.cycleId,
           executionId: input.executionId,
           assetId: row.assetId,
+          performedAt: input.performedAt.toISOString(),
           allResolved,
           nextDueOn,
         },

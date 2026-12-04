@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  isISO8601,
   IsInt,
   IsDefined,
   IsOptional,
@@ -25,6 +26,8 @@ import {
   PLAN_STATUSES,
   type FrequencyUnit,
 } from './pmoc.domain';
+
+import type { PmocProcedureResults } from './pmoc.read-models';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -448,9 +451,17 @@ export class SavePmocEquipmentWorkDto {
   @MaxLength(80)
   expectedVersion!: string;
 
-  @ApiProperty({ description: 'Respostas por chave do roteiro congelado' })
+  @ApiPropertyOptional({ description: 'Registro legado do roteiro' })
+  @IsOptional()
   @IsObject()
-  answers!: Record<string, boolean>;
+  answers?: Record<string, boolean>;
+
+  @ApiPropertyOptional({
+    description: 'Resultados confirmados por chave do roteiro',
+  })
+  @IsOptional()
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -461,11 +472,30 @@ export class SavePmocEquipmentWorkDto {
 }
 
 export class CompletePmocEquipmentExecutionDto {
+  @ApiProperty({ description: 'Data e hora em que a manutenção aconteceu' })
+  @IsDefined({
+    message: 'Informe a data e a hora em que a manutenção foi realizada.',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' &&
+    /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    isISO8601(value, { strict: true, strictSeparator: true })
+      ? new Date(value)
+      : value,
+  )
+  @IsDate({ message: 'Informe uma data e hora válidas para a realização.' })
+  performedAt!: Date;
+
   @ApiPropertyOptional()
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  performedAt?: Date;
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  expectedVersion?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -70,9 +70,12 @@ import { useTimeZone } from "@/hooks/use-timezone";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { notifySuccess } from "@/lib/notify";
 import { cn } from "@/lib/utils";
+import { zonedParts } from "@/lib/scheduling/timezone";
+import type { PmocProcedureResult } from "@/types/contracts/modules/pmoc/pmoc.read-models";
 import type { PmocExecutionPreparation } from "@/types/pmoc";
 import {
   ATTENDANCE_STEPS,
+  PROCEDURE_RESULT_LABELS,
   STEP_TITLES,
   completePayload,
   currentStep,
@@ -192,6 +195,7 @@ function Attendance({
       preparation.schedule?.auxiliaryTechnicianIds ??
       [],
     notes: execution?.notes ?? preparation.schedule?.notes ?? "",
+    procedureResults: execution?.procedureResults ?? {},
   }));
   /*
    * O passo de entrada vem do servidor; daqui em diante o avanço é local dentro
@@ -236,7 +240,10 @@ function Attendance({
   };
   const confirm = async () => {
     try {
-      await complete.mutateAsync(completePayload(draft, timeZone));
+      await complete.mutateAsync({
+        ...completePayload(draft, timeZone),
+        expectedVersion: execution?.version,
+      });
       setStep("emitir");
       await issueAndClose();
     } catch {
@@ -587,40 +594,72 @@ function ProcedureStep({
         </p>
       ) : (
         <div className="space-y-3">
-          {grupos.map((grupo) => (
+          {grupos.map((grupo, groupIndex) => (
             <section key={grupo.group} className="space-y-1.5">
               <h4 className="flex items-center gap-2 text-xs font-medium text-muted-foreground uppercase">
                 <ClipboardCheck className="size-3.5" aria-hidden />
                 {grupo.group}
               </h4>
-              <ul className="space-y-1 pl-5">
-                {grupo.items.map((item) => (
-                  <li key={item} className="list-disc text-sm">
-                    {item}
-                  </li>
-                ))}
+              <ul className="space-y-3">
+                {grupo.items.map((item, itemIndex) => {
+                  const key = `${groupIndex}:${itemIndex}`;
+                  const result = draft.procedureResults[key];
+                  const updateResult = (next: PmocProcedureResult) =>
+                    onChange({
+                      procedureResults: {
+                        ...draft.procedureResults,
+                        [key]: next,
+                      },
+                    });
+                  return (
+                    <li key={key} className="space-y-2 rounded-lg border p-3">
+                      <Label htmlFor={`pmoc-result-${key}`}>{item}</Label>
+                      <Select
+                        value={result?.status ?? ""}
+                        onValueChange={(
+                          status: PmocProcedureResult["status"],
+                        ) => updateResult({ status })}
+                      >
+                        <SelectTrigger id={`pmoc-result-${key}`}>
+                          <SelectValue placeholder="Pendente" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(PROCEDURE_RESULT_LABELS).map(
+                            ([status, label]) => (
+                              <SelectItem key={status} value={status}>
+                                {label}
+                              </SelectItem>
+                            ),
+                          )}
+                        </SelectContent>
+                      </Select>
+                      {result && result.status !== "PERFORMED" ? (
+                        <>
+                          <Label htmlFor={`pmoc-reason-${key}`}>
+                            Justificativa obrigatória
+                          </Label>
+                          <Input
+                            id={`pmoc-reason-${key}`}
+                            value={result.reason ?? ""}
+                            maxLength={500}
+                            onChange={(event) =>
+                              updateResult({
+                                ...result,
+                                reason: event.target.value,
+                              })
+                            }
+                          />
+                        </>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
         </div>
       )}
 
-      {/*
-        A confirmação é da pessoa, não do servidor.
-
-        O domínio não guarda item-a-item do roteiro nesta rota — marcar cada linha
-        aqui gravaria em algum lugar que não existe. O que se afirma é que o
-        roteiro foi percorrido, e é isso que o texto diz.
-      */}
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3">
-        <Checkbox
-          checked={draft.reviewedProcedure}
-          onCheckedChange={(checked) =>
-            onChange({ reviewedProcedure: checked === true })
-          }
-        />
-        <span className="text-sm">Roteiro conferido</span>
-      </label>
       {evidence}
     </div>
   );
@@ -634,20 +673,33 @@ function CompleteStep({
   draft: AttendanceDraft;
   onChange: (patch: Partial<AttendanceDraft>) => void;
 }) {
+  const { timeZone } = useTimeZone();
+  const useCurrentTime = () => {
+    const { year, month, day, hour, minute } = zonedParts(new Date(), timeZone);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    onChange({
+      performedAt: `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`,
+    });
+  };
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="attendance-performed-at">Data e hora</Label>
+        <Label htmlFor="attendance-performed-at">
+          Data e hora da realização
+        </Label>
         <Input
           id="attendance-performed-at"
           type="datetime-local"
+          required
           value={draft.performedAt}
           onChange={(event) => onChange({ performedAt: event.target.value })}
         />
         <p className="text-xs text-muted-foreground">
-          Deixe em branco para registrar a data e a hora automaticamente ao
-          confirmar a execução.
+          Informe quando o serviço ocorreu. Fuso horário: {timeZone}.
         </p>
+        <Button type="button" variant="outline" onClick={useCurrentTime}>
+          Usar data e hora atuais
+        </Button>
       </div>
 
       <div className="space-y-2">
@@ -760,10 +812,13 @@ function SummaryStep({
           [
             "Data e hora",
             draft.performedAt
-              ? formatDateTime(completePayload(draft, timeZone).performedAt!)
-              : "No momento da confirmação",
+              ? formatDateTime(completePayload(draft, timeZone).performedAt)
+              : "Pendente",
           ],
-          ["Roteiro", draft.reviewedProcedure ? "Conferido" : "Não confirmado"],
+          [
+            "Roteiro",
+            `${Object.keys(draft.procedureResults).length} atividades registradas`,
+          ],
           [
             "Responsável técnico",
             preparation.technicalResponsible?.displayName ?? "—",
@@ -800,13 +855,21 @@ function SummaryStep({
           </p>
         )}
       </section>
-      {(preparation.procedureGroups ?? []).map((group) => (
-        <section key={group.group}>
+      {(preparation.procedureGroups ?? []).map((group, groupIndex) => (
+        <section key={group.group} className="space-y-1">
           <h4 className="text-sm font-medium">{group.group}</h4>
-          <ul className="list-inside list-disc text-sm text-muted-foreground">
-            {group.items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
+          <ul className="space-y-1 text-sm">
+            {group.items.map((item, itemIndex) => {
+              const result =
+                draft.procedureResults[`${groupIndex}:${itemIndex}`];
+              return (
+                <li key={item} className="break-words">
+                  {item} ·{" "}
+                  {result ? PROCEDURE_RESULT_LABELS[result.status] : "Pendente"}
+                  {result?.reason?.trim() ? ` · ${result.reason.trim()}` : ""}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}

@@ -4,6 +4,13 @@
  * Regenerar: npm run contracts:sync
  */
 
+export type PmocProcedureResult = {
+  status: "PERFORMED" | "NOT_PERFORMED" | "NOT_APPLICABLE";
+  reason?: string;
+};
+
+export type PmocProcedureResults = Record<string, PmocProcedureResult>;
+
 /**
  * Read Models do domínio PMOC.
  *
@@ -96,6 +103,7 @@ export interface PmocEquipmentExecutionReadModel {
   id: string;
   version: string;
   procedureAnswers: Record<string, boolean>;
+  procedureResults: PmocProcedureResults;
   status: string;
   /**
    * Qual manutenção deste equipamento esta é — 1, 2, 3…
