@@ -20,6 +20,8 @@ MobileWorkItemContract item({
   List<Map<String, dynamic>> equipment = const [],
   String? responsibleId,
   List<String> auxiliaryIds = const [],
+  int? pmocCycleNumber,
+  int? pmocEquipmentExecutionNumber,
 }) => MobileWorkItemContract.fromJson({
   'id': id,
   'kind': kind,
@@ -32,6 +34,8 @@ MobileWorkItemContract item({
   'scheduledFor': scheduledFor,
   'dueState': dueState,
   'operationalStatus': 'SCHEDULED',
+  'pmocCycleNumber': pmocCycleNumber,
+  'pmocEquipmentExecutionNumber': pmocEquipmentExecutionNumber,
   if (responsibleId != null)
     'responsibleFieldTechnician': {'id': responsibleId, 'name': 'Téc'},
   'auxiliaryTechnicians': [
@@ -105,6 +109,33 @@ void main() {
 
     expect(find.text('Quando'), findsOneWidget);
     expect(find.text('31/08/2026 às 21:15'), findsOneWidget);
+  });
+
+  testWidgets('distingue número do ciclo e manutenção do equipamento', (
+    tester,
+  ) async {
+    final pmoc = item(
+      kind: 'PMOC',
+      pmocCycleNumber: 6,
+      pmocEquipmentExecutionNumber: 2,
+    );
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showWorkItemSheet(context, pmoc),
+            child: const Text('Abrir ficha'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir ficha'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ciclo do PMOC'), findsOneWidget);
+    expect(find.text('Nº 6'), findsOneWidget);
+    expect(find.text('Manutenção do equipamento'), findsOneWidget);
+    expect(find.text('Nº 2'), findsOneWidget);
   });
 
   testWidgets('PMOC e RVT ganham o nome do produto', (tester) async {

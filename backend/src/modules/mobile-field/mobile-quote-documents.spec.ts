@@ -44,6 +44,26 @@ function setup() {
       )
       .slice(0, options.take);
   const repository = {
+    pmocDocumentsPage: jest.fn(
+      (
+        _actor: MobileFieldActor,
+        options: { take: number; cursorId?: string },
+      ) =>
+        Promise.resolve(
+          page(
+            [
+              {
+                id: id(5),
+                title: 'PMOC — Manutenção 6 — Split Freeze',
+                createdAt: at(3),
+                customer,
+                manifests: [{ id: id(99) }],
+              },
+            ],
+            options,
+          ),
+        ),
+    ),
     documentsPage: jest.fn(
       (
         _org: string,
@@ -110,19 +130,20 @@ describe('orçamentos na lista de documentos mobile', () => {
     const reader = { ...actor, isOrganizationOwner: true };
     let cursor: string | undefined;
     const collected: string[] = [];
-    for (let page = 0; page < 4; page++) {
+    for (let page = 0; page < 5; page++) {
       const result = await service.documents(reader, { limit: 1, cursor });
       expect(result.data).toHaveLength(1);
       collected.push(result.data[0]!.artifactId);
-      expect(result.meta.hasNextPage).toBe(page < 3);
+      expect(result.meta.hasNextPage).toBe(page < 4);
       cursor = result.meta.nextCursor ?? undefined;
     }
-    expect(collected).toEqual([4, 3, 2, 1].map(id));
+    expect(collected).toEqual([4, 5, 3, 2, 1].map(id));
   });
   it('cursor adulterado é recusado antes de consultar qualquer fonte', async () => {
     const { service, repository } = setup();
     for (const payload of [
       { v: 2, quoteId: 'not-a-uuid' },
+      { v: 2, pmocId: 'not-a-uuid' },
       { v: 2, quoteId: '-'.repeat(36) },
       { v: 1, id: '-'.repeat(36) },
     ]) {
@@ -133,5 +154,6 @@ describe('orçamentos na lista de documentos mobile', () => {
     }
     expect(repository.documentsPage).not.toHaveBeenCalled();
     expect(repository.quoteDocumentsPage).not.toHaveBeenCalled();
+    expect(repository.pmocDocumentsPage).not.toHaveBeenCalled();
   });
 });

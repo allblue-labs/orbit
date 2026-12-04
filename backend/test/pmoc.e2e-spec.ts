@@ -2380,6 +2380,43 @@ describe('PMOC (e2e)', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdfManifest.contentHash).toMatch(/^[a-f0-9]{64}$/);
 
+    const documentsUrl = `/api/v1/mobile/field/documents?type=PMOC&artifactId=${artifactId}`;
+    const listed = await auth(http().get(documentsUrl)).expect(200);
+    expect(listed.body.data.data).toEqual([
+      expect.objectContaining({
+        artifactId,
+        documentType: 'PMOC',
+        label: expect.stringContaining('Split 12.000 BTU'),
+        state: 'AVAILABLE',
+        manifestId: pdfManifest.id,
+      }),
+    ]);
+    const otherTenant = await auth(
+      http().get(documentsUrl),
+      neighbourToken,
+    ).expect(200);
+    expect(otherTenant.body.data.data).toEqual([]);
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
+    ).expect(200);
+
+    const physical = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+      where: { id: firstExecutionId },
+      select: {
+        cycleId: true,
+        sequenceNumber: true,
+        cycle: { select: { sequenceNumber: true } },
+      },
+    });
+    const workItemId = encodeURIComponent(`PMOC:${physical.cycleId}:${assetA}`);
+    const mobileDetail = await auth(
+      http().get(`/api/v1/mobile/field/work-items/${workItemId}`),
+    ).expect(200);
+    expect(mobileDetail.body.data.workItem).toMatchObject({
+      pmocCycleNumber: physical.cycle.sequenceNumber,
+      pmocEquipmentExecutionNumber: physical.sequenceNumber,
+    });
+
     const evidenceCFile = await prisma.storageFile.create({
       data: {
         organizationId,

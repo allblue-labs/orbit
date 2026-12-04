@@ -2,7 +2,10 @@
 import { Injectable } from '@nestjs/common';
 import { RlsTransaction } from '../../database';
 import type { Prisma } from '@prisma/client';
-import { fieldDocumentAccess } from './field-document-access';
+import {
+  canManageFieldDocuments,
+  fieldDocumentAccess,
+} from './field-document-access';
 import type { MobileFieldActor } from './mobile-field.service';
 import {
   fieldVisibilityFilter,
@@ -397,6 +400,101 @@ export class MobileFieldRepository {
               renderStatus: true,
               customer: { select: { legalName: true, tradeName: true } },
             },
+          },
+        },
+      }),
+    );
+  }
+
+  pmocDocumentsPage(
+    actor: MobileFieldActor,
+    options: {
+      take: number;
+      cursorId?: string;
+      artifactId?: string;
+      search?: string;
+      customerId?: string;
+      from?: Date;
+      to?: Date;
+    },
+  ) {
+    if (!actor.businessUnitIds.length) return Promise.resolve([]);
+    const term = options.search?.trim();
+    const issuedPdf = {
+      isActive: true,
+      status: 'ISSUED',
+      format: 'PDF',
+      deletedAt: null,
+      file: { is: { deletedAt: null } },
+    } satisfies Prisma.ArtifactManifestWhereInput;
+    return this.rls.run((tx) =>
+      tx.artifactExecution.findMany({
+        where: {
+          organizationId: actor.organizationId,
+          businessUnitId: { in: [...actor.businessUnitIds] },
+          deletedAt: null,
+          // O PMOC emite pela execução do equipamento. Inclua os relatórios
+          // antigos pela mesma relação, sem alterar seus snapshots assinados.
+          fieldArtifact: { is: null },
+          manifests: { some: issuedPdf },
+          pmocEquipmentExecution: {
+            is: {
+              organizationId: actor.organizationId,
+              businessUnitId: { in: [...actor.businessUnitIds] },
+              ...(canManageFieldDocuments(actor)
+                ? {}
+                : {
+                    OR: [
+                      { responsibleFieldTechnicianId: actor.id },
+                      { completedById: actor.id },
+                      {
+                        operation: {
+                          is: {
+                            deletedAt: null,
+                            auxiliaryTechnicians: {
+                              some: { userId: actor.id, removedAt: null },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  }),
+            },
+          },
+          ...(options.artifactId && { id: options.artifactId }),
+          ...(options.customerId && { customerId: options.customerId }),
+          ...((options.from || options.to) && {
+            createdAt: { gte: options.from, lte: options.to },
+          }),
+          ...(term && {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' } },
+              {
+                customer: {
+                  legalName: { contains: term, mode: 'insensitive' },
+                },
+              },
+              {
+                customer: {
+                  tradeName: { contains: term, mode: 'insensitive' },
+                },
+              },
+            ],
+          }),
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: options.take,
+        ...(options.cursorId && { cursor: { id: options.cursorId }, skip: 1 }),
+        select: {
+          id: true,
+          title: true,
+          createdAt: true,
+          customer: { select: { legalName: true, tradeName: true } },
+          manifests: {
+            where: issuedPdf,
+            orderBy: { revision: 'desc' },
+            take: 1,
+            select: { id: true },
           },
         },
       }),
@@ -993,6 +1091,7 @@ export class MobileFieldRepository {
               select: {
                 id: true,
                 dueOn: true,
+                sequenceNumber: true,
                 status: true,
                 schedulingEventId: true,
                 updatedAt: true,
@@ -1050,6 +1149,7 @@ export class MobileFieldRepository {
                   select: {
                     id: true,
                     coverageId: true,
+                    sequenceNumber: true,
                     status: true,
                     completedAt: true,
                     /* O PMOC é emitido **por equipamento**. O item publicava o

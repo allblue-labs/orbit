@@ -290,29 +290,52 @@ void main() {
       child: MaterialApp(theme: OrbitTheme.light(), home: child),
     );
 
-    testWidgets('o login mostra "Entrar com biometria" só com o cofre ativo', (
-      tester,
-    ) async {
-      await prefs.setString(loginAudienceKey, LoginAudience.customer.name);
-      await tester.pumpWidget(app(const LoginScreen()));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('login.biometric')), findsNothing);
+    testWidgets(
+      'o login usa somente a credencial do tipo de acesso selecionado',
+      (tester) async {
+        await prefs.setString(loginAudienceKey, LoginAudience.customer.name);
+        await vault.write(
+          BiometricAudience.customer,
+          const BiometricCredential(
+            credentialId: 'cred-1',
+            keyId: 'native-key',
+          ),
+        );
+        when(
+          () => portal.loginWithDeviceCredential(
+            credentialId: 'cred-1',
+            sign: any(named: 'sign'),
+          ),
+        ).thenAnswer((call) async {
+          final sign =
+              call.namedArguments[#sign] as Future<String?> Function(String);
+          expect(await sign('challenge'), 'signature');
+          return null;
+        });
 
-      await vault.write(
-        BiometricAudience.customer,
-        const BiometricCredential(credentialId: 'cred-1', keyId: 'native-key'),
-      );
-      /* Outra abertura do login: o cofre é relido. */
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(app(const LoginScreen()));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('login.biometric')), findsOneWidget);
+        await tester.pumpWidget(app(const LoginScreen()));
+        await tester.pumpAndSettle();
+        final biometric = find.byKey(const Key('login.biometric'));
+        await tester.ensureVisible(biometric);
+        await tester.tap(biometric);
+        await tester.pumpAndSettle();
+        expect(device.prompts, 1);
 
-      /* No modo equipe, o cofre do cliente não conta. */
-      await tester.tap(find.text('Sou da equipe'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('login.biometric')), findsNothing);
-    });
+        final team = find.text('Sou da equipe');
+        await tester.ensureVisible(team);
+        await tester.tap(team);
+        await tester.pumpAndSettle();
+        expect(prefs.getString(loginAudienceKey), LoginAudience.team.name);
+        await tester.ensureVisible(biometric);
+        await tester.tap(biometric);
+        await tester.pumpAndSettle();
+        expect(device.prompts, 1);
+        expect(
+          find.textContaining('Entre com sua senha para ativar a biometria'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('depois do login com senha, o shell convida uma vez', (
       tester,

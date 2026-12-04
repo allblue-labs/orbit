@@ -128,6 +128,17 @@ class _Folha extends StatelessWidget {
               _Dado(rotulo: 'Quando', valor: schedule),
               const OrbitRowDivider(),
               _Dado(rotulo: 'Natureza', valor: workItemKindLabel(item.kind)),
+              if (item.pmocCycleNumber case final cycle?) ...[
+                const OrbitRowDivider(),
+                _Dado(rotulo: 'Ciclo do PMOC', valor: 'Nº $cycle'),
+              ],
+              if (item.pmocEquipmentExecutionNumber case final execution?) ...[
+                const OrbitRowDivider(),
+                _Dado(
+                  rotulo: 'Manutenção do equipamento',
+                  valor: 'Nº $execution',
+                ),
+              ],
               if (locationText(item) case final local?
                   when local.isNotEmpty) ...[
                 const OrbitRowDivider(),

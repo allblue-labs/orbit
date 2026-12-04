@@ -158,8 +158,19 @@ export function documentContent(input: RenderInput): RenderInput {
         .map((field) => [field.id, field.value]),
     ),
   };
-  const details = new Map<string, string | undefined>(
-    pmocReportDetails.map((id) => [id, pmocDetailText(id, input.metadata[id])]),
+  const equipmentLocation = pmocDetailText(
+    'serviceLocation',
+    record(context.equipment).location,
+  );
+  const details = new Map<string, string>(
+    pmocReportDetails.map((id) => [
+      id,
+      pmocDetailText(id, context[id]) ??
+        pmocDetailText(id, input.metadata[id]) ??
+        (id === 'serviceLocation' && equipmentLocation
+          ? `Local cadastrado no equipamento: ${equipmentLocation}`
+          : 'Não informado no plano'),
+    ]),
   );
   const technical = record(context.technicalResponsible);
   const omit = new Set([
@@ -183,8 +194,7 @@ export function documentContent(input: RenderInput): RenderInput {
         case 'serviceLocation':
         case 'scope':
         case 'serviceTypes':
-          value =
-            pmocDetailText(field.id, field.value) ?? details.get(field.id);
+          value = pmocDetailText(field.id, field.value) ?? details.get(field.id);
           break;
         case 'plan': {
           if (!value || typeof value !== 'object') break;
@@ -238,15 +248,9 @@ export function documentContent(input: RenderInput): RenderInput {
           break;
       }
       return { ...field, label: documentLabel(field.id), value };
-    })
-    .filter((field) => !details.has(field.id) || field.value !== undefined);
-  for (const id of pmocReportDetails) {
-    const value = details.get(id);
-    if (
-      value === undefined ||
-      generated.fields.some((field) => field.id === id)
-    )
-      continue;
+    });
+  for (const [id, value] of details) {
+    if (generated.fields.some((field) => field.id === id)) continue;
     fields.push({
       id,
       label: documentLabel(id),

@@ -149,6 +149,8 @@ export interface MobileWorkItemReadModel {
   dueState: MobileDueState;
   operationalStatus: string;
   unavailabilityReason?: string | null;
+  pmocCycleNumber?: number;
+  pmocEquipmentExecutionNumber?: number;
   /**
    * Quando foi concluído. `null` enquanto não foi.
    *
@@ -193,6 +195,7 @@ export interface MobileFieldDashboardReadModel {
  */
 export interface MobileRecentDocumentReadModel {
   artifactId: string;
+  manifestId?: string;
   documentType: string;
   /** Rótulo público já resolvido: a tela não traduz enum. */
   label: string;

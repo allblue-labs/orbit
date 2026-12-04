@@ -255,6 +255,45 @@ describe('generated PMOC context is presented as a maintenance report', () => {
       expect(text).toContain('Higienização de serpentinas, Troca de filtros');
     },
   );
+  it('exibe os rótulos de plano legado e identifica a origem do local', () => {
+    const source = input();
+    const generated = source.sections[0]!;
+    const report = documentContent({
+      ...source,
+      metadata: {
+        ...source.metadata,
+        serviceLocation: null,
+        scope: {},
+        serviceTypes: [],
+      },
+      sections: [
+        {
+          ...generated,
+          fields: generated.fields.filter(
+            (field) =>
+              !['serviceLocation', 'scope', 'serviceTypes'].includes(field.id),
+          ),
+        },
+      ],
+    });
+    expect(report.sections[0]!.fields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'serviceLocation',
+          value: 'Local cadastrado no equipamento: Sala 20',
+        }),
+        expect.objectContaining({
+          id: 'scope',
+          value: 'Não informado no plano',
+        }),
+        expect.objectContaining({
+          id: 'serviceTypes',
+          value: 'Não informado no plano',
+        }),
+      ]),
+    );
+  });
+
   it.each(renderers)(
     '$id shows the start as Realizada em and prints equipment once',
     async (renderer) => {

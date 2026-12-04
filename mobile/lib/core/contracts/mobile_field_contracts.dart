@@ -375,6 +375,8 @@ class MobileWorkItemContract {
     this.serviceType,
     this.pendingCancellation,
     this.unavailabilityReason,
+    this.pmocCycleNumber,
+    this.pmocEquipmentExecutionNumber,
   });
 
   /// Identidade canônica do item, **opaca**.
@@ -398,6 +400,8 @@ class MobileWorkItemContract {
   final MobileDueState dueState;
   final String operationalStatus;
   final String? unavailabilityReason;
+  final int? pmocCycleNumber;
+  final int? pmocEquipmentExecutionNumber;
 
   /// Quando foi concluído. Na lista de concluídos é a data que importa: a
   /// agendada diz quando deveria ter sido.
@@ -447,6 +451,9 @@ class MobileWorkItemContract {
       schedulingId: json['schedulingId'] as String?,
       title: json['title'] as String? ?? '',
       description: json['description'] as String?,
+      pmocCycleNumber: json['pmocCycleNumber'] as int?,
+      pmocEquipmentExecutionNumber:
+          json['pmocEquipmentExecutionNumber'] as int?,
       businessUnit: MobilePartySummaryContract.fromJson(
         json['businessUnit'] as Map<String, dynamic>? ?? const {},
       ),
@@ -730,6 +737,7 @@ class MobileRecentDocumentContract {
     required this.createdAt,
     required this.state,
     this.customerName,
+    this.manifestId,
     this.status,
     this.statusLabel,
   });
@@ -740,6 +748,7 @@ class MobileRecentDocumentContract {
         documentType: json['documentType'] as String? ?? '',
         label: json['label'] as String? ?? 'Documento',
         customerName: json['customerName'] as String?,
+        manifestId: json['manifestId'] as String?,
         status: json['status'] as String?,
         statusLabel: json['statusLabel'] as String?,
         createdAt:
@@ -754,6 +763,7 @@ class MobileRecentDocumentContract {
   /// Rótulo público — "Ordem de serviço", "PMOC", "RVT".
   final String label;
   final String? customerName;
+  final String? manifestId;
   final DateTime createdAt;
   final MobileDocumentState state;
   final String? status;

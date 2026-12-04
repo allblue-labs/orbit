@@ -190,18 +190,18 @@ export class MobileFieldService {
     query: MobileDocumentsQueryDto,
   ): Promise<MobileDocumentsPageReadModel> {
     const started = performance.now();
-    const page = await this.documentsWithQuotes(actor, query);
+    const page = await this.documentPage(actor, query);
     this.metric('documents', started, page.data.length);
     return page;
   }
 
-  /** Merge two independent keyset streams, advancing only the rows actually consumed. */
-  private async documentsWithQuotes(
+  /** Merge the independent keyset streams, advancing only the rows actually consumed. */
+  private async documentPage(
     actor: MobileFieldActor,
     query: MobileDocumentsQueryDto,
   ): Promise<MobileDocumentsPageReadModel> {
     const limit = query.limit ?? 20;
-    let positions: { fieldId?: string; quoteId?: string } = {};
+    let positions: { fieldId?: string; quoteId?: string; pmocId?: string } = {};
     const validId = (id: unknown): id is string =>
       typeof id === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -215,13 +215,14 @@ export class MobileFieldService {
           v?: unknown;
           fieldId?: unknown;
           quoteId?: unknown;
+          pmocId?: unknown;
           id?: unknown;
         };
         if (parsed.v === 1 && validId(parsed.id)) positions.fieldId = parsed.id;
         else {
           if (
             parsed.v !== 2 ||
-            [parsed.fieldId, parsed.quoteId].some(
+            [parsed.fieldId, parsed.quoteId, parsed.pmocId].some(
               (id) => id !== undefined && !validId(id),
             )
           )
@@ -229,6 +230,7 @@ export class MobileFieldService {
           positions = {
             fieldId: parsed.fieldId as string | undefined,
             quoteId: parsed.quoteId as string | undefined,
+            pmocId: parsed.pmocId as string | undefined,
           };
         }
       } catch {
@@ -242,7 +244,7 @@ export class MobileFieldService {
       ...(query.from ? { from: new Date(`${query.from}T00:00:00.000Z`) } : {}),
       ...(query.to ? { to: new Date(`${query.to}T23:59:59.999Z`) } : {}),
     };
-    const [fields, quotes] = await Promise.all([
+    const [fields, quotes, pmocs] = await Promise.all([
       query.type === 'QUOTE'
         ? Promise.resolve([])
         : this.repository.documentsPage(
@@ -264,11 +266,31 @@ export class MobileFieldService {
             { ...options, cursorId: positions.quoteId },
             actor,
           ),
+      query.type && query.type !== 'PMOC'
+        ? Promise.resolve([])
+        : this.repository.pmocDocumentsPage(actor, {
+            ...options,
+            artifactId: query.artifactId,
+            cursorId: positions.pmocId,
+          }),
     ]);
     const rows = [
       ...fields.map((field) => ({
         kind: 'field' as const,
         document: this.toDocument(field),
+      })),
+      ...pmocs.map((pmoc) => ({
+        kind: 'pmoc' as const,
+        document: {
+          artifactId: pmoc.id,
+          documentType: 'PMOC',
+          label: pmoc.title,
+          customerName:
+            pmoc.customer?.tradeName ?? pmoc.customer?.legalName ?? null,
+          createdAt: pmoc.createdAt.toISOString(),
+          manifestId: pmoc.manifests[0]?.id,
+          state: 'AVAILABLE' as const,
+        },
       })),
       ...quotes.map((quote) => ({
         kind: 'quote' as const,
@@ -293,6 +315,7 @@ export class MobileFieldService {
     const selected = rows.slice(0, limit);
     for (const row of selected) {
       if (row.kind === 'quote') positions.quoteId = row.document.artifactId;
+      else if (row.kind === 'pmoc') positions.pmocId = row.document.artifactId;
       else positions.fieldId = row.document.artifactId;
     }
     const hasNextPage = rows.length > limit;
@@ -847,6 +870,8 @@ export class MobileFieldService {
            * nada dizendo qual era de qual mês.
            */
           description: `Manutenção de ${periodoDoCiclo(cycle.dueOn)} · ${cycle.plan.code}`,
+          pmocCycleNumber: cycle.sequenceNumber,
+          pmocEquipmentExecutionNumber: execution?.sequenceNumber,
           businessUnit: this.party(unit),
           customer: this.customer(customers.get(cycle.plan.customerId)),
           location:

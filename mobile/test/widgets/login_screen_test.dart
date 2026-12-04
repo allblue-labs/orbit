@@ -15,6 +15,7 @@ import 'package:orbit_operator/core/contracts/session_contracts.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/storage/token_storage.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
+import 'package:orbit_operator/features/authentication/application/biometric_login.dart';
 import 'package:orbit_operator/features/authentication/data/auth_repository.dart';
 import 'package:orbit_operator/features/authentication/presentation/login_screen.dart';
 import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
@@ -91,6 +92,39 @@ void main() {
     expect(launch.arguments, containsPair('useWebView', false));
     expect(launch.arguments, containsPair('useSafariVC', false));
   });
+
+  testWidgets(
+    'mantém a biometria à vista sem cadastro e orienta sobre a ativação',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(repository),
+            biometricEnabledProvider(
+              BiometricAudience.team,
+            ).overrideWith((ref) async => false),
+            biometricAvailableProvider.overrideWith((ref) async => true),
+          ],
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      final biometric = find.byKey(const Key('login.biometric'));
+      await tester.ensureVisible(biometric);
+      await tester.tap(biometric);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Entre com sua senha para ativar a biometria neste aparelho.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Conheça o Orbit'), findsOneWidget);
+      verifyNever(() => repository.loadProfile());
+    },
+  );
 
   testWidgets('valida e-mail e senha antes de chamar o backend', (
     tester,

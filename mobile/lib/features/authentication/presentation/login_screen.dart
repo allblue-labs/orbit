@@ -42,6 +42,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   bool _obscure = true;
   bool _submitting = false;
+  bool _usingBiometrics = false;
   bool _requiresMfa = false;
   String? _error;
   late LoginAudience _audience = _lembrado();
@@ -81,17 +82,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// Entra com a biometria guardada para o público escolhido.
   Future<void> _entrarComBiometria() async {
+    FocusScope.of(context).unfocus();
     setState(() {
       _submitting = true;
+      _usingBiometrics = true;
       _error = null;
     });
     try {
-      await ref.read(biometricLoginProvider).signIn(_biometricAudience);
+      final audience = _biometricAudience;
+      final enabled = await ref.refresh(
+        biometricEnabledProvider(audience).future,
+      );
+      if (!mounted) return;
+      if (!enabled) {
+        final supported = await ref.refresh(biometricAvailableProvider.future);
+        if (!mounted) return;
+        final message = supported
+            ? 'Entre com sua senha para ativar a biometria neste aparelho.'
+            : 'A biometria está indisponível. Entre com sua senha.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      await ref.read(biometricLoginProvider).signIn(audience);
       // Cancelou: fica onde está. Entrou: a navegação reage à sessão.
     } on OrbitException catch (error) {
       if (mounted) setState(() => _error = error.publicMessage);
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _usingBiometrics = false;
+        });
+      }
     }
   }
 
@@ -244,8 +268,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const OrbitWordmark(symbolSize: 84),
-                      const SizedBox(height: OrbitSpacing.xl),
+                      const OrbitWordmark(symbolSize: 64),
+                      const SizedBox(height: OrbitSpacing.lg),
                       const Text(
                         'Entrar',
                         textAlign: TextAlign.center,
@@ -371,7 +395,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       FilledButton(
                         key: const Key('login.submit'),
                         onPressed: _submitting ? null : _submit,
-                        child: _submitting
+                        child: _submitting && !_usingBiometrics
                             ? const SizedBox(
                                 width: 22,
                                 height: 22,
@@ -382,38 +406,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               )
                             : const Text('Entrar'),
                       ),
-                      if (ref
-                                  .watch(
-                                    biometricEnabledProvider(
-                                      _biometricAudience,
-                                    ),
-                                  )
-                                  .valueOrNull ==
-                              true &&
-                          ref.watch(biometricAvailableProvider).valueOrNull ==
-                              true) ...[
-                        const SizedBox(height: OrbitSpacing.sm),
-                        OutlinedButton.icon(
-                          key: const Key('login.biometric'),
-                          onPressed: _submitting ? null : _entrarComBiometria,
-                          icon: const Icon(Icons.fingerprint_rounded),
-                          label: const Text('Entrar com biometria'),
-                        ),
-                      ],
                       const SizedBox(height: OrbitSpacing.sm),
-
-                      /// Recuperação por e-mail.
-                      ///
-                      /// Existe aqui porque é onde a pessoa descobre que não
-                      /// lembra a senha. Quem não usa e-mail no trabalho — boa
-                      /// parte de uma equipe de campo — pede ao dono da
-                      /// organização, que gera um link e repassa por mensagem.
+                      OutlinedButton.icon(
+                        key: const Key('login.biometric'),
+                        onPressed: _submitting ? null : _entrarComBiometria,
+                        icon: _usingBiometrics
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.fingerprint_rounded),
+                        label: Text(
+                          _usingBiometrics
+                              ? 'Verificando biometria…'
+                              : 'Entrar com biometria',
+                        ),
+                      ),
                       TextButton(
                         key: const Key('login.forgot'),
                         onPressed: _submitting ? null : _pedirRecuperacao,
                         child: const Text('Esqueci minha senha'),
                       ),
-                      const SizedBox(height: OrbitSpacing.sm),
+                      const SizedBox(height: OrbitSpacing.md),
+                      const Divider(),
+                      TextButton.icon(
+                        onPressed: _openOrbitWebsite,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        iconAlignment: IconAlignment.end,
+                        label: const Text('Conheça o Orbit'),
+                      ),
+                      const SizedBox(height: OrbitSpacing.xs),
                       const Text(
                         'Ao entrar, você concorda com os Termos de Uso e a '
                         'Política de Privacidade do Orbit.',
@@ -424,13 +448,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       const LegalLinks(),
-                      const SizedBox(height: OrbitSpacing.sm),
-                      TextButton.icon(
-                        onPressed: _openOrbitWebsite,
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        iconAlignment: IconAlignment.end,
-                        label: const Text('Conheça o Orbit'),
-                      ),
                     ],
                   ),
                 ),
