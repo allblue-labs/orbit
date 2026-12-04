@@ -2,8 +2,17 @@
 
 Os apps das lojas usam **produção**: API `https://portal-orbit.com.br/api/v1`,
 push em produção e etiquetas de QR de `portal-orbit.com.br`. O staging
-(`orbit.allblue-labs.com`) fica só para instalação local (`make run-staging`
-com `config/staging.json`).
+(`orbit.allblue-labs.com`) fica só para instalação local.
+
+## App de staging no iPhone (ao lado do app da loja)
+
+`make install-staging-ios` (com o iPhone conectado por cabo e
+`config/staging.json`) instala o **Orbit Staging**
+(`com.allbluelabs.orbit.staging`, API de staging), que convive com o **Orbit**
+da loja no mesmo aparelho. Sem
+`~/allblue-releases/mobile/staging/GoogleService-Info.plist` (app iOS
+`com.allbluelabs.orbit.staging` cadastrado no Firebase), ele instala sem push.
+O build de loja apaga a variante local e sempre usa `com.allbluelabs.orbit`.
 
 | Plataforma | Identificador | Artefato |
 |---|---|---|

@@ -13,3 +13,10 @@ ORBIT_APNS_ENVIRONMENT = development
 // A associação de domínio exige um perfil Apple compatível.
 ORBIT_SIGNING_ENTITLEMENTS = $(ORBIT_PUSH_ENTITLEMENTS)
 #include? "AppLinks.local.xcconfig"
+
+// Identidade do app. Padrão: o app das lojas. tool/install-staging-ios.sh gera
+// Variant.local.xcconfig para o "Orbit Staging" (outro identificador), que
+// convive com o app oficial no mesmo iPhone. O build de loja apaga esse arquivo.
+ORBIT_BUNDLE_IDENTIFIER = com.allbluelabs.orbit
+ORBIT_DISPLAY_NAME = Orbit
+#include? "Variant.local.xcconfig"
