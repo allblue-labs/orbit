@@ -3,6 +3,32 @@ library;
 
 typedef PmocJson = Map<String, dynamic>;
 
+String? pmocLocationLabel(Object? value) {
+  if (value is String) return value.trim().isEmpty ? null : value.trim();
+  if (value is! PmocJson) return null;
+  final address = value['address'];
+  if (address is String && address.trim().isNotEmpty) return address.trim();
+  final fields = address is PmocJson ? {...value, ...address} : value;
+  String text(String key) => switch (fields[key]) {
+    final String text => text.trim(),
+    final num number => number.toString(),
+    _ => '',
+  };
+  final state = text('stateCode').isEmpty ? text('state') : text('stateCode');
+  final lines = [
+    text('label'),
+    [
+      text('street'),
+      text('number'),
+    ].where((part) => part.isNotEmpty).join(', '),
+    text('complement'),
+    text('district'),
+    [text('city'), state].where((part) => part.isNotEmpty).join(' / '),
+    text('postalCode'),
+  ].where((part) => part.isNotEmpty).join(' · ');
+  return lines.isEmpty ? null : lines;
+}
+
 abstract final class PmocEquipmentExecutionStatus {
   static const inProgress = 'IN_PROGRESS';
   static const completed = 'COMPLETED';
@@ -154,7 +180,7 @@ class PmocExecutionPreparationContract {
         cycle: json['cycle'] as PmocJson? ?? const {},
         equipment: json['equipment'] as PmocJson? ?? const {},
         customer: json['customer'] as PmocJson? ?? const {},
-        serviceLocation: json['serviceLocation'] as String?,
+        serviceLocation: pmocLocationLabel(json['serviceLocation']),
         technicalResponsible: json['technicalResponsible'] as PmocJson?,
         procedure: json['procedure'],
         procedureGroups: (json['procedureGroups'] as List<dynamic>? ?? const [])

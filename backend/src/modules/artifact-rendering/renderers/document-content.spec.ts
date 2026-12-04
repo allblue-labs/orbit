@@ -28,6 +28,16 @@ function input(type = 'PMOC'): RenderInput {
     performedAt: '2026-10-27T21:55:00.606Z',
     executionNotes: 'Filtro limpo e equipamento testado.',
     customer: { id: 'private-customer-id', name: 'Cliente do PMOC' },
+    serviceLocation: {
+      id: 'private-address-id',
+      label: 'Unidade Norte',
+      street: 'Rua das Acácias',
+      number: '150',
+      city: 'Recife',
+      stateCode: 'PE',
+    },
+    scope: { description: 'Manutenção do sistema de climatização do térreo.' },
+    serviceTypes: ['Higienização de serpentinas', 'Troca de filtros'],
     equipment,
     procedureAnswers: { '0:0': true, '0:1': false },
     fieldTechnician: { id: 'private-user-id', displayName: 'Técnico de campo' },
@@ -197,6 +207,9 @@ describe('generated PMOC context is presented as a maintenance report', () => {
         '27/10/2026',
         '18:55',
         'Filtro limpo',
+        'Rua das Acácias, 150',
+        'Manutenção do sistema de climatização do térreo.',
+        'Higienização de serpentinas, Troca de filtros',
         'Limpar filtro',
         'Verificar dreno',
         'Realizado',
@@ -205,10 +218,41 @@ describe('generated PMOC context is presented as a maintenance report', () => {
         '12345',
       ])
         expect(text).toContain(expected);
+      expect(text).toMatch(/Local do atendimento/i);
+      expect(text).toMatch(/Escopo/i);
+      expect(text).toMatch(/Tipos de serviço/i);
       expect(text).not.toMatch(
         /private-|SOURCETYPE|SOURCEENTITYID|PMOC_EQUIPMENT_EXECUTION|procedureAnswers|PROCEDUREANSWERS|\{"|\[object Object\]/,
       );
       expect(text).not.toContain('2026-10-27T21:55');
+    },
+  );
+  it.each(renderers)(
+    '$id recovers PMOC details present only in snapshot metadata',
+    async (renderer) => {
+      const source = input();
+      const generated = source.sections[0]!;
+      const text = await textOf(renderer, {
+        ...source,
+        metadata: {
+          ...source.metadata,
+          serviceLocation: { address: 'Torre B, sala técnica 12' },
+        },
+        sections: [
+          {
+            ...generated,
+            fields: generated.fields
+              .filter((field) => field.id !== 'serviceTypes')
+              .map((field) =>
+                field.id === 'serviceLocation'
+                  ? { ...field, value: null }
+                  : field,
+              ),
+          },
+        ],
+      });
+      expect(text).toContain('Torre B, sala técnica 12');
+      expect(text).toContain('Higienização de serpentinas, Troca de filtros');
     },
   );
   it.each(renderers)(

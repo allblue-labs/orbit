@@ -6,6 +6,7 @@ import 'owner_controls.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
+import '../../../core/contracts/pmoc_contracts.dart';
 import '../../pmoc/presentation/pmoc_entry.dart';
 
 OwnerRecords ownerPmoc(OwnerTools tools) => OwnerRecords(
@@ -47,6 +48,26 @@ Future<bool> _pmocForm(
   final frequency = ownerRow(row['frequency']);
   final config = ownerRow(row['configuration']);
   final location = ownerRow(config['serviceLocation']);
+  final locationLabel = pmocLocationLabel(config['serviceLocation']);
+  final initialAddress = locationLabel == null
+      ? rowOrNull(location)
+      : {...location, 'label': locationLabel};
+  final rawScope = config['scope'];
+  final scopeDetails = Map.of(ownerRow(rawScope))..remove('description');
+  final initialScope =
+      present(
+        rawScope is String
+            ? rawScope
+            : ownerString(ownerRow(rawScope), 'description'),
+      ) ??
+      '';
+  final serviceTypes = config['serviceTypes'];
+  final initialTypes = serviceTypes is String
+      ? serviceTypes.trim()
+      : ownerValues(serviceTypes)
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .join('\n');
   final editableSchedule = current == null || row['status'] == 'DRAFT';
   final customerId = ownerId(customer ?? ownerRow(row['customer']));
   return ownerForm(
@@ -99,9 +120,23 @@ Future<bool> _pmocForm(
       ),
       OwnerFormField(
         'address',
-        'Endereço de atendimento',
-        initial: rowOrNull(location),
+        'Local do atendimento',
+        initial: initialAddress,
         pick: (search) => tools.addresses(customerId, search),
+      ),
+      OwnerFormField(
+        'scope',
+        'Escopo',
+        initial: initialScope,
+        lines: 3,
+        maxLength: 4000,
+      ),
+      OwnerFormField(
+        'serviceTypes',
+        'Tipos de serviço (um por linha)',
+        initial: initialTypes,
+        lines: 3,
+        maxLength: 2000,
       ),
       if (editableSchedule) ...[
         OwnerFormField(
@@ -150,6 +185,8 @@ Future<bool> _pmocForm(
     ],
     save: (values, _) {
       final address = _serviceLocation(values['address']);
+      final scope = ownerString(values, 'scope')?.trim() ?? '';
+      final serviceTypes = ownerString(values, 'serviceTypes')?.trim() ?? '';
       final frequencyAmount = int.tryParse(
         ownerString(values, 'frequencyAmount') ?? '',
       );
@@ -173,7 +210,21 @@ Future<bool> _pmocForm(
         'technicalResponsibleUserId': pickId(values['responsible']),
         if (pickId(values['technician']) case final id?) 'technicianUserId': id,
         'unitIds': pickIds(values['units']),
-        if (address.isNotEmpty) 'serviceLocation': address,
+        if (!identical(values['address'], initialAddress) &&
+            (current != null || address.isNotEmpty))
+          'serviceLocation': address,
+        if (scope != initialScope)
+          'scope': {
+            ...scopeDetails,
+            if (scope.isNotEmpty) 'description': scope,
+          },
+        if (serviceTypes != initialTypes)
+          'serviceTypes': serviceTypes
+              .split(RegExp(r'\r?\n'))
+              .map((value) => value.trim())
+              .where((value) => value.isNotEmpty)
+              .toSet()
+              .toList(),
         if (editableSchedule) ...{
           'startsOn': startsOn,
           if (endsOn != null) 'endsOn': endsOn,

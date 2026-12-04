@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/core/contracts/pmoc_contracts.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/features/pmoc/application/pmoc_attendance_controller.dart';
@@ -234,6 +235,16 @@ PmocRepository buildRepository(Backend backend) {
 }
 
 void main() {
+  test('lê o local do atendimento informado no plano de PMOC', () {
+    final web = PmocExecutionPreparationContract.fromJson({
+      'serviceLocation': {'address': 'Unidade Norte, sala 12'},
+    });
+    final mobile = PmocExecutionPreparationContract.fromJson({
+      'serviceLocation': {'street': 'Rua das Acácias', 'number': '150'},
+    });
+    expect(web.serviceLocation, 'Unidade Norte, sala 12');
+    expect(mobile.serviceLocation, 'Rua das Acácias, 150');
+  });
   group('abrir a tela', () {
     test('lê a preparação e não abre nada', () async {
       final backend = Backend();

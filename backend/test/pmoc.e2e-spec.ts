@@ -251,6 +251,49 @@ describe('PMOC (e2e)', () => {
     return (response.body as Envelope<Plan>).data;
   }
 
+  async function ensureOwnerSignature() {
+    if (
+      !(await prisma.userSignature.findFirst({
+        where: {
+          organizationId,
+          userId: ownerUserId,
+          active: true,
+          revokedAt: null,
+        },
+      }))
+    ) {
+      const signature = await prisma.storageFile.create({
+        data: {
+          organizationId,
+          businessUnitId: unitA,
+          provider: 'LOCAL',
+          bucket: 'e2e',
+          objectKey: `signatures/${ownerUserId}/${digits(8)}.png`,
+          fileName: 'owner.png',
+          mimeType: 'image/png',
+          sizeBytes: MB05_PNG.length,
+          sha256: 'a'.repeat(64),
+          status: 'AVAILABLE',
+          createdById: ownerUserId,
+        },
+      });
+      await storage.put({
+        bucket: signature.bucket,
+        objectKey: signature.objectKey,
+        body: MB05_PNG,
+        mimeType: 'image/png',
+      });
+      await prisma.userSignature.create({
+        data: {
+          organizationId,
+          userId: ownerUserId,
+          storageObjectId: signature.id,
+          sha256: 'a'.repeat(64),
+        },
+      });
+    }
+  }
+
   async function detail(id: string, tok = token): Promise<Plan> {
     const response = await auth(
       http().get(`/api/v1/pmoc/plans/${id}`),
@@ -542,46 +585,7 @@ describe('PMOC (e2e)', () => {
       },
       update: { active: true, revokedAt: null },
     });
-    if (
-      !(await prisma.userSignature.findFirst({
-        where: {
-          organizationId,
-          userId: ownerUserId,
-          active: true,
-          revokedAt: null,
-        },
-      }))
-    ) {
-      const signature = await prisma.storageFile.create({
-        data: {
-          organizationId,
-          businessUnitId: unitA,
-          provider: 'LOCAL',
-          bucket: 'e2e',
-          objectKey: `signatures/${ownerUserId}/${digits(8)}.png`,
-          fileName: 'owner.png',
-          mimeType: 'image/png',
-          sizeBytes: MB05_PNG.length,
-          sha256: 'a'.repeat(64),
-          status: 'AVAILABLE',
-          createdById: ownerUserId,
-        },
-      });
-      await storage.put({
-        bucket: signature.bucket,
-        objectKey: signature.objectKey,
-        body: MB05_PNG,
-        mimeType: 'image/png',
-      });
-      await prisma.userSignature.create({
-        data: {
-          organizationId,
-          userId: ownerUserId,
-          storageObjectId: signature.id,
-          sha256: 'a'.repeat(64),
-        },
-      });
-    }
+    await ensureOwnerSignature();
     const plan = await createPlan({
       startsOn: inDays(0),
       technicianUserId: ownerUserId,
@@ -1756,6 +1760,7 @@ describe('PMOC (e2e)', () => {
   }, 600_000);
 
   it('PR-29 · prova configuração pura, snapshots, concorrência, evidências e rollover por equipamento', async () => {
+    await ensureOwnerSignature();
     const professional = async (
       label: string,
       roles: { field: boolean; technical: boolean; assistant?: boolean },
@@ -1858,8 +1863,10 @@ describe('PMOC (e2e)', () => {
     const plan = await createPlan({
       technicalResponsibleUserId: carlos,
       serviceLocation: { address: 'Sala técnica', sector: 'Administrativo' },
-      scope: { systems: ['HVAC'] },
-      serviceTypes: ['PREVENTIVE'],
+      scope: {
+        description: 'Inspeção dos equipamentos do setor administrativo.',
+      },
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
       procedure: {
         units: [
           { id: 'A', items: ['item 1', 'item 2'] },
@@ -1947,7 +1954,7 @@ describe('PMOC (e2e)', () => {
     ).data;
     expect(preparation).toMatchObject({
       cycle: { sequenceNumber: 1 },
-      serviceTypes: ['PREVENTIVE'],
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
       eligibility: { ready: true },
       allowedActions: ['START'],
     });
@@ -2315,6 +2322,11 @@ describe('PMOC (e2e)', () => {
       sourceType: 'PMOC_EQUIPMENT_EXECUTION',
       sourceEntityId: firstExecutionId,
       equipment: { id: assetA },
+      serviceLocation: { address: 'Sala técnica' },
+      scope: {
+        description: 'Inspeção dos equipamentos do setor administrativo.',
+      },
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
     });
     expect(rendered.signatures).toHaveLength(2);
     expect(rendered.signatures).toEqual(
@@ -2342,6 +2354,11 @@ describe('PMOC (e2e)', () => {
       })
     ).toString('utf8');
     expect(html).toContain('Split 12.000 BTU');
+    expect(html).toContain('Sala técnica');
+    expect(html).toContain(
+      'Inspeção dos equipamentos do setor administrativo.',
+    );
+    expect(html).toContain('Manutenção preventiva, Limpeza de filtros');
     expect(html).toContain('Carlos PMOC V2');
     expect(html).toContain('CREA-PE-');
     expect(html).toContain('round-4-');
@@ -2544,6 +2561,7 @@ describe('PMOC (e2e)', () => {
   }, 300_000);
 
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
+    await ensureOwnerSignature();
     const makeProfessional = async (
       label: string,
       roles: { field: boolean; technical: boolean },

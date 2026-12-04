@@ -15,6 +15,43 @@ const name = (value: unknown) => {
   const row = record(value);
   return row.displayName ?? row.name ?? value;
 };
+
+const pmocReportDetails = ['serviceLocation', 'scope', 'serviceTypes'] as const;
+type PmocReportDetail = (typeof pmocReportDetails)[number];
+
+function pmocDetailText(
+  key: PmocReportDetail,
+  value: unknown,
+): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  const text = (item: unknown) => (typeof item === 'string' ? item.trim() : '');
+  if (key === 'serviceTypes') {
+    return Array.isArray(value)
+      ? value.map(text).filter(Boolean).join(', ') || undefined
+      : undefined;
+  }
+  const row = record(value);
+  if (key === 'serviceLocation') {
+    const description = text(row.address) || text(row.formattedAddress);
+    if (description) return description;
+    const address = { ...row, ...record(row.address) };
+    const lines = [
+      text(address.label),
+      [text(address.street), text(address.number)].filter(Boolean).join(', '),
+      text(address.complement),
+      text(address.district),
+      [text(address.city), text(address.stateCode) || text(address.state)]
+        .filter(Boolean)
+        .join(' / '),
+      text(address.postalCode),
+    ].filter(Boolean);
+    if (lines.length) return lines.join(' · ');
+  }
+  if (Object.keys(row).length === 1 && text(row.description))
+    return text(row.description);
+  const formatted = documentValue(value).trim();
+  return formatted && formatted !== '—' ? formatted : undefined;
+}
 function civilDate(value: unknown): unknown {
   if (typeof value !== 'string') return value;
   return value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
@@ -121,6 +158,9 @@ export function documentContent(input: RenderInput): RenderInput {
         .map((field) => [field.id, field.value]),
     ),
   };
+  const details = new Map<string, string | undefined>(
+    pmocReportDetails.map((id) => [id, pmocDetailText(id, input.metadata[id])]),
+  );
   const technical = record(context.technicalResponsible);
   const omit = new Set([
     'procedure',
@@ -140,6 +180,12 @@ export function documentContent(input: RenderInput): RenderInput {
     .map((field) => {
       let value = field.value === undefined ? context[field.id] : field.value;
       switch (field.id) {
+        case 'serviceLocation':
+        case 'scope':
+        case 'serviceTypes':
+          value =
+            pmocDetailText(field.id, field.value) ?? details.get(field.id);
+          break;
         case 'plan': {
           if (!value || typeof value !== 'object') break;
           const row = record(value);
@@ -192,7 +238,25 @@ export function documentContent(input: RenderInput): RenderInput {
           break;
       }
       return { ...field, label: documentLabel(field.id), value };
+    })
+    .filter((field) => !details.has(field.id) || field.value !== undefined);
+  for (const id of pmocReportDetails) {
+    const value = details.get(id);
+    if (
+      value === undefined ||
+      generated.fields.some((field) => field.id === id)
+    )
+      continue;
+    fields.push({
+      id,
+      label: documentLabel(id),
+      order: Math.max(0, ...fields.map((field) => field.order)) + 1,
+      type: 'TEXT',
+      required: false,
+      hidden: false,
+      value,
     });
+  }
   const sections: RenderSectionInput[] = input.sections.map((section) =>
     section === generated ? { ...section, fields } : section,
   );
