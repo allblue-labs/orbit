@@ -424,19 +424,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               : 'Entrar com biometria',
                         ),
                       ),
-                      TextButton(
-                        key: const Key('login.forgot'),
-                        onPressed: _submitting ? null : _pedirRecuperacao,
-                        child: const Text('Esqueci minha senha'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextButton(
+                              key: const Key('login.forgot'),
+                              onPressed: _submitting ? null : _pedirRecuperacao,
+                              style: TextButton.styleFrom(
+                                alignment: AlignmentDirectional.centerStart,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: OrbitSpacing.xs,
+                                ),
+                              ),
+                              child: const Text('Esqueci minha senha'),
+                            ),
+                          ),
+                          const SizedBox(width: OrbitSpacing.sm),
+                          Expanded(
+                            child: TextButton.icon(
+                              onPressed: _openOrbitWebsite,
+                              style: TextButton.styleFrom(
+                                alignment: AlignmentDirectional.centerEnd,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: OrbitSpacing.xs,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.open_in_new_rounded,
+                                size: 18,
+                              ),
+                              iconAlignment: IconAlignment.end,
+                              label: const Text(
+                                'Conheça o Orbit',
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: OrbitSpacing.md),
                       const Divider(),
-                      TextButton.icon(
-                        onPressed: _openOrbitWebsite,
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        iconAlignment: IconAlignment.end,
-                        label: const Text('Conheça o Orbit'),
-                      ),
                       const SizedBox(height: OrbitSpacing.xs),
                       const Text(
                         'Ao entrar, você concorda com os Termos de Uso e a '

@@ -65,6 +65,43 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
   });
 
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 1.6)]) {
+    testWidgets(
+      'alinha os links de acesso em ${width.toInt()} px com escala $scale',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 720));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repository)],
+            child: MaterialApp(
+              theme: OrbitTheme.light(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        final password = find.text('Esqueci minha senha');
+        final website = find.text('Conheça o Orbit');
+        await tester.ensureVisible(password);
+        await tester.pumpAndSettle();
+
+        final passwordBounds = tester.getRect(password);
+        final websiteBounds = tester.getRect(website);
+        expect(passwordBounds.right, lessThan(websiteBounds.left));
+        expect(passwordBounds.center.dy, closeTo(websiteBounds.center.dy, 1));
+        expect(password.hitTestable(), findsOneWidget);
+        expect(website.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('Conheça o Orbit abre o endereço oficial no navegador', (
     tester,
   ) async {
