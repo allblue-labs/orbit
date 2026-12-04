@@ -73,24 +73,31 @@ ORBIT_APNS_ENVIRONMENT = production
 XC
     # Exportações anteriores (ex.: outro nome de app) ficariam ao lado do IPA novo.
     rm -rf build/ios/ipa build/ios/archive
-    flutter build ipa --release --obfuscate \
+    # geolocator_apple via SwiftPM: compile apenas a autorização durante o uso.
+    BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ipa --release --obfuscate \
         --split-debug-info="$saida/simbolos/ios" --dart-define-from-file="$config" \
         --export-method app-store
     ipas=(build/ios/ipa/*.ipa)
     [[ ${#ipas[@]} -eq 1 && -f ${ipas[0]} ]] || { echo "Esperado um único IPA em build/ios/ipa; encontrado: ${#ipas[@]}." >&2; exit 1; }
-    cp "${ipas[0]}" "$saida/Orbit-$versao.ipa"
-    ditto -c -k --keepParent build/ios/archive/Runner.xcarchive "$saida/Runner-$versao.xcarchive.zip"
     # Confere o app DENTRO do IPA: o archive é assinado para desenvolvimento e
     # a exportação para a App Store assina de novo com distribuição/produção.
     ipa_tmp=$(mktemp -d)
-    unzip -q "$saida/Orbit-$versao.ipa" -d "$ipa_tmp"
+    unzip -q "${ipas[0]}" -d "$ipa_tmp"
     app=$(ls -d "$ipa_tmp"/Payload/*.app)
+    executable=$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")
+    if LC_ALL=C grep -aqF requestAlwaysAuthorization "$app/$executable"; then
+        rm -rf "$ipa_tmp"
+        echo "O binário iOS ainda contém a solicitação de localização Sempre." >&2
+        exit 1
+    fi
     ent=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
     aps=$(plutil -extract aps-environment raw -o - - <<<"$ent" 2>/dev/null || true)
     tarefa=$(plutil -extract get-task-allow raw -o - - <<<"$ent" 2>/dev/null || true)
     rm -rf "$ipa_tmp"
     [[ $aps == production ]] || { echo "IPA com aps-environment=$aps; esperado production." >&2; exit 1; }
     [[ $tarefa == false ]] || { echo "IPA com get-task-allow=$tarefa; esperado false (distribuição)." >&2; exit 1; }
+    cp "${ipas[0]}" "$saida/Orbit-$versao.ipa"
+    ditto -c -k --keepParent build/ios/archive/Runner.xcarchive "$saida/Runner-$versao.xcarchive.zip"
     echo "    IPA assinado para distribuição, push em produção."
 fi
 
