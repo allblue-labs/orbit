@@ -90,6 +90,22 @@ class _PmocDocumentSectionState extends ConsumerState<PmocDocumentSection> {
       if (!mounted || id != widget.artifactExecutionId) return;
       setState(() => _download = state);
     }
+
+    /// O download fica numa pasta interna do app, invisível no app Arquivos:
+    /// o relatório só está "salvo" depois que a pessoa escolhe o lugar.
+    final path = _download.path;
+    if (_download.phase != DownloadPhase.availableLocally || path == null) {
+      return;
+    }
+    final entrega = await ref
+        .read(documentDeliveryProvider)
+        .saveAs(path: path, fileName: widget.fileName);
+    await ref.read(documentFileStoreProvider).delete(path);
+    if (!mounted || id != widget.artifactExecutionId) return;
+    setState(
+      () =>
+          _download = DownloadState(phase: entrega.phase, error: entrega.error),
+    );
   }
 
   Future<void> _compartilhar(PmocDocumentRevisionContract revisao) async {
@@ -212,8 +228,12 @@ class _PmocDocumentSectionState extends ConsumerState<PmocDocumentSection> {
                   _download.isBusy ? 'Baixando…' : 'Baixar relatório',
                 ),
               ),
-              if (_download.phase == DownloadPhase.availableLocally)
-                const Text('Relatório baixado neste aparelho.'),
+              if (_download.phase == DownloadPhase.saved)
+                const Text('Relatório salvo no local escolhido.'),
+              if (_download.phase == DownloadPhase.saveCancelled)
+                const Text(
+                  'Nenhum local escolhido: o relatório não foi salvo.',
+                ),
               if (_download.phase == DownloadPhase.error)
                 SectionError(
                   error: _download.error!,

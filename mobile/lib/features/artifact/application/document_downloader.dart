@@ -25,6 +25,15 @@ enum DownloadPhase {
   downloading,
   verifying,
   availableLocally,
+
+  /// A pessoa escolheu onde salvar e o arquivo foi gravado lá.
+  saved,
+
+  /// A pessoa fechou o "Salvar como" sem escolher lugar: nada foi salvo.
+  saveCancelled,
+
+  /// O PDF foi aberto no visualizador do sistema.
+  opened,
   error,
 }
 

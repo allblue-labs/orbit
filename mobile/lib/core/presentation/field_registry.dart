@@ -538,7 +538,7 @@ const documentStatusLabels = <String, FieldLabel>{
   'ready': FieldLabel(
     'Relatório emitido',
     description:
-        'Pode ser compartilhado com o cliente ou baixado neste aparelho.',
+        'Pode ser compartilhado com o cliente ou salvo onde você escolher.',
   ),
   'failed': FieldLabel(
     'Não foi possível emitir o documento',
@@ -596,7 +596,10 @@ const documentDownloadLabels = <String, String>{
   'requestingUrl': 'Preparando o acesso…',
   'downloading': 'Baixando o documento…',
   'verifying': 'Conferindo o arquivo…',
-  'availableLocally': 'Documento salvo neste aparelho',
+  'availableLocally': 'Documento pronto',
+  'saved': 'Documento salvo no local escolhido',
+  'saveCancelled': 'Nenhum local escolhido: o documento não foi salvo',
+  'opened': 'Documento aberto no visualizador',
   'error': 'Não foi possível baixar o documento',
 };
 
