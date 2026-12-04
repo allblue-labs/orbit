@@ -51,6 +51,32 @@ spec:
             runAsGroup: 1001
             fsGroup: 1001
             seccompProfile: {type: RuntimeDefault}
+          # A política de rede do k3s leva alguns segundos para liberar um pod
+          # recém-criado; sem esta espera a conexão com o banco é recusada
+          # (o mesmo caso do Job de migração).
+          initContainers:
+            - name: espera-banco
+              image: orbit-backup
+              command:
+                - node
+                - -e
+                - |
+                  const net = require("node:net");
+                  const fim = Date.now() + 120000;
+                  (function tenta() {
+                    const s = net.connect(5432, "orbit-db-rw");
+                    s.setTimeout(3000);
+                    s.on("connect", () => { s.end(); process.exit(0); });
+                    const falha = () => { s.destroy(); if (Date.now() > fim) process.exit(1); setTimeout(tenta, 2000); };
+                    s.on("error", falha); s.on("timeout", falha);
+                  })();
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 64Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
           containers:
             - name: backup
               image: orbit-backup
