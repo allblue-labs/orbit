@@ -4,19 +4,9 @@ import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function Spinner({
-  className,
-  label,
-}: {
-  className?: string;
-  label?: string;
-}) {
+export function Spinner({ className, label }: { className?: string; label?: string }) {
   return (
-    <span
-      role="status"
-      aria-live="polite"
-      className="inline-flex items-center gap-2"
-    >
+    <span role="status" aria-live="polite" className="inline-flex items-center gap-2">
       <Loader2 className={cn("size-4 animate-spin text-primary", className)} />
       <span className={label ? "text-sm text-muted-foreground" : "sr-only"}>
         {label ?? "Carregando"}
@@ -25,11 +15,7 @@ export function Spinner({
   );
 }
 
-export function LoadingState({
-  label = "Carregando dados…",
-}: {
-  label?: string;
-}) {
+export function LoadingState({ label = "Carregando dados…" }: { label?: string }) {
   return (
     <div className="glass flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl">
       <Spinner className="size-6" />
@@ -66,9 +52,7 @@ export function EmptyState({
       <div className="space-y-1">
         <p className="font-display text-base font-semibold">{title}</p>
         {description ? (
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-            {description}
-          </p>
+          <p className="mx-auto max-w-sm text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {action}
