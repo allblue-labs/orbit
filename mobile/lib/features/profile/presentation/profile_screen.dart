@@ -37,6 +37,7 @@ import '../../signature/application/signature_providers.dart';
 import '../../sync/application/sync_controller.dart';
 import '../../sync/application/sync_providers.dart';
 import 'edit_profile_sheet.dart';
+import 'feedback_sheet.dart';
 import 'my_avatar.dart';
 import 'unit_sheet.dart';
 
@@ -150,6 +151,13 @@ class ProfileScreen extends ConsumerWidget {
                 description: 'O que o Orbit me mandou',
                 trailing: _ContadorDeAvisos(),
                 onTap: () => context.push(OrbitRoutes.notifications),
+              ),
+              OrbitSettingsRow(
+                key: const Key('profile.feedback'),
+                icon: Icons.forum_outlined,
+                label: 'Enviar feedback',
+                description: 'Problemas, sugestões e dúvidas para o Orbit',
+                onTap: () => showFeedbackSheet(context),
               ),
             ],
           ),
