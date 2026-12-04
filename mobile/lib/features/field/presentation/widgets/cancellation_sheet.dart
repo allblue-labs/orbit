@@ -79,6 +79,7 @@ class _SheetState extends ConsumerState<_CancellationSheet> {
   final _justificativa = TextEditingController();
   final _anexos = <_Anexo>[];
   bool _enviando = false;
+  bool _anexando = false;
   String? _problema;
 
   @override
@@ -95,60 +96,73 @@ class _SheetState extends ConsumerState<_CancellationSheet> {
   }
 
   bool get _podeEnviar =>
-      !_enviando && _justificativa.text.trim().length >= _minimoDaJustificativa;
+      !_enviando &&
+      !_anexando &&
+      _justificativa.text.trim().length >= _minimoDaJustificativa;
 
-  Future<void> _anexar(Future<CapturedFile?> Function() escolher) async {
-    if (_anexos.length >= _maximoDeFotos) return;
-    setState(() => _problema = null);
-
+  Future<void> _anexar(Future<CapturedSelection> Function() escolher) async {
+    final remaining = _maximoDeFotos - _anexos.length;
     final escopo = ref.read(commandScopeProvider);
-    if (escopo == null) return;
-
+    if (_anexando || _enviando || remaining <= 0 || escopo == null) return;
+    setState(() {
+      _anexando = true;
+      _problema = null;
+    });
     try {
-      final arquivo = await escolher();
-      if (arquivo == null || !mounted) return;
-
-      final conferencia = checkEvidenceFile(arquivo.bytes);
-      if (!conferencia.isValid) {
-        setState(
-          () =>
-              _problema = evidenceFileProblemLabels[conferencia.problem!.name],
-        );
-        return;
-      }
-
-      /// Persistir antes de qualquer rede: a partir daqui a foto sobrevive a
-      /// fechar o aplicativo, mesmo que o pedido nem chegue a ser enviado.
-      final media = await intakeEvidence(
-        files: ref.read(mediaQueueProvider).files,
-        bytes: arquivo.bytes,
-        filename: arquivo.filename,
-        mimeType: conferencia.mimeType!,
-        scope: escopo,
-        target: FieldEvidenceTargetRef(
-          type: FieldEvidenceTarget.operation,
-          id: widget.operationId,
-        ),
-        /* `DEFECT`: a categoria descreve o que a foto mostra, e o que ela mostra
-           é o que impediu o atendimento. */
-        category: EvidenceCategory.defect,
-        source: arquivo.origin == CaptureOrigin.camera
-            ? EvidenceSource.camera
-            : EvidenceSource.gallery,
-      );
-      await ref.read(mediaUploadControllerProvider.notifier).enqueue(media);
-
+      final selection = await escolher();
       if (!mounted) return;
-      setState(
-        () => _anexos.add((
-          localMediaId: media.localMediaId,
-          filename: arquivo.filename,
-        )),
-      );
+      final files = ref.read(mediaQueueProvider).files;
+      final controller = ref.read(mediaUploadControllerProvider.notifier);
+      var rejected = selection.failed;
+      for (final arquivo in selection.files.take(remaining)) {
+        if (!mounted) break;
+        final check = checkEvidenceFile(arquivo.bytes);
+        if (!check.isValid) {
+          rejected++;
+          continue;
+        }
+        try {
+          final media = await intakeEvidence(
+            files: files,
+            bytes: arquivo.bytes,
+            filename: arquivo.filename,
+            mimeType: check.mimeType!,
+            scope: escopo,
+            target: FieldEvidenceTargetRef(
+              type: FieldEvidenceTarget.operation,
+              id: widget.operationId,
+            ),
+            category: EvidenceCategory.defect,
+            source: arquivo.origin == CaptureOrigin.camera
+                ? EvidenceSource.camera
+                : EvidenceSource.gallery,
+          );
+          await controller.enqueue(media);
+          if (mounted) {
+            setState(
+              () => _anexos.add((
+                localMediaId: media.localMediaId,
+                filename: arquivo.filename,
+              )),
+            );
+          }
+        } on Object {
+          rejected++;
+        }
+      }
+      if (mounted && rejected > 0) {
+        setState(
+          () => _problema = rejected == 1
+              ? 'Uma foto não pôde ser anexada.'
+              : '$rejected fotos não puderam ser anexadas.',
+        );
+      }
     } on CaptureException catch (error) {
       if (mounted) {
         setState(() => _problema = captureProblemLabels[error.problem.name]);
       }
+    } finally {
+      if (mounted) setState(() => _anexando = false);
     }
   }
 
@@ -237,11 +251,18 @@ class _SheetState extends ConsumerState<_CancellationSheet> {
 
             _Anexos(
               anexos: _anexos,
-              habilitado: !_enviando && _anexos.length < _maximoDeFotos,
-              onFoto: () =>
-                  _anexar(ref.read(mediaCaptureSourceProvider).takePhoto),
-              onGaleria: () =>
-                  _anexar(ref.read(mediaCaptureSourceProvider).pickImage),
+              habilitado:
+                  !_enviando && !_anexando && _anexos.length < _maximoDeFotos,
+              onFoto: () => _anexar(
+                () => singleCapture(
+                  ref.read(mediaCaptureSourceProvider).takePhoto(),
+                ),
+              ),
+              onGaleria: () => _anexar(
+                () => ref
+                    .read(mediaCaptureSourceProvider)
+                    .pickImages(limit: _maximoDeFotos - _anexos.length),
+              ),
               onRemover: (indice) => setState(() => _anexos.removeAt(indice)),
             ),
 

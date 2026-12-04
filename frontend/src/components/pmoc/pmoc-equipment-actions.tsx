@@ -75,7 +75,9 @@ export function PmocEquipmentActions({
         {actions.includes("EDIT") ? (
           <Button size="sm" variant="ghost" onClick={() => choose("edit")}>
             <Pencil className="size-3.5" />
-            Editar execução
+            {row.status === "CANCELLED"
+              ? "Reabrir e reagendar"
+              : "Editar execução"}
           </Button>
         ) : null}
         {actions.includes("CANCEL") ? (
@@ -239,7 +241,9 @@ function EquipmentDialog({
                   ? "Cancelar execução do equipamento"
                   : action === "assign"
                     ? "Atribuir equipe ao equipamento"
-                    : "Editar execução do equipamento"}
+                    : row.status === "CANCELLED"
+                      ? "Reabrir e reagendar execução"
+                      : "Editar execução do equipamento"}
               </DialogTitle>
               <DialogDescription>
                 {row.equipment.name}.{" "}

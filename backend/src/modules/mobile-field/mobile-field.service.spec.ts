@@ -91,6 +91,23 @@ describe('MobileFieldService', () => {
     /* A asserção que dá nome ao teste: estar escalado não autoriza iniciar. */
     expect(queue.data[0]?.allowedActions).not.toContain('START');
     expect(queue.data[0]?.allowedActions).not.toContain('COMPLETE');
+
+    Object.assign(source.operations[0], {
+      status: 'CANCELLED',
+      cancellationRequests: [
+        {
+          id: 'old-request',
+          reason: 'Cliente não estará presente.',
+          requestedAt: new Date(),
+        },
+      ],
+    });
+    const cancelled = await service.workQueue(actor, {});
+    expect(cancelled.data[0]).toMatchObject({
+      operationalStatus: 'CANCELLED',
+      pendingCancellation: null,
+      unavailabilityReason: 'Este atendimento foi cancelado.',
+    });
   });
 
   it('reports a rendered document as available, and a failed one as failed', async () => {
@@ -712,7 +729,7 @@ describe('RVT demand visibility and execution', () => {
     } as never);
   }
   it('shows an unassigned demand to an auxiliary without execution actions', async () => {
-    const service = rvtScenario(false, 'another');
+    const service = rvtScenario(false, null);
     const result = await service.workQueue(
       { ...actor, permissions: ['rvt.read', 'rvt.execute'] },
       {},
@@ -727,12 +744,12 @@ describe('RVT demand visibility and execution', () => {
     );
     expect(result.data[0]!.allowedActions).toContain('EXECUTE_RVT');
   });
-  it('lets another technician view but does not execute someone else demand', async () => {
+  it('hides a visit assigned to another technician even with broad role permissions', async () => {
     const result = await rvtScenario(true, 'another').workQueue(
-      { ...actor, permissions: ['rvt.read', 'rvt.execute'] },
+      { ...actor, permissions: ['*'] },
       {},
     );
-    expect(result.data[0]!.allowedActions).toEqual(['VIEW']);
+    expect(result.data).toEqual([]);
   });
   it('allows an eligible technician to start an unassigned visit', async () => {
     const result = await rvtScenario(true, null).workQueue(
@@ -755,6 +772,8 @@ describe('PMOC assignment authorizes the field work item', () => {
     existingAssignee?: string,
     plannedAssignee?: string,
     cancelled = false,
+    cycleStatus = 'PENDING',
+    plannedAuxiliaries: string[] = [],
   ) {
     const source = emptySource();
     source.businessUnits.push({
@@ -765,7 +784,7 @@ describe('PMOC assignment authorizes the field work item', () => {
     source.pmocCycles.push({
       id: 'cycle',
       dueOn: new Date('2099-01-01'),
-      status: 'PENDING',
+      status: cycleStatus,
       updatedAt: new Date(),
       plan: {
         id: 'plan',
@@ -826,6 +845,7 @@ describe('PMOC assignment authorizes the field work item', () => {
               },
               scheduledFor: new Date('2099-02-03T13:00:00Z'),
               cancelledAt: cancelled ? new Date() : null,
+              auxiliaryTechnicianIds: plannedAuxiliaries,
             },
           ]
         : [],
@@ -862,13 +882,51 @@ describe('PMOC assignment authorizes the field work item', () => {
     expect(queue.data[0]?.scheduledFor).toBe('2099-02-03T13:00:00.000Z');
     expect(queue.data[0]?.navigationContext.executionId).toBeNull();
   });
-  it('a atribuição individual prevalece sobre a do plano e cancelados saem da fila', async () => {
+  it('mantém o cancelado visível para o técnico atribuído, com status e sem execução', async () => {
     expect(
       (await scenario(undefined, 'other').workQueue(actor, {})).data,
     ).toEqual([]);
-    expect(
-      (await scenario(undefined, actor.id, true).workQueue(actor, {})).data,
-    ).toEqual([]);
+    const cancelled = await scenario(undefined, actor.id, true).workQueue(
+      actor,
+      {},
+    );
+    expect(cancelled.data).toHaveLength(1);
+    expect(cancelled.data[0]).toMatchObject({
+      operationalStatus: 'CANCELLED',
+      dueState: 'UNSCHEDULED',
+      unavailabilityReason: 'Este atendimento foi cancelado.',
+      allowedActions: ['VIEW'],
+    });
+  });
+
+  it('equipamento não atendido em ciclo encerrado fica indisponível, sem parecer concluído', async () => {
+    const queue = await scenario(
+      undefined,
+      actor.id,
+      false,
+      'COMPLETED',
+    ).workQueue({ ...actor, isOrganizationOwner: true }, {});
+    expect(queue.data[0]).toMatchObject({
+      operationalStatus: 'UNAVAILABLE',
+      dueState: 'UNSCHEDULED',
+      unavailabilityReason: 'O ciclo de manutenção está encerrado.',
+      allowedActions: ['VIEW', 'SCAN_EQUIPMENT'],
+    });
+  });
+
+  it('o auxiliar escalado pode abrir o detalhe quando a notificação chega', async () => {
+    const queue = await scenario(undefined, 'other', false, 'PENDING', [
+      actor.id,
+    ]).workQueue({ ...actor, permissions: ['pmoc.read'] }, {});
+    expect(queue.data[0]?.allowedActions).toEqual(['VIEW']);
+  });
+
+  it('o proprietário retoma o equipamento atribuído a outro técnico', async () => {
+    const queue = await scenario('another-technician').workQueue(
+      { ...actor, isOrganizationOwner: true },
+      {},
+    );
+    expect(queue.data[0]?.allowedActions).toContain('RESUME');
   });
   it('filtra pela data individual antes de paginar a fila', async () => {
     const service = scenario(undefined, actor.id);

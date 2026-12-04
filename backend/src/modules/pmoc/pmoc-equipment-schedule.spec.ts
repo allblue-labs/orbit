@@ -146,6 +146,28 @@ describe('gerenciamento de execução PMOC por equipamento', () => {
       expect(tx.pmocEquipmentSchedule.upsert).not.toHaveBeenCalled();
     },
   );
+  it('permite ao proprietário reagendar o equipamento cancelado com ciclo ainda aberto', async () => {
+    const { repository, tx } = repositoryFixture();
+    tx.pmocEquipmentSchedule.findUnique.mockResolvedValue({
+      cancelledAt: stamp,
+      updatedAt: stamp,
+    });
+    const command = { ...input, expectedVersion: stamp.toISOString() };
+    await expect(
+      repository.manageEquipmentSchedule(command),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await repository.manageEquipmentSchedule({ ...command, canReopen: true });
+    expect(tx.pmocEquipmentSchedule.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          cancelledAt: null,
+          cancellationReason: null,
+          scheduledFor: stamp,
+        }),
+      }),
+    );
+    expect(tx.pmocEquipmentExecution.update).not.toHaveBeenCalled();
+  });
   it('recusa uma versão antiga, sem sobrescrever a atribuição atual', async () => {
     const { repository, tx } = repositoryFixture();
     tx.pmocEquipmentSchedule.findUnique.mockResolvedValue({ updatedAt: stamp });
@@ -295,31 +317,24 @@ describe('autoridade e liberação da atribuição PMOC', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(repository.manageEquipmentSchedule).not.toHaveBeenCalled();
   });
-  it.each([
-    [false, false, 1],
-    [true, false, 0],
-    [true, true, 1],
-  ])(
-    'atribui sem liberar indevidamente nem avisar antes da autorização (%s/%s)',
-    async (required, authorized, count) => {
-      const { service, repository, notifications } = serviceFixture(
-        Boolean(required),
-        Boolean(authorized),
-      );
-      await service.manageEquipmentSchedule(
-        'plan',
-        'cycle',
-        'asset',
-        actor,
-        update,
-      );
-      expect(repository.manageEquipmentSchedule).toHaveBeenCalledWith(
-        expect.objectContaining({
-          cycleId: 'cycle',
-          responsibleFieldTechnicianId: 'field',
-        }),
-      );
-      expect(notifications.materialize).toHaveBeenCalledTimes(Number(count));
-    },
-  );
+  it('persiste a atribuição explícita do proprietário no escopo do equipamento', async () => {
+    const { service, repository, notifications } = serviceFixture(true, false);
+    await service.manageEquipmentSchedule(
+      'plan',
+      'cycle',
+      'asset',
+      actor,
+      update,
+    );
+    expect(repository.manageEquipmentSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cycleId: 'cycle',
+        assetId: 'asset',
+        responsibleFieldTechnicianId: 'field',
+        explicitAssignment: true,
+        explicitAuxiliaries: true,
+      }),
+    );
+    expect(notifications.materialize).not.toHaveBeenCalled();
+  });
 });

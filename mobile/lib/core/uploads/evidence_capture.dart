@@ -40,7 +40,7 @@ class CapturedEvidence {
 /// Origem de evidências. Trocável — é o que permite testar a fila sem plugin.
 abstract interface class EvidenceSource {
   Future<CapturedEvidence?> takePhoto();
-  Future<CapturedEvidence?> pickPhoto();
+  Future<List<CapturedEvidence>> pickPhotos();
   Future<CapturedEvidence?> recordVideo();
   Future<CapturedEvidence?> pickDocument();
 }
@@ -68,14 +68,23 @@ class PlatformEvidenceSource implements EvidenceSource {
   );
 
   @override
-  Future<CapturedEvidence?> pickPhoto() => _fromXFile(
-    () => _picker.pickImage(
-      source: ImageSource.gallery,
+  Future<List<CapturedEvidence>> pickPhotos() async {
+    final files = await _picker.pickMultiImage(
       maxWidth: _imageMaxWidth,
       imageQuality: _imageQuality,
-    ),
-    fallbackMime: 'image/jpeg',
-  );
+      limit: 20,
+      requestFullMetadata: false,
+    );
+    return [
+      for (final file in files.take(20))
+        CapturedEvidence(
+          path: file.path,
+          fileName: file.name,
+          mimeType: file.mimeType ?? 'image/jpeg',
+          sizeInBytes: await file.length(),
+        ),
+    ];
+  }
 
   @override
   Future<CapturedEvidence?> recordVideo() => _fromXFile(
@@ -158,8 +167,19 @@ class EvidenceRepository {
   Future<UploadTask?> capturePhoto(String operationId) =>
       _capture(operationId, _source.takePhoto);
 
-  Future<UploadTask?> pickPhoto(String operationId) =>
-      _capture(operationId, _source.pickPhoto);
+  Future<({int queued, int failed})> pickPhotos(String operationId) async {
+    final photos = await _source.pickPhotos();
+    var queued = 0;
+    for (final photo in photos) {
+      try {
+        await _enqueue(operationId, photo);
+        queued++;
+      } on Exception {
+        // Mantém os arquivos já enfileirados e continua com os próximos.
+      }
+    }
+    return (queued: queued, failed: photos.length - queued);
+  }
 
   Future<UploadTask?> recordVideo(String operationId) =>
       _capture(operationId, _source.recordVideo);
@@ -172,8 +192,13 @@ class EvidenceRepository {
     Future<CapturedEvidence?> Function() pick,
   ) async {
     final captured = await pick();
-    if (captured == null) return null; // usuário desistiu
+    return captured == null ? null : _enqueue(operationId, captured);
+  }
 
+  Future<UploadTask> _enqueue(
+    String operationId,
+    CapturedEvidence captured,
+  ) async {
     final stored = await _copyToAppStorage(captured);
     final task = UploadTask(
       id: _newId(),

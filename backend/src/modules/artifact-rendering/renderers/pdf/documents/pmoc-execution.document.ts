@@ -34,6 +34,11 @@ import { photoGrid, signatureBlock } from '../kit/media-blocks';
 import type { DocumentContext } from '../kit/document-context';
 import type { DocumentTheme } from '../kit/theme';
 import type { RenderInput, RenderSectionInput } from '../../artifact-renderer';
+import {
+  PMOC_EQUIPMENT_SECTION,
+  PMOC_TIMING_SECTION,
+  pmocStartedAt,
+} from '../../document-content';
 import { formatAnswer } from '../../html/html-safe';
 import { roleLabel } from './labels';
 import { pmocProcedure } from '../../../../pmoc/pmoc-procedure';
@@ -46,6 +51,7 @@ const COLUNAS_DO_EQUIPAMENTO: readonly TableColumn[] = [
   { header: 'Equipamento', weight: 2.6 },
   { header: 'Marca', weight: 1.6 },
   { header: 'Modelo', weight: 1.8 },
+  { header: 'Identificação', weight: 2.3 },
   { header: 'Capacidade', weight: 1.4, align: 'right' },
 ];
 
@@ -78,8 +84,8 @@ export function composePmocExecution(
   theme: DocumentTheme,
 ): void {
   identificacao(document, input, context, theme);
-  dadosOperacionais(document, context, theme);
-  equipamentos(document, context, theme);
+  dadosOperacionais(document, input, context, theme);
+  equipamentos(document, input, context, theme);
   roteiro(document, input, theme);
   respostasLivres(document, input, theme);
   observacoes(document, input, theme);
@@ -140,18 +146,19 @@ function manutencao(context: DocumentContext): string | undefined {
 
 function dadosOperacionais(
   document: Doc,
+  input: RenderInput,
   context: DocumentContext,
   theme: DocumentTheme,
 ): void {
   const operacao = context.operation;
   const plano = context.plan;
-  if (!operacao && !plano) return;
+  const realizadaEm = pmocStartedAt(input);
+  if (!operacao && !plano && !realizadaEm) return;
 
   const itens: DefinitionItem[] = [
     { label: 'Atendimento', value: operacao?.code },
     { label: 'Execução prevista', value: operacao?.scheduledFor },
-    { label: 'Início', value: operacao?.startedAt },
-    { label: 'Conclusão', value: operacao?.completedAt },
+    { label: 'Realizada em', value: realizadaEm },
     { label: 'Técnico em campo', value: operacao?.fieldTechnician },
     { label: 'Contato do cliente', value: context.customer?.contactPhone },
     {
@@ -177,13 +184,31 @@ function dadosOperacionais(
 
 function equipamentos(
   document: Doc,
+  input: RenderInput,
   context: DocumentContext,
   theme: DocumentTheme,
 ): void {
   const lista = context.equipment ?? [];
-  if (lista.length === 0) return;
+  const legacyEquipment = input.sections.find(
+    (section) => section.id === PMOC_EQUIPMENT_SECTION,
+  );
+  if (lista.length === 0 && !legacyEquipment) return;
 
   sectionTitle(document, 'Equipamentos', theme);
+  if (!lista.length) {
+    definitionCard(
+      document,
+      [
+        {
+          label: 'Equipamento',
+          value: formatAnswer(legacyEquipment?.fields[0]?.value),
+          full: true,
+        },
+      ],
+      theme,
+    );
+    return;
+  }
   table(
     document,
     COLUNAS_DO_EQUIPAMENTO,
@@ -193,6 +218,9 @@ function equipamentos(
       item.name,
       item.manufacturer,
       item.model,
+      [...new Set([item.identifier, item.serialNumber].filter(Boolean))].join(
+        ' / ',
+      ),
       item.capacity,
     ]),
     theme,
@@ -276,7 +304,13 @@ function respostasLivres(
 ): void {
   const secoes = [...input.sections]
     .sort((esquerda, direita) => esquerda.order - direita.order)
-    .filter((secao) => !ehRoteiro(secao) && secao.fields.length > 0);
+    .filter(
+      (secao) =>
+        !ehRoteiro(secao) &&
+        secao.fields.length > 0 &&
+        secao.id !== PMOC_EQUIPMENT_SECTION &&
+        secao.id !== PMOC_TIMING_SECTION,
+    );
 
   for (const secao of secoes) {
     const itens: DefinitionItem[] = secao.fields
@@ -295,12 +329,14 @@ function respostasLivres(
       });
     if (itens.length === 0) continue;
 
-    sectionTitle(document, secao.title, theme);
     if (secao.description) {
-      document.y -= 4;
-      noteBlock(document, secao.description, theme);
+      itens.unshift({
+        label: 'Descrição',
+        value: secao.description,
+        full: true,
+      });
     }
-    definitionCard(document, itens, theme);
+    definitionCard(document, itens, theme, { title: secao.title });
   }
 }
 

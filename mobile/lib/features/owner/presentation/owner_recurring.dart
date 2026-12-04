@@ -6,6 +6,7 @@ import 'owner_controls.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
+import '../../../core/contracts/pmoc_contracts.dart';
 import '../../pmoc/presentation/pmoc_entry.dart';
 
 OwnerRecords ownerPmoc(OwnerTools tools) => OwnerRecords(
@@ -47,6 +48,26 @@ Future<bool> _pmocForm(
   final frequency = ownerRow(row['frequency']);
   final config = ownerRow(row['configuration']);
   final location = ownerRow(config['serviceLocation']);
+  final locationLabel = pmocLocationLabel(config['serviceLocation']);
+  final initialAddress = locationLabel == null
+      ? rowOrNull(location)
+      : {...location, 'label': locationLabel};
+  final rawScope = config['scope'];
+  final scopeDetails = Map.of(ownerRow(rawScope))..remove('description');
+  final initialScope =
+      present(
+        rawScope is String
+            ? rawScope
+            : ownerString(ownerRow(rawScope), 'description'),
+      ) ??
+      '';
+  final serviceTypes = config['serviceTypes'];
+  final initialTypes = serviceTypes is String
+      ? serviceTypes.trim()
+      : ownerValues(serviceTypes)
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .join('\n');
   final editableSchedule = current == null || row['status'] == 'DRAFT';
   final customerId = ownerId(customer ?? ownerRow(row['customer']));
   return ownerForm(
@@ -99,9 +120,23 @@ Future<bool> _pmocForm(
       ),
       OwnerFormField(
         'address',
-        'Endereço de atendimento',
-        initial: rowOrNull(location),
+        'Local do atendimento',
+        initial: initialAddress,
         pick: (search) => tools.addresses(customerId, search),
+      ),
+      OwnerFormField(
+        'scope',
+        'Escopo',
+        initial: initialScope,
+        lines: 3,
+        maxLength: 4000,
+      ),
+      OwnerFormField(
+        'serviceTypes',
+        'Tipos de serviço (um por linha)',
+        initial: initialTypes,
+        lines: 3,
+        maxLength: 2000,
       ),
       if (editableSchedule) ...[
         OwnerFormField(
@@ -150,6 +185,8 @@ Future<bool> _pmocForm(
     ],
     save: (values, _) {
       final address = _serviceLocation(values['address']);
+      final scope = ownerString(values, 'scope')?.trim() ?? '';
+      final serviceTypes = ownerString(values, 'serviceTypes')?.trim() ?? '';
       final frequencyAmount = int.tryParse(
         ownerString(values, 'frequencyAmount') ?? '',
       );
@@ -173,7 +210,21 @@ Future<bool> _pmocForm(
         'technicalResponsibleUserId': pickId(values['responsible']),
         if (pickId(values['technician']) case final id?) 'technicianUserId': id,
         'unitIds': pickIds(values['units']),
-        if (address.isNotEmpty) 'serviceLocation': address,
+        if (!identical(values['address'], initialAddress) &&
+            (current != null || address.isNotEmpty))
+          'serviceLocation': address,
+        if (scope != initialScope)
+          'scope': {
+            ...scopeDetails,
+            if (scope.isNotEmpty) 'description': scope,
+          },
+        if (serviceTypes != initialTypes)
+          'serviceTypes': serviceTypes
+              .split(RegExp(r'\r?\n'))
+              .map((value) => value.trim())
+              .where((value) => value.isNotEmpty)
+              .toSet()
+              .toList(),
         if (editableSchedule) ...{
           'startsOn': startsOn,
           if (endsOn != null) 'endsOn': endsOn,
@@ -401,6 +452,49 @@ OwnerRecords _pmocCycles(OwnerTools tools, String planId) => OwnerRecords(
   },
 );
 
+Future<bool> showOwnerPmocAttendance(
+  BuildContext context,
+  OwnerTools tools,
+  String planId,
+  String cycleId,
+  String assetId,
+) async {
+  final records = _pmocExecutions(tools, planId, cycleId);
+  final rows = await tools.repo.options(
+    '/pmoc/plans/$planId/cycles/$cycleId/equipment-executions',
+  );
+  if (!context.mounted) return false;
+  for (final row in rows) {
+    if (ownerId(ownerRow(row['equipment'])) != assetId) continue;
+    final actions = ownerValues(ownerRow(row['management'])['allowedActions']);
+    if (actions.isNotEmpty) return records.open!(context, row);
+    break;
+  }
+  return _pmocActions(context, tools, {'id': planId});
+}
+
+Future<bool> showOwnerRvtAttendance(
+  BuildContext context,
+  OwnerTools tools,
+  String occurrenceId,
+) async {
+  final preparation = await tools.repo.read(
+    '/rvt/occurrences/$occurrenceId/preparation',
+  );
+  final configurationId = ownerId(ownerRow(preparation['configuration']));
+  final path = '/rvt/configurations/$configurationId';
+  final configuration = await tools.repo.read(path);
+  if (!context.mounted) return false;
+  final records = _rvtVisits(tools, path, configuration);
+  for (final row in ownerRows(configuration['occurrences'])) {
+    if (ownerId(row) == occurrenceId && row['executionId'] == null) {
+      return records.open!(context, row);
+    }
+  }
+  await ownerOpenRecords(context, records);
+  return false;
+}
+
 OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
   final cycle = '/pmoc/plans/$planId/cycles/$cycleId';
   return OwnerRecords(
@@ -449,7 +543,9 @@ OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
             ),
           if (actions.contains('EDIT') && version is String)
             OwnerAction(
-              'Agendar ou reatribuir',
+              row['status'] == 'CANCELLED'
+                  ? 'Reabrir e reagendar'
+                  : 'Agendar ou reatribuir',
               Icons.edit_calendar_outlined,
               () => ownerForm(
                 context,

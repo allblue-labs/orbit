@@ -235,10 +235,16 @@ export class ArtifactRenderAssembler {
     // O aceite pertence ao cliente presente, separado da assinatura profissional.
     // Tanto a identidade quanto a imagem vêm do mesmo snapshot congelado.
     const acknowledgement = record(frozen.customerAcknowledgement);
-    if (text(acknowledgement.signerName)) {
-      const asset = source.assets.get(
-        text(acknowledgement.signatureStorageFileId),
+    const signerName = text(
+      acknowledgement.signerName,
+      text(acknowledgement.name),
+    );
+    if (signerName) {
+      const assetId = text(
+        acknowledgement.signatureStorageFileId,
+        text(acknowledgement.storageFileId),
       );
+      const asset = source.assets.get(assetId);
       signatures.push({
         slotId: 'customer_acknowledgement',
         label: 'Aceite do cliente',
@@ -246,9 +252,16 @@ export class ArtifactRenderAssembler {
         signedAs: 'CUSTOMER',
         required: false,
         order: signatures.length + 1,
-        signerName: text(acknowledgement.signerName),
-        signedAt: text(acknowledgement.acknowledgedAt),
-        signatureHash: text(acknowledgement.signatureSha256) || undefined,
+        signerName,
+        signedAt: text(
+          acknowledgement.acknowledgedAt,
+          text(acknowledgement.signedAt),
+        ),
+        signatureHash: assetId
+          ? text(acknowledgement.signatureSha256, text(acknowledgement.hash)) ||
+            undefined
+          : undefined,
+        signatureImageRecorded: Boolean(assetId),
         signatureImage: asset?.bytes,
         signatureImageMimeType: asset?.mimeType,
       });
@@ -414,6 +427,7 @@ export class ArtifactRenderAssembler {
               : undefined,
           signatureImage: signature?.signatureImage,
           signatureImageMimeType: signature?.signatureImageMimeType,
+          signatureImageRecorded: Boolean(signature?.signatureAssetId),
         };
       })
       .sort((left, right) => left.order - right.order);

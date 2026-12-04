@@ -11,7 +11,9 @@ describe('MobileOfflineSyncService', () => {
   };
   const repository = {
     operationScopes: jest.fn().mockResolvedValue([]),
-    currentPermissions: jest.fn().mockResolvedValue(['*']),
+    currentAccess: jest
+      .fn()
+      .mockResolvedValue({ permissions: ['*'], isOrganizationOwner: false }),
     pmocPackage: jest.fn(),
     rvtPackage: jest.fn(),
     journalBounds: jest.fn().mockResolvedValue({ oldest: null, latest: null }),
@@ -39,6 +41,17 @@ describe('MobileOfflineSyncService', () => {
   );
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('não prepara um pacote de execução para um atendimento indisponível', async () => {
+    const id = `PMOC:${generateUuidV7()}:${generateUuidV7()}`;
+    field.fieldContext.mockResolvedValue({
+      workItem: { id, kind: 'PMOC', operationalStatus: 'UNAVAILABLE' },
+    });
+    await expect(service.package(actor, id)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(repository.pmocPackage).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['PMOC', 'PMOC'],

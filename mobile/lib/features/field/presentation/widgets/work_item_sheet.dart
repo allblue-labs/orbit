@@ -22,13 +22,15 @@ import '../../../../core/presentation/orbit_format.dart';
 import '../../../../core/routing/orbit_router.dart';
 import '../../../../core/theme/orbit_theme.dart';
 import 'work_item_row.dart'
-    show dueToneOf, equipmentText, locationText, scheduleText;
+    show attendanceBadge, attendanceTone, equipmentText, locationText;
 
 Future<void> showWorkItemSheet(
   BuildContext context,
   MobileWorkItemContract item, {
   String? currentUserId,
 }) {
+  final format = OrbitFormat.of(context);
+  final scheduledFor = item.scheduledFor;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -41,6 +43,9 @@ Future<void> showWorkItemSheet(
       maxChildSize: 0.92,
       builder: (context, scrollController) => _Folha(
         item: item,
+        schedule: scheduledFor == null
+            ? 'Sem data'
+            : format.shortDateTimeOf(scheduledFor),
         currentUserId: currentUserId,
         scrollController: scrollController,
       ),
@@ -51,18 +56,20 @@ Future<void> showWorkItemSheet(
 class _Folha extends StatelessWidget {
   const _Folha({
     required this.item,
+    required this.schedule,
     required this.scrollController,
     this.currentUserId,
   });
 
   final MobileWorkItemContract item;
+  final String schedule;
   final ScrollController scrollController;
   final String? currentUserId;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.orbit;
-    final selo = dueStateLabel(item.dueState);
+    final selo = attendanceBadge(item);
 
     /// Documentos prontos para levar. Só os que o servidor liberou: um botão
     /// que baixa nada é pior que botão nenhum.
@@ -93,7 +100,7 @@ class _Folha extends StatelessWidget {
             ),
             if (selo.isNotEmpty) ...[
               const SizedBox(width: OrbitSpacing.sm),
-              OrbitStatusBadge(label: selo, tone: dueToneOf(item.dueState)),
+              OrbitStatusBadge(label: selo, tone: attendanceTone(item)),
             ],
           ],
         ),
@@ -104,18 +111,34 @@ class _Folha extends StatelessWidget {
             style: OrbitType.body.copyWith(color: palette.inkMuted),
           ),
         ],
+        if (item.unavailabilityReason case final String reason)
+          Padding(
+            padding: const EdgeInsets.only(top: OrbitSpacing.sm),
+            child: Text(
+              reason,
+              style: OrbitType.body.copyWith(color: palette.inkMuted),
+            ),
+          ),
         const SizedBox(height: OrbitSpacing.lg),
 
         OrbitCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              _Dado(
-                rotulo: 'Quando',
-                valor: scheduleText(item, format: OrbitFormat.of(context)),
-              ),
+              _Dado(rotulo: 'Quando', valor: schedule),
               const OrbitRowDivider(),
               _Dado(rotulo: 'Natureza', valor: workItemKindLabel(item.kind)),
+              if (item.pmocCycleNumber case final cycle?) ...[
+                const OrbitRowDivider(),
+                _Dado(rotulo: 'Ciclo do PMOC', valor: 'Nº $cycle'),
+              ],
+              if (item.pmocEquipmentExecutionNumber case final execution?) ...[
+                const OrbitRowDivider(),
+                _Dado(
+                  rotulo: 'Manutenção do equipamento',
+                  valor: 'Nº $execution',
+                ),
+              ],
               if (locationText(item) case final local?
                   when local.isNotEmpty) ...[
                 const OrbitRowDivider(),

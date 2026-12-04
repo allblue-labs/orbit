@@ -8,6 +8,7 @@ import { RecurringAuthorizationService } from '../src/modules/operations/recurri
 import { RecurringAuthorizationQueryDto } from '../src/modules/operations/dto/recurring-authorization.dto';
 import { ConflictException, EntityNotFoundException } from '../src/exceptions';
 import { FieldAssignmentOutbox } from '../src/modules/notifications/field-assignment-outbox';
+import { PmocRepository } from '../src/modules/pmoc/pmoc.repository';
 import { BackgroundJobQueue } from '../src/modules/jobs/background-job.queue';
 
 describe('autorização de demandas recorrentes com RLS real', () => {
@@ -15,6 +16,7 @@ describe('autorização de demandas recorrentes com RLS real', () => {
   let runtime: PrismaClient;
   let service: RecurringAuthorizationService;
   let field: MobileFieldRepository;
+  let pmocSchedules: PmocRepository;
   let actor: { id: string; organizationId: string; businessUnitIds: string[] };
   const organizations: string[] = [];
   let userId: string;
@@ -172,9 +174,17 @@ describe('autorização de demandas recorrentes com RLS real', () => {
         }),
       } as never,
     );
-    service = new RecurringAuthorizationService(
+    const notifications = new FieldAssignmentOutbox(
+      new BackgroundJobQueue(runtime as never, rls),
+    );
+    service = new RecurringAuthorizationService(rls, notifications);
+    pmocSchedules = new PmocRepository(
       rls,
-      new FieldAssignmentOutbox(new BackgroundJobQueue(runtime as never, rls)),
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      notifications,
     );
     field = new MobileFieldRepository(rls);
   });
@@ -191,8 +201,7 @@ describe('autorização de demandas recorrentes com RLS real', () => {
     await disconnectAdminPrisma();
   });
 
-  const projection = () =>
-    field.project(actor.organizationId, actor.id, actor.businessUnitIds);
+  const projection = () => field.project(actor);
 
   it('lista RVT e PMOC para revisão e oculta as duas demandas na projeção do aplicativo', async () => {
     const pending = await service.list(
@@ -320,5 +329,49 @@ describe('autorização de demandas recorrentes com RLS real', () => {
     expect(result.pmocCycles.map((item: { id: string }) => item.id)).toEqual([
       cycleId,
     ]);
+  });
+  it('enfileira a autoatribuição PMOC uma vez, mesmo com o proprietário previsto no plano', async () => {
+    await admin.organization.update({
+      where: { id: actor.organizationId },
+      data: { settings: {} },
+    });
+    const cycle = await admin.pmocExecution.findUniqueOrThrow({
+      where: { id: cycleId },
+      include: { plan: { include: { coverages: true } } },
+    });
+    const [coverage] = cycle.plan.coverages;
+    if (!coverage) throw new Error('Equipamento do fixture não encontrado.');
+    const where = {
+      organizationId: actor.organizationId,
+      queue: 'mobile.notification.materialize',
+      actorUserId: userId,
+      jobKey: {
+        startsWith: `WORK_ASSIGNED:PMOC:${cycleId}:${coverage.assetId}:`,
+      },
+    };
+    const before = await admin.backgroundJob.count({ where });
+    const input = {
+      organizationId: actor.organizationId,
+      businessUnitId: cycle.plan.businessUnitId,
+      planId: cycle.planId,
+      cycleId,
+      coverageId: coverage.id,
+      assetId: coverage.assetId,
+      actorId: userId,
+      expectedVersion: 'unplanned',
+      explicitAssignment: true,
+      responsibleFieldTechnicianId: userId,
+      auxiliaryTechnicianIds: [],
+      scheduledFor: null,
+      notes: null,
+    };
+    const schedule = await pmocSchedules.manageEquipmentSchedule(input);
+    expect(await admin.backgroundJob.count({ where })).toBe(before + 1);
+    await pmocSchedules.manageEquipmentSchedule({
+      ...input,
+      expectedVersion: schedule.updatedAt.toISOString(),
+      notes: 'Nota de agendamento',
+    });
+    expect(await admin.backgroundJob.count({ where })).toBe(before + 1);
   });
 });

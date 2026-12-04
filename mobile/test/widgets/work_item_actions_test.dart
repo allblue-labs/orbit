@@ -46,8 +46,8 @@ void main() {
    * cada asserção testaria o `ListView`, não a tela.
    */
   setUp(() {
-    final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views
-        .first;
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
     view.physicalSize = const Size(1200, 4000);
     view.devicePixelRatio = 1;
     addTearDown(() {
@@ -58,8 +58,15 @@ void main() {
 
   testWidgets('oferece iniciar e cancelar, e nada além', (tester) async {
     await tester.pumpWidget(
-      _host(acoes: const ['VIEW', 'START', 'ADD_EVIDENCE', 'SCAN_EQUIPMENT',
-          'REQUEST_CANCELLATION']),
+      _host(
+        acoes: const [
+          'VIEW',
+          'START',
+          'ADD_EVIDENCE',
+          'SCAN_EQUIPMENT',
+          'REQUEST_CANCELLATION',
+        ],
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -83,6 +90,69 @@ void main() {
 
     expect(find.text('Iniciar o Atendimento'), findsOneWidget);
     expect(find.text('Cancelar o Atendimento'), findsNothing);
+  });
+
+  testWidgets(
+    'um atendimento cancelado mostra o motivo e desabilita o início',
+    (tester) async {
+      const reason = 'O local ficará fechado.';
+      await tester.pumpWidget(
+        _host(acoes: const ['VIEW'], motivoIndisponivel: reason),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelado'), findsOneWidget);
+      expect(find.text(reason), findsOneWidget);
+      final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+      await tester.scrollUntilVisible(start, 240);
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    },
+  );
+
+  testWidgets('a preparação recusa um atendimento que a lista ainda oferece', (
+    tester,
+  ) async {
+    final diario = CommandJournal(file: MemoryJournalFile());
+    await tester.pumpWidget(_host(diario: diario, preparacaoRemovida: true));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('não está mais disponível'), findsOneWidget);
+    final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect((await diario.read()).commands, isEmpty);
+  });
+
+  testWidgets('a preparação do PMOC impede continuar após o cancelamento', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(acoes: const ['VIEW', 'RESUME'], pmocCanceladoNaPreparacao: true),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('O atendimento deste equipamento foi cancelado.'),
+      findsOneWidget,
+    );
+    final button = find.widgetWithText(FilledButton, 'Continuar o Atendimento');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+  });
+
+  testWidgets('se a OS sair da fila durante o início, informa na ficha', (
+    tester,
+  ) async {
+    final diario = CommandJournal(file: MemoryJournalFile());
+    await tester.pumpWidget(_host(diario: diario, inicioRecusado: true));
+    await tester.pumpAndSettle();
+
+    final start = find.widgetWithText(FilledButton, 'Iniciar o Atendimento');
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('não está mais disponível'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.text('roteiro'), findsNothing);
+    expect((await diario.read()).commands, isEmpty);
   });
 
   testWidgets('continuar troca o rótulo, não o lugar', (tester) async {
@@ -269,24 +339,71 @@ Widget _host({
   List<String> acoes = const ['VIEW', 'START', 'REQUEST_CANCELLATION'],
   bool pedidoPendente = false,
   bool comValor = false,
+
   /// Liberado para o campo, mas sem orçamento vinculado.
   bool semOrcamento = false,
+
   /// Endereço cadastrado sem complemento nem ponto de referência — o estado
   /// real de um cliente recém-cadastrado.
   bool enderecoIncompleto = false,
+
   /// Cliente sem contato nenhum.
   bool semContato = false,
+
   /// O atendimento já começou — o botão vira "Continuar" e não reenvia início.
   bool emAndamento = false,
+  String? motivoIndisponivel,
+  bool preparacaoRemovida = false,
+  bool pmocCanceladoNaPreparacao = false,
+  bool inicioRecusado = false,
+
   /// O diário de comandos, quando o teste quer inspecioná-lo.
   CommandJournal? diario,
 }) {
   Future<ResponseBody> handler(RequestOptions options) async {
+    if (pmocCanceladoNaPreparacao &&
+        options.uri.path.endsWith('/execution-preparation')) {
+      return jsonResponse({
+        'success': true,
+        'data': {
+          'eligibility': {
+            'ready': false,
+            'blockedReasons': ['EXECUTION_CANCELLED'],
+          },
+          'allowedActions': ['VIEW'],
+        },
+      });
+    }
+    if (inicioRecusado && options.uri.path.endsWith('/offline/sync/push')) {
+      final commands = (options.data as Map)['commands'] as List;
+      return jsonResponse({
+        'success': true,
+        'data': {
+          'results': [
+            for (final command in commands.cast<Map>())
+              {
+                'commandId': command['commandId'],
+                'commandType': command['commandType'],
+                'status': 'REJECTED',
+                'error': {
+                  'code': 'RESOURCE_REMOVED',
+                  'message': 'Este atendimento não está mais disponível.',
+                  'retryable': false,
+                },
+              },
+          ],
+          'serverTime': '2026-09-08T12:30:00Z',
+          'nextRecommendedAction': 'PULL',
+        },
+      });
+    }
+
     /// A preparação da execução.
     ///
     /// A tela de detalhe passou a observá-la: é dela que sai a versão do
     /// atendimento, sem a qual o comando de início seria um no-op silencioso.
     if (options.uri.path.endsWith('/execution-preparation')) {
+      if (preparacaoRemovida) return jsonResponse({}, status: 404);
       return jsonResponse({
         'success': true,
         'data': {
@@ -301,7 +418,7 @@ Widget _host({
           'checklist': <Map<String, dynamic>>[],
           'materialPolicy': {'enabled': false},
           'allowedActions': emAndamento
-              ? ['COMPLETE', 'ADD_NOTE']
+              ? ['RESUME', 'COMPLETE', 'ADD_NOTE']
               : ['START'],
           'primaryAction': emAndamento ? 'COMPLETE' : 'START',
           'version': 'v1',
@@ -315,7 +432,7 @@ Widget _host({
         'data': {
           'workItem': {
             'id': 'SERVICE_OPERATION:op-1',
-            'kind': 'SERVICE_OPERATION',
+            'kind': pmocCanceladoNaPreparacao ? 'PMOC' : 'SERVICE_OPERATION',
             'sourceId': 'op-1',
             'title': 'Manutenção preventiva — Chiller 40TR',
             'businessUnit': {'id': 'bu', 'name': 'Matriz'},
@@ -354,14 +471,24 @@ Widget _host({
                 : null,
             'timezone': 'America/Recife',
             'scheduledFor': '2026-09-08T12:30:00.000Z',
-            'dueState': 'DUE_TODAY',
-            'operationalStatus': 'SCHEDULED',
+            'dueState': motivoIndisponivel == null
+                ? 'DUE_TODAY'
+                : 'UNSCHEDULED',
+            'operationalStatus': motivoIndisponivel == null
+                ? 'SCHEDULED'
+                : 'CANCELLED',
+            'unavailabilityReason': motivoIndisponivel,
             'auxiliaryTechnicians': const <Map<String, dynamic>>[],
             'equipmentSummary': const <Map<String, dynamic>>[],
             'allowedActions': acoes,
             'navigationContext': {
-              'kind': 'SERVICE_OPERATION',
+              'kind': pmocCanceladoNaPreparacao ? 'PMOC' : 'SERVICE_OPERATION',
               'sourceId': 'op-1',
+              if (pmocCanceladoNaPreparacao) ...{
+                'planId': 'plan-1',
+                'cycleId': 'cycle-1',
+                'equipmentId': 'asset-1',
+              },
             },
             'updatedAt': '2026-09-08T10:00:00.000Z',
           },
@@ -407,6 +534,7 @@ Widget _host({
         SyncProjectionStore(file: MemoryJournalFile()),
       ),
     ],
+
     /// Com roteador de verdade: iniciar **navega** depois de enviar o
     /// comando, e sem um `GoRouter` no contexto o `push` levanta antes de a
     /// asserção acontecer.

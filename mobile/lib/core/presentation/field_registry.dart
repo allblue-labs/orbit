@@ -37,9 +37,7 @@ const workItemKindLabels = <MobileWorkItemKind, FieldLabel>{
 /// aparelho.
 const dueStateLabels = <MobileDueState, FieldLabel>{
   MobileDueState.inProgress: FieldLabel('Em andamento'),
-  /* "Não atendido", e não "Atrasado": é como quem está em campo chama o que
-     passou da data sem ser feito — e é o nome do filtro da fila. */
-  MobileDueState.overdue: FieldLabel('Não atendido'),
+  MobileDueState.overdue: FieldLabel('Em atraso'),
   MobileDueState.dueToday: FieldLabel('Hoje'),
   MobileDueState.upcoming: FieldLabel('Programado'),
   MobileDueState.unscheduled: FieldLabel('Sem data'),
@@ -69,7 +67,8 @@ const fieldActionLabels = <MobileFieldAction, FieldLabel>{
   MobileFieldAction.scanEquipment: FieldLabel('Ler etiqueta'),
   MobileFieldAction.requestCancellation: FieldLabel(
     'Cancelar o Atendimento',
-    description: 'Avisa o responsável. Ele decide se remarca, troca o técnico '
+    description:
+        'Avisa o responsável. Ele decide se remarca, troca o técnico '
         'ou cancela de fato.',
   ),
 };
@@ -191,6 +190,8 @@ const operationalStatusLabels = <String, String>{
   'PENDING': 'Pendente',
   'IN_PROGRESS': 'Em andamento',
   'ON_HOLD': 'Em espera',
+  'PAUSED': 'Pausado',
+  'UNAVAILABLE': 'Indisponível',
   'COMPLETED': 'Concluído',
   'CANCELLED': 'Cancelado',
   'OPEN': 'Aberto',
@@ -274,7 +275,8 @@ const executionBlockerLabels = <String, String>{
   'PROFESSIONAL_PROFILE_INACTIVE': 'Seu perfil profissional não está ativo.',
   'PROFESSIONAL_ROLE_MISSING': 'Sua conta não tem o papel de Técnico em Campo.',
   'SIGNATURE_MISSING': 'Sua assinatura profissional ainda não foi registrada.',
-  'BUSINESS_UNIT_SCOPE_MISSING': 'Este atendimento pertence a outra organização.',
+  'BUSINESS_UNIT_SCOPE_MISSING':
+      'Este atendimento pertence a outra organização.',
 
   /// Auxiliar acompanha; quem executa é o responsável.
   ///
@@ -544,7 +546,8 @@ const documentStatusLabels = <String, FieldLabel>{
   ),
   'unknown': FieldLabel(
     'Situação do documento indisponível',
-    description: 'Não foi possível entender a resposta do Orbit. Tente novamente.',
+    description:
+        'Não foi possível entender a resposta do Orbit. Tente novamente.',
   ),
 };
 

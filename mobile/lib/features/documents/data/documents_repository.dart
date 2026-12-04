@@ -64,6 +64,7 @@ class DocumentsRepository {
   final OrbitApiClient _client;
 
   Future<DocumentsPage> list({
+    String? artifactId,
     DocumentFilter filter = DocumentFilter.todos,
     String? search,
     DateTime? from,
@@ -74,6 +75,7 @@ class DocumentsRepository {
     final data = await _client.get<Map<String, dynamic>>(
       '/mobile/field/documents',
       query: {
+        if (artifactId != null) 'artifactId': artifactId,
         if (_filterCodes[filter] case final String type) 'type': type,
         if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
 

@@ -102,6 +102,12 @@ export interface MobileFieldActor {
   isOrganizationOwner?: boolean;
 }
 
+function actionableAttendance(actions: readonly MobileFieldAction[]): boolean {
+  return actions.some((action) =>
+    ['START', 'RESUME', 'EXECUTE_PMOC', 'EXECUTE_RVT'].includes(action),
+  );
+}
+
 @Injectable()
 export class MobileFieldService {
   private readonly logger = new Logger(MobileFieldService.name);
@@ -184,18 +190,18 @@ export class MobileFieldService {
     query: MobileDocumentsQueryDto,
   ): Promise<MobileDocumentsPageReadModel> {
     const started = performance.now();
-    const page = await this.documentsWithQuotes(actor, query);
+    const page = await this.documentPage(actor, query);
     this.metric('documents', started, page.data.length);
     return page;
   }
 
-  /** Merge two independent keyset streams, advancing only the rows actually consumed. */
-  private async documentsWithQuotes(
+  /** Merge the independent keyset streams, advancing only the rows actually consumed. */
+  private async documentPage(
     actor: MobileFieldActor,
     query: MobileDocumentsQueryDto,
   ): Promise<MobileDocumentsPageReadModel> {
     const limit = query.limit ?? 20;
-    let positions: { fieldId?: string; quoteId?: string } = {};
+    let positions: { fieldId?: string; quoteId?: string; pmocId?: string } = {};
     const validId = (id: unknown): id is string =>
       typeof id === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -209,13 +215,14 @@ export class MobileFieldService {
           v?: unknown;
           fieldId?: unknown;
           quoteId?: unknown;
+          pmocId?: unknown;
           id?: unknown;
         };
         if (parsed.v === 1 && validId(parsed.id)) positions.fieldId = parsed.id;
         else {
           if (
             parsed.v !== 2 ||
-            [parsed.fieldId, parsed.quoteId].some(
+            [parsed.fieldId, parsed.quoteId, parsed.pmocId].some(
               (id) => id !== undefined && !validId(id),
             )
           )
@@ -223,6 +230,7 @@ export class MobileFieldService {
           positions = {
             fieldId: parsed.fieldId as string | undefined,
             quoteId: parsed.quoteId as string | undefined,
+            pmocId: parsed.pmocId as string | undefined,
           };
         }
       } catch {
@@ -236,16 +244,21 @@ export class MobileFieldService {
       ...(query.from ? { from: new Date(`${query.from}T00:00:00.000Z`) } : {}),
       ...(query.to ? { to: new Date(`${query.to}T23:59:59.999Z`) } : {}),
     };
-    const [fields, quotes] = await Promise.all([
+    const [fields, quotes, pmocs] = await Promise.all([
       query.type === 'QUOTE'
         ? Promise.resolve([])
         : this.repository.documentsPage(
             actor.organizationId,
             actor.businessUnitIds,
-            { ...options, type: query.type, cursorId: positions.fieldId },
+            {
+              ...options,
+              type: query.type,
+              ...(query.artifactId ? { artifactId: query.artifactId } : {}),
+              cursorId: positions.fieldId,
+            },
             actor,
           ),
-      query.type && query.type !== 'QUOTE'
+      query.artifactId || (query.type && query.type !== 'QUOTE')
         ? Promise.resolve([])
         : this.repository.quoteDocumentsPage(
             actor.organizationId,
@@ -253,11 +266,31 @@ export class MobileFieldService {
             { ...options, cursorId: positions.quoteId },
             actor,
           ),
+      query.type && query.type !== 'PMOC'
+        ? Promise.resolve([])
+        : this.repository.pmocDocumentsPage(actor, {
+            ...options,
+            artifactId: query.artifactId,
+            cursorId: positions.pmocId,
+          }),
     ]);
     const rows = [
       ...fields.map((field) => ({
         kind: 'field' as const,
         document: this.toDocument(field),
+      })),
+      ...pmocs.map((pmoc) => ({
+        kind: 'pmoc' as const,
+        document: {
+          artifactId: pmoc.id,
+          documentType: 'PMOC',
+          label: pmoc.title,
+          customerName:
+            pmoc.customer?.tradeName ?? pmoc.customer?.legalName ?? null,
+          createdAt: pmoc.createdAt.toISOString(),
+          manifestId: pmoc.manifests[0]?.id,
+          state: 'AVAILABLE' as const,
+        },
       })),
       ...quotes.map((quote) => ({
         kind: 'quote' as const,
@@ -282,6 +315,7 @@ export class MobileFieldService {
     const selected = rows.slice(0, limit);
     for (const row of selected) {
       if (row.kind === 'quote') positions.quoteId = row.document.artifactId;
+      else if (row.kind === 'pmoc') positions.pmocId = row.document.artifactId;
       else positions.fieldId = row.document.artifactId;
     }
     const hasNextPage = rows.length > limit;
@@ -339,7 +373,9 @@ export class MobileFieldService {
       next:
         visible.find(
           (item) =>
-            item.dueState !== 'IN_PROGRESS' && item.dueState !== 'OVERDUE',
+            !item.unavailabilityReason &&
+            item.dueState !== 'IN_PROGRESS' &&
+            item.dueState !== 'OVERDUE',
         ) ?? null,
       counters: {
         today: visible.filter((item) => item.dueState === 'DUE_TODAY').length,
@@ -520,6 +556,7 @@ export class MobileFieldService {
        * sem resposta.
        */
       includeCompleted: view === 'ALL' || view === 'COMPLETED',
+      includeCancelled: view === 'ALL',
     };
 
     /**
@@ -656,8 +693,10 @@ export class MobileFieldService {
   async offlineItems(
     actor: MobileFieldActor,
   ): Promise<MobileWorkItemReadModel[]> {
-    return (await this.items(actor)).filter((item) =>
-      this.matchesPermission(item),
+    return (await this.items(actor)).filter(
+      (item) =>
+        this.matchesPermission(item) &&
+        !['UNAVAILABLE', 'CANCELLED'].includes(item.operationalStatus),
     );
   }
 
@@ -679,6 +718,17 @@ export class MobileFieldService {
       const unit = units.get(operation.businessUnitId);
       if (!unit) continue;
       const actions = this.operationActions(operation, actor);
+      const cancellation =
+        operation.status === 'CANCELLED'
+          ? operation.history?.[0]?.details?.reason
+          : null;
+      const blocked = this.terminalReason(operation.status);
+      const reason =
+        (typeof cancellation === 'string' && cancellation.trim()) ||
+        blocked ||
+        (!actionableAttendance(actions)
+          ? 'Somente o técnico de campo atribuído ou o proprietário pode atender.'
+          : null);
       result.push({
         id: `SERVICE_OPERATION:${operation.id}`,
         kind: 'SERVICE_OPERATION',
@@ -697,23 +747,27 @@ export class MobileFieldService {
           operation.sector,
         ),
         serviceType: OPERATION_KIND_LABELS[operation.kind] ?? null,
-        pendingCancellation: operation.cancellationRequests?.[0]
-          ? {
-              id: operation.cancellationRequests[0].id,
-              reason: operation.cancellationRequests[0].reason,
-              requestedAt:
-                operation.cancellationRequests[0].requestedAt.toISOString(),
-            }
-          : null,
+        pendingCancellation:
+          !blocked && operation.cancellationRequests?.[0]
+            ? {
+                id: operation.cancellationRequests[0].id,
+                reason: operation.cancellationRequests[0].reason,
+                requestedAt:
+                  operation.cancellationRequests[0].requestedAt.toISOString(),
+              }
+            : null,
         scheduledFor: operation.scheduledStart?.toISOString() ?? null,
         scheduledEnd: operation.scheduledEnd?.toISOString() ?? null,
         timezone: unit.timezone,
         dueState: this.dueState(
-          operation.status,
-          operation.scheduledStart,
+          blocked && operation.status !== 'COMPLETED'
+            ? 'UNAVAILABLE'
+            : operation.status,
+          blocked ? null : operation.scheduledStart,
           unit.timezone,
         ),
         operationalStatus: operation.status,
+        unavailabilityReason: reason,
         completedAt: operation.completedAt?.toISOString() ?? null,
         priority: operation.priority,
         responsibleFieldTechnician: operation.responsibleFieldTechnician
@@ -754,8 +808,6 @@ export class MobileFieldService {
         const schedule = cycle.equipmentSchedules?.find(
           (value: any) => value.coverageId === coverage.id,
         );
-        if (schedule?.cancelledAt || execution?.status === 'CANCELLED')
-          continue;
         const plannedTechnician = schedule
           ? schedule.responsibleFieldTechnician
           : cycle.plan.technician;
@@ -765,21 +817,44 @@ export class MobileFieldService {
           (filters?.to && scheduledFor > filters.to)
         )
           continue;
-        if (!execution && plannedTechnician?.id !== actor.id) continue;
+        const assigned =
+          (execution?.responsibleFieldTechnician.id ??
+            plannedTechnician?.id) === actor.id;
+        const auxiliary = execution
+          ? execution.operation?.auxiliaryTechnicians.some(
+              (value: any) => value.user.id === actor.id,
+            )
+          : schedule?.auxiliaryTechnicianIds?.includes(actor.id);
         if (
-          execution &&
-          execution.responsibleFieldTechnician.id !== actor.id &&
-          !execution.operation?.auxiliaryTechnicians.some(
-            (value: any) => value.user.id === actor.id,
-          )
+          !actor.isOrganizationOwner &&
+          !assigned &&
+          (!auxiliary || !this.has(actor, 'pmoc.read'))
         )
           continue;
-        const actions = this.pmocActions(
-          cycle,
-          execution,
-          actor,
-          plannedTechnician?.id,
-        );
+
+        const status =
+          schedule?.cancelledAt || execution?.operation?.status === 'CANCELLED'
+            ? 'CANCELLED'
+            : (execution?.status ??
+              (cycle.status === 'COMPLETED' ? 'UNAVAILABLE' : cycle.status));
+        const blocked =
+          (schedule?.cancelledAt && schedule.cancellationReason) ||
+          this.terminalReason(status) ||
+          (cycle.plan.status && cycle.plan.status !== 'ACTIVE'
+            ? 'O plano de manutenção não está ativo.'
+            : cycle.status !== 'PENDING'
+              ? 'O ciclo de manutenção está encerrado.'
+              : coverage.asset.status && coverage.asset.status !== 'ACTIVE'
+                ? 'O equipamento está inativo.'
+                : !cycle.plan.technicalResponsibleUserId && !execution
+                  ? 'Defina um responsável técnico no plano para iniciar o atendimento.'
+                  : null);
+        const reason =
+          blocked ??
+          (!assigned && !actor.isOrganizationOwner
+            ? 'Somente o técnico de campo atribuído ou o proprietário pode atender.'
+            : null);
+        const actions = this.pmocActions(cycle, execution, actor, !reason);
         result.push({
           id: `PMOC:${cycle.id}:${coverage.asset.id}`,
           kind: 'PMOC',
@@ -795,6 +870,8 @@ export class MobileFieldService {
            * nada dizendo qual era de qual mês.
            */
           description: `Manutenção de ${periodoDoCiclo(cycle.dueOn)} · ${cycle.plan.code}`,
+          pmocCycleNumber: cycle.sequenceNumber,
+          pmocEquipmentExecutionNumber: execution?.sequenceNumber,
           businessUnit: this.party(unit),
           customer: this.customer(customers.get(cycle.plan.customerId)),
           location:
@@ -813,12 +890,14 @@ export class MobileFieldService {
           scheduledEnd: null,
           timezone: unit.timezone,
           dueState: this.dueState(
-            execution?.status ?? cycle.status,
-            scheduledFor,
+            blocked && status !== 'COMPLETED' ? 'UNAVAILABLE' : status,
+            blocked ? null : scheduledFor,
             unit.timezone,
             true,
           ),
-          operationalStatus: execution?.status ?? cycle.status,
+          operationalStatus:
+            blocked && !this.terminalReason(status) ? 'UNAVAILABLE' : status,
+          unavailabilityReason: reason,
           completedAt: execution?.completedAt?.toISOString() ?? null,
           priority: null,
           responsibleFieldTechnician: execution?.responsibleFieldTechnician
@@ -865,11 +944,31 @@ export class MobileFieldService {
       const unit = units.get(occurrence.businessUnitId);
       if (!unit) continue;
       const configuration = occurrence.configuration;
+      const assignedTo = occurrence.execution
+        ? occurrence.execution.responsibleFieldTechnicianId
+        : occurrence.responsibleFieldTechnicianId;
+      if (!actor.isOrganizationOwner && assignedTo && assignedTo !== actor.id)
+        continue;
+      const status =
+        occurrence.status === 'CANCELLED'
+          ? 'CANCELLED'
+          : (occurrence.execution?.status ?? occurrence.status);
+      const blocked =
+        this.terminalReason(status) ??
+        (configuration.status === 'CANCELLED'
+          ? 'O contrato de visitas foi cancelado.'
+          : null);
       const actions = this.rvtActions(
         occurrence,
         actor,
-        source.canExecuteRvt === true || actor.isOrganizationOwner === true,
+        !blocked &&
+          (source.canExecuteRvt === true || actor.isOrganizationOwner === true),
       );
+      const reason =
+        blocked ??
+        (!actionableAttendance(actions)
+          ? 'Somente o técnico de campo habilitado nesta visita ou o proprietário pode atender.'
+          : null);
       result.push({
         id: `RVT:${occurrence.id}`,
         kind: 'RVT',
@@ -894,11 +993,13 @@ export class MobileFieldService {
         scheduledEnd: null,
         timezone: configuration.timezone || unit.timezone,
         dueState: this.dueState(
-          occurrence.execution?.status ?? occurrence.status,
-          occurrence.scheduledFor,
+          blocked && status !== 'COMPLETED' ? 'UNAVAILABLE' : status,
+          blocked ? null : occurrence.scheduledFor,
           configuration.timezone || unit.timezone,
         ),
-        operationalStatus: occurrence.execution?.status ?? occurrence.status,
+        operationalStatus:
+          blocked && !this.terminalReason(status) ? 'UNAVAILABLE' : status,
+        unavailabilityReason: reason,
         completedAt: occurrence.execution?.completedAt?.toISOString() ?? null,
         priority: null,
         responsibleFieldTechnician: occurrence.responsibleFieldTechnicianId
@@ -942,22 +1043,31 @@ export class MobileFieldService {
     const actions: MobileFieldAction[] = [];
     if (this.has(actor, 'operations.read')) actions.push('VIEW');
     if (source.location) actions.push('OPEN_ROUTE');
+    const executor =
+      actor.isOrganizationOwner ||
+      source.responsibleFieldTechnician?.id === actor.id;
     if (
       source.status === 'IN_PROGRESS' &&
+      executor &&
       this.has(actor, 'operations.status.update')
     )
       actions.push('RESUME');
     if (
-      ['OPEN', 'SCHEDULED'].includes(source.status) &&
+      ['OPEN', 'SCHEDULED', 'PAUSED'].includes(source.status) &&
+      executor &&
       this.has(actor, 'operations.status.update')
     )
       actions.push('START');
     if (
       source.status === 'IN_PROGRESS' &&
+      executor &&
       this.has(actor, 'operations.status.update')
     )
       actions.push('COMPLETE');
-    if (this.has(actor, 'operations.attachments.create'))
+    if (
+      !this.terminalReason(source.status) &&
+      this.has(actor, 'operations.attachments.create')
+    )
       actions.push('ADD_EVIDENCE');
     /*
      * Pedir o cancelamento não exige permissão de mudar estado — pedir não muda
@@ -986,19 +1096,12 @@ export class MobileFieldService {
     cycle: any,
     execution: any,
     actor: MobileFieldActor,
-    plannedTechnicianId?: string,
+    available: boolean,
   ): MobileFieldAction[] {
-    const actions: MobileFieldAction[] = [];
-    const assigned =
-      actor.isOrganizationOwner === true ||
-      (execution
-        ? execution.responsibleFieldTechnician.id === actor.id
-        : (plannedTechnicianId ?? cycle.plan.technician?.id) === actor.id);
-    if (assigned || this.has(actor, 'pmoc.read')) actions.push('VIEW');
-    if (execution?.status === 'IN_PROGRESS' && assigned)
+    const actions: MobileFieldAction[] = ['VIEW'];
+    if (available && execution?.status === 'IN_PROGRESS')
       actions.push('RESUME', 'ADD_EVIDENCE', 'COMPLETE');
-    if (!execution && cycle.plan.technicalResponsibleUserId && assigned)
-      actions.push('EXECUTE_PMOC');
+    if (available && !execution) actions.push('EXECUTE_PMOC');
     if (
       (execution?.artifactExecution || cycle.artifactExecution) &&
       this.has(actor, 'artifact_executions.read')
@@ -1034,6 +1137,12 @@ export class MobileFieldService {
       actions.push('RESUME', 'ADD_EVIDENCE', 'COMPLETE');
     if (this.has(actor, 'assets.read')) actions.push('SCAN_EQUIPMENT');
     return actions;
+  }
+
+  private terminalReason(status: string): string | null {
+    if (status === 'COMPLETED') return 'Este atendimento já foi concluído.';
+    if (status === 'CANCELLED') return 'Este atendimento foi cancelado.';
+    return null;
   }
 
   private dueState(
@@ -1104,6 +1213,10 @@ export class MobileFieldService {
       );
     return (
       rank[a.dueState] - rank[b.dueState] ||
+      (a.dueState === 'UNSCHEDULED' && b.dueState === 'UNSCHEDULED'
+        ? Number(Boolean(a.unavailabilityReason)) -
+          Number(Boolean(b.unavailabilityReason))
+        : 0) ||
       (a.scheduledFor ?? '9999').localeCompare(b.scheduledFor ?? '9999') ||
       a.id.localeCompare(b.id)
     );

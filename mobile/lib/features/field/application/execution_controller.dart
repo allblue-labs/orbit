@@ -307,6 +307,16 @@ class ExecutionController extends StateNotifier<ExecutionState> {
       expectedVersion: expectedVersion,
     );
     try {
+      if (type == OfflineCommandType.operationStart) {
+        for (final command in await _sync.commandsFor(operationId)) {
+          if (command.envelope.commandType == type &&
+              command.isBlocking &&
+              command.receipt?.error?.code == 'RESOURCE_REMOVED') {
+            await _sync.discard(command.envelope.commandId);
+          }
+        }
+        if (!mounted) return null;
+      }
       await _sync.enqueue(envelope);
       final outcome = await _sync.outcomeOf(envelope.commandId);
       if (!mounted) return null;
@@ -338,6 +348,10 @@ class ExecutionController extends StateNotifier<ExecutionState> {
 
         case CommandBlocked():
           _intent = null;
+          if (type == OfflineCommandType.operationStart &&
+              outcome.command.receipt?.error?.code == 'RESOURCE_REMOVED') {
+            await _sync.discard(envelope.commandId);
+          }
           await _refreshPending();
           if (!mounted) return null;
           state = state.copyWith(

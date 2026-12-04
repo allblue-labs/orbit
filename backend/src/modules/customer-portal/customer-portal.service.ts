@@ -537,6 +537,14 @@ export class CustomerPortalService {
     if (!request.identity?.organizationId) {
       throw new UnauthorizedException();
     }
+    if (
+      request.sessionClient === 'MOBILE' &&
+      !request.identity.isOrganizationOwner
+    ) {
+      throw new ForbiddenException(
+        'Somente o proprietário pode gerenciar o acesso do cliente pelo app.',
+      );
+    }
     return {
       id: request.identity.id,
       organizationId: request.identity.organizationId,

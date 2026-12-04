@@ -140,8 +140,8 @@ export class EntitlementRepository {
        * Os dois recursos comerciais ("técnicos operadores" e "auxiliares
        * técnico") descrevem **uma única** equipe, e por isso caem na mesma
        * conta. Quem opera em campo é quem tem o perfil profissional ativo com
-       * `fieldTechnicianEnabled`: é esse e somente esse o portão que o app de
-       * campo confere, tanto para o responsável quanto para o auxiliar.
+       * `fieldTechnicianEnabled` e um vínculo ativo na organização. Desligar
+       * a pessoa preserva seu perfil profissional para o histórico.
        *
        * A tabela é única por `(organização, pessoa)`, então nada aqui pode
        * contar a mesma pessoa duas vezes — nem por acumular
@@ -156,7 +156,13 @@ export class EntitlementRepository {
             organizationId,
             active: true,
             fieldTechnicianEnabled: true,
-            user: { status: 'ACTIVE', deletedAt: null },
+            user: {
+              status: 'ACTIVE',
+              deletedAt: null,
+              organizationMemberships: {
+                some: { organizationId, status: 'ACTIVE', deletedAt: null },
+              },
+            },
           },
         });
 

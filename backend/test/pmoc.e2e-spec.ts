@@ -251,6 +251,49 @@ describe('PMOC (e2e)', () => {
     return (response.body as Envelope<Plan>).data;
   }
 
+  async function ensureOwnerSignature() {
+    if (
+      !(await prisma.userSignature.findFirst({
+        where: {
+          organizationId,
+          userId: ownerUserId,
+          active: true,
+          revokedAt: null,
+        },
+      }))
+    ) {
+      const signature = await prisma.storageFile.create({
+        data: {
+          organizationId,
+          businessUnitId: unitA,
+          provider: 'LOCAL',
+          bucket: 'e2e',
+          objectKey: `signatures/${ownerUserId}/${digits(8)}.png`,
+          fileName: 'owner.png',
+          mimeType: 'image/png',
+          sizeBytes: MB05_PNG.length,
+          sha256: 'a'.repeat(64),
+          status: 'AVAILABLE',
+          createdById: ownerUserId,
+        },
+      });
+      await storage.put({
+        bucket: signature.bucket,
+        objectKey: signature.objectKey,
+        body: MB05_PNG,
+        mimeType: 'image/png',
+      });
+      await prisma.userSignature.create({
+        data: {
+          organizationId,
+          userId: ownerUserId,
+          storageObjectId: signature.id,
+          sha256: 'a'.repeat(64),
+        },
+      });
+    }
+  }
+
   async function detail(id: string, tok = token): Promise<Plan> {
     const response = await auth(
       http().get(`/api/v1/pmoc/plans/${id}`),
@@ -542,46 +585,7 @@ describe('PMOC (e2e)', () => {
       },
       update: { active: true, revokedAt: null },
     });
-    if (
-      !(await prisma.userSignature.findFirst({
-        where: {
-          organizationId,
-          userId: ownerUserId,
-          active: true,
-          revokedAt: null,
-        },
-      }))
-    ) {
-      const signature = await prisma.storageFile.create({
-        data: {
-          organizationId,
-          businessUnitId: unitA,
-          provider: 'LOCAL',
-          bucket: 'e2e',
-          objectKey: `signatures/${ownerUserId}/${digits(8)}.png`,
-          fileName: 'owner.png',
-          mimeType: 'image/png',
-          sizeBytes: MB05_PNG.length,
-          sha256: 'a'.repeat(64),
-          status: 'AVAILABLE',
-          createdById: ownerUserId,
-        },
-      });
-      await storage.put({
-        bucket: signature.bucket,
-        objectKey: signature.objectKey,
-        body: MB05_PNG,
-        mimeType: 'image/png',
-      });
-      await prisma.userSignature.create({
-        data: {
-          organizationId,
-          userId: ownerUserId,
-          storageObjectId: signature.id,
-          sha256: 'a'.repeat(64),
-        },
-      });
-    }
+    await ensureOwnerSignature();
     const plan = await createPlan({
       startsOn: inDays(0),
       technicianUserId: ownerUserId,
@@ -707,6 +711,17 @@ describe('PMOC (e2e)', () => {
     await auth(
       http().get(`/api/v1/mobile/field/offline/packages/${workItemId}`),
     ).expect(404);
+    const unavailable = await auth(
+      http().get(`/api/v1/mobile/field/work-items/${workItemId}`),
+    ).expect(200);
+    expect(unavailable.body).toMatchObject({
+      data: {
+        workItem: {
+          operationalStatus: 'UNAVAILABLE',
+          unavailabilityReason: 'O plano de manutenção não está ativo.',
+        },
+      },
+    });
   }, 120000);
 
   it('3 · suspender para a avaliação; cancelar é terminal', async () => {
@@ -1745,6 +1760,7 @@ describe('PMOC (e2e)', () => {
   }, 600_000);
 
   it('PR-29 · prova configuração pura, snapshots, concorrência, evidências e rollover por equipamento', async () => {
+    await ensureOwnerSignature();
     const professional = async (
       label: string,
       roles: { field: boolean; technical: boolean; assistant?: boolean },
@@ -1847,8 +1863,10 @@ describe('PMOC (e2e)', () => {
     const plan = await createPlan({
       technicalResponsibleUserId: carlos,
       serviceLocation: { address: 'Sala técnica', sector: 'Administrativo' },
-      scope: { systems: ['HVAC'] },
-      serviceTypes: ['PREVENTIVE'],
+      scope: {
+        description: 'Inspeção dos equipamentos do setor administrativo.',
+      },
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
       procedure: {
         units: [
           { id: 'A', items: ['item 1', 'item 2'] },
@@ -1936,7 +1954,7 @@ describe('PMOC (e2e)', () => {
     ).data;
     expect(preparation).toMatchObject({
       cycle: { sequenceNumber: 1 },
-      serviceTypes: ['PREVENTIVE'],
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
       eligibility: { ready: true },
       allowedActions: ['START'],
     });
@@ -2304,14 +2322,27 @@ describe('PMOC (e2e)', () => {
       sourceType: 'PMOC_EQUIPMENT_EXECUTION',
       sourceEntityId: firstExecutionId,
       equipment: { id: assetA },
+      serviceLocation: { address: 'Sala técnica' },
+      scope: {
+        description: 'Inspeção dos equipamentos do setor administrativo.',
+      },
+      serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
     });
-    expect(rendered.signatures).toHaveLength(1);
-    expect(rendered.signatures[0]).toMatchObject({
-      signedAs: 'TECHNICAL_RESPONSIBLE',
-      userId: carlos,
-      credentialType: 'CREA',
-      credentialRegion: 'PE',
-    });
+    expect(rendered.signatures).toHaveLength(2);
+    expect(rendered.signatures).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          signedAs: 'TECHNICAL_RESPONSIBLE',
+          userId: carlos,
+          credentialType: 'CREA',
+          credentialRegion: 'PE',
+        }),
+        expect.objectContaining({
+          signedAs: 'FIELD_TECHNICIAN',
+          userId: ownerUserId,
+        }),
+      ]),
+    );
     const htmlManifest = rendered.manifests.find(
       (manifest) => manifest.format === 'HTML',
     );
@@ -2323,6 +2354,11 @@ describe('PMOC (e2e)', () => {
       })
     ).toString('utf8');
     expect(html).toContain('Split 12.000 BTU');
+    expect(html).toContain('Sala técnica');
+    expect(html).toContain(
+      'Inspeção dos equipamentos do setor administrativo.',
+    );
+    expect(html).toContain('Manutenção preventiva, Limpeza de filtros');
     expect(html).toContain('Carlos PMOC V2');
     expect(html).toContain('CREA-PE-');
     expect(html).toContain('round-4-');
@@ -2343,6 +2379,43 @@ describe('PMOC (e2e)', () => {
     });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdfManifest.contentHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const documentsUrl = `/api/v1/mobile/field/documents?type=PMOC&artifactId=${artifactId}`;
+    const listed = await auth(http().get(documentsUrl)).expect(200);
+    expect(listed.body.data.data).toEqual([
+      expect.objectContaining({
+        artifactId,
+        documentType: 'PMOC',
+        label: expect.stringContaining('Split 12.000 BTU'),
+        state: 'AVAILABLE',
+        manifestId: pdfManifest.id,
+      }),
+    ]);
+    const otherTenant = await auth(
+      http().get(documentsUrl),
+      neighbourToken,
+    ).expect(200);
+    expect(otherTenant.body.data.data).toEqual([]);
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
+    ).expect(200);
+
+    const physical = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+      where: { id: firstExecutionId },
+      select: {
+        cycleId: true,
+        sequenceNumber: true,
+        cycle: { select: { sequenceNumber: true } },
+      },
+    });
+    const workItemId = encodeURIComponent(`PMOC:${physical.cycleId}:${assetA}`);
+    const mobileDetail = await auth(
+      http().get(`/api/v1/mobile/field/work-items/${workItemId}`),
+    ).expect(200);
+    expect(mobileDetail.body.data.workItem).toMatchObject({
+      pmocCycleNumber: physical.cycle.sequenceNumber,
+      pmocEquipmentExecutionNumber: physical.sequenceNumber,
+    });
 
     const evidenceCFile = await prisma.storageFile.create({
       data: {
@@ -2525,6 +2598,7 @@ describe('PMOC (e2e)', () => {
   }, 300_000);
 
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
+    await ensureOwnerSignature();
     const makeProfessional = async (
       label: string,
       roles: { field: boolean; technical: boolean },

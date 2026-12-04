@@ -32,6 +32,7 @@ import type {
   RenderOutput,
 } from '../artifact-renderer';
 import { readDocumentContext } from './kit/document-context';
+import { noteBlock } from './kit/blocks';
 import { METRICS, buildTheme, registerFonts } from './kit/theme';
 import { paintFrames, type FrameIdentity } from './kit/page-frame';
 import { composePmocExecution } from './documents/pmoc-execution.document';
@@ -43,7 +44,7 @@ import { composeAirQuality } from './documents/air-quality.document';
 import { documentTitleFor } from './documents/labels';
 import { composeGeneric } from './documents/generic.document';
 
-const VERSION = '2.0.4';
+const VERSION = '2.0.6';
 
 @Injectable()
 export class ArtifactPremiumPdfRenderer implements ArtifactRenderer {
@@ -142,6 +143,11 @@ export class ArtifactPremiumPdfRenderer implements ArtifactRenderer {
             composeGeneric(document, input, theme);
         }
 
+        if (input.customerAttendanceNote) {
+          noteBlock(document, input.customerAttendanceNote, theme, {
+            title: 'Recebimento do atendimento',
+          });
+        }
         paintFrames(document, this.identity(input), theme);
         document.end();
       } catch (error) {

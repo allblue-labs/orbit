@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:orbit_operator/core/contracts/session_contracts.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/storage/token_storage.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
+import 'package:orbit_operator/features/authentication/application/biometric_login.dart';
 import 'package:orbit_operator/features/authentication/data/auth_repository.dart';
 import 'package:orbit_operator/features/authentication/presentation/login_screen.dart';
 import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
@@ -62,6 +64,104 @@ void main() {
     // O símbolo da marca aparece na autenticação.
     expect(find.byType(Image), findsOneWidget);
   });
+
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 1.6)]) {
+    testWidgets(
+      'alinha os links de acesso em ${width.toInt()} px com escala $scale',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 720));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(repository)],
+            child: MaterialApp(
+              theme: OrbitTheme.light(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        final password = find.text('Esqueci minha senha');
+        final website = find.text('Conheça o Orbit');
+        await tester.ensureVisible(password);
+        await tester.pumpAndSettle();
+
+        final passwordBounds = tester.getRect(password);
+        final websiteBounds = tester.getRect(website);
+        expect(passwordBounds.right, lessThan(websiteBounds.left));
+        expect(passwordBounds.center.dy, closeTo(websiteBounds.center.dy, 1));
+        expect(password.hitTestable(), findsOneWidget);
+        expect(website.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Conheça o Orbit abre o endereço oficial no navegador', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(wrap(const LoginScreen(), repository: repository));
+    final link = find.text('Conheça o Orbit');
+    await tester.ensureVisible(link);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+
+    final launch = calls.single;
+    expect(launch.method, 'launch');
+    expect(
+      launch.arguments,
+      containsPair('url', 'https://portal-orbit.com.br'),
+    );
+    expect(launch.arguments, containsPair('useWebView', false));
+    expect(launch.arguments, containsPair('useSafariVC', false));
+  });
+
+  testWidgets(
+    'mantém a biometria à vista sem cadastro e orienta sobre a ativação',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(repository),
+            biometricEnabledProvider(
+              BiometricAudience.team,
+            ).overrideWith((ref) async => false),
+            biometricAvailableProvider.overrideWith((ref) async => true),
+          ],
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      final biometric = find.byKey(const Key('login.biometric'));
+      await tester.ensureVisible(biometric);
+      await tester.tap(biometric);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Entre com sua senha para ativar a biometria neste aparelho.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Conheça o Orbit'), findsOneWidget);
+      verifyNever(() => repository.loadProfile());
+    },
+  );
 
   testWidgets('valida e-mail e senha antes de chamar o backend', (
     tester,

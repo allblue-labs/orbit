@@ -50,6 +50,7 @@ describe('Área do cliente no app (e2e)', () => {
   let app: INestApplication<App>;
   let storage: StorageProvider;
   let ownerToken: string;
+  let ownerEmail: string;
   let ownerTokenC: string;
   let organizationSlug: string;
   let organizationSlugC: string;
@@ -86,6 +87,7 @@ describe('Área do cliente no app (e2e)', () => {
 
     const tenant = await createTenant('a');
     ownerToken = tenant.token;
+    ownerEmail = tenant.email;
     organizationSlug = tenant.slug;
     const tenantC = await createTenant('c');
     ownerTokenC = tenantC.token;
@@ -98,6 +100,38 @@ describe('Área do cliente no app (e2e)', () => {
   afterAll(async () => {
     await app?.close();
     await disconnectAdminPrisma();
+  });
+
+  it('usa o mesmo domínio e cria acesso pelo app autenticado do proprietário', async () => {
+    const customer = await createCustomer(ownerToken, 'Oficina do Estaleiro');
+    const login = await api()
+      .post('/api/v1/identity/login')
+      .send({
+        email: ownerEmail,
+        password: INTERNAL_PASSWORD,
+        client: 'MOBILE',
+      })
+      .expect(200);
+    const token = (login.body as Envelope<{ accessToken: string }>).data
+      .accessToken;
+    const path = `/api/v1/customers/${customer}/portal/access`;
+    const preview = await asOwner(api().get(path), token)
+      .set('x-orbit-mobile-management', '1')
+      .expect(200);
+    expect((preview.body as Envelope<any>).data.domain).toBe(
+      `${organizationSlug}.com`,
+    );
+    const created = await asOwner(api().post(path), token)
+      .set('x-orbit-mobile-management', '1')
+      .send({ localPart: 'oficina.estaleiro@fora.com' })
+      .expect(201);
+    expect((created.body as Envelope<any>).data).toMatchObject({
+      identity: {
+        email: `oficina.estaleiro@${organizationSlug}.com`,
+        mustChangePassword: true,
+      },
+      temporaryPassword: expect.any(String),
+    });
   });
 
   it('mostra o domínio da organização e a sugestão antes de criar', async () => {
@@ -429,6 +463,7 @@ describe('Área do cliente no app (e2e)', () => {
       token,
     ).expect(200);
     return {
+      email,
       token,
       slug: (organization.body as Envelope<any>).data.slug as string,
     };

@@ -182,10 +182,6 @@ export class MobileSignatureRepository {
               asset: { select: { id: true, identifier: true, name: true } },
             },
           },
-          auxiliaryTechnicians: {
-            where: { removedAt: null },
-            select: { userId: true },
-          },
         },
       });
       if (!operation) return null;
@@ -272,14 +268,13 @@ export class MobileSignatureRepository {
           deletedAt: null,
         },
         include: {
-          auxiliaryTechnicians: {
-            where: { removedAt: null },
-            select: { userId: true },
-          },
+          organization: { select: { ownerUserId: true } },
         },
       });
       if (!operation)
         throw new EntityNotFoundException('Operation', input.executionId);
+      if (operation.status === 'CANCELLED')
+        throw new ConflictException('Este atendimento foi cancelado.');
       if (input.contactId) {
         const contact = await tx.contact.findFirst({
           where: {
@@ -297,11 +292,14 @@ export class MobileSignatureRepository {
         throw new ConflictException(
           'O atendimento foi alterado. Revise os dados antes de coletar uma nova assinatura.',
         );
-      const assigned =
-        operation.responsibleFieldTechnicianId === input.actorId ||
-        operation.startedByUserId === input.actorId ||
-        operation.completedByUserId === input.actorId;
-      if (!assigned)
+      const responsible =
+        operation.completedByUserId ??
+        operation.responsibleFieldTechnicianId ??
+        operation.startedByUserId;
+      if (
+        responsible !== input.actorId &&
+        operation.organization.ownerUserId !== input.actorId
+      )
         throw new ForbiddenException(
           'Somente o técnico atribuído pode confirmar este atendimento com o cliente.',
           'ATTENDANCE_NOT_ASSIGNED',

@@ -278,11 +278,20 @@ export class MobilePushRepository {
               id: cycleId,
               organizationId: notification.organizationId,
               ...authorization,
-              status: { notIn: ['COMPLETED', 'CANCELLED'] },
+              status: 'PENDING',
               plan: {
                 status: 'ACTIVE',
                 deletedAt: null,
-                schedulingPaused: false,
+                ...(notification.businessUnitId
+                  ? { businessUnitId: notification.businessUnitId }
+                  : {}),
+                coverages: {
+                  some: {
+                    assetId,
+                    deletedAt: null,
+                    asset: { status: 'ACTIVE' },
+                  },
+                },
               },
               OR: [
                 {
@@ -294,6 +303,7 @@ export class MobilePushRepository {
                   equipmentExecutions: { none: { assetId } },
                 },
                 {
+                  equipmentExecutions: { none: { assetId } },
                   equipmentSchedules: {
                     some: {
                       organizationId: notification.organizationId,
@@ -314,6 +324,9 @@ export class MobilePushRepository {
                   },
                 },
                 {
+                  equipmentSchedules: {
+                    none: { coverage: { assetId }, cancelledAt: { not: null } },
+                  },
                   equipmentExecutions: {
                     some: {
                       organizationId: notification.organizationId,

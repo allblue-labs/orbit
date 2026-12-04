@@ -192,6 +192,19 @@ test("o atendimento vai de aberto a relatório emitido", async ({
   /* A contagem é a do **equipamento**: a primeira manutenção dele no contrato. */
   await expect(dialogo.getByText(/Manutenção 1/)).toBeVisible();
 
+  const evidence = await imageFixture();
+  await dialogo.getByLabel("Selecionar imagens de evidência").setInputFiles([
+    { name: "filtro-antes.png", mimeType: "image/png", buffer: evidence },
+    { name: "filtro-depois.png", mimeType: "image/png", buffer: evidence },
+  ]);
+  await expect(dialogo.getByText("Evidências por imagem (2/6)")).toBeVisible();
+  await expect(
+    dialogo.getByText("filtro-antes.webp", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialogo.getByText("filtro-depois.webp", { exact: true }),
+  ).toBeVisible();
+
   /* Avançar exige a confirmação de quem percorreu o roteiro. */
   const continuar = dialogo.getByRole("button", { name: /^Continuar$/ });
   await expect(continuar).toBeDisabled();

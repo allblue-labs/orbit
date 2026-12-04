@@ -3,7 +3,7 @@ import { ArtifactPdfRenderer } from './pdf/artifact-pdf.renderer';
 import { ArtifactHtmlRenderer } from './html/artifact-html.renderer';
 import { documentContent } from './document-content';
 import type { RenderInput } from './artifact-renderer';
-import { pdfText } from '../../../../test/support/pdf-text';
+import { pdfText, pdfTextByPage } from '../../../../test/support/pdf-text';
 
 const equipment = {
   id: 'private-equipment-id',
@@ -28,6 +28,16 @@ function input(type = 'PMOC'): RenderInput {
     performedAt: '2026-10-27T21:55:00.606Z',
     executionNotes: 'Filtro limpo e equipamento testado.',
     customer: { id: 'private-customer-id', name: 'Cliente do PMOC' },
+    serviceLocation: {
+      id: 'private-address-id',
+      label: 'Unidade Norte',
+      street: 'Rua das Acácias',
+      number: '150',
+      city: 'Recife',
+      stateCode: 'PE',
+    },
+    scope: { description: 'Manutenção do sistema de climatização do térreo.' },
+    serviceTypes: ['Higienização de serpentinas', 'Troca de filtros'],
     equipment,
     procedureAnswers: { '0:0': true, '0:1': false },
     fieldTechnician: { id: 'private-user-id', displayName: 'Técnico de campo' },
@@ -125,6 +135,52 @@ const renderers = [
   new ArtifactPdfRenderer(),
   new ArtifactHtmlRenderer(),
 ];
+const technician = {
+  slotId: 'field_technician',
+  label: 'Técnico em Campo',
+  signerRole: 'FIELD_TECHNICIAN',
+  signerName: 'Rui Oliveira',
+  signedAt: '2026-10-27T22:00:00Z',
+  required: true,
+  order: 1,
+};
+const acknowledgement = {
+  slotId: 'customer',
+  label: 'Assinatura de recebimento',
+  signerRole: 'CUSTOMER',
+  signerName: 'Ana Pereira',
+  signedAt: '2026-10-27T22:00:00Z',
+  required: false,
+  order: 2,
+};
+
+describe.each(['SERVICE_ORDER', 'RVT', 'PMOC'])(
+  '%s com ciência sem assinatura',
+  (type) => {
+    it.each(renderers)(
+      '$id preserva o técnico e exibe somente a observação de quem recebeu',
+      async (renderer) => {
+        const report = {
+          ...input(type),
+          signatures: [technician, acknowledgement],
+        };
+        const prepared = documentContent(report);
+        expect(prepared.signatures).toEqual([technician]);
+        expect(report.signatures).toHaveLength(2);
+        const text = await textOf(renderer, report);
+        expect(text).toContain('Atendimento recebido por Ana Pereira.');
+        expect(text).toContain('Rui Oliveira');
+        expect(text).not.toContain(acknowledgement.label);
+      },
+    );
+  },
+);
+
+it('mantém a assinatura do cliente quando a imagem foi coletada', () => {
+  const signed = { ...acknowledgement, signatureImage: Buffer.from([1]) };
+  const report = { ...input('RVT'), signatures: [technician, signed] };
+  expect(documentContent(report)).toBe(report);
+});
 async function textOf(
   renderer: (typeof renderers)[number],
   source: RenderInput,
@@ -151,6 +207,9 @@ describe('generated PMOC context is presented as a maintenance report', () => {
         '27/10/2026',
         '18:55',
         'Filtro limpo',
+        'Rua das Acácias, 150',
+        'Manutenção do sistema de climatização do térreo.',
+        'Higienização de serpentinas, Troca de filtros',
         'Limpar filtro',
         'Verificar dreno',
         'Realizado',
@@ -159,12 +218,140 @@ describe('generated PMOC context is presented as a maintenance report', () => {
         '12345',
       ])
         expect(text).toContain(expected);
+      expect(text).toMatch(/Local do atendimento/i);
+      expect(text).toMatch(/Escopo/i);
+      expect(text).toMatch(/Tipos de serviço/i);
       expect(text).not.toMatch(
         /private-|SOURCETYPE|SOURCEENTITYID|PMOC_EQUIPMENT_EXECUTION|procedureAnswers|PROCEDUREANSWERS|\{"|\[object Object\]/,
       );
       expect(text).not.toContain('2026-10-27T21:55');
     },
   );
+  it.each(renderers)(
+    '$id recovers PMOC details present only in snapshot metadata',
+    async (renderer) => {
+      const source = input();
+      const generated = source.sections[0]!;
+      const text = await textOf(renderer, {
+        ...source,
+        metadata: {
+          ...source.metadata,
+          serviceLocation: { address: 'Torre B, sala técnica 12' },
+        },
+        sections: [
+          {
+            ...generated,
+            fields: generated.fields
+              .filter((field) => field.id !== 'serviceTypes')
+              .map((field) =>
+                field.id === 'serviceLocation'
+                  ? { ...field, value: null }
+                  : field,
+              ),
+          },
+        ],
+      });
+      expect(text).toContain('Torre B, sala técnica 12');
+      expect(text).toContain('Higienização de serpentinas, Troca de filtros');
+    },
+  );
+  it('exibe os rótulos de plano legado e identifica a origem do local', () => {
+    const source = input();
+    const generated = source.sections[0]!;
+    const report = documentContent({
+      ...source,
+      metadata: {
+        ...source.metadata,
+        serviceLocation: null,
+        scope: {},
+        serviceTypes: [],
+      },
+      sections: [
+        {
+          ...generated,
+          fields: generated.fields.filter(
+            (field) =>
+              !['serviceLocation', 'scope', 'serviceTypes'].includes(field.id),
+          ),
+        },
+      ],
+    });
+    expect(report.sections[0]!.fields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'serviceLocation',
+          value: 'Local cadastrado no equipamento: Sala 20',
+        }),
+        expect.objectContaining({
+          id: 'scope',
+          value: 'Não informado no plano',
+        }),
+        expect.objectContaining({
+          id: 'serviceTypes',
+          value: 'Não informado no plano',
+        }),
+      ]),
+    );
+  });
+
+  it.each(renderers)(
+    '$id shows the start as Realizada em and prints equipment once',
+    async (renderer) => {
+      const report = input();
+      const text = await textOf(renderer, {
+        ...report,
+        execution: {
+          ...report.execution,
+          startedAt: '2026-10-27T21:07:00Z',
+          completedAt: '2026-10-27T22:09:00Z',
+        },
+      });
+      expect(text).toMatch(/realizada em/i);
+      expect(text).toContain('18:07');
+      expect(text).not.toContain('19:09');
+      expect(text.match(/Split Freeze/g)).toHaveLength(1);
+    },
+  );
+
+  it('keeps the equipment execution title beside its content even when there are several pages', async () => {
+    const report = input();
+    const section = report.sections[0]!;
+    const result = await new ArtifactPremiumPdfRenderer().render({
+      ...report,
+      sections: [
+        {
+          ...section,
+          fields: [
+            {
+              id: 'scope',
+              label: 'Escopo',
+              type: 'TEXT',
+              order: -1,
+              required: false,
+              hidden: false,
+              value: 'Primeira informação desta seção',
+            },
+            ...section.fields,
+            ...Array.from({ length: 22 }, (_, n) => ({
+              id: `field_${n}`,
+              label: `Campo ${n}`,
+              type: 'TEXT',
+              order: 100 + n,
+              required: false,
+              hidden: false,
+              value: `Medição ${n}. ${'Valor registrado durante a execução. '.repeat(7)}`,
+            })),
+          ],
+        },
+      ],
+    });
+    const pages = pdfTextByPage(result.bytes);
+    expect(pages.find((page) => page.includes(section.title))).toContain(
+      'Primeira informação desta seção',
+    );
+    expect(pages.join('')).toContain('Medição 21');
+  });
+
   it('changes presentation without modifying frozen answers or inventing checklist confirmations', () => {
     const source = input();
     const original = JSON.stringify(source);

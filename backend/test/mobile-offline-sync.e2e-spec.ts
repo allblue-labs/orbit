@@ -137,6 +137,97 @@ describe('Mobile Offline Command & Sync Protocol (e2e)', () => {
     ).toBe(1);
   });
 
+  it('starts a rescheduled OS assigned to another technician as the owner only', async () => {
+    const operationId = await createOperation('OWNER-COVERS-OS');
+    const member = await memberFixture(prisma, {
+      organizationId,
+      businessUnitIds: [unitId],
+      permissions: ['*'],
+      password: PASSWORD,
+    });
+    const technician = await memberFixture(prisma, {
+      organizationId,
+      businessUnitIds: [unitId],
+      permissions: ['operations.read', 'operations.status.update'],
+      password: PASSWORD,
+    });
+    const logged = await api()
+      .post('/api/v1/identity/login')
+      .send({ email: member.email, password: PASSWORD, client: 'MOBILE' })
+      .expect(200);
+    const bearer = (logged.body as Envelope<{ accessToken: string }>).data
+      .accessToken;
+
+    const overdue = new Date(Date.now() - 15 * 24 * 60 * 60 * 1_000);
+    await prisma.operation.update({
+      where: { id: operationId },
+      data: {
+        scheduledStart: overdue,
+        responsibleFieldTechnicianId: technician.userId,
+      },
+    });
+    expect((await preparation(operationId)).allowedActions).toContain('START');
+
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1_000);
+    await auth(api().patch(`/api/v1/operations/${operationId}`))
+      .send({ scheduledStart: scheduledStart.toISOString() })
+      .expect(200);
+
+    const { version, allowedActions } = await preparation(operationId);
+    expect(allowedActions).toContain('START');
+    for (const unauthorized of [bearer, foreignToken]) {
+      const refused = await push(
+        [envelope('OPERATION_START', operationId, version, {})],
+        unauthorized,
+      );
+      expect(refused.results[0]).toMatchObject({
+        status: 'REJECTED',
+        error: { code: 'RESOURCE_REMOVED' },
+      });
+    }
+
+    const response = await push([
+      envelope('OPERATION_START', operationId, version, {}),
+    ]);
+    expect(response.results[0].status).toBe('APPLIED');
+    expect(
+      await prisma.operation.findUniqueOrThrow({ where: { id: operationId } }),
+    ).toMatchObject({
+      status: 'IN_PROGRESS',
+      scheduledStart,
+      responsibleFieldTechnicianId: technician.userId,
+      startedByUserId: actorId,
+    });
+
+    await prisma.operation.update({
+      where: { id: operationId },
+      data: { startedByUserId: technician.userId },
+    });
+    const prepared = await auth(
+      api().get(
+        `/api/v1/mobile/field/operations/${operationId}/customer-acknowledgement/preparation`,
+      ),
+    ).expect(200);
+    const { contentVersion, contentHash } = (
+      prepared.body as Envelope<{
+        contentVersion: string;
+        contentHash: string;
+      }>
+    ).data;
+    const acknowledged = await push([
+      envelope('CUSTOMER_ACKNOWLEDGEMENT', operationId, contentVersion, {
+        signerName: 'Responsável pelo cliente',
+        contentHash,
+      }),
+    ]);
+    expect(acknowledged.results[0].status).toBe('APPLIED');
+    expect(
+      await prisma.customerAcknowledgement.count({
+        where: { executionId: operationId, capturedByUserId: actorId },
+      }),
+    ).toBe(1);
+  });
+
   it('enforces OCC, causal blocking and continues an independent aggregate', async () => {
     const firstId = await createOperation('ORDER-A');
     const secondId = await createOperation('ORDER-B');
@@ -269,7 +360,7 @@ describe('Mobile Offline Command & Sync Protocol (e2e)', () => {
     ).toBe(1);
   });
 
-  it('returns initial/incremental pull, stable retries and assignment tombstone', async () => {
+  it('returns initial/incremental pull, stable retries and a removal tombstone', async () => {
     const operationId = await createOperation('PULL');
     const workItemId = `SERVICE_OPERATION:${operationId}`;
     const initial = await pull(undefined, []);
@@ -289,7 +380,7 @@ describe('Mobile Offline Command & Sync Protocol (e2e)', () => {
     ).toBe(true);
     await prisma.operation.update({
       where: { id: operationId },
-      data: { responsibleFieldTechnicianId: null },
+      data: { deletedAt: new Date() },
     });
     const removed = await pull(delta.nextCursor, [workItemId]);
     expect(removed.tombstones).toContainEqual({
@@ -298,12 +389,12 @@ describe('Mobile Offline Command & Sync Protocol (e2e)', () => {
     });
   });
 
-  it('revalidates revoked assignment and rejects stale customer acknowledgement', async () => {
+  it('rejects removed operations and stale customer acknowledgement', async () => {
     const revokedId = await createOperation('REVOKED');
     const revokedPreparation = await preparation(revokedId);
     await prisma.operation.update({
       where: { id: revokedId },
-      data: { responsibleFieldTechnicianId: null },
+      data: { deletedAt: new Date() },
     });
     const revoked = await push([
       envelope('OPERATION_START', revokedId, revokedPreparation.version, {}),

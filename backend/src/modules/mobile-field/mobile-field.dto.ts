@@ -90,6 +90,11 @@ export const MOBILE_DOCUMENT_TYPES = [
 ] as const;
 
 export class MobileDocumentsQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  artifactId?: string;
+
   @ApiPropertyOptional({ enum: MOBILE_DOCUMENT_TYPES })
   @IsOptional()
   @IsIn(MOBILE_DOCUMENT_TYPES)

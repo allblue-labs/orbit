@@ -37,9 +37,15 @@ Map<String, dynamic> document({
 /// e não recorte local de uma lista já baixada.
 class Backend {
   bool includeQuotes = false;
+  bool includePmocPdf = false;
+  final pmocDownloads = <String?>[];
   final pedidos = <Map<String, dynamic>>[];
 
   Future<ResponseBody> call(RequestOptions options) async {
+    if (options.path.endsWith('/artifact-manifests/pmoc-manifest/download')) {
+      pmocDownloads.add(options.queryParameters['operation'] as String?);
+      return jsonResponse({'success': false}, status: 503);
+    }
     pedidos.add(Map<String, dynamic>.from(options.queryParameters));
     final tipo = options.queryParameters['type'] as String?;
     return jsonResponse({
@@ -55,6 +61,15 @@ class Backend {
           if (tipo == null || tipo == 'SERVICE_ORDER') document(),
           if (tipo == null || tipo == 'RVT')
             document(id: 'a2', type: 'RVT', label: 'RVT', state: 'PREPARING'),
+          if (includePmocPdf && (tipo == null || tipo == 'PMOC'))
+            {
+              ...document(
+                id: 'pmoc-report',
+                type: 'PMOC',
+                label: 'PMOC — Manutenção 6 — Split Freeze',
+              ),
+              'manifestId': 'pmoc-manifest',
+            },
           if (tipo == null || tipo == 'PMOC')
             document(id: 'a3', type: 'PMOC', label: 'PMOC', state: 'FAILED'),
         ],
@@ -218,6 +233,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(backend.pedidos.last['type'], 'PMOC');
+  });
+
+  testWidgets('documento de execução PMOC usa a revisão emitida para baixar', (
+    tester,
+  ) async {
+    final backend = Backend()..includePmocPdf = true;
+    await tester.pumpWidget(
+      host(backend, session: sessionFrom(isOrganizationOwner: true)),
+    );
+    await tester.pumpAndSettle();
+    final pmocFilter = find.descendant(
+      of: find.byType(OrbitChipStrip),
+      matching: find.text('PMOC'),
+    );
+    await tester.tap(pmocFilter);
+    await tester.pumpAndSettle();
+    expect(backend.pedidos.last['type'], 'PMOC');
+    final report = find.text('PMOC — Manutenção 6 — Split Freeze');
+    await tester.ensureVisible(report);
+    await tester.tap(report);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Baixar neste aparelho'));
+    await tester.pumpAndSettle();
+    expect(backend.pmocDownloads, ['preview']);
   });
 
   testWidgets('em preparo não oferece abertura', (tester) async {

@@ -109,6 +109,28 @@ describe('FieldAssignmentOutbox', () => {
       'auxiliary',
     ]);
   });
+  it.each([false, true])(
+    'uma atribuição explícita respeita a autorização (%s)',
+    async (required) => {
+      const { tx, enqueue, outbox } = fixture(required);
+      await outbox.pmoc(tx as never, row.id, {
+        assetId: 'overridden',
+        recipients: ['replacement'],
+      });
+      expect(enqueue).toHaveBeenCalledTimes(required ? 0 : 1);
+      if (!required) {
+        expect(enqueue.mock.calls[0]).toEqual([
+          expect.objectContaining({
+            actorUserId: 'replacement',
+            payload: expect.objectContaining({
+              workItemId: 'PMOC:source:overridden',
+            }),
+          }),
+          tx,
+        ]);
+      }
+    },
+  );
   it('falha de outbox propaga para abortar a transação do domínio', async () => {
     const { tx, enqueue, outbox } = fixture();
     enqueue.mockRejectedValue(new Error('storage unavailable'));

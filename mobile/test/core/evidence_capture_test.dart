@@ -30,6 +30,7 @@ class _FakeSource implements EvidenceSource {
 
   CapturedEvidence? result;
   int calls = 0;
+  List<CapturedEvidence>? gallery;
 
   Future<CapturedEvidence?> _answer() async {
     calls++;
@@ -39,7 +40,11 @@ class _FakeSource implements EvidenceSource {
   @override
   Future<CapturedEvidence?> takePhoto() => _answer();
   @override
-  Future<CapturedEvidence?> pickPhoto() => _answer();
+  Future<List<CapturedEvidence>> pickPhotos() async {
+    final photo = await _answer();
+    return gallery ?? [if (photo != null) photo];
+  }
+
   @override
   Future<CapturedEvidence?> recordVideo() => _answer();
   @override
@@ -145,6 +150,30 @@ void main() {
     expect(task, isNull);
     expect(setup.queue.tasks, isEmpty);
     expect(setup.source.calls, 1);
+    await setup.queue.dispose();
+  });
+
+  test('galeria envia as fotos válidas mesmo se uma seleção falhar', () async {
+    final setup = build(null);
+    final missing = writeOriginal(name: 'indisponivel.jpg');
+    File(missing.path).deleteSync();
+    setup.source.gallery = [
+      writeOriginal(name: 'antes.jpg'),
+      missing,
+      writeOriginal(name: 'depois.jpg'),
+    ];
+
+    final result = await setup.repository.pickPhotos('op-1');
+
+    expect(result, (queued: 2, failed: 1));
+    expect(setup.queue.tasks.map((task) => task.fileName), [
+      'antes.jpg',
+      'depois.jpg',
+    ]);
+    expect(
+      setup.queue.tasks.map((task) => task.filePath).toSet(),
+      hasLength(2),
+    );
     await setup.queue.dispose();
   });
 

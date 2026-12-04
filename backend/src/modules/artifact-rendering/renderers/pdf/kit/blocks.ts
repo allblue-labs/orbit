@@ -146,6 +146,7 @@ export function definitionCard(
   document: Doc,
   itens: readonly DefinitionItem[],
   theme: DocumentTheme,
+  options: { title?: string } = {},
 ): void {
   const visiveis = itens.filter((item) => item.value);
   if (visiveis.length === 0) return;
@@ -198,25 +199,44 @@ export function definitionCard(
   /* O espaço entre linhas entra entre elas, não depois da última: somá-lo ao
      fim empilharia com o respiro de seção e abriria um vão de 40pt onde
      deviam ser 28. */
-  const alturaTotal =
-    linhas.reduce(
-      (total, linha) =>
-        total +
-        Math.max(...linha.map((medido) => medido.altura)) +
-        espacoEntreLinhas,
-      0,
-    ) - espacoEntreLinhas;
+  const heightOfRow = (row: typeof medidos) =>
+    Math.max(...row.map((item) => item.altura));
+  const totalHeight = linhas.reduce(
+    (height, row) => height + heightOfRow(row) + espacoEntreLinhas,
+    -espacoEntreLinhas,
+  );
+  if (options.title) {
+    const firstRowHeight = heightOfRow(linhas[0]!);
+    const availableHeight = contentBottom(document) - document.page.margins.top;
+    document.font(FONTS.bold).fontSize(12);
+    const titleHeight = document.heightOfString(options.title, {
+      width: largura - 10,
+    });
+    sectionTitle(document, options.title, theme, {
+      espacoMinimo:
+        titleHeight +
+        4 +
+        RITMO.aposTitulo +
+        (firstRowHeight < availableHeight - 80 ? firstRowHeight + 8 : 32),
+    });
+  } else {
+    ensureSpace(document, totalHeight + 8);
+  }
 
-  ensureSpace(document, alturaTotal + 8);
-
-  const topo = document.y;
   const esquerda = document.page.margins.left;
 
-  let y = topo;
   for (const [indiceDaLinha, linha] of linhas.entries()) {
+    const previousPage = document.page;
+    if (options.title && indiceDaLinha > 0) {
+      const height = heightOfRow(linha) + 8;
+      const maxHeight = contentBottom(document) - document.page.margins.top;
+      ensureSpace(document, height < maxHeight ? height : 32);
+    }
+    const rowPage = document.page;
+    const y = document.y;
     /* Régua entre linhas, nunca antes da primeira nem depois da última: ela
        separa pares, e não emoldura o grupo. */
-    if (indiceDaLinha > 0) {
+    if (indiceDaLinha > 0 && document.page === previousPage) {
       document
         .save()
         .moveTo(esquerda, y - espacoEntreLinhas / 2 - 1)
@@ -228,6 +248,7 @@ export function definitionCard(
     }
 
     let x = esquerda;
+    let bottom = y;
     for (const medido of linha) {
       document
         .font(FONTS.bold)
@@ -249,12 +270,17 @@ export function definitionCard(
         .text(medido.item.value ?? '', x, y + 11, {
           width: medido.larguraDoTexto,
         });
+      bottom =
+        document.page === rowPage ? Math.max(bottom, document.y) : document.y;
       x += colunaLargura + METRICS.gutter;
     }
-    y += Math.max(...linha.map((medido) => medido.altura)) + espacoEntreLinhas;
+    document.y =
+      (document.page === rowPage ? y + heightOfRow(linha) : bottom) +
+      (indiceDaLinha === linhas.length - 1
+        ? RITMO.entreBlocos
+        : espacoEntreLinhas);
   }
 
-  document.y = topo + alturaTotal + RITMO.entreBlocos;
   document.x = esquerda;
 }
 

@@ -233,7 +233,7 @@ describe('Ordem de Serviço premium', () => {
     const observacoes = texto.indexOf('Observações');
     const equipamentos = texto.indexOf('Equipamentos atendidos');
     const pendencia = texto.indexOf('Isolamento da suíte');
-    const aceite = texto.indexOf('Aceite');
+    const recebimento = texto.indexOf('Atendimento recebido por');
 
     expect(execucao).toBeGreaterThan(-1);
     expect(solicitacao).toBeGreaterThan(-1);
@@ -241,7 +241,7 @@ describe('Ordem de Serviço premium', () => {
     expect(pendencia).toBeGreaterThan(observacoes);
     expect(equipamentos).toBeGreaterThan(pendencia);
     expect(execucao).toBeGreaterThan(equipamentos);
-    expect(aceite).toBeGreaterThan(pendencia);
+    expect(recebimento).toBeGreaterThan(pendencia);
     expect(texto).not.toContain('Pendências e observações');
   });
 

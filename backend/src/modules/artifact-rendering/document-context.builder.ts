@@ -176,6 +176,7 @@ export class DocumentContextBuilder {
           model: this.texto(ativo.model),
           identifier:
             this.texto(ativo.identifier) ?? this.texto(ativo.serialNumber),
+          serialNumber: this.texto(ativo.serialNumber),
           capacity: this.capacidade(ativo.specifications),
         },
       ];

@@ -12,12 +12,12 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/orbit_keyboard.dart';
+import '../../../core/errors/orbit_exception.dart';
 import '../../../core/contracts/mobile_evidence_contracts.dart';
 import '../../../core/presentation/field_registry.dart';
 import '../../../core/theme/orbit_theme.dart';
@@ -28,17 +28,19 @@ import '../data/media_capture.dart';
 
 Future<void> showCaptureSheet(
   BuildContext context,
-  FieldEvidenceTargetRef target,
-) => showModalBottomSheet<void>(
+  FieldEvidenceTargetRef target, {
+  required int limit,
+}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (context) => _CaptureSheet(target: target),
+  builder: (context) => _CaptureSheet(target: target, limit: limit),
 );
 
 class _CaptureSheet extends ConsumerStatefulWidget {
-  const _CaptureSheet({required this.target});
+  const _CaptureSheet({required this.target, required this.limit});
 
   final FieldEvidenceTargetRef target;
+  final int limit;
 
   @override
   ConsumerState<_CaptureSheet> createState() => _CaptureSheetState();
@@ -49,7 +51,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
   ///
   /// Enquanto está aqui, nada foi gravado no diretório do app e nada foi
   /// enviado. Cancelar não deixa rastro.
-  ({Uint8List bytes, String filename, EvidenceSource source})? _picked;
+  final _picked = <CapturedFile>[];
 
   EvidenceCategory _category = EvidenceCategory.general;
 
@@ -64,6 +66,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
 
   String? _problem;
   bool _saving = false;
+  bool _choosing = false;
 
   @override
   void dispose() {
@@ -71,70 +74,90 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
     super.dispose();
   }
 
-  Future<void> _choose(Future<CapturedFile?> Function() pick) async {
-    setState(() => _problem = null);
+  Future<void> _choose(Future<CapturedSelection> Function() pick) async {
+    if (_choosing || _saving) return;
+    setState(() {
+      _problem = null;
+      _choosing = true;
+    });
     try {
-      final file = await pick();
-      if (file == null || !mounted) return;
-
-      /// A checagem local roda na escolha, antes da confirmação: recusar aqui
-      /// poupa a pessoa de confirmar algo que o servidor rejeitaria — e as
-      /// duas checagens leem os mesmos primeiros bytes.
-      final check = checkEvidenceFile(file.bytes);
-      if (!check.isValid) {
-        setState(() {
-          _problem = evidenceFileProblemLabels[check.problem!.name];
-          _picked = null;
-        });
-        return;
-      }
-
-      setState(
-        () => _picked = (
-          bytes: file.bytes,
-          filename: file.filename,
-          source: switch (file.origin) {
-            CaptureOrigin.camera => EvidenceSource.camera,
-            CaptureOrigin.gallery => EvidenceSource.gallery,
-            CaptureOrigin.file => EvidenceSource.file,
-          },
-        ),
+      final selection = await pick();
+      if (!mounted) return;
+      final valid = selection.files.where(
+        (file) => checkEvidenceFile(file.bytes).isValid,
       );
+      setState(() {
+        _picked.addAll(valid);
+        final rejected =
+            selection.failed + selection.files.length - _picked.length;
+        if (rejected > 0) {
+          _problem = rejected == 1
+              ? 'Uma imagem não pôde ser adicionada.'
+              : '$rejected imagens não puderam ser adicionadas.';
+        }
+      });
     } on CaptureException catch (error) {
       if (mounted) {
         setState(() => _problem = captureProblemLabels[error.problem.name]);
       }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _problem = OrbitException.publicCopyForAny(error));
+      }
+    } finally {
+      if (mounted) setState(() => _choosing = false);
     }
   }
 
   Future<void> _confirm() async {
-    final picked = _picked;
     final scope = ref.read(commandScopeProvider);
-    if (picked == null || scope == null || _saving) return;
+    if (_picked.isEmpty || scope == null || _saving) return;
 
-    setState(() => _saving = true);
+    final controller = ref.read(mediaUploadControllerProvider.notifier);
+    final files = ref.read(mediaQueueProvider).files;
+    final caption = _legenda.text;
+    final failed = <String>[];
+    var queued = false;
+    setState(() {
+      _saving = true;
+      _problem = null;
+    });
     try {
-      final check = checkEvidenceFile(picked.bytes);
-      if (!check.isValid) return;
-
-      /// Persistir vem antes de qualquer rede. Só depois disto a captura
-      /// sobrevive a fechar o aplicativo.
-      final media = await intakeEvidence(
-        files: ref.read(mediaQueueProvider).files,
-        bytes: picked.bytes,
-        filename: picked.filename,
-        mimeType: check.mimeType!,
-        scope: scope,
-        target: widget.target,
-        category: _category,
-        caption: _legenda.text,
-        source: picked.source,
-      );
-
-      await ref.read(mediaUploadControllerProvider.notifier).enqueue(media);
-      unawaited(ref.read(mediaUploadControllerProvider.notifier).process());
-
-      if (mounted) Navigator.of(context).pop();
+      for (final file in _picked.toList()) {
+        if (!mounted) break;
+        try {
+          final media = await intakeEvidence(
+            files: files,
+            bytes: file.bytes,
+            filename: file.filename,
+            mimeType: checkEvidenceFile(file.bytes).mimeType!,
+            scope: scope,
+            target: widget.target,
+            category: _category,
+            caption: caption,
+            source: switch (file.origin) {
+              CaptureOrigin.camera => EvidenceSource.camera,
+              CaptureOrigin.gallery => EvidenceSource.gallery,
+              CaptureOrigin.file => EvidenceSource.file,
+            },
+          );
+          await controller.enqueue(media);
+          queued = true;
+          if (mounted) setState(() => _picked.remove(file));
+        } on Object {
+          failed.add(file.filename);
+        }
+      }
+      if (queued && mounted) unawaited(controller.process());
+      if (!mounted) return;
+      if (failed.isEmpty) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _problem =
+              'Não foi possível salvar: ${failed.join(', ')}. Tente novamente.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -142,9 +165,10 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final picked = _picked;
+    final capture = ref.read(mediaCaptureSourceProvider);
+    final multiple = _picked.length > 1;
 
-    return Padding(
+    final form = Padding(
       padding: EdgeInsets.only(
         left: OrbitSpacing.md,
         right: OrbitSpacing.md,
@@ -171,60 +195,63 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
               const SizedBox(height: OrbitSpacing.sm),
             ],
 
-            if (picked == null) ...[
+            if (_choosing) const LinearProgressIndicator(),
+            if (_picked.isEmpty) ...[
               /// A permissão é pedida aqui, quando a pessoa escolhe a origem —
               /// não na abertura do aplicativo.
               _SourceTile(
                 icon: Icons.photo_camera_outlined,
                 label: 'Tirar foto',
-                onTap: () =>
-                    _choose(ref.read(mediaCaptureSourceProvider).takePhoto),
+                onTap: _choosing
+                    ? null
+                    : () => _choose(() => singleCapture(capture.takePhoto())),
               ),
               _SourceTile(
                 icon: Icons.photo_library_outlined,
-                label: 'Escolher da galeria',
-                onTap: () =>
-                    _choose(ref.read(mediaCaptureSourceProvider).pickImage),
+                label: 'Escolher fotos da galeria',
+                onTap: _choosing
+                    ? null
+                    : () => _choose(
+                        () => capture.pickImages(limit: widget.limit),
+                      ),
               ),
               _SourceTile(
                 icon: Icons.description_outlined,
                 label: 'Anexar PDF',
-                onTap: () =>
-                    _choose(ref.read(mediaCaptureSourceProvider).pickDocument),
+                onTap: _choosing
+                    ? null
+                    : () =>
+                          _choose(() => singleCapture(capture.pickDocument())),
               ),
             ] else ...[
-              /// A prévia do que está prestes a virar evidência.
-              Container(
-                constraints: const BoxConstraints(maxHeight: 240),
-                decoration: BoxDecoration(
-                  color: Colors.black12,
-                  borderRadius: OrbitRadius.card,
-                ),
-                child: picked.filename.toLowerCase().endsWith('.pdf')
-                    ? const Padding(
-                        padding: EdgeInsets.all(OrbitSpacing.lg),
-                        child: Icon(Icons.description_outlined, size: 48),
-                      )
-                    : Image.memory(
-                        picked.bytes,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Prévia da evidência escolhida',
-
-                        /// Bytes que passaram na checagem ainda podem não
-                        /// decodificar. Dizer isso é melhor que uma caixa
-                        /// vazia.
-                        errorBuilder: (context, _, __) => const Padding(
-                          padding: EdgeInsets.all(OrbitSpacing.md),
-                          child: Text(
-                            'Não foi possível exibir esta imagem.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: OrbitColors.danger,
-                            ),
-                          ),
+              if (multiple) Text('${_picked.length} fotos selecionadas'),
+              for (final file in _picked)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: file.origin == CaptureOrigin.file
+                      ? const Icon(Icons.description_outlined)
+                      : Image.memory(
+                          file.bytes,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          cacheWidth: 120,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.broken_image_outlined),
                         ),
-                      ),
-              ),
+                  title: Text(
+                    file.filename,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Retirar ${file.filename}',
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _picked.remove(file)),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
               const SizedBox(height: OrbitSpacing.md),
 
               const Text(
@@ -245,15 +272,19 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
                         evidenceCategoryLabel(evidenceCategoryWire(category)),
                       ),
                       selected: _category == category,
-                      onSelected: (_) => setState(() => _category = category),
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() => _category = category),
                     ),
                 ],
               ),
               const SizedBox(height: OrbitSpacing.md),
 
-              const Text(
-                'Legenda (opcional)',
-                style: TextStyle(
+              Text(
+                multiple
+                    ? 'Legenda para as fotos (opcional)'
+                    : 'Legenda (opcional)',
+                style: const TextStyle(
                   fontSize: 12,
                   color: OrbitColors.textSecondary,
                 ),
@@ -261,6 +292,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
               const SizedBox(height: 4),
               TextField(
                 controller: _legenda,
+                enabled: !_saving,
                 onTapOutside: (_) =>
                     FocusManager.instance.primaryFocus?.unfocus(),
                 maxLength: 500,
@@ -278,21 +310,26 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
               FilledButton(
                 onPressed: _saving ? null : _confirm,
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                child: Text(_saving ? 'Salvando…' : 'Confirmar evidência'),
+                child: Text(
+                  _saving
+                      ? 'Salvando…'
+                      : multiple
+                      ? 'Confirmar evidências'
+                      : 'Confirmar evidência',
+                ),
               ),
               TextButton(
                 /// Cancelar antes de confirmar não deixa arquivo para trás:
                 /// nada foi gravado ainda.
-                onPressed: _saving
-                    ? null
-                    : () => setState(() => _picked = null),
-                child: const Text('Escolher outro arquivo'),
+                onPressed: _saving ? null : () => setState(_picked.clear),
+                child: const Text('Refazer seleção'),
               ),
             ],
           ],
         ),
       ),
     );
+    return PopScope(canPop: !_saving, child: form);
   }
 }
 
@@ -305,7 +342,7 @@ class _SourceTile extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => ListTile(

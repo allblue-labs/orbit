@@ -320,6 +320,7 @@ export class RvtController {
       throw new ForbiddenException('Organization context required');
     return {
       organizationId: i.organizationId,
+      mobile: r.sessionClient === 'MOBILE',
       isOrganizationOwner: i.isOrganizationOwner,
       actorId: i.id,
       businessUnitIds: i.businessUnitIds,

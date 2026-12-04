@@ -82,6 +82,11 @@ import {
 } from "./pmoc-review";
 import { Package } from "lucide-react";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import {
+  PmocReportFields,
+  pmocReportChanges,
+  pmocReportDraft,
+} from "./pmoc-report-fields";
 
 import {
   ListState,
@@ -198,6 +203,7 @@ export function PmocPlanWizard({
 
   /** As unidades que este plano atende — ids de `PmocUnit`. */
   const [unidades, setUnidades] = useState<readonly string[]>([]);
+  const [report, setReport] = useState(pmocReportDraft);
 
   const sugestao = usePmocCodeSuggestion(customerId || null);
 
@@ -383,6 +389,7 @@ export function PmocPlanWizard({
     setEtapa(0);
     setProjecao(null);
     setUnidades([]);
+    setReport(pmocReportDraft());
     /* Volta ao padrão: `null` é "ainda não houve escolha", e é o que faz o dono
        ser pré-selecionado de novo no próximo plano. */
     setRtEscolhido(null);
@@ -428,6 +435,7 @@ export function PmocPlanWizard({
         technicalResponsibleUserId: rtId,
         assetIds: selecionados.map((asset) => asset.id),
         ...(unidades.length > 0 ? { unitIds: [...unidades] } : {}),
+        ...pmocReportChanges(report),
       },
       {
         /**
@@ -882,7 +890,14 @@ export function PmocPlanWizard({
           )}
 
           {etapa === 4 && (
-            <PmocUnitsField selecionadas={unidades} onChange={setUnidades} />
+            <>
+              <PmocUnitsField selecionadas={unidades} onChange={setUnidades} />
+              <PmocReportFields
+                id="pmoc-report"
+                value={report}
+                onChange={setReport}
+              />
+            </>
           )}
 
           {etapa === 5 && (

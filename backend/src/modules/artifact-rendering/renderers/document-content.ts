@@ -1,4 +1,5 @@
 import type { RenderInput, RenderSectionInput } from './artifact-renderer';
+import { readDocumentContext } from './pdf/kit/document-context';
 import { pmocProcedure } from '../../pmoc/pmoc-procedure';
 import {
   documentLabel,
@@ -14,6 +15,43 @@ const name = (value: unknown) => {
   const row = record(value);
   return row.displayName ?? row.name ?? value;
 };
+
+const pmocReportDetails = ['serviceLocation', 'scope', 'serviceTypes'] as const;
+type PmocReportDetail = (typeof pmocReportDetails)[number];
+
+function pmocDetailText(
+  key: PmocReportDetail,
+  value: unknown,
+): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  const text = (item: unknown) => (typeof item === 'string' ? item.trim() : '');
+  if (key === 'serviceTypes') {
+    return Array.isArray(value)
+      ? value.map(text).filter(Boolean).join(', ') || undefined
+      : undefined;
+  }
+  const row = record(value);
+  if (key === 'serviceLocation') {
+    const description = text(row.address) || text(row.formattedAddress);
+    if (description) return description;
+    const address = { ...row, ...record(row.address) };
+    const lines = [
+      text(address.label),
+      [text(address.street), text(address.number)].filter(Boolean).join(', '),
+      text(address.complement),
+      text(address.district),
+      [text(address.city), text(address.stateCode) || text(address.state)]
+        .filter(Boolean)
+        .join(' / '),
+      text(address.postalCode),
+    ].filter(Boolean);
+    if (lines.length) return lines.join(' · ');
+  }
+  if (Object.keys(row).length === 1 && text(row.description))
+    return text(row.description);
+  const formatted = documentValue(value).trim();
+  return formatted && formatted !== '—' ? formatted : undefined;
+}
 function civilDate(value: unknown): unknown {
   if (typeof value !== 'string') return value;
   return value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
@@ -38,8 +76,75 @@ function performedAt(value: unknown, timezone: string): unknown {
   }
 }
 
-/** Presentation only: snapshots, answers, signatures and acceptance hashes stay intact. */
+export const PMOC_EQUIPMENT_SECTION = 'pmoc_equipment';
+export const PMOC_TIMING_SECTION = 'pmoc_operational_timing';
+
+export function pmocStartedAt(input: RenderInput): string | undefined {
+  const startedAt =
+    readDocumentContext(input.metadata).operation?.startedAt ??
+    input.execution.startedAt ??
+    input.metadata.performedAt;
+  const timezone =
+    typeof input.metadata.timezone === 'string'
+      ? input.metadata.timezone
+      : 'America/Recife';
+  const display = performedAt(startedAt, timezone);
+  return typeof display === 'string' && display.trim() ? display : undefined;
+}
+
+const ATTENDANCE_REPORTS = new Set([
+  'SERVICE_ORDER',
+  'ORDEM_SERVICO',
+  'RVT',
+  'RELATORIO_VISITA',
+  'PMOC',
+]);
+
+function attendanceSignatures(input: RenderInput): RenderInput {
+  if (!input.execution.completedAt && input.execution.status !== 'COMPLETED') {
+    return input;
+  }
+  if (
+    !ATTENDANCE_REPORTS.has(input.snapshot.artifactType) &&
+    !input.metadata.fieldSnapshotHash
+  )
+    return input;
+
+  const withoutImage = input.signatures.filter(
+    (item) =>
+      (item.signerRole === 'CUSTOMER' || item.signedAs === 'CUSTOMER') &&
+      !item.signatureImage?.length,
+  );
+  if (!withoutImage.length) return input;
+
+  const acknowledgement = withoutImage.find((item) => item.signerName?.trim());
+  const name = acknowledgement?.signerName?.trim();
+  const status = acknowledgement?.signatureImageRecorded
+    ? 'A assinatura do cliente foi registrada e está indisponível neste documento.'
+    : 'Assinatura do cliente não coletada.';
+  const signatures = input.signatures.filter(
+    (item) => !withoutImage.includes(item),
+  );
+  if (
+    !name &&
+    signatures.some(
+      (item) => item.signerRole === 'CUSTOMER' || item.signedAs === 'CUSTOMER',
+    )
+  ) {
+    return { ...input, signatures };
+  }
+  return {
+    ...input,
+    signatures,
+    customerAttendanceNote: name
+      ? `Atendimento recebido por ${name}. ${status}`
+      : status,
+  };
+}
+
+/** Presentation only: snapshots, answers and acceptance hashes stay intact. */
 export function documentContent(input: RenderInput): RenderInput {
+  input = attendanceSignatures(input);
   if (input.snapshot.artifactType !== 'PMOC') return input;
   const generated = input.sections.find(
     (section) => section.id === 'pmoc_context',
@@ -53,16 +158,28 @@ export function documentContent(input: RenderInput): RenderInput {
         .map((field) => [field.id, field.value]),
     ),
   };
-  const timezone =
-    typeof input.metadata.timezone === 'string'
-      ? input.metadata.timezone
-      : 'America/Recife';
+  const equipmentLocation = pmocDetailText(
+    'serviceLocation',
+    record(context.equipment).location,
+  );
+  const details = new Map<string, string>(
+    pmocReportDetails.map((id) => [
+      id,
+      pmocDetailText(id, context[id]) ??
+        pmocDetailText(id, input.metadata[id]) ??
+        (id === 'serviceLocation' && equipmentLocation
+          ? `Local cadastrado no equipamento: ${equipmentLocation}`
+          : 'Não informado no plano'),
+    ]),
+  );
   const technical = record(context.technicalResponsible);
   const omit = new Set([
     'procedure',
     'procedureAnswers',
     'evidence',
     'reviewRequired',
+    'equipment',
+    'performedAt',
   ]);
   const fields = generated.fields
     .filter(
@@ -74,6 +191,11 @@ export function documentContent(input: RenderInput): RenderInput {
     .map((field) => {
       let value = field.value === undefined ? context[field.id] : field.value;
       switch (field.id) {
+        case 'serviceLocation':
+        case 'scope':
+        case 'serviceTypes':
+          value = pmocDetailText(field.id, field.value) ?? details.get(field.id);
+          break;
         case 'plan': {
           if (!value || typeof value !== 'object') break;
           const row = record(value);
@@ -107,9 +229,6 @@ export function documentContent(input: RenderInput): RenderInput {
           value = sequence ? `${sequence}${total ? ` de ${total}` : ''}` : null;
           break;
         }
-        case 'performedAt':
-          value = performedAt(value, timezone);
-          break;
         case 'customer':
         case 'fieldTechnician':
           value = name(value);
@@ -130,9 +249,58 @@ export function documentContent(input: RenderInput): RenderInput {
       }
       return { ...field, label: documentLabel(field.id), value };
     });
+  for (const [id, value] of details) {
+    if (generated.fields.some((field) => field.id === id)) continue;
+    fields.push({
+      id,
+      label: documentLabel(id),
+      order: Math.max(0, ...fields.map((field) => field.order)) + 1,
+      type: 'TEXT',
+      required: false,
+      hidden: false,
+      value,
+    });
+  }
   const sections: RenderSectionInput[] = input.sections.map((section) =>
     section === generated ? { ...section, fields } : section,
   );
+  const displaySections = [
+    {
+      id: PMOC_TIMING_SECTION,
+      title: 'Dados operacionais',
+      order: generated.order - 0.02,
+      label: 'Realizada em',
+      value: pmocStartedAt(input),
+    },
+    {
+      id: PMOC_EQUIPMENT_SECTION,
+      title: 'Equipamentos',
+      order: generated.order - 0.01,
+      label: 'Equipamento',
+      value: context.equipment,
+    },
+  ];
+  for (const section of displaySections) {
+    if (!section.value || sections.some((item) => item.id === section.id))
+      continue;
+    sections.push({
+      id: section.id,
+      title: section.title,
+      order: section.order,
+      type: 'FORM',
+      fields: [
+        {
+          id: section.id,
+          label: section.label,
+          order: 1,
+          type: 'TEXT',
+          required: false,
+          hidden: false,
+          value: section.value,
+        },
+      ],
+    });
+  }
   // Old generated snapshots store the unit checklist in metadata, rather than
   // form fields. Publish the same recorded answers to every rendering format.
   if (!sections.some((section) => section.type === 'CHECKLIST')) {

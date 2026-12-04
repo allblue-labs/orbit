@@ -189,8 +189,10 @@ export class OperationReadModelMapper {
     return {
       ...this.base(source, actor),
       transitions:
-        source.status === 'COMPLETED' && actor?.isOrganizationOwner
-          ? ['OPEN']
+        source.status === 'COMPLETED' || source.status === 'CANCELLED'
+          ? actor?.isOrganizationOwner
+            ? ['OPEN']
+            : []
           : OperationStateMachine.allowedTransitions(source.status),
     };
   }
@@ -344,7 +346,8 @@ export class OperationReadModelMapper {
     if (
       has('operations.status.update') &&
       canExecute &&
-      (source.status !== 'COMPLETED' || actor.isOrganizationOwner)
+      (!['COMPLETED', 'CANCELLED'].includes(source.status) ||
+        actor.isOrganizationOwner)
     ) {
       actions.push('CHANGE_STATUS');
       if (

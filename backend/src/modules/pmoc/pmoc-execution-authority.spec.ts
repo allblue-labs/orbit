@@ -217,6 +217,7 @@ describe('autoridade para abrir o próprio atendimento', () => {
       'asset-1',
       expect.objectContaining({ actorId: TECNICO }),
       { responsibleFieldTechnicianId: TECNICO },
+      { notifySelf: false },
     );
   });
 
@@ -224,6 +225,7 @@ describe('autoridade para abrir o próprio atendimento', () => {
     const { service, repository, mapper } = servicoDeAbertura(OUTRO);
     const existing = {
       id: 'execution-1',
+      status: 'IN_PROGRESS',
       responsibleFieldTechnician: { id: TECNICO },
     };
     repository.executionPreparation.mockResolvedValue({
@@ -414,7 +416,12 @@ describe('autoridade para concluir a execução de um equipamento', () => {
     /* `null` é a ausência de restrição — é assim que o dono atende a execução de
        um técnico que faltou, sem precisar de reatribuição. */
     expect(repository.completeEquipmentExecution).toHaveBeenCalledWith(
-      expect.objectContaining({ restrictToTechnicianId: null }),
+      expect.objectContaining({
+        restrictToTechnicianId: null,
+        actorId: DONO,
+        ownerMustSign: true,
+        businessUnitIds: ['bu-1'],
+      }),
     );
   });
 

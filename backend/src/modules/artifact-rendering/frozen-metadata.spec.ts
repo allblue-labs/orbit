@@ -112,4 +112,23 @@ describe('metadados de um documento congelado', () => {
     expect(input.metadata.executionNotes).toBeUndefined();
     expect(input.metadata.legalReference).toBe('contrato');
   });
+
+  it('recupera quem recebeu o atendimento em registros RVT antigos sem imagem', () => {
+    const input = montar({
+      customerAcknowledgement: {
+        name: 'Ana Pereira',
+        storageFileId: null,
+        hash: 'hash-da-ciencia-nominal',
+        signedAt: '2026-10-27T22:00:00Z',
+      },
+    });
+    expect(input.signatures).toMatchObject([
+      {
+        signerRole: 'CUSTOMER',
+        signerName: 'Ana Pereira',
+        signatureImageRecorded: false,
+      },
+    ]);
+    expect(input.signatures[0]?.signatureHash).toBeUndefined();
+  });
 });

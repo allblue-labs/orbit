@@ -827,6 +827,7 @@ export class PmocController {
     return {
       organizationId,
       actorId,
+      mobile: request.sessionClient === 'MOBILE',
       permissions: request.identity?.permissions ?? [],
       businessUnitIds: request.identity?.businessUnitIds ?? [],
       isOrganizationOwner: request.identity?.isOrganizationOwner ?? false,

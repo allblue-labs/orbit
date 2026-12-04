@@ -243,14 +243,18 @@ describe('OperationService', () => {
           'actor-id',
           { status: to },
         );
-        if (OperationStateMachine.allowedTransitions(from).includes(to)) {
+        if (
+          (from === OperationStatus.COMPLETED ||
+            from === OperationStatus.CANCELLED) &&
+          to === OperationStatus.OPEN
+        ) {
+          await expect(action).rejects.toBeInstanceOf(ForbiddenException);
+        } else if (
+          OperationStateMachine.allowedTransitions(from).includes(to)
+        ) {
           await expect(action).resolves.toMatchObject({ status: to });
         } else {
-          const error =
-            from === OperationStatus.COMPLETED && to === OperationStatus.OPEN
-              ? ForbiddenException
-              : ValidationException;
-          await expect(action).rejects.toBeInstanceOf(error);
+          await expect(action).rejects.toBeInstanceOf(ValidationException);
         }
       }
     }

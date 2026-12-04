@@ -408,6 +408,8 @@ export class MobileSignatureService {
     const operation = await this.repository.operation(actor.organizationId, id);
     if (!operation || !actor.businessUnitIds.includes(operation.businessUnitId))
       throw new ForbiddenException('Atendimento fora do contexto permitido');
+    if (operation.status === 'CANCELLED')
+      throw new ConflictException('Este atendimento foi cancelado.');
     if (
       !actor.isOrganizationOwner &&
       requiresAssignmentAuthorization(operation.organization?.settings) &&

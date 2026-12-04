@@ -87,6 +87,24 @@ describe('isolamento de documentos de campo', () => {
     });
   });
 
+  it('filtrar pelo documento da notificação preserva tenant, unidade e vínculo', async () => {
+    const { repository, tx } = setup();
+    await repository.documentsPage(
+      'org-A',
+      ['unit-A'],
+      { take: 1, artifactId: 'artifact-B' },
+      actor,
+    );
+    expect(tx.fieldArtifact.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: {
+        id: 'artifact-B',
+        organizationId: 'org-A',
+        businessUnitId: { in: ['unit-A'] },
+        AND: [fieldDocumentAccess(actor), { documentType: { not: 'QUOTE' } }],
+      },
+    });
+  });
+
   it('buscar documento existente pela fonte também exige vínculo individual', async () => {
     const { artifacts, tx } = setup();
     await artifacts.existing(actor, 'OPERATION', 'operation-B');

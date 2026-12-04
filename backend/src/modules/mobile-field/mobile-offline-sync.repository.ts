@@ -6,45 +6,40 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ConflictException } from '../../exceptions';
 import { RlsTransaction } from '../../database';
+import type { MobileFieldActor } from './mobile-field.service';
 import { mobileSyncRetention, retentionDate } from './mobile-sync-retention';
 
 @Injectable()
 export class MobileOfflineSyncRepository {
   constructor(private readonly rls: RlsTransaction) {}
 
-  operationScopes(
-    organizationId: string,
-    actorId: string,
-    businessUnitIds: readonly string[],
-    operationIds: readonly string[],
-  ) {
+  operationScopes(actor: MobileFieldActor, operationIds: readonly string[]) {
     return this.rls.run((tx) =>
       tx.operation.findMany({
         where: {
-          organizationId,
+          organizationId: actor.organizationId,
           id: { in: [...new Set(operationIds)] },
-          businessUnitId: { in: [...businessUnitIds] },
+          businessUnitId: { in: [...actor.businessUnitIds] },
           deletedAt: null,
-          OR: [
-            { responsibleFieldTechnicianId: actorId },
-            {
-              auxiliaryTechnicians: {
-                some: { userId: actorId, removedAt: null },
-              },
-            },
-          ],
+          ...(actor.isOrganizationOwner === true
+            ? {}
+            : {
+                OR: [
+                  { responsibleFieldTechnicianId: actor.id },
+                  {
+                    auxiliaryTechnicians: {
+                      some: { userId: actor.id, removedAt: null },
+                    },
+                  },
+                ],
+              }),
         },
         select: { id: true, businessUnitId: true },
       }),
     );
   }
 
-  currentPermissions(
-    organizationId: string,
-    actorId: string,
-    _businessUnitIds: readonly string[],
-  ) {
-    void _businessUnitIds;
+  currentAccess(organizationId: string, actorId: string) {
     return this.rls.run(async (tx) => {
       const membership = await tx.organizationMembership.findFirst({
         where: {
@@ -55,7 +50,10 @@ export class MobileOfflineSyncRepository {
         },
         select: memberPermissionSelection,
       });
-      return currentMemberPermissions(membership, actorId);
+      return {
+        permissions: currentMemberPermissions(membership, actorId),
+        isOrganizationOwner: membership?.organization.ownerUserId === actorId,
+      };
     });
   }
 

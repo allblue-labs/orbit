@@ -45,6 +45,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUpdatePmocPlan } from "@/hooks/pmoc/use-pmoc";
 import { useTechnicalResponsibles } from "@/hooks/workforce/use-workforce";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import {
+  PmocReportFields,
+  pmocReportChanges,
+  pmocReportDraft,
+} from "./pmoc-report-fields";
 import { PmocFrequencyUnit } from "@/types/contracts";
 import type { PmocPlan } from "@/types/pmoc";
 
@@ -105,6 +110,8 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
     String(plan.compliance.dueSoonDays),
   );
   const [notes, setNotes] = useState(plan.notes ?? "");
+  const [originalReport] = useState(() => pmocReportDraft(plan.configuration));
+  const [report, setReport] = useState(originalReport);
 
   const ready =
     name.trim().length > 0 &&
@@ -204,6 +211,11 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
           </div>
         </div>
 
+        <PmocReportFields
+          id="pmoc-edit-report"
+          value={report}
+          onChange={setReport}
+        />
         <div className="space-y-2">
           <Label htmlFor="pmoc-edit-notes">Observações</Label>
           <Textarea
@@ -234,6 +246,11 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
                 frequencyUnit: unit,
                 dueSoonDays: Number(dueSoonDays),
                 notes: notes.trim(),
+                ...pmocReportChanges(
+                  report,
+                  originalReport,
+                  plan.configuration.scope,
+                ),
               },
               { onSuccess: onDone },
             )

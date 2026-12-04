@@ -40,12 +40,10 @@ String? routeForDeepLink(String? deepLink) {
         : OrbitRoutes.workItemDetail(id);
   }
 
-  /// Documento tem tela de lista, não de detalhe próprio no aplicativo: o
-  /// artefato é consultado a partir dela. Levar para a lista é honesto;
-  /// inventar uma rota de detalhe que não existe daria tela em branco.
-  if (RegExp(r'^artifacts/[A-Za-z0-9_-]{1,120}$').hasMatch(resto)) {
-    return OrbitRoutes.documents;
-  }
+  final document = RegExp(
+    r'^artifacts/([A-Za-z0-9_-]{1,120})$',
+  ).firstMatch(resto);
+  if (document != null) return OrbitRoutes.document(document.group(1)!);
 
   return null;
 }

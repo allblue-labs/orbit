@@ -10,14 +10,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../artifact/application/artifact_providers.dart';
-import '../../customers/application/customer_write_providers.dart';
 import '../../artifact/application/document_downloader.dart';
+import '../../customers/application/customer_write_providers.dart';
+import '../../pmoc/application/pmoc_providers.dart';
 import '../data/documents_repository.dart';
 import 'document_sharing.dart';
 
 final documentsRepositoryProvider = Provider<DocumentsRepository>(
   (ref) => DocumentsRepository(client: ref.watch(apiClientProvider)),
 );
+
+final notifiedDocumentProvider = FutureProvider.autoDispose
+    .family<MobileRecentDocumentContract?, String>((ref, artifactId) async {
+      final page = await ref
+          .watch(documentsRepositoryProvider)
+          .list(artifactId: artifactId, limit: 1);
+      return page.data
+          .where((item) => item.artifactId == artifactId)
+          .firstOrNull;
+    });
 
 /// O recorte completo da tela: tipo, busca e janela de datas.
 ///
@@ -219,7 +230,7 @@ final documentsControllerProvider =
       ),
     );
 
-/// Resolve the document authority without treating a quote ID as a field artifact.
+/// Cada documento é aberto pela autoridade que emitiu seu PDF.
 Stream<DownloadState> downloadListedDocument(
   WidgetRef ref,
   MobileRecentDocumentContract document, {
@@ -234,6 +245,13 @@ Stream<DownloadState> downloadListedDocument(
     return downloader.fetchBytes(
       load: () =>
           ref.read(mobileQuoteRepositoryProvider).download(document.artifactId),
+      fileName: fileName,
+    );
+  }
+  if (document.manifestId case final manifestId?) {
+    final pmoc = ref.read(pmocRepositoryProvider);
+    return downloader.fetchWith(
+      access: () => pmoc.documentAccess(manifestId, preview: preview),
       fileName: fileName,
     );
   }

@@ -82,17 +82,35 @@ class _CaptureMenu extends ConsumerStatefulWidget {
 class _CaptureMenuState extends ConsumerState<_CaptureMenu> {
   bool _busy = false;
 
-  Future<void> _capture(Future<UploadTask?> Function() action) async {
+  Future<void> _capture(Future<UploadTask?> Function() action) => _captureBatch(
+    () async => (queued: await action() == null ? 0 : 1, failed: 0),
+  );
+
+  Future<void> _captureBatch(
+    Future<({int queued, int failed})> Function() action,
+  ) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final task = await action();
+      final result = await action();
       if (!mounted) return;
-      if (task != null) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Evidência na fila de envio.')),
-        );
-      }
+      if (result.queued == 0 && result.failed == 0) return;
+      final saved = result.queued == 1
+          ? 'Evidência na fila de envio.'
+          : '${result.queued} evidências na fila de envio.';
+      final failed = result.failed == 1
+          ? 'Uma foto não pôde ser registrada.'
+          : '${result.failed} fotos não puderam ser registradas.';
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            [
+              if (result.queued > 0) saved,
+              if (result.failed > 0) failed,
+            ].join(' '),
+          ),
+        ),
+      );
     } on Object catch (error) {
       if (!mounted) return;
       messenger.showSnackBar(
@@ -132,7 +150,8 @@ class _CaptureMenuState extends ConsumerState<_CaptureMenu> {
           child: const _MenuRow(icon: Icons.photo_camera, label: 'Tirar foto'),
         ),
         PopupMenuItem(
-          value: () => _capture(() => evidence.pickPhoto(widget.operationId)),
+          value: () =>
+              _captureBatch(() => evidence.pickPhotos(widget.operationId)),
           child: const _MenuRow(icon: Icons.photo_library, label: 'Da galeria'),
         ),
         PopupMenuItem(

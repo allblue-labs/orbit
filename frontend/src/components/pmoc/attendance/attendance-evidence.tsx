@@ -2,9 +2,8 @@
 
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2 } from "lucide-react";
-import { useUpload } from "@/hooks/api/use-transfer";
+import { uploadFiles, useUpload } from "@/hooks/api/use-transfer";
 import { Button } from "@/components/ui/button";
-import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { pmocService } from "@/services/pmoc.service";
 import type { PmocExecutionPreparation } from "@/types/pmoc";
 
@@ -23,7 +22,8 @@ export function AttendanceEvidence({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const execution = preparation.existingExecution;
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const upload = useUpload<{ id: string }>(
     `/pmoc/equipment-executions/${execution?.id ?? ""}/evidence/upload`,
     {
@@ -38,24 +38,34 @@ export function AttendanceEvidence({
   const allowed =
     preparation.allowedActions.includes("ADD_EVIDENCE") &&
     evidence.length < limit;
-  async function send(file: File) {
-    setProblem(null);
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setProblem("Selecione uma imagem PNG, JPEG ou WebP.");
+  async function send(files: File[]) {
+    if (!files.length || sending) return;
+    const remaining = limit - evidence.length;
+    if (files.length > remaining) {
+      setProblems([
+        remaining === 1
+          ? "Você pode adicionar mais uma imagem a esta execução."
+          : `Você pode adicionar mais ${remaining} imagens a esta execução.`,
+      ]);
       return;
     }
-    if (file.size > 10_000_000) {
-      setProblem("A imagem deve ter até 10 MB.");
-      return;
-    }
+    setProblems([]);
+    setSending(true);
     onBusy(true);
     try {
-      await upload.upload(file);
-    } catch {
-      /* O hook apresenta a mensagem pública junto ao campo. */
+      const result = await uploadFiles(files, (file) => {
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
+          throw new Error("Selecione imagens PNG, JPEG ou WebP.");
+        if (!file.size || file.size > 10_000_000)
+          throw new Error("A imagem deve ter até 10 MB e conter dados.");
+        return upload.upload(file);
+      });
+      setProblems(
+        result.failed.map(({ name, message }) => `${name} — ${message}`),
+      );
     } finally {
+      setSending(false);
       onBusy(false);
-      if (input.current) input.current.value = "";
     }
   }
   return (
@@ -67,28 +77,30 @@ export function AttendanceEvidence({
         <input
           ref={input}
           type="file"
+          multiple
           accept="image/png,image/jpeg,image/webp"
           className="sr-only"
-          aria-label="Selecionar imagem de evidência"
-          disabled={!allowed || upload.isUploading}
+          aria-label="Selecionar imagens de evidência"
+          disabled={!allowed || sending}
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void send(file);
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            void send(files);
           }}
         />
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={!allowed || upload.isUploading}
+          disabled={!allowed || sending}
           onClick={() => input.current?.click()}
         >
-          {upload.isUploading ? (
+          {sending ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
             <ImagePlus className="size-4" />
           )}
-          {upload.isUploading ? "Enviando imagem…" : "Adicionar imagem"}
+          {sending ? "Enviando imagens…" : "Adicionar imagens"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
@@ -113,12 +125,16 @@ export function AttendanceEvidence({
       ) : (
         <p className="text-sm text-muted-foreground">Nenhuma imagem anexada.</p>
       )}
-      {problem ? (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
+      {problems.length ? (
+        <ul
+          role="alert"
+          className="space-y-1 break-words text-sm text-destructive"
+        >
+          {problems.map((problem, index) => (
+            <li key={index}>{problem}</li>
+          ))}
+        </ul>
       ) : null}
-      <MutationError error={upload.error} />
     </section>
   );
 }

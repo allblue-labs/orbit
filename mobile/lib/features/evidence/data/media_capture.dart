@@ -32,6 +32,15 @@ final class CapturedFile {
 
 enum CaptureOrigin { camera, gallery, file }
 
+typedef CapturedSelection = ({List<CapturedFile> files, int failed});
+
+Future<CapturedSelection> singleCapture(Future<CapturedFile?> pick) async {
+  final file = await pick;
+  return (files: [if (file != null) file], failed: 0);
+}
+
+const evidenceGalleryBatchLimit = 20;
+
 /// Por que não deu para capturar.
 ///
 /// Permissão negada de vez é diferente de negada agora: a primeira só se
@@ -45,7 +54,7 @@ class CaptureException implements Exception {
 
 abstract interface class MediaCaptureSource {
   Future<CapturedFile?> takePhoto();
-  Future<CapturedFile?> pickImage();
+  Future<CapturedSelection> pickImages({required int limit});
   Future<CapturedFile?> pickDocument();
 }
 
@@ -53,36 +62,50 @@ class PlatformMediaCaptureSource implements MediaCaptureSource {
   const PlatformMediaCaptureSource();
 
   @override
-  Future<CapturedFile?> takePhoto() => _pickImage(ImageSource.camera);
-
-  @override
-  Future<CapturedFile?> pickImage() => _pickImage(ImageSource.gallery);
-
-  Future<CapturedFile?> _pickImage(ImageSource source) async {
+  Future<CapturedFile?> takePhoto() async {
     try {
       final picked = await ImagePicker().pickImage(
-        source: source,
-
-        /// Redimensiona no momento da captura, **antes** de qualquer hash.
-        /// Comprimir depois de calcular o SHA-256 enviaria um arquivo que não
-        /// corresponde ao hash declarado, e o servidor recusaria — com razão.
+        source: ImageSource.camera,
         maxWidth: 2400,
         imageQuality: 85,
       );
-      if (picked == null) return null;
-      return CapturedFile(
-        bytes: await prepareEvidenceImage(await picked.readAsBytes()),
-        filename: evidenceJpegName(picked.name),
-        origin: source == ImageSource.camera
-            ? CaptureOrigin.camera
-            : CaptureOrigin.gallery,
-      );
+      return picked == null ? null : await _image(picked, CaptureOrigin.camera);
     } on PlatformException catch (error) {
       throw CaptureException(_problemOf(error));
     } on FormatException {
       throw const CaptureException(CaptureProblem.failed);
     }
   }
+
+  @override
+  Future<CapturedSelection> pickImages({required int limit}) async {
+    try {
+      final picked = await ImagePicker().pickMultiImage(
+        maxWidth: 2400,
+        imageQuality: 85,
+        limit: limit,
+        requestFullMetadata: false,
+      );
+      final images = <CapturedFile>[];
+      for (final file in picked.take(limit)) {
+        try {
+          images.add(await _image(file, CaptureOrigin.gallery));
+        } on Exception {
+          // Uma imagem ilegível não impede a prévia das demais.
+        }
+      }
+      return (files: images, failed: picked.length - images.length);
+    } on PlatformException catch (error) {
+      throw CaptureException(_problemOf(error));
+    }
+  }
+
+  Future<CapturedFile> _image(XFile file, CaptureOrigin origin) async =>
+      CapturedFile(
+        bytes: await prepareEvidenceImage(await file.readAsBytes()),
+        filename: evidenceJpegName(file.name),
+        origin: origin,
+      );
 
   @override
   Future<CapturedFile?> pickDocument() async {

@@ -136,8 +136,8 @@ describe('ArtifactPdfRenderer', () => {
     const output = await renderer.render(input());
     const raw = output.bytes.toString('latin1');
 
-    expect(raw).toContain('pdf.default@1.0.3');
-    expect(output.rendererVersion).toBe('1.0.3');
+    expect(raw).toContain(`pdf.default@${output.rendererVersion}`);
+    expect(output.rendererVersion).toBe('1.0.5');
   });
 
   it('escreve o conteúdo do documento', async () => {
