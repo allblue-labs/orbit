@@ -212,6 +212,8 @@ spec:
     - from:
         - podSelector: {matchLabels: {app.kubernetes.io/name: pgbouncer}}
         - podSelector: {matchLabels: {app.kubernetes.io/name: orbit-migrate}}
+        # Backup no R2 (apps/orbit/backup.yaml): leitura com o papel orbit_backup.
+        - podSelector: {matchLabels: {app.kubernetes.io/name: orbit-backup}}
         - podSelector: {matchLabels: {cnpg.io/cluster: orbit-db}}
       ports: [{port: 5432}]
     # Operador CloudNativePG: status da instância (8000) e conexões de gestão.
