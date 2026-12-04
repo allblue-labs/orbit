@@ -4490,6 +4490,7 @@ model PmocPlan {
   technicalResponsibleUserId String? @map("technical_responsible_user_id") @db.Uuid
   serviceLocation            Json?   @map("service_location") @db.JsonB
   scope                      Json?   @db.JsonB
+  technicalDocumentation     Json?   @map("technical_documentation") @db.JsonB
   serviceTypes               Json    @default("[]") @map("service_types") @db.JsonB
   procedure                  Json    @default("{}") @db.JsonB
   schedulingPaused           Boolean @default(false) @map("scheduling_paused")

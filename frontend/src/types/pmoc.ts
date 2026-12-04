@@ -32,6 +32,7 @@ import type {
   PmocExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
+  PmocTechnicalDocumentation,
   PmocTimelineItemReadModel,
   PmocUnitReadModel,
   PmocUpcomingReadModel,
@@ -181,6 +182,7 @@ export interface CreatePmocPlanInput {
   technicalResponsibleUserId: string;
   serviceLocation?: Record<string, unknown>;
   scope?: Record<string, unknown>;
+  technicalDocumentation?: PmocTechnicalDocumentation;
   serviceTypes?: string[];
   procedure?: Record<string, unknown>;
   schedulingPaused?: boolean;

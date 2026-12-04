@@ -17,6 +17,8 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsNumber,
+  ValidateNested,
 } from 'class-validator';
 import { IsUUIDv7 } from '../../validators';
 import { CursorDto } from '../../dtos/foundation.dto';
@@ -27,7 +29,12 @@ import {
   type FrequencyUnit,
 } from './pmoc.domain';
 
-import type { PmocProcedureResults } from './pmoc.read-models';
+import type {
+  PmocCustomerRole,
+  PmocEnvironment,
+  PmocProcedureResults,
+  PmocTechnicalDocumentation,
+} from './pmoc.read-models';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -131,6 +138,93 @@ export class PmocCodeSuggestionQueryDto {
   @ApiProperty()
   @IsUUIDv7()
   customerId!: string;
+}
+
+const technicalMeasurement = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'number' && Number(value.toFixed(2)) !== value
+    ? Number.NaN
+    : value;
+
+class PmocEnvironmentDto implements PmocEnvironment {
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(160)
+  activity?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  fixedOccupants?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  floatingOccupants?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(technicalMeasurement)
+  @IsNumber({
+    message: 'Informe um valor numérico com até duas casas decimais.',
+  })
+  @Min(0.01)
+  areaM2?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(technicalMeasurement)
+  @IsNumber({
+    message: 'Informe um valor numérico com até duas casas decimais.',
+  })
+  @Min(0.01)
+  thermalLoadBtuH?: number;
+}
+
+class PmocTechnicalDocumentationDto implements PmocTechnicalDocumentation {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(220)
+  establishmentName?: string;
+
+  @ApiPropertyOptional({ enum: ['OWNER', 'TENANT', 'REPRESENTATIVE'] })
+  @IsOptional()
+  @IsIn(['OWNER', 'TENANT', 'REPRESENTATIVE'])
+  customerRole?: PmocCustomerRole;
+
+  @ApiPropertyOptional({ type: [PmocEnvironmentDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PmocEnvironmentDto)
+  environments?: PmocEnvironment[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(4000)
+  emergencyProcedures?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  installationProjectReference?: string;
 }
 
 export class CreatePmocPlanDto {
@@ -257,6 +351,13 @@ export class CreatePmocPlanDto {
   @IsOptional()
   @IsObject()
   scope?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: PmocTechnicalDocumentationDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PmocTechnicalDocumentationDto)
+  technicalDocumentation?: PmocTechnicalDocumentation;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

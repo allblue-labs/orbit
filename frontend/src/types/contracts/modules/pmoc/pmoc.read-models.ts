@@ -210,11 +210,31 @@ export interface PmocUnitReadModel extends PmocPlanUnitReadModel {
   isActive: boolean;
 }
 
+export type PmocCustomerRole = "OWNER" | "TENANT" | "REPRESENTATIVE";
+
+export type PmocEnvironment = {
+  name: string;
+  activity?: string;
+  fixedOccupants?: number;
+  floatingOccupants?: number;
+  areaM2?: number;
+  thermalLoadBtuH?: number;
+};
+
+export type PmocTechnicalDocumentation = {
+  establishmentName?: string;
+  customerRole?: PmocCustomerRole;
+  environments?: PmocEnvironment[];
+  emergencyProcedures?: string;
+  installationProjectReference?: string;
+};
+
 export interface PmocPlanReadModel extends PmocPlanSummaryReadModel {
   notes: string | null;
   configuration: {
     serviceLocation: unknown;
     scope: unknown;
+    technicalDocumentation?: PmocTechnicalDocumentation | null;
     serviceTypes: unknown;
     procedure: unknown;
     schedulingPaused: boolean;

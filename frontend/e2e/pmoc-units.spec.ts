@@ -85,7 +85,7 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
    * unidades e o botão final criaria o plano sem elas.
    */
   await expect(
-    page.getByText("Etapa 5 de 6 — Unidades"),
+    page.getByText("Etapa 5 de 6 — Instalação e roteiros"),
   ).toBeVisible();
   await expect(page.getByText("Unidades atendidas")).toBeVisible();
 
@@ -108,6 +108,19 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
   await page.getByRole("checkbox", { name: nome }).check();
   await expect(page.getByText(/1 de \d+ marcada/)).toBeVisible();
 
+  await page.getByLabel("Endereço da instalação").fill("Rua da Estação, 120");
+  await page.getByLabel("Estabelecimento climatizado").fill("Polo Oeste");
+  await page.getByRole("button", { name: "Adicionar ambiente" }).click();
+  await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
+  await page.getByLabel("Nome do ambiente").fill("Sala de reuniões Oeste");
+  await page.getByLabel("Ocupantes fixos").fill("0");
+  await page.getByLabel("Área climatizada").fill("42,5");
+  await page
+    .getByLabel("Orientações para falhas e emergências")
+    .fill("Avisar a central pelo ramal 234.");
+  await page
+    .getByLabel("Referência do projeto de instalação")
+    .fill("PROJ-OESTE-001");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByText("Etapa 6 de 6 — Revisão")).toBeVisible();
 
@@ -121,11 +134,38 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
       response.request().method() === "POST" &&
       !response.url().includes("preview"),
   );
+  const activation = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/pmoc\/plans\/[^/]+\/activate$/.test(new URL(response.url()).pathname),
+  );
   await page.getByRole("button", { name: "Criar PMOC" }).click();
-  const corpo = await (await criacao).json();
+  const created = await criacao;
+  expect(created.status()).toBe(201);
+  const corpo = await created.json();
   const planoId = (corpo.data ?? corpo).id as string;
+  expect((await activation).status()).toBe(201);
 
+  const detail = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname.endsWith(`/pmoc/plans/${planoId}`),
+  );
   await page.goto(`/pmoc/${planoId}`);
+  const saved = await detail;
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).data.configuration).toMatchObject({
+    serviceLocation: { address: "Rua da Estação, 120" },
+    technicalDocumentation: {
+      establishmentName: "Polo Oeste",
+      environments: [
+        { name: "Sala de reuniões Oeste", fixedOccupants: 0, areaM2: 42.5 },
+      ],
+      emergencyProcedures: "Avisar a central pelo ramal 234.",
+      installationProjectReference: "PROJ-OESTE-001",
+    },
+  });
+
   await settled(page);
 
   /// O detalhe publica a unidade declarada, com o roteiro ao lado.

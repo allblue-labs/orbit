@@ -45,6 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUpdatePmocPlan } from "@/hooks/pmoc/use-pmoc";
 import { useTechnicalResponsibles } from "@/hooks/workforce/use-workforce";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import { documentationIsValid } from "./pmoc-documentation-fields";
 import {
   PmocReportFields,
   pmocReportChanges,
@@ -115,6 +116,7 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
 
   const ready =
     name.trim().length > 0 &&
+    documentationIsValid(report.documentation) &&
     Number(amount) > 0 &&
     Boolean(startsOn) &&
     !responsibles.isPending &&

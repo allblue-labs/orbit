@@ -79,6 +79,7 @@ const planView = {
   technicalResponsibleUserId: true,
   serviceLocation: true,
   scope: true,
+  technicalDocumentation: true,
   serviceTypes: true,
   procedure: true,
   schedulingPaused: true,
@@ -248,6 +249,7 @@ export interface CreatePlanData {
   technicalResponsibleUserId: string | null;
   serviceLocation?: Prisma.InputJsonValue;
   scope?: Prisma.InputJsonValue;
+  technicalDocumentation?: Prisma.InputJsonValue;
   serviceTypes: Prisma.InputJsonValue;
   procedure: Prisma.InputJsonValue;
   schedulingPaused: boolean;
@@ -521,6 +523,7 @@ export class PmocRepository {
           technicalResponsibleUserId: data.technicalResponsibleUserId,
           serviceLocation: data.serviceLocation,
           scope: data.scope,
+          technicalDocumentation: data.technicalDocumentation,
           serviceTypes: data.serviceTypes,
           procedure: data.procedure,
           schedulingPaused: data.schedulingPaused,
@@ -3133,6 +3136,9 @@ export class PmocRepository {
           endsOn: true,
           frequencyAmount: true,
           frequencyUnit: true,
+          serviceLocation: true,
+          scope: true,
+          technicalDocumentation: true,
           serviceTypes: true,
           procedure: true,
           lastExecutedAt: true,
@@ -3172,6 +3178,8 @@ export class PmocRepository {
               tradeName: true,
               documentType: true,
               documentNumber: true,
+              phone: true,
+              email: true,
             },
           },
           businessUnit: {
@@ -3207,6 +3215,7 @@ export class PmocRepository {
         orderBy: { createdAt: 'asc' },
         select: {
           startsOn: true,
+          endsOn: true,
           asset: {
             select: {
               name: true,

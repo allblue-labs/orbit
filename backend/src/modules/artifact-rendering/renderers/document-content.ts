@@ -1,3 +1,4 @@
+import { pmocLocationLabel } from '../../pmoc/pmoc-location';
 import type { RenderInput, RenderSectionInput } from './artifact-renderer';
 import { readDocumentContext } from './pdf/kit/document-context';
 import {
@@ -36,20 +37,8 @@ function pmocDetailText(
   }
   const row = record(value);
   if (key === 'serviceLocation') {
-    const description = text(row.address) || text(row.formattedAddress);
-    if (description) return description;
-    const address = { ...row, ...record(row.address) };
-    const lines = [
-      text(address.label),
-      [text(address.street), text(address.number)].filter(Boolean).join(', '),
-      text(address.complement),
-      text(address.district),
-      [text(address.city), text(address.stateCode) || text(address.state)]
-        .filter(Boolean)
-        .join(' / '),
-      text(address.postalCode),
-    ].filter(Boolean);
-    if (lines.length) return lines.join(' · ');
+    const address = pmocLocationLabel(value);
+    if (address) return address;
   }
   if (Object.keys(row).length === 1 && text(row.description))
     return text(row.description);

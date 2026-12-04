@@ -25,6 +25,7 @@ import type {
   PmocEquipmentExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
+  PmocTechnicalDocumentation,
 } from './pmoc.read-models';
 import type {
   CoverageRecord,
@@ -95,6 +96,9 @@ export class PmocMapper {
       configuration: {
         serviceLocation: source.serviceLocation,
         scope: source.scope,
+        technicalDocumentation:
+          (source.technicalDocumentation as PmocTechnicalDocumentation | null) ??
+          null,
         serviceTypes: source.serviceTypes,
         procedure: source.procedure,
         schedulingPaused: source.schedulingPaused,

@@ -93,12 +93,14 @@ import type {
   PmocCursorPageReadModel,
   PmocCoverageReadModel,
   PmocTimelineItemReadModel,
+  PmocTechnicalDocumentation,
 } from './pmoc.read-models';
 import { instantFromCivilDate } from '../scheduling/scheduling-time';
 import { PmocRepository } from './pmoc.repository';
 import { managesRecurringAssignments } from '../operations/recurring-authorization';
 import { WorkforceService } from '../workforce/workforce.service';
 import { ArtifactRenderService } from '../artifact-rendering/artifact-render.service';
+import { pmocLocationLabel } from './pmoc-location';
 import { PmocPlanDocumentService } from '../artifact-rendering/pmoc-plan-document.service';
 import { PMOC_PLAN_LEGAL_REFERENCE } from '../artifact-rendering/renderers/pdf/documents/legal';
 import { readEmbeddedImage } from '../../common/embedded-image';
@@ -782,6 +784,7 @@ export class PmocService {
           technicalResponsibleUserId: input.technicalResponsibleUserId,
           serviceLocation: input.serviceLocation as never,
           scope: input.scope as never,
+          technicalDocumentation: input.technicalDocumentation ?? undefined,
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
@@ -1094,6 +1097,9 @@ export class PmocService {
           ? {}
           : { serviceLocation: input.serviceLocation as never }),
         ...(input.scope === undefined ? {} : { scope: input.scope as never }),
+        ...(input.technicalDocumentation
+          ? { technicalDocumentation: input.technicalDocumentation }
+          : {}),
         ...(input.serviceTypes === undefined
           ? {}
           : { serviceTypes: input.serviceTypes }),
@@ -1182,6 +1188,15 @@ export class PmocService {
             unit: plan.frequencyUnit as FrequencyUnit,
           }),
           serviceTypes: listaDeTextos(plan.serviceTypes),
+          scope:
+            typeof plan.scope === 'string'
+              ? plan.scope
+              : typeof plan.scope === 'object' &&
+                  plan.scope &&
+                  'description' in plan.scope &&
+                  typeof plan.scope.description === 'string'
+                ? plan.scope.description
+                : undefined,
           notes: plan.notes ?? undefined,
           technicalResponsible:
             plan.technicalResponsible?.displayName ?? undefined,
@@ -1192,12 +1207,19 @@ export class PmocService {
           nextDueOn: dataSimples(plan.nextDueOn),
           lastExecutedAt: dataSimples(plan.lastExecutedAt),
         },
+        installation: {
+          address: pmocLocationLabel(plan.serviceLocation),
+          documentation:
+            plan.technicalDocumentation as PmocTechnicalDocumentation | null,
+        },
         customer: {
           name: plan.customer?.tradeName ?? plan.customer?.legalName,
           document: documentoFormatado(
             plan.customer?.documentType,
             plan.customer?.documentNumber,
           ),
+          contactPhone: plan.customer?.phone ?? undefined,
+          contactEmail: plan.customer?.email ?? undefined,
           /* A assinatura coletada pelo link público, quando houve uma. Sem ela a
              linha sai em branco para assinar à mão, como sempre funcionou. */
           signature: assinaturaDoContratante.bytes,
@@ -1210,12 +1232,11 @@ export class PmocService {
           manufacturer: coverage.asset?.manufacturer ?? undefined,
           model: coverage.asset?.model ?? undefined,
           capacity: capacidadeDeclarada(coverage.asset?.specifications),
-          identifier:
-            coverage.asset?.identifier ??
-            coverage.asset?.serialNumber ??
-            undefined,
+          identifier: coverage.asset?.identifier ?? undefined,
+          serialNumber: coverage.asset?.serialNumber ?? undefined,
           sector: coverage.asset?.location ?? undefined,
           coverageStart: dataSimples(coverage.startsOn),
+          coverageEnd: dataSimples(coverage.endsOn),
         })),
         units: planUnits.map((link) => ({
           name: link.unit.name,

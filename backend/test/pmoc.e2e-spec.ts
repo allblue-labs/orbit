@@ -3236,6 +3236,51 @@ describe('PMOC (e2e)', () => {
       expect(coberturas).toBe(2);
     });
 
+    it('persiste, valida e imprime os dados técnicos durante a criação e a edição', async () => {
+      const technicalDocumentation = {
+        establishmentName: 'Unidade Sul',
+        customerRole: 'REPRESENTATIVE',
+        environments: [
+          { name: 'Sala de reuniões Sul', areaM2: 42.5, fixedOccupants: 0 },
+        ],
+        emergencyProcedures: 'Avisar a central pelo ramal 234.',
+        installationProjectReference: 'PLANTA-SUL-002',
+      };
+      const plan = await createPlan({
+        assetIds: [assetA],
+        serviceLocation: { address: 'Rua do Fórum, 144' },
+        technicalDocumentation,
+      });
+      const path = `/api/v1/pmoc/plans/${plan.id}`;
+      const detail = await auth(http().get(path)).expect(200);
+      expect(detail.body.data.configuration.technicalDocumentation).toEqual(
+        technicalDocumentation,
+      );
+
+      await auth(http().patch(path))
+        .send({
+          technicalDocumentation: {
+            environments: [{ name: '   ', areaM2: -1 }],
+          },
+        })
+        .expect(400);
+
+      const edited = {
+        ...technicalDocumentation,
+        emergencyProcedures: 'Chamar a coordenação pelo ramal 235.',
+      };
+      await auth(http().patch(path))
+        .send({ technicalDocumentation: edited })
+        .expect(200);
+      const refreshed = await auth(http().get(path)).expect(200);
+      expect(refreshed.body.data.configuration.technicalDocumentation).toEqual(
+        edited,
+      );
+      await auth(http().get(`${path}/document`))
+        .expect(200)
+        .expect('Content-Type', /application\/pdf/);
+    });
+
     it('quatro criações simultâneas recebem quatro códigos distintos', async () => {
       const resultados = await Promise.all(
         Array.from({ length: 4 }, (_, indice) =>

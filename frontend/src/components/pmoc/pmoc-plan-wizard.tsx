@@ -27,6 +27,7 @@
 import { useMemo, useState } from "react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
+import { documentationIsValid } from "./pmoc-documentation-fields";
 import { PmocUnitsField } from "@/components/pmoc/pmoc-units.field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -125,7 +126,7 @@ const ETAPAS = [
   "Equipamentos",
   "Programação",
   "Responsáveis",
-  "Unidades",
+  "Instalação e roteiros",
   "Revisão",
 ] as const;
 
@@ -231,6 +232,7 @@ export function PmocPlanWizard({
     if (proximo === customerId) return;
     setCustomerId(proximo);
     setSelecionados([]);
+    setReport(pmocReportDraft());
     if (!codigoEditado) setCode("");
   };
 
@@ -375,7 +377,7 @@ export function PmocPlanWizard({
       por unidade, e travar aqui impediria de cadastrar o plano. O aviso na
       própria etapa diz o que a omissão custa no relatório.
     */
-    true,
+    documentationIsValid(report.documentation),
     Boolean(projecao) && rtValido,
   ][etapa];
 

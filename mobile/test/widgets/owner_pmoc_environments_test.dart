@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit_operator/core/theme/orbit_theme.dart';
+import 'package:orbit_operator/features/owner/data/owner_repository.dart';
+import 'package:orbit_operator/features/owner/presentation/owner_pmoc_environments.dart';
+
+void main() {
+  testWidgets('confirma um ambiente com ocupação zero e medida decimal', (
+    tester,
+  ) async {
+    OwnerRow? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OrbitTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return FilledButton(
+                onPressed: () async {
+                  final result = await ownerPmocEnvironments(
+                    context,
+                    pmocEnvironmentSelection([]),
+                  );
+                  selected = result?.value;
+                },
+                child: const Text('Selecionar ambientes'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Selecionar ambientes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adicionar ambiente'));
+    await tester.pumpAndSettle();
+
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+    Future<void> fill(String label, String value) async {
+      final input = field(label);
+      await tester.ensureVisible(input);
+      await tester.enterText(input, value);
+    }
+
+    await fill('Nome do ambiente *', 'Laboratório Norte');
+    await fill('Ocupantes fixos', '0');
+    await fill('Área climatizada (m²)', '32,5');
+    final save = find.widgetWithText(FilledButton, 'Salvar');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Laboratório Norte'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
+    await tester.pumpAndSettle();
+    expect(selected?['items'], [
+      {'name': 'Laboratório Norte', 'fixedOccupants': 0, 'areaM2': 32.5},
+    ]);
+  });
+}
