@@ -24,30 +24,34 @@ void main() {
     return recebidos;
   }
 
-  testWidgets('um toque na atividade pendente marca realizada', (
+  testWidgets('as três respostas ficam à vista, sem justificativa', (
     tester,
   ) async {
     final recebidos = await montar(tester);
-    await tester.tap(find.text('Limpar filtros de ar'));
-    expect(recebidos.single?.status, PmocProcedureStatus.performed);
+    expect(find.text('Realizado'), findsOneWidget);
+    expect(find.text('Não realizado'), findsOneWidget);
+    expect(find.text('N/A'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
+
+    await tester.tap(find.text('Realizado'));
+    expect(recebidos.single?.status, PmocProcedureStatus.performed);
   });
 
-  testWidgets('tocar de novo na realizada volta para pendente', (
+  testWidgets('tocar de novo na resposta escolhida volta para pendente', (
     tester,
   ) async {
     final recebidos = await montar(
       tester,
       result: const PmocProcedureResult(PmocProcedureStatus.performed),
     );
-    await tester.tap(find.text('Limpar filtros de ar'));
+    await tester.tap(find.text('Realizado'));
     expect(recebidos, [null]);
   });
 
   testWidgets('exceção pede justificativa ali mesmo', (tester) async {
     final recebidos = await montar(tester);
-    await tester.tap(find.text('Não realizado'));
-    expect(recebidos.single?.status, PmocProcedureStatus.notPerformed);
+    await tester.tap(find.text('N/A'));
+    expect(recebidos.single?.status, PmocProcedureStatus.notApplicable);
 
     final comExcecao = await montar(
       tester,
@@ -61,26 +65,16 @@ void main() {
 
   testWidgets('sem permissão de editar, nada muda', (tester) async {
     final recebidos = await montar(tester, enabled: false);
-    await tester.tap(find.text('Limpar filtros de ar'));
-    await tester.tap(find.text('Não aplicável'));
+    await tester.tap(find.text('Realizado'), warnIfMissed: false);
+    await tester.tap(find.text('N/A'), warnIfMissed: false);
     expect(recebidos, isEmpty);
   });
 
-  testWidgets('progresso conta e oferece marcar as pendentes', (tester) async {
-    var marcou = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PmocChecklistProgress(
-            done: 2,
-            total: 5,
-            onMarkAll: () => marcou = true,
-          ),
-        ),
-      ),
-    );
-    expect(find.text('2 de 5 concluídas'), findsOneWidget);
-    await tester.tap(find.text('Marcar pendentes como realizadas'));
-    expect(marcou, isTrue);
+  testWidgets('cabe numa tela estreita de celular', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await montar(tester);
+    expect(tester.takeException(), isNull);
   });
 }
