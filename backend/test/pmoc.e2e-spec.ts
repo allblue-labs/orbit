@@ -4025,6 +4025,69 @@ describe('PMOC (e2e)', () => {
       expect(auditoria).not.toBeNull();
     });
 
+    it('emite o laudo no template oficial, já preenchido, e reabre o mesmo depois', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      const avaliacao = visao.assessments.find((a) =>
+        a.measurements.some((m) => m.value === 1180),
+      )!;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao.id}/report`;
+
+      /* Gerir o PMOC não basta: o laudo é um documento como outro qualquer. */
+      await auth(http().post(rota), gerenteToken).expect(403);
+
+      const primeiro = corpo<{ artifactExecutionId: string; created: boolean }>(
+        await auth(http().post(rota)).expect(201),
+      );
+      expect(primeiro.created).toBe(true);
+      const segundo = corpo<{ artifactExecutionId: string; created: boolean }>(
+        await auth(http().post(rota)).expect(201),
+      );
+      expect(segundo).toEqual({
+        artifactExecutionId: primeiro.artifactExecutionId,
+        created: false,
+      });
+
+      const documento = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: primeiro.artifactExecutionId },
+        include: { snapshot: true, responses: true },
+      });
+      expect(documento.snapshot.artifactType).toBe('QUALIDADE_AR');
+      expect(documento.code).toMatch(/^QAI-[0-9A-F]{20}$/);
+      expect(documento.title).toMatch(/^Laudo de qualidade do ar — /);
+      const resposta = (campo: string) =>
+        documento.responses.find((r) => r.fieldId === campo);
+      expect(resposta('local')?.value).toBe('Recepção');
+      expect(resposta('area')?.value).toBe(30);
+      expect(resposta('co2')).toMatchObject({
+        value: 1180,
+        provenance: 'IMPORT',
+      });
+      expect(
+        (
+          documento.snapshot.metadata as {
+            pmocAirQuality: { reportNumber: string };
+          }
+        ).pmocAirQuality.reportNumber,
+      ).toBe('LAU-2026-118');
+
+      const depois = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      expect(
+        (
+          depois.assessments.find((a) => a.id === avaliacao.id) as unknown as {
+            report: { artifactExecutionId: string } | null;
+          }
+        ).report,
+      ).toMatchObject({ artifactExecutionId: primeiro.artifactExecutionId });
+    });
+
     it('recusa ambiente fora do plano, coleta no futuro e coletor ausente', async () => {
       const base = {
         collectedAt: horasAtras(1),

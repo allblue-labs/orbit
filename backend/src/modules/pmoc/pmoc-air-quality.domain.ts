@@ -136,6 +136,9 @@ const person = {
 export const assessmentInclude = {
   createdBy: person,
   voidedBy: person,
+  reportArtifactExecution: {
+    select: { id: true, code: true, status: true, deletedAt: true },
+  },
   measurements: {
     orderBy: [{ environmentName: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     include: {
@@ -207,6 +210,15 @@ export function toAssessmentReadModel(
         : null,
     createdBy: personOf(row.createdBy),
     createdAt: row.createdAt.toISOString(),
+    report:
+      row.reportArtifactExecution &&
+      row.reportArtifactExecution.deletedAt === null
+        ? {
+            artifactExecutionId: row.reportArtifactExecution.id,
+            code: row.reportArtifactExecution.code,
+            status: row.reportArtifactExecution.status,
+          }
+        : null,
     measurements: row.measurements.map((m) => measurementOf(m, today)),
     attachments: row.attachments.map((a) => ({
       id: a.id,

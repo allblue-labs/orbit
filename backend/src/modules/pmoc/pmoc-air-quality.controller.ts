@@ -121,6 +121,23 @@ export class PmocAirQualityController {
     return this.airQuality.void(assessmentId, this.actor(request), input);
   }
 
+  /**
+   * O laudo da avaliação, no estúdio de documentos. Exige também poder criar
+   * documentos: é um documento como qualquer outro, só que já preenchido.
+   */
+  @Post('air-quality/assessments/:assessmentId/report')
+  @Capabilities('pmoc.manage', 'artifact_executions.manage')
+  @Permissions('pmoc.manage', 'artifact_executions.create')
+  @ApiOperation({
+    summary: 'Cria (ou reabre) o laudo de qualidade do ar da avaliação',
+  })
+  issueReport(
+    @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.airQuality.issueReport(assessmentId, this.actor(request));
+  }
+
   @Post('air-quality/measurements/:measurementId/corrective-actions')
   @MobileManagement('pmoc')
   @Capabilities('pmoc.manage')

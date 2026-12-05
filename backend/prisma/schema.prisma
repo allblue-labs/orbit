@@ -2286,6 +2286,7 @@ model ArtifactExecution {
   fieldArtifact          FieldArtifact?
   pmocExecution          PmocExecution?
   pmocEquipmentExecution PmocEquipmentExecution?
+  pmocAirQualityAssessment PmocAirQualityAssessment? @relation("PmocAirQualityReport")
   pmocReportReturned     PmocReportReturn?             @relation("PmocReportReturnArtifact")
   pmocReportResubmitted  PmocReportReturn?             @relation("PmocReportReturnNextArtifact")
 
@@ -5002,6 +5003,8 @@ model PmocAirQualityAssessment {
   voidedAt                DateTime? @map("voided_at") @db.Timestamptz(3)
   voidedById              String?   @map("voided_by_id") @db.Uuid
   voidReason              String?   @map("void_reason") @db.VarChar(1000)
+  /// Laudo emitido a partir desta avaliação (template oficial de qualidade do ar).
+  reportArtifactExecutionId String?   @unique(map: "pmoc_air_quality_assessments_report_key") @map("report_artifact_execution_id") @db.Uuid
   createdById             String    @map("created_by_id") @db.Uuid
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -5012,6 +5015,7 @@ model PmocAirQualityAssessment {
   collector          User?                            @relation("PmocAirQualityCollector", fields: [collectorUserId], references: [id], onDelete: SetNull)
   createdBy          User                             @relation("PmocAirQualityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   voidedBy           User?                            @relation("PmocAirQualityVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  reportArtifactExecution ArtifactExecution?          @relation("PmocAirQualityReport", fields: [reportArtifactExecutionId], references: [id], onDelete: SetNull, map: "pmoc_air_quality_assessments_report_fkey")
   measurements       PmocAirQualityMeasurement[]
   attachments        PmocAirQualityAttachment[]
   verifiedActions    PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionVerification")
