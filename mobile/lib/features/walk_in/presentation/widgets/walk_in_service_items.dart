@@ -45,9 +45,14 @@ class WalkInServiceItems extends StatelessWidget {
     required this.primaryLabel,
     required this.onChanged,
     this.secondaryLabel,
+    this.loadServices,
   });
 
   final List<WalkInServiceItemDraft> items;
+
+  /// De onde vem o catálogo. Nulo, o do atendimento avulso; a área do
+  /// proprietário passa o dela, da unidade escolhida.
+  final Future<List<WalkInCatalogServiceContract>> Function()? loadServices;
 
   /// O tipo do serviço primário, em português.
   final String primaryLabel;
@@ -107,6 +112,7 @@ class WalkInServiceItems extends StatelessWidget {
             slot: 'PRIMARY',
             items: items,
             onChanged: onChanged,
+            loadServices: loadServices,
           ),
           if (secondaryLabel != null)
             _Bloco(
@@ -114,6 +120,7 @@ class WalkInServiceItems extends StatelessWidget {
               slot: 'SECONDARY',
               items: items,
               onChanged: onChanged,
+              loadServices: loadServices,
             ),
           if (ativos.isNotEmpty) ...[
             const SizedBox(height: OrbitSpacing.ms),
@@ -147,12 +154,14 @@ class _Bloco extends StatelessWidget {
     required this.slot,
     required this.items,
     required this.onChanged,
+    this.loadServices,
   });
 
   final String titulo;
   final String slot;
   final List<WalkInServiceItemDraft> items;
   final ValueChanged<List<WalkInServiceItemDraft>> onChanged;
+  final Future<List<WalkInCatalogServiceContract>> Function()? loadServices;
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +256,10 @@ class _Bloco extends StatelessWidget {
               OutlinedButton.icon(
                 key: ValueKey('walk-in.services.catalog.$slot'),
                 onPressed: () async {
-                  final servico = await _mostrarCatalogo(context);
+                  final servico = await _mostrarCatalogo(
+                    context,
+                    load: loadServices,
+                  );
                   if (servico == null) return;
                   var item = WalkInServiceItemDraft(
                     slot: slot,
@@ -301,22 +313,24 @@ extension on Widget {
 /* Folhas                                                              */
 /* ------------------------------------------------------------------ */
 
-Future<WalkInCatalogServiceContract?> _mostrarCatalogo(BuildContext context) =>
-    showModalBottomSheet<WalkInCatalogServiceContract>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: context.orbit.background,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: const _FolhaDoCatalogo(),
-      ),
-    );
+Future<WalkInCatalogServiceContract?> _mostrarCatalogo(
+  BuildContext context, {
+  Future<List<WalkInCatalogServiceContract>> Function()? load,
+}) => showModalBottomSheet<WalkInCatalogServiceContract>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  backgroundColor: context.orbit.background,
+  builder: (context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: _FolhaDoCatalogo(load: load),
+  ),
+);
 
 class _FolhaDoCatalogo extends ConsumerStatefulWidget {
-  const _FolhaDoCatalogo();
+  const _FolhaDoCatalogo({this.load});
+
+  final Future<List<WalkInCatalogServiceContract>> Function()? load;
 
   @override
   ConsumerState<_FolhaDoCatalogo> createState() => _FolhaDoCatalogoState();
@@ -331,10 +345,21 @@ class _FolhaDoCatalogoState extends ConsumerState<_FolhaDoCatalogo> {
     super.dispose();
   }
 
+  late final _carga = widget.load?.call();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _carga == null
+      ? _corpo(context, ref.watch(walkInServicesProvider))
+      : FutureBuilder(
+          future: _carga,
+          builder: (context, snapshot) => _corpo(context, _comoAsync(snapshot)),
+        );
+
+  Widget _corpo(
+    BuildContext context,
+    AsyncValue<List<WalkInCatalogServiceContract>> servicos,
+  ) {
     final palette = context.orbit;
-    final servicos = ref.watch(walkInServicesProvider);
     final termo = _busca.text.trim().toLowerCase();
     return SafeArea(
       child: SizedBox(
@@ -581,3 +606,13 @@ class _FolhaDoItemState extends State<_FolhaDoItem> {
     );
   }
 }
+
+/// O resultado de um carregador avulso no mesmo formato do provider.
+AsyncValue<T> _comoAsync<T>(AsyncSnapshot<T> snapshot) => snapshot.hasError
+    ? AsyncValue.error(
+        snapshot.error!,
+        snapshot.stackTrace ?? StackTrace.current,
+      )
+    : snapshot.hasData
+    ? AsyncValue.data(snapshot.data as T)
+    : const AsyncValue.loading();
