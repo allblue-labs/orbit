@@ -35,4 +35,37 @@ describe("dados do relatório de execução do PMOC", () => {
       pmocReportChanges({ ...original, scope: "", serviceTypes: "" }, original),
     ).toEqual({ scope: {}, serviceTypes: [] });
   });
+
+  it("tipos de serviço: os da lista voltam marcados e os demais ficam em «Outros»", () => {
+    const original = pmocReportDraft({
+      serviceLocation: null,
+      scope: null,
+      serviceTypes: [
+        "Torre de resfriamento",
+        "Manutenção corretiva",
+        "Manutenção preventiva",
+      ],
+      procedure: {},
+      schedulingPaused: false,
+      reviewRequired: false,
+    });
+    expect(original.serviceTypeOptions).toEqual([
+      "Manutenção preventiva",
+      "Manutenção corretiva",
+    ]);
+    expect(original.serviceTypes).toBe("Torre de resfriamento");
+    /* Reordenar não é mudança: a lista final segue a ordem das opções. */
+    expect(pmocReportChanges(original, original)).toEqual({});
+    expect(
+      pmocReportChanges(
+        {
+          ...original,
+          serviceTypeOptions: ["Limpeza ou troca de filtros"],
+        },
+        original,
+      ),
+    ).toEqual({
+      serviceTypes: ["Limpeza ou troca de filtros", "Torre de resfriamento"],
+    });
+  });
 });

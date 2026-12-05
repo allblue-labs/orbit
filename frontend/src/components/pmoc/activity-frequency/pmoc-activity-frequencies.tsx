@@ -32,7 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import {
   useDefinePmocActivityFrequency,
   usePmocActivityFrequencies,
@@ -47,7 +46,11 @@ import type {
 import {
   PLANO,
   describeEvery,
+  BASIS_SOURCES,
+  OUTRA_FONTE,
   frequencyPayload,
+  joinBasis,
+  splitBasis,
   type FrequencyDraft,
 } from "./activity-frequency.model";
 
@@ -386,21 +389,13 @@ function DefineDialog({
                 </p>
               ) : null}
             </div>
-            <div className="space-y-1">
-              <Label required htmlFor="af-basis">
-                Fundamento técnico
-              </Label>
-              <Textarea
-                id="af-basis"
-                rows={2}
-                maxLength={500}
-                value={draft.technicalBasis}
-                onChange={(e) =>
-                  setDraft({ ...draft, technicalBasis: e.target.value })
-                }
-                placeholder="Ex.: manual do fabricante, seção 7.2; NBR 13971:2014, item…"
-              />
-            </div>
+            <TechnicalBasisField
+              key={draft.scope}
+              value={draft.technicalBasis}
+              onChange={(technicalBasis) =>
+                setDraft((atual) => ({ ...atual, technicalBasis }))
+              }
+            />
           </div>
 
           {problem ? (
@@ -419,5 +414,71 @@ function DefineDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Fundamento técnico como fonte (lista) + trecho (texto curto). O texto livre
+ * inteiro só aparece em "Outra fonte".
+ */
+function TechnicalBasisField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [partes, setPartes] = useState(() => splitBasis(value));
+  const mudar = (next: { source: string; detail: string }) => {
+    setPartes(next);
+    onChange(joinBasis(next.source, next.detail));
+  };
+  const outra = partes.source === OUTRA_FONTE;
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <Label required htmlFor="af-basis">
+          Por que essa periodicidade
+        </Label>
+        <Select
+          value={partes.source}
+          onValueChange={(source) => mudar({ ...partes, source })}
+        >
+          <SelectTrigger id="af-basis" aria-describedby="af-basis-hint">
+            <SelectValue placeholder="Escolha a fonte" />
+          </SelectTrigger>
+          <SelectContent>
+            {BASIS_SOURCES.map((source) => (
+              <SelectItem key={source} value={source}>
+                {source}
+              </SelectItem>
+            ))}
+            <SelectItem value={OUTRA_FONTE}>Outra fonte</SelectItem>
+          </SelectContent>
+        </Select>
+        <p id="af-basis-hint" className="text-xs text-muted-foreground">
+          A fonte técnica que justifica o intervalo. Ela aparece no relatório
+          junto com a atividade.
+        </p>
+      </div>
+      {partes.source ? (
+        <div className="space-y-1">
+          <Label required={outra} htmlFor="af-basis-detail">
+            {outra ? "Qual fonte" : "Trecho (opcional)"}
+          </Label>
+          <Input
+            id="af-basis-detail"
+            maxLength={outra ? 500 : 400}
+            value={partes.detail}
+            onChange={(e) => mudar({ ...partes, detail: e.target.value })}
+            placeholder={
+              outra
+                ? "Ex.: histórico de falhas do cliente"
+                : "Ex.: seção 7.2, edição 2014, item 5.3"
+            }
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }

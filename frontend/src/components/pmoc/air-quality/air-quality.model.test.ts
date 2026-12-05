@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { PmocAirQualityAssessmentReadModel } from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
+
 import {
   assessmentPayload,
   emptyMeasurement,
+  findLaboratory,
   formatLimit,
+  laboratorySuggestions,
+  limitReferenceSuggestions,
   limitFromDraft,
   parseDecimal,
   type AssessmentDraft,
@@ -126,7 +131,7 @@ describe("qualidade do ar · modelo da tela", () => {
         "Medição 1: escolha o ambiente.",
         "Medição 1: informe o valor com até quatro casas decimais.",
         "Medição 1: informe a unidade.",
-        "Medição 1: descreva o método de coleta ou análise.",
+        "Medição 1: escolha o método de coleta ou análise.",
         "Medição 1: informe o nome do parâmetro.",
       ],
     });
@@ -136,5 +141,77 @@ describe("qualidade do ar · modelo da tela", () => {
     expect(formatLimit({ min: 40, max: 65 }, "%")).toBe("40 – 65 %");
     expect(formatLimit({ min: null, max: 1000 }, "ppm")).toBe("≤ 1.000 ppm");
     expect(formatLimit({ min: 10, max: null }, "")).toBe("≥ 10");
+  });
+
+  it("coletor da equipe vai pelo id; sem escolher, a tela pede", () => {
+    const draft = { ...base(), collector: "MEMBER" as const };
+    expect(
+      assessmentPayload(draft, { userId: "u-1", canDefineLimits: false }),
+    ).toEqual({ problems: ["Escolha quem da equipe fez a coleta."] });
+    const ok = assessmentPayload(
+      { ...draft, collectorUserId: "u-2" },
+      { userId: "u-1", canDefineLimits: false },
+    );
+    expect("payload" in ok && ok.payload.collectorUserId).toBe("u-2");
+  });
+
+  it("sem laudo de laboratório, os dados do laudo não seguem", () => {
+    const r = assessmentPayload(
+      { ...base(), hasLabReport: false },
+      { userId: "u-1", canDefineLimits: false },
+    );
+    expect("payload" in r && r.payload).not.toHaveProperty("laboratoryName");
+    expect("payload" in r && r.payload).not.toHaveProperty("reportNumber");
+  });
+
+  it("sugere os laboratórios do plano com os dados do laudo mais recente", () => {
+    const avaliacao = (
+      over: Partial<PmocAirQualityAssessmentReadModel>,
+    ): PmocAirQualityAssessmentReadModel =>
+      ({
+        status: "RECORDED",
+        laboratoryAccreditation: null,
+        referenceStandard: null,
+        reportNumber: null,
+        measurements: [],
+        ...over,
+      }) as PmocAirQualityAssessmentReadModel;
+    const lista = [
+      avaliacao({
+        collectedAt: "2026-06-01T10:00:00Z",
+        laboratoryName: "Lab Ar Limpo",
+        laboratoryAccreditation: "CRL 0001",
+        reportNumber: "LAU-10",
+      }),
+      avaliacao({
+        collectedAt: "2026-11-01T10:00:00Z",
+        laboratoryName: "lab ar limpo ",
+        laboratoryAccreditation: "CRL 0001",
+        reportNumber: "LAU-22",
+        measurements: [
+          { limit: { reference: "Critério do RT" } },
+        ] as PmocAirQualityAssessmentReadModel["measurements"],
+      }),
+      avaliacao({
+        collectedAt: "2026-12-01T10:00:00Z",
+        laboratoryName: "Lab Anulado",
+        status: "VOIDED",
+      }),
+      avaliacao({ collectedAt: "2026-12-02T10:00:00Z", laboratoryName: null }),
+    ];
+    const sugestoes = laboratorySuggestions(lista);
+    expect(sugestoes).toEqual([
+      {
+        name: "lab ar limpo",
+        accreditation: "CRL 0001",
+        referenceStandard: null,
+        lastReportNumber: "LAU-22",
+      },
+    ]);
+    expect(findLaboratory(sugestoes, " LAB AR LIMPO")?.lastReportNumber).toBe(
+      "LAU-22",
+    );
+    expect(findLaboratory(sugestoes, "")).toBeUndefined();
+    expect(limitReferenceSuggestions(lista)).toEqual(["Critério do RT"]);
   });
 });
