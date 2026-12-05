@@ -124,7 +124,8 @@ class _OperationExecutionScreenState
       body: _preparing
           ? const OrbitLoadingState(
               title: 'Preparando atendimento',
-              message: 'Confirmando o início do atendimento. Aguarde um instante.',
+              message:
+                  'Confirmando o início do atendimento. Aguarde um instante.',
             )
           : switch (state.phase) {
               ExecutionPhase.loading => const OrbitLoadingState(
@@ -191,72 +192,108 @@ class _Body extends StatelessWidget {
     final preparation = state.preparation!;
     final checklists = preparation.checklist;
 
-    /// Marcar os itens prepara as respostas; a etapa termina quando o checklist é confirmado.
-    final checklistCumprido = checklists.every(
-      (lista) => lista.status != 'IN_PROGRESS',
+    final evidenceTarget = FieldEvidenceTargetRef(
+      type: rvtExecutionId == null
+          ? FieldEvidenceTarget.operation
+          : FieldEvidenceTarget.rvtExecution,
+      id: rvtExecutionId ?? operationId,
+    );
+    final podeFotografar = state.allows(
+      FieldOperationAllowedAction.addEvidence,
     );
 
+    /// Com serviço secundário, o roteiro tem checklist e fotos de cada serviço:
+    /// primeiro os do primário, depois os do secundário.
+    final operacao = preparation.operation;
+    final doisServicos = rvtExecutionId == null && operacao.hasSecondaryService;
+
+    OrbitWizardStep etapaChecklist(
+      List<FieldOperationChecklistContract> listas, {
+      required String titulo,
+      required String vazio,
+    }) => OrbitWizardStep(
+      title: titulo,
+      hint: 'Responda o checklist previsto para este atendimento.',
+
+      /// Sem checklist a etapa **abre** e diz que não há itens.
+      ///
+      /// Era `enabled: checklists.isNotEmpty`, e o roteiro pulava o que estava
+      /// desabilitado: um atendimento sem checklist — o caso mais comum — saltava
+      /// de Preparação direto para Evidências. O `OrbitEmptyState` abaixo já
+      /// explicava a situação e nunca era visto.
+      complete: listas.every((lista) => lista.status != 'IN_PROGRESS'),
+      child: listas.isEmpty
+          ? OrbitEmptyState(
+              icon: Icons.checklist_outlined,
+              title: 'Sem checklist previsto',
+              description: vazio,
+            )
+          : ExecutionChecklist(
+              checklists: listas,
+              enabled:
+                  state.allows(FieldOperationAllowedAction.updateChecklist) &&
+                  !state.isBusy,
+              onSave: controller.saveChecklist,
+              pendingIds: {
+                for (final command in state.pendingCommands)
+                  if (command.envelope.commandType ==
+                          OfflineCommandType.operationChecklistUpdate &&
+                      !command.isBlocking)
+                    command.envelope.payload['checklistId'] as String,
+              },
+              onAnswer: (checklistId, itemId, answer) =>
+                  controller.answerChecklistItem(
+                    checklistId: checklistId,
+                    itemId: itemId,
+                    answer: answer,
+                  ),
+            ),
+    );
+
+    /// A seção só oferece captura quando o servidor publica `ADD_EVIDENCE`.
+    /// Quem pode anexar é decisão dele; sem permissão, a seção diz o porquê.
+    OrbitWizardStep etapaEvidencias({
+      required String titulo,
+      String? slot,
+    }) => OrbitWizardStep(
+      title: titulo,
+      hint: 'Registre o que comprova o serviço feito.',
+      child: EvidenceSection(
+        target: evidenceTarget,
+        serviceSlot: slot,
+        title: titulo,
+        canCapture: podeFotografar,
+        blockedReason: podeFotografar
+            ? null
+            : 'Só o técnico responsável ou um auxiliar deste atendimento '
+                  'registra fotos, com o atendimento aberto ou em andamento.',
+      ),
+    );
+
+    final primario = operacao.serviceType ?? 'Serviço primário';
+    final secundario = operacao.secondaryServiceType ?? 'Serviço secundário';
     final etapas = <OrbitWizardStep>[
-      OrbitWizardStep(
-        title: rvtExecutionId == null ? 'Checklist' : 'Checklist da visita',
-        hint: 'Responda o checklist previsto para este atendimento.',
-
-        /// Sem checklist a etapa **abre** e diz que não há itens.
-        ///
-        /// Era `enabled: checklists.isNotEmpty`, e o roteiro pulava o que estava
-        /// desabilitado: um atendimento sem checklist — o caso mais comum — saltava de
-        /// Preparação direto para Evidências. O `OrbitEmptyState` abaixo já explicava
-        /// a situação e nunca era visto.
-        ///
-        /// Aqui não há travamento: não ter itens a responder não é "ainda não é a
-        /// hora", é a etapa cumprida por não ter conteúdo. Quem precisa saber disso
-        /// lê o estado vazio.
-        complete: checklistCumprido,
-        child: checklists.isEmpty
-            ? const OrbitEmptyState(
-                icon: Icons.checklist_outlined,
-                title: 'Sem checklist previsto',
-                description: 'Este atendimento não tem itens a responder.',
-              )
-            : ExecutionChecklist(
-                checklists: checklists,
-                enabled:
-                    state.allows(FieldOperationAllowedAction.updateChecklist) &&
-                    !state.isBusy,
-                onSave: controller.saveChecklist,
-                pendingIds: {
-                  for (final command in state.pendingCommands)
-                    if (command.envelope.commandType ==
-                            OfflineCommandType.operationChecklistUpdate &&
-                        !command.isBlocking)
-                      command.envelope.payload['checklistId'] as String,
-                },
-                onAnswer: (checklistId, itemId, answer) =>
-                    controller.answerChecklistItem(
-                      checklistId: checklistId,
-                      itemId: itemId,
-                      answer: answer,
-                    ),
-              ),
-      ),
-
-      OrbitWizardStep(
-        title: 'Evidências',
-        hint: 'Registre o que comprova o serviço feito.',
-
-        /// A seção só oferece captura quando o servidor publica
-        /// `ADD_EVIDENCE`. Quem pode anexar é decisão dele — o app mostra o
-        /// que foi autorizado.
-        child: EvidenceSection(
-          target: FieldEvidenceTargetRef(
-            type: rvtExecutionId == null
-                ? FieldEvidenceTarget.operation
-                : FieldEvidenceTarget.rvtExecution,
-            id: rvtExecutionId ?? operationId,
-          ),
-          canCapture: state.allows(FieldOperationAllowedAction.addEvidence),
+      if (doisServicos) ...[
+        etapaChecklist(
+          checklists.where((item) => !item.isSecondary).toList(),
+          titulo: 'Checklist · $primario',
+          vazio: 'O serviço primário não tem itens a responder.',
         ),
-      ),
+        etapaEvidencias(titulo: 'Evidências · $primario', slot: 'PRIMARY'),
+        etapaChecklist(
+          checklists.where((item) => item.isSecondary).toList(),
+          titulo: 'Checklist · $secundario',
+          vazio: 'O serviço secundário não tem itens a responder.',
+        ),
+        etapaEvidencias(titulo: 'Evidências · $secundario', slot: 'SECONDARY'),
+      ] else ...[
+        etapaChecklist(
+          checklists,
+          titulo: rvtExecutionId == null ? 'Checklist' : 'Checklist da visita',
+          vazio: 'Este atendimento não tem itens a responder.',
+        ),
+        etapaEvidencias(titulo: 'Evidências'),
+      ],
 
       OrbitWizardStep(
         title: 'Serviço realizado',
@@ -339,6 +376,9 @@ class _Body extends StatelessWidget {
         ),
       ),
     ];
+    final confirmacao = etapas.indexWhere(
+      (etapa) => etapa.child is ExecutionSigningSections,
+    );
 
     return RefreshIndicator(
       /// Não recarrega por cima de um comando em voo: o resultado dele é que
@@ -411,16 +451,13 @@ class _Body extends StatelessWidget {
 
           AttendanceWizard(
             steps: etapas,
-            evidenceTarget: FieldEvidenceTargetRef(
-              type: rvtExecutionId == null
-                  ? FieldEvidenceTarget.operation
-                  : FieldEvidenceTarget.rvtExecution,
-              id: rvtExecutionId ?? operationId,
-            ),
-            confirmationStep: 3,
+            evidenceTarget: evidenceTarget,
+            confirmationStep: confirmacao,
             operationId: operationId,
             completed: preparation.operation.completedAt != null,
-            initialStep: preparation.operation.completedAt != null ? 4 : 0,
+            initialStep: preparation.operation.completedAt != null
+                ? confirmacao + 1
+                : 0,
             onComplete: () => controller.finishAfterConfirmation(
               rvtExecutionId: rvtExecutionId,
             ),

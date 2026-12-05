@@ -76,6 +76,9 @@ export class MobileEvidenceService {
          e o servidor precisa dizer `IDEMPOTENCY_MISMATCH` em vez de ignorar a
          legenda nova em silêncio. */
       caption: input.caption ?? null,
+      /* Só entra no hash quando veio: a intenção de quem não manda o serviço
+         continua com o mesmo hash de antes. */
+      ...(input.serviceSlot ? { serviceSlot: input.serviceSlot } : {}),
       capturedAt: input.capturedAt?.toISOString() ?? null,
       localMediaId: input.localMediaId ?? null,
       expectedSha256: input.expectedSha256?.toLowerCase() ?? null,
@@ -108,6 +111,10 @@ export class MobileEvidenceService {
       throw new ForbiddenException(
         'Você não pode adicionar evidências neste atendimento',
       );
+    if (input.serviceSlot && input.target.type !== 'OPERATION')
+      throw new ValidationException(
+        'O serviço da foto só se aplica a ordens de serviço.',
+      );
     const expiresAt = evidenceIntentExpiry();
     const reserved = await this.files.reserve({
       organizationId: actor.organizationId,
@@ -135,6 +142,7 @@ export class MobileEvidenceService {
         category: input.category ?? 'GENERAL',
         source: input.source ?? 'CAMERA',
         caption: input.caption?.trim() || null,
+        serviceSlot: input.serviceSlot ?? null,
         capturedAt: input.capturedAt ?? null,
         expectedSha256: input.expectedSha256?.toLowerCase() ?? null,
         expiresAt,
@@ -375,6 +383,7 @@ export class MobileEvidenceService {
       target: { type: this.targetType(value), id: this.targetId(value) },
       category: value.category as FieldEvidenceReadModel['category'],
       caption: value.caption,
+      serviceSlot: value.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
       filename: value.fileName,
       mimeType: value.mimeType,
       sizeBytes: value.sizeBytes.toString(),

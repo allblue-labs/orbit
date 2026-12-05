@@ -40,7 +40,10 @@ class AttendanceWizard extends ConsumerStatefulWidget {
 
 class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
   var _workKey = GlobalKey<AttendanceWorkRecordState>();
-  var _checklistKey = GlobalKey<ExecutionChecklistState>();
+
+  /// Uma chave por etapa de checklist: numa OS com serviço secundário há uma
+  /// etapa para cada serviço.
+  var _checklistKeys = <int, GlobalKey<ExecutionChecklistState>>{};
   var _wizardKey = GlobalKey<OrbitWizardState>();
   bool _confirmed = false;
   bool _finishing = false;
@@ -50,7 +53,7 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.operationId != widget.operationId) {
       _workKey = GlobalKey<AttendanceWorkRecordState>();
-      _checklistKey = GlobalKey<ExecutionChecklistState>();
+      _checklistKeys = <int, GlobalKey<ExecutionChecklistState>>{};
       _wizardKey = GlobalKey<OrbitWizardState>();
       _confirmed = false;
       _finishing = false;
@@ -89,7 +92,10 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
       Widget child = step.child;
       if (child case final ExecutionChecklist checklist) {
         child = ExecutionChecklist(
-          key: _checklistKey,
+          key: _checklistKeys.putIfAbsent(
+            index,
+            GlobalKey<ExecutionChecklistState>.new,
+          ),
           checklists: checklist.checklists,
           enabled: checklist.enabled,
           onAnswer: checklist.onAnswer,
@@ -164,13 +170,14 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
         return false;
       }
       if (to > from && !_confirmed && !widget.completed) {
-        final checklistStep = widget.steps.indexWhere(
-          (step) => step.child is ExecutionChecklist,
-        );
-        if (checklistStep >= from &&
-            checklistStep < to &&
-            !(await _checklistKey.currentState?.saveDraft() ?? true)) {
-          return false;
+        for (final (index, step) in widget.steps.indexed) {
+          if (step.child is! ExecutionChecklist) continue;
+          if (index < from || index >= to) continue;
+          if (!(await _checklistKeys[index]?.currentState?.saveDraft() ??
+              true)) {
+            return false;
+          }
+          if (!mounted) return false;
         }
         if (!(await widget.onBeforeStepChanged?.call(from, to) ?? true)) {
           return false;

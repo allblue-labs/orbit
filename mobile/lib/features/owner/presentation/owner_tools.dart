@@ -88,38 +88,6 @@ class OwnerTools {
           .where((row) => matches(row, search))
           .toList();
 
-  /// Os serviços ativos do catálogo ("Produtos e Serviços") desta unidade ou
-  /// de todas, com o preço no nome para a escolha já mostrar o valor.
-  Future<List<OwnerRow>> catalogServices(String search) async =>
-      (await repo.options(
-            '/catalog/products',
-            query: {'kind': 'SERVICE', 'status': 'ACTIVE', 'limit': 100},
-          ))
-          .where(
-            (row) =>
-                row['businessUnitId'] == null ||
-                row['businessUnitId'] == unitId,
-          )
-          .map(
-            (row) => {
-              ...row,
-              'name': [
-                ownerText(row, ['name']),
-                if (num.tryParse('${row['salePrice']}') case final price?)
-                  'R\$ ${price.toStringAsFixed(2).replaceAll('.', ',')}',
-              ].where((part) => part.isNotEmpty).join(' · '),
-            },
-          )
-          .where((row) => matches(row, search))
-          .toList();
-
-  /// Os modelos de checklist ativos, na versão atual de cada um.
-  Future<List<OwnerRow>> checklistTemplates(String search) async =>
-      (await repo.options(
-        '/checklist-templates',
-        query: {'isActive': true, 'latestOnly': true, 'limit': 100},
-      )).where((row) => matches(row, search)).toList();
-
   Future<List<OwnerRow>> technicians(
     String search, {
     bool responsible = false,

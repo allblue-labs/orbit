@@ -93,6 +93,15 @@ export class CreateFieldEvidenceUploadDto {
   @MaxLength(500)
   caption?: string;
 
+  /**
+   * De qual serviço da OS é a foto. Só vale para alvo `OPERATION`; omitido,
+   * o primário — como sempre foi.
+   */
+  @ApiPropertyOptional({ enum: ['PRIMARY', 'SECONDARY'] })
+  @IsOptional()
+  @IsIn(['PRIMARY', 'SECONDARY'])
+  serviceSlot?: 'PRIMARY' | 'SECONDARY';
+
   @ApiPropertyOptional()
   @IsOptional()
   @Type(() => Date)

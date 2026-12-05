@@ -26,7 +26,11 @@ class WalkInServiceChecklists extends StatelessWidget {
     required this.onChanged,
     this.secondaryKind,
     this.secondaryLabel,
+    this.loadTemplates,
   });
+
+  /// De onde vêm os modelos. Nulo, os do atendimento avulso.
+  final Future<List<WalkInChecklistTemplateContract>> Function()? loadTemplates;
 
   final List<WalkInChecklistDraft> checklists;
   final String primaryKind;
@@ -77,6 +81,7 @@ class WalkInServiceChecklists extends StatelessWidget {
             kind: primaryKind,
             checklists: checklists,
             onChanged: onChanged,
+            loadTemplates: loadTemplates,
           ),
           if (secondaryLabel != null)
             _Bloco(
@@ -85,6 +90,7 @@ class WalkInServiceChecklists extends StatelessWidget {
               kind: secondaryKind ?? primaryKind,
               checklists: checklists,
               onChanged: onChanged,
+              loadTemplates: loadTemplates,
             ),
         ],
       ),
@@ -99,6 +105,7 @@ class _Bloco extends StatelessWidget {
     required this.kind,
     required this.checklists,
     required this.onChanged,
+    this.loadTemplates,
   });
 
   final String titulo;
@@ -106,6 +113,7 @@ class _Bloco extends StatelessWidget {
   final String kind;
   final List<WalkInChecklistDraft> checklists;
   final ValueChanged<List<WalkInChecklistDraft>> onChanged;
+  final Future<List<WalkInChecklistTemplateContract>> Function()? loadTemplates;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +237,7 @@ class _Bloco extends StatelessWidget {
                   final modelo = await _mostrarModelos(
                     context,
                     kind: kind,
+                    load: loadTemplates,
                     escolhidos: {
                       for (final (_, item) in doBloco) item.templateId,
                     },
@@ -317,24 +326,50 @@ Future<WalkInChecklistTemplateContract?> _mostrarModelos(
   BuildContext context, {
   required String kind,
   required Set<String> escolhidos,
+  Future<List<WalkInChecklistTemplateContract>> Function()? load,
 }) => showModalBottomSheet<WalkInChecklistTemplateContract>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
   backgroundColor: context.orbit.background,
-  builder: (context) => _FolhaDeModelos(kind: kind, escolhidos: escolhidos),
+  builder: (context) =>
+      _FolhaDeModelos(kind: kind, escolhidos: escolhidos, load: load),
 );
 
-class _FolhaDeModelos extends ConsumerWidget {
-  const _FolhaDeModelos({required this.kind, required this.escolhidos});
+class _FolhaDeModelos extends ConsumerStatefulWidget {
+  const _FolhaDeModelos({
+    required this.kind,
+    required this.escolhidos,
+    this.load,
+  });
 
   final String kind;
   final Set<String> escolhidos;
+  final Future<List<WalkInChecklistTemplateContract>> Function()? load;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FolhaDeModelos> createState() => _FolhaDeModelosState();
+}
+
+class _FolhaDeModelosState extends ConsumerState<_FolhaDeModelos> {
+  late final _carga = widget.load?.call();
+
+  String get kind => widget.kind;
+  Set<String> get escolhidos => widget.escolhidos;
+
+  @override
+  Widget build(BuildContext context) => _carga == null
+      ? _corpo(context, ref.watch(walkInChecklistTemplatesProvider))
+      : FutureBuilder(
+          future: _carga,
+          builder: (context, snapshot) => _corpo(context, _comoAsync(snapshot)),
+        );
+
+  Widget _corpo(
+    BuildContext context,
+    AsyncValue<List<WalkInChecklistTemplateContract>> modelos,
+  ) {
     final palette = context.orbit;
-    final modelos = ref.watch(walkInChecklistTemplatesProvider);
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.6,
@@ -413,3 +448,13 @@ class _FolhaDeModelos extends ConsumerWidget {
     );
   }
 }
+
+/// O resultado de um carregador avulso no mesmo formato do provider.
+AsyncValue<T> _comoAsync<T>(AsyncSnapshot<T> snapshot) => snapshot.hasError
+    ? AsyncValue.error(
+        snapshot.error!,
+        snapshot.stackTrace ?? StackTrace.current,
+      )
+    : snapshot.hasData
+    ? AsyncValue.data(snapshot.data as T)
+    : const AsyncValue.loading();

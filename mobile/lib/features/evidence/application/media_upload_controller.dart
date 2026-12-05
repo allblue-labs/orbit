@@ -223,6 +223,7 @@ class MediaUploadController extends StateNotifier<MediaSyncState> {
           idempotencyKey: media.idempotencyKey,
           category: media.category,
           caption: media.caption,
+          serviceSlot: media.serviceSlot,
           source: media.source,
           capturedAt: media.capturedAt,
           localMediaId: media.localMediaId,

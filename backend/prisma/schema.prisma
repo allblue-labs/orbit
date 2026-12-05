@@ -35,111 +35,111 @@ model User {
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  avatarFile                         StorageFile?                   @relation("UserAvatarFile", fields: [avatarStorageFileId], references: [id], onDelete: SetNull)
+  avatarFile                         StorageFile?                     @relation("UserAvatarFile", fields: [avatarStorageFileId], references: [id], onDelete: SetNull)
   credential                         Credential?
   sessions                           Session[]
   httpIdempotencyRecords             HttpIdempotencyRecord[]
   biometricCredentials               IdentityBiometricCredential[]
-  ownedOrganizations                 Organization[]                 @relation("OrganizationOwner")
+  ownedOrganizations                 Organization[]                   @relation("OrganizationOwner")
   organizationMemberships            OrganizationMembership[]
   platformRoleAssignments            PlatformRoleAssignment[]
   businessUnitMemberships            BusinessUnitMembership[]
-  operationAssignments               OperationUser[]                @relation("OperationAssignedUser")
-  assignedOperations                 OperationUser[]                @relation("OperationAssignedBy")
-  responsibleFieldOperations         Operation[]                    @relation("OperationResponsibleFieldTechnician")
-  startedOperations                  Operation[]                    @relation("OperationStartedBy")
-  completedOperations                Operation[]                    @relation("OperationCompletedBy")
-  authorizedOperations               Operation[]                    @relation("OperationAuthorizedBy")
-  auxiliaryOperationAssignments      OperationAuxiliaryTechnician[] @relation("OperationAuxiliaryUser")
-  auxiliaryAssignmentsCreated        OperationAuxiliaryTechnician[] @relation("OperationAuxiliaryAssignedBy")
-  auxiliaryAssignmentsRemoved        OperationAuxiliaryTechnician[] @relation("OperationAuxiliaryRemovedBy")
+  operationAssignments               OperationUser[]                  @relation("OperationAssignedUser")
+  assignedOperations                 OperationUser[]                  @relation("OperationAssignedBy")
+  responsibleFieldOperations         Operation[]                      @relation("OperationResponsibleFieldTechnician")
+  startedOperations                  Operation[]                      @relation("OperationStartedBy")
+  completedOperations                Operation[]                      @relation("OperationCompletedBy")
+  authorizedOperations               Operation[]                      @relation("OperationAuthorizedBy")
+  auxiliaryOperationAssignments      OperationAuxiliaryTechnician[]   @relation("OperationAuxiliaryUser")
+  auxiliaryAssignmentsCreated        OperationAuxiliaryTechnician[]   @relation("OperationAuxiliaryAssignedBy")
+  auxiliaryAssignmentsRemoved        OperationAuxiliaryTechnician[]   @relation("OperationAuxiliaryRemovedBy")
   operationHistory                   OperationHistory[]
   operationAttachments               OperationAttachment[]
-  createdReports                     Report[]                       @relation("ReportCreatedBy")
-  signatures                         Signature[]                    @relation("SignatureUser")
+  createdReports                     Report[]                         @relation("ReportCreatedBy")
+  signatures                         Signature[]                      @relation("SignatureUser")
   notifications                      Notification[]
-  checklistExecutions                ChecklistExecution[]           @relation("ChecklistCreatedBy")
-  requestedAiExecutions              AiExecution[]                  @relation("AiExecutionUser")
-  createdSchedulingEvents            SchedulingEvent[]              @relation("SchedulingEventCreatedBy")
+  checklistExecutions                ChecklistExecution[]             @relation("ChecklistCreatedBy")
+  requestedAiExecutions              AiExecution[]                    @relation("AiExecutionUser")
+  createdSchedulingEvents            SchedulingEvent[]                @relation("SchedulingEventCreatedBy")
   schedulingAllocations              SchedulingResourceAllocation[]
   schedulingAvailability             SchedulingAvailability[]
   specialties                        MemberSpecialty[]
   certifications                     MemberCertification[]
   teamMemberships                    TeamMembership[]
-  ledTeams                           Team[]                         @relation("TeamLeader")
+  ledTeams                           Team[]                           @relation("TeamLeader")
   locations                          MemberLocation[]
-  financialEntriesCreated            FinancialEntry[]               @relation("FinancialEntryCreatedBy")
-  financialEntriesConfirmed          FinancialEntry[]               @relation("FinancialEntryConfirmedBy")
-  financialEntriesCancelled          FinancialEntry[]               @relation("FinancialEntryCancelledBy")
-  quotesCreated                      Quote[]                        @relation("QuoteCreatedBy")
-  quotesSent                         Quote[]                        @relation("QuoteSentBy")
-  quotesDecided                      Quote[]                        @relation("QuoteDecidedBy")
-  quotesResponsible                  Quote[]                        @relation("QuoteResponsible")
-  inventoryMovements                 InventoryMovement[]            @relation("InventoryMovementActor")
-  automationRules                    AutomationRule[]               @relation("AutomationRuleCreatedBy")
-  managementReports                  ManagementReport[]             @relation("ManagementReportGeneratedBy")
+  financialEntriesCreated            FinancialEntry[]                 @relation("FinancialEntryCreatedBy")
+  financialEntriesConfirmed          FinancialEntry[]                 @relation("FinancialEntryConfirmedBy")
+  financialEntriesCancelled          FinancialEntry[]                 @relation("FinancialEntryCancelledBy")
+  quotesCreated                      Quote[]                          @relation("QuoteCreatedBy")
+  quotesSent                         Quote[]                          @relation("QuoteSentBy")
+  quotesDecided                      Quote[]                          @relation("QuoteDecidedBy")
+  quotesResponsible                  Quote[]                          @relation("QuoteResponsible")
+  inventoryMovements                 InventoryMovement[]              @relation("InventoryMovementActor")
+  automationRules                    AutomationRule[]                 @relation("AutomationRuleCreatedBy")
+  managementReports                  ManagementReport[]               @relation("ManagementReportGeneratedBy")
   productFeedback                    ProductFeedback[]
-  pmocPlansCreated                   PmocPlan[]                     @relation("PmocPlanCreatedBy")
-  pmocPlansResponsible               PmocPlan[]                     @relation("PmocPlanTechnician")
-  pmocPlansTechnicalResponsible      PmocPlan[]                     @relation("PmocPlanTechnicalResponsible")
-  pmocExecutionsCompleted            PmocExecution[]                @relation("PmocExecutionCompletedBy")
-  pmocEquipmentExecutionsStarted     PmocEquipmentExecution[]       @relation("PmocEquipmentExecutionStartedBy")
-  pmocEquipmentExecutionsCompleted   PmocEquipmentExecution[]       @relation("PmocEquipmentExecutionCompletedBy")
-  pmocEquipmentExecutionsResponsible PmocEquipmentExecution[]       @relation("PmocEquipmentExecutionResponsible")
+  pmocPlansCreated                   PmocPlan[]                       @relation("PmocPlanCreatedBy")
+  pmocPlansResponsible               PmocPlan[]                       @relation("PmocPlanTechnician")
+  pmocPlansTechnicalResponsible      PmocPlan[]                       @relation("PmocPlanTechnicalResponsible")
+  pmocExecutionsCompleted            PmocExecution[]                  @relation("PmocExecutionCompletedBy")
+  pmocEquipmentExecutionsStarted     PmocEquipmentExecution[]         @relation("PmocEquipmentExecutionStartedBy")
+  pmocEquipmentExecutionsCompleted   PmocEquipmentExecution[]         @relation("PmocEquipmentExecutionCompletedBy")
+  pmocEquipmentExecutionsResponsible PmocEquipmentExecution[]         @relation("PmocEquipmentExecutionResponsible")
   pmocEquipmentSchedules             PmocEquipmentSchedule[]
-  pmocEquipmentEvidenceUploaded      PmocEquipmentEvidence[]        @relation("PmocEquipmentEvidenceUploadedBy")
-  pmocAirQualityCollected            PmocAirQualityAssessment[]     @relation("PmocAirQualityCollector")
-  pmocAirQualityCreated              PmocAirQualityAssessment[]     @relation("PmocAirQualityCreatedBy")
-  pmocAirQualityVoided               PmocAirQualityAssessment[]     @relation("PmocAirQualityVoidedBy")
-  pmocAirQualityLimitsDefined        PmocAirQualityMeasurement[]    @relation("PmocAirQualityLimitDefinedBy")
-  pmocAirQualityAttachmentsUploaded  PmocAirQualityAttachment[]     @relation("PmocAirQualityAttachmentUploadedBy")
+  pmocEquipmentEvidenceUploaded      PmocEquipmentEvidence[]          @relation("PmocEquipmentEvidenceUploadedBy")
+  pmocAirQualityCollected            PmocAirQualityAssessment[]       @relation("PmocAirQualityCollector")
+  pmocAirQualityCreated              PmocAirQualityAssessment[]       @relation("PmocAirQualityCreatedBy")
+  pmocAirQualityVoided               PmocAirQualityAssessment[]       @relation("PmocAirQualityVoidedBy")
+  pmocAirQualityLimitsDefined        PmocAirQualityMeasurement[]      @relation("PmocAirQualityLimitDefinedBy")
+  pmocAirQualityAttachmentsUploaded  PmocAirQualityAttachment[]       @relation("PmocAirQualityAttachmentUploadedBy")
   pmocAirQualityActionsResponsible   PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResponsible")
   pmocAirQualityActionsCreated       PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionCreatedBy")
   pmocAirQualityActionsResolved      PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResolvedBy")
-  pmocActivityFrequenciesDefined     PmocActivityFrequency[]        @relation("PmocActivityFrequencyDefinedBy")
-  pmocActivityFrequenciesRevoked     PmocActivityFrequency[]        @relation("PmocActivityFrequencyRevokedBy")
-  pmocReportReturnsReturned          PmocReportReturn[]             @relation("PmocReportReturnReturnedBy")
-  pmocReportReturnsResubmitted       PmocReportReturn[]             @relation("PmocReportReturnResubmittedBy")
+  pmocActivityFrequenciesDefined     PmocActivityFrequency[]          @relation("PmocActivityFrequencyDefinedBy")
+  pmocActivityFrequenciesRevoked     PmocActivityFrequency[]          @relation("PmocActivityFrequencyRevokedBy")
+  pmocReportReturnsReturned          PmocReportReturn[]               @relation("PmocReportReturnReturnedBy")
+  pmocReportReturnsResubmitted       PmocReportReturn[]               @relation("PmocReportReturnResubmittedBy")
   schedulingHistory                  SchedulingEventHistory[]
   notificationPreferences            NotificationPreference[]
   notificationDeliveries             NotificationDelivery[]
   pushSubscriptions                  PushSubscription[]
   mobileDeviceInstallations          MobileDeviceInstallation[]
   auditLogs                          AuditLog[]
-  invitationsSent                    IdentityInvitation[]           @relation("InvitationInviter")
+  invitationsSent                    IdentityInvitation[]             @relation("InvitationInviter")
   passwordResetTokens                PasswordResetToken[]
   emailVerification                  EmailVerificationToken?
   mfaFactors                         MfaFactor[]
-  createdArtifactTemplates           ArtifactTemplate[]             @relation("ArtifactTemplateCreatedBy")
-  createdArtifactVersions            ArtifactTemplateVersion[]      @relation("ArtifactTemplateVersionCreatedBy")
-  artifactExecutionsResponsible      ArtifactExecution[]            @relation("ArtifactExecutionResponsible")
-  artifactExecutionsCreated          ArtifactExecution[]            @relation("ArtifactExecutionCreatedBy")
+  createdArtifactTemplates           ArtifactTemplate[]               @relation("ArtifactTemplateCreatedBy")
+  createdArtifactVersions            ArtifactTemplateVersion[]        @relation("ArtifactTemplateVersionCreatedBy")
+  artifactExecutionsResponsible      ArtifactExecution[]              @relation("ArtifactExecutionResponsible")
+  artifactExecutionsCreated          ArtifactExecution[]              @relation("ArtifactExecutionCreatedBy")
   artifactExecutionTeam              ArtifactExecutionTeam[]
-  artifactResponses                  ArtifactExecutionResponse[]    @relation("ArtifactResponseAnsweredBy")
-  artifactAttachments                ArtifactExecutionAttachment[]  @relation("ArtifactAttachmentUploadedBy")
-  artifactSignatures                 ArtifactExecutionSignature[]   @relation("ArtifactSignatureUser")
-  storageFilesCreated                StorageFile[]                  @relation("StorageFileCreatedBy")
-  artifactManifestsIssued            ArtifactManifest[]             @relation("ArtifactManifestIssuedBy")
-  artifactManifestsCreated           ArtifactManifest[]             @relation("ArtifactManifestCreatedBy")
+  artifactResponses                  ArtifactExecutionResponse[]      @relation("ArtifactResponseAnsweredBy")
+  artifactAttachments                ArtifactExecutionAttachment[]    @relation("ArtifactAttachmentUploadedBy")
+  artifactSignatures                 ArtifactExecutionSignature[]     @relation("ArtifactSignatureUser")
+  storageFilesCreated                StorageFile[]                    @relation("StorageFileCreatedBy")
+  artifactManifestsIssued            ArtifactManifest[]               @relation("ArtifactManifestIssuedBy")
+  artifactManifestsCreated           ArtifactManifest[]               @relation("ArtifactManifestCreatedBy")
   professionalProfiles               ProfessionalProfile[]
   professionalCredentials            ProfessionalCredential[]
-  professionalSignatures             UserSignature[]                @relation("ProfessionalSignatureUser")
-  pmocSignatureLinks                 PmocPlanSignatureLink[]        @relation("PmocSignatureLinkCreator")
-  fieldEvidenceUploads               FieldEvidenceUpload[]          @relation("FieldEvidenceUploadActor")
-  fieldEvidenceCaptured              FieldEvidence[]                @relation("FieldEvidenceCapturedBy")
-  customerPortalInvitationsSent      CustomerPortalInvitation[]     @relation("CustomerPortalInvitationInviter")
-  assignedCustomerServiceRequests    CustomerServiceRequest[]       @relation("CustomerServiceRequestAssignee")
-  customerServiceRequestEvents       CustomerServiceRequestEvent[]  @relation("CustomerServiceRequestInternalActor")
-  commissionPolicies                 CommissionPolicy[]             @relation("CommissionPolicyCreatedBy")
-  commissionPaymentsReceived         CommissionPayment[]            @relation("CommissionPaymentUser")
-  commissionPaymentsCreated          CommissionPayment[]            @relation("CommissionPaymentCreatedBy")
-  commissionItems                    CommissionPaymentItem[]        @relation("CommissionPaymentItemUser")
-  commissionCancellationsReceived    CommissionCancellation[]       @relation("CommissionCancellationUser")
-  commissionCancellationsMade        CommissionCancellation[]       @relation("CommissionCancelledBy")
-  commissionCancellationsRevoked     CommissionCancellation[]       @relation("CommissionCancellationRevokedBy")
-  operationCancellationsRequested    OperationCancellationRequest[] @relation("OperationCancellationRequestedBy")
-  operationCancellationsResolved     OperationCancellationRequest[] @relation("OperationCancellationResolvedBy")
-  operationMaterialsCreated          OperationMaterial[]            @relation("OperationMaterialCreatedBy")
+  professionalSignatures             UserSignature[]                  @relation("ProfessionalSignatureUser")
+  pmocSignatureLinks                 PmocPlanSignatureLink[]          @relation("PmocSignatureLinkCreator")
+  fieldEvidenceUploads               FieldEvidenceUpload[]            @relation("FieldEvidenceUploadActor")
+  fieldEvidenceCaptured              FieldEvidence[]                  @relation("FieldEvidenceCapturedBy")
+  customerPortalInvitationsSent      CustomerPortalInvitation[]       @relation("CustomerPortalInvitationInviter")
+  assignedCustomerServiceRequests    CustomerServiceRequest[]         @relation("CustomerServiceRequestAssignee")
+  customerServiceRequestEvents       CustomerServiceRequestEvent[]    @relation("CustomerServiceRequestInternalActor")
+  commissionPolicies                 CommissionPolicy[]               @relation("CommissionPolicyCreatedBy")
+  commissionPaymentsReceived         CommissionPayment[]              @relation("CommissionPaymentUser")
+  commissionPaymentsCreated          CommissionPayment[]              @relation("CommissionPaymentCreatedBy")
+  commissionItems                    CommissionPaymentItem[]          @relation("CommissionPaymentItemUser")
+  commissionCancellationsReceived    CommissionCancellation[]         @relation("CommissionCancellationUser")
+  commissionCancellationsMade        CommissionCancellation[]         @relation("CommissionCancelledBy")
+  commissionCancellationsRevoked     CommissionCancellation[]         @relation("CommissionCancellationRevokedBy")
+  operationCancellationsRequested    OperationCancellationRequest[]   @relation("OperationCancellationRequestedBy")
+  operationCancellationsResolved     OperationCancellationRequest[]   @relation("OperationCancellationResolvedBy")
+  operationMaterialsCreated          OperationMaterial[]              @relation("OperationMaterialCreatedBy")
 
   createdQuoteAcceptanceLinks QuoteAcceptanceLink[] @relation("QuoteAcceptanceCreatedBy")
 
@@ -254,7 +254,7 @@ model IdentityEmailDelivery {
   leaseId           String?   @map("lease_id") @db.Uuid
   providerMessageId String?   @map("provider_message_id") @db.VarChar(255)
   lastErrorCode     String?   @map("last_error_code") @db.VarChar(80)
-  correlationId String? @map("correlation_id") @db.VarChar(64)
+  correlationId     String?   @map("correlation_id") @db.VarChar(64)
   adminRequeuedAt   DateTime? @map("admin_requeued_at") @db.Timestamptz(3)
   finishedAt        DateTime? @map("finished_at") @db.Timestamptz(3)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -429,8 +429,8 @@ model Organization {
   updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt              DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  owner                         User                           @relation("OrganizationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  plan                          Plan                           @relation(fields: [planId], references: [id], onDelete: Restrict)
+  owner                         User                                 @relation("OrganizationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  plan                          Plan                                 @relation(fields: [planId], references: [id], onDelete: Restrict)
   businessUnits                 BusinessUnit[]
   memberships                   OrganizationMembership[]
   roles                         Role[]
@@ -553,13 +553,12 @@ model Organization {
   privateCatalogPlans Plan[]                       @relation("PrivateCatalog")
   adminProvisionings  PlatformTenantProvisioning[]
 
-  uploadAdmissions StorageUploadAdmission[]
-
-  @@index([ownerUserId, status])
-  @@index([planId, subscriptionStatus])
+  uploadAdmissions        StorageUploadAdmission[]
   corporateSupportTickets CorporateSupportTicket[]
   productFeedback         ProductFeedback[]
 
+  @@index([ownerUserId, status])
+  @@index([planId, subscriptionStatus])
   @@map("organizations")
 }
 
@@ -653,11 +652,11 @@ model BusinessUnit {
   productSales ProductSale[]
 
   @@unique([organizationId, slug])
+  @@unique([id, organizationId], map: "pr12_business_units_org_key")
   @@index([organizationId, documentType, documentNumber], map: "business_units_org_document_idx")
   @@index([organizationId, status, deletedAt])
   @@index([organizationId, isPrimary])
   @@map("business_units")
-  @@unique([id, organizationId], map: "pr12_business_units_org_key")
 }
 
 model OrganizationMembership {
@@ -796,9 +795,9 @@ model Plan {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  commercial      Json?   @db.JsonB
-  catalogVersion  Int     @default(1) @map("catalog_version")
-  catalogTenantId String? @map("catalog_tenant_id") @db.Uuid
+  commercial      Json?     @db.JsonB
+  catalogVersion  Int       @default(1) @map("catalog_version")
+  catalogTenantId String?   @map("catalog_tenant_id") @db.Uuid
   /// Archived offers leave the catalog and stay resolvable for existing subscriptions.
   archivedAt      DateTime? @map("archived_at") @db.Timestamptz(3)
 
@@ -1080,13 +1079,13 @@ model BillingCheckoutAttempt {
   quotedCatalogVersion Int?    @map("quoted_catalog_version")
   quotedEntitlements   Json?   @map("quoted_entitlements") @db.JsonB
 
-  promotionId                String?   @map("promotion_id") @db.Uuid
-  promotionCode              String?   @map("promotion_code") @db.VarChar(32)
-  providerPromotionId        String?   @map("provider_promotion_id") @db.VarChar(255)
-  promotionOriginalMinor     Int?      @map("promotion_original_minor")
-  promotionDiscountMinor     Int?      @map("promotion_discount_minor")
-  promotionCheckoutExpiresAt DateTime? @map("promotion_checkout_expires_at") @db.Timestamptz(3)
-  promotion BillingPromotion? @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+  promotionId                String?           @map("promotion_id") @db.Uuid
+  promotionCode              String?           @map("promotion_code") @db.VarChar(32)
+  providerPromotionId        String?           @map("provider_promotion_id") @db.VarChar(255)
+  promotionOriginalMinor     Int?              @map("promotion_original_minor")
+  promotionDiscountMinor     Int?              @map("promotion_discount_minor")
+  promotionCheckoutExpiresAt DateTime?         @map("promotion_checkout_expires_at") @db.Timestamptz(3)
+  promotion                  BillingPromotion? @relation(fields: [promotionId], references: [id], onDelete: Restrict)
 
   /// `CREATING` · `OPEN` · `COMPLETED` · `EXPIRED` · `FAILED`.
   status String @default("CREATING") @db.VarChar(20)
@@ -1400,11 +1399,11 @@ model CustomerAddress {
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  operations   Operation[] @relation("OperationPrimaryAddress")
-  secondaryOperations Operation[] @relation("OperationSecondaryAddress")
-  quotes       Quote[]
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer            Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  operations          Operation[]  @relation("OperationPrimaryAddress")
+  secondaryOperations Operation[]  @relation("OperationSecondaryAddress")
+  quotes              Quote[]
 
   @@index([organizationId, customerId, deletedAt])
   @@map("customer_addresses")
@@ -1636,10 +1635,10 @@ model Product {
   businessUnit BusinessUnit?    @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
   category     ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
-  quoteItems         QuoteItem[]
-  inventoryMovements InventoryMovement[]
-  inventoryBalances  InventoryBalance[]
-  operationMaterials OperationMaterial[]
+  quoteItems            QuoteItem[]
+  inventoryMovements    InventoryMovement[]
+  inventoryBalances     InventoryBalance[]
+  operationMaterials    OperationMaterial[]
   operationServiceItems OperationServiceItem[]
 
   @@unique([organizationId, sku])
@@ -1792,15 +1791,15 @@ model OperationAsset {
 }
 
 model Operation {
-  id                           String    @id @default(uuid(7)) @db.Uuid
-  organizationId               String    @map("organization_id") @db.Uuid
-  businessUnitId               String    @map("business_unit_id") @db.Uuid
-  customerId                   String?   @map("customer_id") @db.Uuid
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  businessUnitId     String    @map("business_unit_id") @db.Uuid
+  customerId         String?   @map("customer_id") @db.Uuid
   /// Para onde o técnico vai. Sempre um endereço do cliente do atendimento.
-  customerAddressId            String?   @map("customer_address_id") @db.Uuid
+  customerAddressId  String?   @map("customer_address_id") @db.Uuid
   /// O ponto exato dentro do endereço: "Auditório", "Sala 2", "Cozinha".
-  sector                       String?   @db.VarChar(120)
-  code                         String    @db.VarChar(60)
+  sector             String?   @db.VarChar(120)
+  code               String    @db.VarChar(60)
   /// O número da Ordem de Serviço — contagem própria, por organização.
   ///
   /// Operação é o gênero: o PMOC executa criando operação, a RVT também. OS é
@@ -1810,21 +1809,21 @@ model Operation {
   /// chamou de ordem de serviço.
   ///
   /// Nulo nas operações que nascem de PMOC ou RVT: elas têm as contagens delas.
-  serviceOrderNumber           Int?      @map("service_order_number")
-  kind                         String    @db.VarChar(60)
-  title                        String    @db.VarChar(220)
-  description                  String?   @db.Text
-  status                       String    @default("OPEN") @db.VarChar(40)
+  serviceOrderNumber Int?      @map("service_order_number")
+  kind               String    @db.VarChar(60)
+  title              String    @db.VarChar(220)
+  description        String?   @db.Text
+  status             String    @default("OPEN") @db.VarChar(40)
   /// Posição do estado na lista (0 aberto/agendado … 3 cancelado). Coluna
   /// gerada pelo banco a partir de `status`: só leitura, nunca escrever.
-  listRank                     Int       @default(dbgenerated()) @map("list_rank") @db.SmallInt
-  priority                     String    @default("NORMAL") @db.VarChar(30)
-  scheduledStart               DateTime? @map("scheduled_start") @db.Timestamptz(3)
-  scheduledEnd                 DateTime? @map("scheduled_end") @db.Timestamptz(3)
-  startedAt                    DateTime? @map("started_at") @db.Timestamptz(3)
-  completedAt                  DateTime? @map("completed_at") @db.Timestamptz(3)
-  location                     Json?     @db.JsonB
-  data                         Json?     @db.JsonB
+  listRank           Int       @default(dbgenerated()) @map("list_rank") @db.SmallInt
+  priority           String    @default("NORMAL") @db.VarChar(30)
+  scheduledStart     DateTime? @map("scheduled_start") @db.Timestamptz(3)
+  scheduledEnd       DateTime? @map("scheduled_end") @db.Timestamptz(3)
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(3)
+  location           Json?     @db.JsonB
+  data               Json?     @db.JsonB
 
   /// O serviço secundário da mesma OS — "Desinstalação" aqui, "Instalação"
   /// ali. Opcional, e no máximo um: o primário continua sendo `kind`,
@@ -1834,8 +1833,8 @@ model Operation {
   secondaryCustomerAddressId String? @map("secondary_customer_address_id") @db.Uuid
   secondarySector            String? @map("secondary_sector") @db.VarChar(120)
 
-  createdById                  String?   @map("created_by_id") @db.Uuid
-  responsibleFieldTechnicianId String?   @map("responsible_field_technician_id") @db.Uuid
+  createdById                  String? @map("created_by_id") @db.Uuid
+  responsibleFieldTechnicianId String? @map("responsible_field_technician_id") @db.Uuid
 
   /// Quando a atribuição foi autorizada, e por quem.
   ///
@@ -2283,27 +2282,27 @@ model ArtifactExecution {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  organization           Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  businessUnit           BusinessUnit                  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  operation              Operation?                    @relation(fields: [operationId], references: [id], onDelete: SetNull)
-  customer               Customer?                     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  asset                  Asset?                        @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  template               ArtifactTemplate              @relation(fields: [templateId], references: [id], onDelete: Restrict)
-  snapshot               ArtifactSnapshot              @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
-  responsible            User?                         @relation("ArtifactExecutionResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
-  createdBy              User                          @relation("ArtifactExecutionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  team                   ArtifactExecutionTeam[]
-  responses              ArtifactExecutionResponse[]
-  attachments            ArtifactExecutionAttachment[]
-  signatures             ArtifactExecutionSignature[]
-  insights               ArtifactExecutionInsight[]
-  manifests              ArtifactManifest[]
-  fieldArtifact          FieldArtifact?
-  pmocExecution          PmocExecution?
-  pmocEquipmentExecution PmocEquipmentExecution?
-  pmocAirQualityAssessment PmocAirQualityAssessment? @relation("PmocAirQualityReport")
-  pmocReportReturned     PmocReportReturn?             @relation("PmocReportReturnArtifact")
-  pmocReportResubmitted  PmocReportReturn?             @relation("PmocReportReturnNextArtifact")
+  organization             Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit             BusinessUnit                  @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  operation                Operation?                    @relation(fields: [operationId], references: [id], onDelete: SetNull)
+  customer                 Customer?                     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  asset                    Asset?                        @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  template                 ArtifactTemplate              @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  snapshot                 ArtifactSnapshot              @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  responsible              User?                         @relation("ArtifactExecutionResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  createdBy                User                          @relation("ArtifactExecutionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  team                     ArtifactExecutionTeam[]
+  responses                ArtifactExecutionResponse[]
+  attachments              ArtifactExecutionAttachment[]
+  signatures               ArtifactExecutionSignature[]
+  insights                 ArtifactExecutionInsight[]
+  manifests                ArtifactManifest[]
+  fieldArtifact            FieldArtifact?
+  pmocExecution            PmocExecution?
+  pmocEquipmentExecution   PmocEquipmentExecution?
+  pmocAirQualityAssessment PmocAirQualityAssessment?     @relation("PmocAirQualityReport")
+  pmocReportReturned       PmocReportReturn?             @relation("PmocReportReturnArtifact")
+  pmocReportResubmitted    PmocReportReturn?             @relation("PmocReportReturnNextArtifact")
 
   productSale ProductSale?
 
@@ -2487,13 +2486,13 @@ model StorageFile {
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  organization          Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  businessUnit          BusinessUnit?                 @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
-  createdBy             User?                         @relation("StorageFileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  manifests             ArtifactManifest[]
-  managementReports     ManagementReport[]
-  attachments           ArtifactExecutionAttachment[]
-  pmocEquipmentEvidence PmocEquipmentEvidence[]
+  organization              Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit              BusinessUnit?                 @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  createdBy                 User?                         @relation("StorageFileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  manifests                 ArtifactManifest[]
+  managementReports         ManagementReport[]
+  attachments               ArtifactExecutionAttachment[]
+  pmocEquipmentEvidence     PmocEquipmentEvidence[]
   pmocAirQualityAttachments PmocAirQualityAttachment[]
 
   memberCertifications   MemberCertification[]
@@ -2535,6 +2534,9 @@ model FieldEvidenceUpload {
   /// Viaja com a intenção porque a captura é offline-first: o aparelho sem rede
   /// não tem como fazer uma segunda chamada só para legendar.
   caption                  String?   @db.VarChar(500)
+  /// De qual serviço da OS é a foto: `PRIMARY` ou `SECONDARY`. Nula vale como
+  /// o primário (PMOC, RVT e as anteriores).
+  serviceSlot              String?   @map("service_slot") @db.VarChar(20)
   capturedAt               DateTime? @map("captured_at") @db.Timestamptz(3)
   expectedSha256           String?   @map("expected_sha256") @db.Char(64)
   status                   String    @default("PENDING_UPLOAD") @db.VarChar(30)
@@ -2589,6 +2591,8 @@ model FieldEvidence {
   /// três fotos de "Depois" saíam com a mesma frase. Opcional: foto sem legenda
   /// continua sendo prova, e exigir texto transformaria registrar em redigir.
   caption                  String?   @db.VarChar(500)
+  /// De qual serviço da OS é a foto; nula vale como o primário.
+  serviceSlot              String?   @map("service_slot") @db.VarChar(20)
   fileName                 String    @map("file_name") @db.VarChar(255)
   mimeType                 String    @map("mime_type") @db.VarChar(160)
   sizeBytes                BigInt    @map("size_bytes")
@@ -3337,55 +3341,55 @@ model AuditLog {
 /// acrescentar um componente ao deploy. A tabela é genérica de propósito —
 /// renderização é o primeiro uso, não o único previsto.
 model BackgroundJob {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  organizationId  String    @map("organization_id") @db.Uuid
-  businessUnitId  String?   @map("business_unit_id") @db.Uuid
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  businessUnitId    String?   @map("business_unit_id") @db.Uuid
   /// `BUSINESS_UNIT` ou `ORGANIZATION`. Nunca derivado da ausência da unidade.
-  scope           String    @db.VarChar(20)
+  scope             String    @db.VarChar(20)
   /// O escopo que o worker declara ao Postgres. Resolvido em quem enfileira.
-  businessUnitIds String[]  @map("business_unit_ids") @db.Uuid
-  queue           String    @db.VarChar(80)
+  businessUnitIds   String[]  @map("business_unit_ids") @db.Uuid
+  queue             String    @db.VarChar(80)
   /// Chave de idempotência: enfileirar o mesmo trabalho duas vezes não duplica.
-  jobKey          String    @map("job_key") @db.VarChar(200)
-  payload         Json      @default("{}") @db.JsonB
-  status          String    @default("PENDING") @db.VarChar(20)
-  redriveGeneration Int @default(0) @map("redrive_generation")
-  attempts        Int       @default(0)
-  maxAttempts     Int       @default(3) @map("max_attempts")
+  jobKey            String    @map("job_key") @db.VarChar(200)
+  payload           Json      @default("{}") @db.JsonB
+  status            String    @default("PENDING") @db.VarChar(20)
+  redriveGeneration Int       @default(0) @map("redrive_generation")
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(3) @map("max_attempts")
   /// Quando o job volta a ser elegível — é o backoff exponencial.
-  availableAt     DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
-  lockedAt        DateTime? @map("locked_at") @db.Timestamptz(3)
-  lockedBy        String?   @map("locked_by") @db.VarChar(120)
+  availableAt       DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  lockedAt          DateTime? @map("locked_at") @db.Timestamptz(3)
+  lockedBy          String?   @map("locked_by") @db.VarChar(120)
   /// Atravessa enfileiramento, execução, log e auditoria.
-  correlationId   String    @map("correlation_id") @db.VarChar(64)
+  correlationId     String    @map("correlation_id") @db.VarChar(64)
   /// Contexto do ator, para o worker reabrir a mesma RLS da requisição.
-  actorUserId     String?   @map("actor_user_id") @db.Uuid
-  lastError       String?   @map("last_error") @db.VarChar(1000)
-  startedAt       DateTime? @map("started_at") @db.Timestamptz(3)
-  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  actorUserId       String?   @map("actor_user_id") @db.Uuid
+  lastError         String?   @map("last_error") @db.VarChar(1000)
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(3)
+  finishedAt        DateTime? @map("finished_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  businessUnit    BusinessUnit?    @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit    BusinessUnit?          @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
   documentExports DocumentExport[]
-  failures BackgroundJobFailure[]
+  failures        BackgroundJobFailure[]
 
+  @@unique([id, organizationId], map: "background_jobs_id_org_export_key")
   @@index([queue, status, availableAt])
   @@index([organizationId, queue, status])
   @@map("background_jobs")
-  @@unique([id, organizationId], map: "background_jobs_id_org_export_key")
 }
 
 model BackgroundJobFailure {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  jobId           String   @map("job_id") @db.Uuid
-  organizationId  String   @map("organization_id") @db.Uuid
-  attempt         Int
-  generation      Int
-  status          String   @db.VarChar(20)
-  code            String   @db.VarChar(160)
-  recordedAt      DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId          String   @map("job_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  attempt        Int
+  generation     Int
+  status         String   @db.VarChar(20)
+  code           String   @db.VarChar(160)
+  recordedAt     DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
 
   job BackgroundJob @relation(fields: [jobId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: NoAction, map: "background_job_failures_job_scope_fk")
 
@@ -4566,11 +4570,11 @@ model PmocPlan {
   technicalResponsible User?        @relation("PmocPlanTechnicalResponsible", fields: [technicalResponsibleUserId], references: [id], onDelete: SetNull)
   createdBy            User         @relation("PmocPlanCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
-  coverages           PmocEquipmentCoverage[]
-  executions          PmocExecution[]
-  equipmentExecutions PmocEquipmentExecution[]
-  units               PmocPlanUnit[]
-  signatureLinks      PmocPlanSignatureLink[]
+  coverages             PmocEquipmentCoverage[]
+  executions            PmocExecution[]
+  equipmentExecutions   PmocEquipmentExecution[]
+  units                 PmocPlanUnit[]
+  signatureLinks        PmocPlanSignatureLink[]
   airQualityAssessments PmocAirQualityAssessment[]
   activityFrequencies   PmocActivityFrequency[]
   reportReturns         PmocReportReturn[]
@@ -4626,7 +4630,6 @@ model PmocEquipmentCoverage {
   activityFrequencies PmocActivityFrequency[]
 
   @@unique([id, planId], map: "pmoc_equipment_coverages_plan_key")
-
   @@index([organizationId, planId])
   @@index([organizationId, assetId])
   @@map("pmoc_equipment_coverages")
@@ -5003,40 +5006,40 @@ model PmocEquipmentEvidence {
 /// 13.589/2018, art. 3º). Uma coleta: data, quem coletou, laboratório e laudo.
 /// Nunca é apagada; uma avaliação registrada por engano é anulada com motivo.
 model PmocAirQualityAssessment {
-  id                      String    @id @default(uuid(7)) @db.Uuid
-  organizationId          String    @map("organization_id") @db.Uuid
-  businessUnitId          String    @map("business_unit_id") @db.Uuid
-  planId                  String    @map("plan_id") @db.Uuid
-  collectedAt             DateTime  @map("collected_at") @db.Timestamptz(3)
+  id                        String    @id @default(uuid(7)) @db.Uuid
+  organizationId            String    @map("organization_id") @db.Uuid
+  businessUnitId            String    @map("business_unit_id") @db.Uuid
+  planId                    String    @map("plan_id") @db.Uuid
+  collectedAt               DateTime  @map("collected_at") @db.Timestamptz(3)
   /// Quem coletou: usuário do Orbit ou terceiro (laboratório), sempre com nome.
-  collectorUserId         String?   @map("collector_user_id") @db.Uuid
-  collectorName           String    @map("collector_name") @db.VarChar(160)
-  laboratoryName          String?   @map("laboratory_name") @db.VarChar(220)
-  laboratoryAccreditation String?   @map("laboratory_accreditation") @db.VarChar(220)
-  reportNumber            String?   @map("report_number") @db.VarChar(120)
+  collectorUserId           String?   @map("collector_user_id") @db.Uuid
+  collectorName             String    @map("collector_name") @db.VarChar(160)
+  laboratoryName            String?   @map("laboratory_name") @db.VarChar(220)
+  laboratoryAccreditation   String?   @map("laboratory_accreditation") @db.VarChar(220)
+  reportNumber              String?   @map("report_number") @db.VarChar(120)
   /// Referência técnica geral adotada pelo RT (norma, edição, item).
-  referenceStandard       String?   @map("reference_standard") @db.VarChar(300)
-  notes                   String?   @db.VarChar(4000)
-  status                  String    @default("RECORDED") @db.VarChar(20)
-  voidedAt                DateTime? @map("voided_at") @db.Timestamptz(3)
-  voidedById              String?   @map("voided_by_id") @db.Uuid
-  voidReason              String?   @map("void_reason") @db.VarChar(1000)
+  referenceStandard         String?   @map("reference_standard") @db.VarChar(300)
+  notes                     String?   @db.VarChar(4000)
+  status                    String    @default("RECORDED") @db.VarChar(20)
+  voidedAt                  DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById                String?   @map("voided_by_id") @db.Uuid
+  voidReason                String?   @map("void_reason") @db.VarChar(1000)
   /// Laudo emitido a partir desta avaliação (template oficial de qualidade do ar).
   reportArtifactExecutionId String?   @unique(map: "pmoc_air_quality_assessments_report_key") @map("report_artifact_execution_id") @db.Uuid
-  createdById             String    @map("created_by_id") @db.Uuid
-  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById               String    @map("created_by_id") @db.Uuid
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization       Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  businessUnit       BusinessUnit                     @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
-  plan               PmocPlan                         @relation(fields: [planId], references: [id], onDelete: Restrict)
-  collector          User?                            @relation("PmocAirQualityCollector", fields: [collectorUserId], references: [id], onDelete: SetNull)
-  createdBy          User                             @relation("PmocAirQualityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  voidedBy           User?                            @relation("PmocAirQualityVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
-  reportArtifactExecution ArtifactExecution?          @relation("PmocAirQualityReport", fields: [reportArtifactExecutionId], references: [id], onDelete: SetNull, map: "pmoc_air_quality_assessments_report_fkey")
-  measurements       PmocAirQualityMeasurement[]
-  attachments        PmocAirQualityAttachment[]
-  verifiedActions    PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionVerification")
+  organization            Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit            BusinessUnit                     @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  plan                    PmocPlan                         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  collector               User?                            @relation("PmocAirQualityCollector", fields: [collectorUserId], references: [id], onDelete: SetNull)
+  createdBy               User                             @relation("PmocAirQualityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy                User?                            @relation("PmocAirQualityVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  reportArtifactExecution ArtifactExecution?               @relation("PmocAirQualityReport", fields: [reportArtifactExecutionId], references: [id], onDelete: SetNull, map: "pmoc_air_quality_assessments_report_fkey")
+  measurements            PmocAirQualityMeasurement[]
+  attachments             PmocAirQualityAttachment[]
+  verifiedActions         PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionVerification")
 
   @@index([organizationId, planId, collectedAt])
   @@index([organizationId, businessUnitId, status])
@@ -5654,15 +5657,15 @@ model TenantDataPurge {
 /// Immutable first-owner registration provenance; roles do not confer email eligibility.
 /// Recorded local corporate command with separate machine and human provenance.
 model CorporateCommercialCommand {
-  id                  String   @id @db.Uuid
-  organizationId      String   @map("organization_id") @db.Uuid
-  technicalPrincipalId String  @map("technical_principal_id") @db.Uuid
-  operation           String   @db.VarChar(32)
-  keyHash             String   @map("key_hash") @db.Char(64)
-  requestHash         String   @map("request_hash") @db.Char(64)
-  originTicketId      String?  @map("origin_ticket_id") @db.Uuid
-  result              Json     @db.JsonB
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                   String   @id @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  technicalPrincipalId String   @map("technical_principal_id") @db.Uuid
+  operation            String   @db.VarChar(32)
+  keyHash              String   @map("key_hash") @db.Char(64)
+  requestHash          String   @map("request_hash") @db.Char(64)
+  originTicketId       String?  @map("origin_ticket_id") @db.Uuid
+  result               Json     @db.JsonB
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -5671,10 +5674,10 @@ model CorporateCommercialCommand {
 }
 
 model AccountEmailOwner {
-  userId                     String   @id @map("user_id") @db.Uuid
-  registrationOrganizationId String   @unique @map("registration_organization_id") @db.Uuid
-  promotionEmailOptedInAt      DateTime? @map("promotion_email_opted_in_at") @db.Timestamptz(3)
-  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  userId                     String    @id @map("user_id") @db.Uuid
+  registrationOrganizationId String    @unique @map("registration_organization_id") @db.Uuid
+  promotionEmailOptedInAt    DateTime? @map("promotion_email_opted_in_at") @db.Timestamptz(3)
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("account_email_owners")
 }
@@ -5690,9 +5693,9 @@ model PublicContactSubmission {
   lockedAt         DateTime?              @map("locked_at") @db.Timestamptz(3)
   leaseId          String?                @map("lease_id") @db.Uuid
   expiresAt        DateTime               @map("expires_at") @db.Timestamptz(3)
-  correlationId String? @map("correlation_id") @db.VarChar(64)
-  adminRequeuedAt DateTime? @map("admin_requeued_at") @db.Timestamptz(3)
-  lastErrorCode String? @map("last_error_code") @db.VarChar(80)
+  correlationId    String?                @map("correlation_id") @db.VarChar(64)
+  adminRequeuedAt  DateTime?              @map("admin_requeued_at") @db.Timestamptz(3)
+  lastErrorCode    String?                @map("last_error_code") @db.VarChar(80)
   acceptedAt       DateTime?              @map("accepted_at") @db.Timestamptz(3)
   createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -5770,7 +5773,7 @@ model CorporateSupportTicket {
   updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
   resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   interactions CorporateSupportInteraction[]
 
   @@unique([id, organizationId])
@@ -5787,11 +5790,11 @@ model CorporateSupportInteraction {
   kind                   String   @db.VarChar(20)
   body                   String?  @db.VarChar(2000)
   changes                Json?    @db.JsonB
-  nexusAdministratorId    String   @map("nexus_administrator_id") @db.Uuid
+  nexusAdministratorId   String   @map("nexus_administrator_id") @db.Uuid
   createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   administrativeTicket CorporateSupportTicket? @relation(fields: [administrativeTicketId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  billingTicket        BillingSupportTicket?    @relation(fields: [billingTicketId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  billingTicket        BillingSupportTicket?   @relation(fields: [billingTicketId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
   @@index([administrativeTicketId, id(sort: Desc)], map: "corporate_support_interactions_admin")
   @@index([billingTicketId, id(sort: Desc)], map: "corporate_support_interactions_billing")
@@ -5920,29 +5923,29 @@ model AuthChallenge {
 }
 
 model BillingPromotion {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  code                String    @unique @db.VarChar(32)
-  name                String    @db.VarChar(120)
-  description         String?   @db.VarChar(500)
-  percentOff          Int?      @map("percent_off")
-  amountOffMinor      Int?      @map("amount_off_minor")
-  currency            String?   @db.VarChar(3)
-  startsAt            DateTime  @map("starts_at") @db.Timestamptz(3)
-  endsAt              DateTime  @map("ends_at") @db.Timestamptz(3)
-  planCodes           String[]  @map("plan_codes")
-  billingIntervals    String[]  @map("billing_intervals")
-  totalLimit          Int       @map("total_limit")
-  customerLimit       Int       @map("customer_limit")
-  audience            String    @db.VarChar(20)
-  durationMonths      Int?      @map("duration_months")
-  status              String    @db.VarChar(20)
-  mode                String?   @db.VarChar(10)
-  eligiblePrices      Json?     @map("eligible_prices") @db.JsonB
-  providerPromotionId String?   @map("provider_promotion_id") @db.VarChar(255)
-  syncStartedAt       DateTime? @map("sync_started_at") @db.Timestamptz(3)
-  version             Int       @default(1)
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String                      @id @default(uuid(7)) @db.Uuid
+  code                String                      @unique @db.VarChar(32)
+  name                String                      @db.VarChar(120)
+  description         String?                     @db.VarChar(500)
+  percentOff          Int?                        @map("percent_off")
+  amountOffMinor      Int?                        @map("amount_off_minor")
+  currency            String?                     @db.VarChar(3)
+  startsAt            DateTime                    @map("starts_at") @db.Timestamptz(3)
+  endsAt              DateTime                    @map("ends_at") @db.Timestamptz(3)
+  planCodes           String[]                    @map("plan_codes")
+  billingIntervals    String[]                    @map("billing_intervals")
+  totalLimit          Int                         @map("total_limit")
+  customerLimit       Int                         @map("customer_limit")
+  audience            String                      @db.VarChar(20)
+  durationMonths      Int?                        @map("duration_months")
+  status              String                      @db.VarChar(20)
+  mode                String?                     @db.VarChar(10)
+  eligiblePrices      Json?                       @map("eligible_prices") @db.JsonB
+  providerPromotionId String?                     @map("provider_promotion_id") @db.VarChar(255)
+  syncStartedAt       DateTime?                   @map("sync_started_at") @db.Timestamptz(3)
+  version             Int                         @default(1)
+  createdAt           DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
   attempts            BillingCheckoutAttempt[]
   commands            CorporatePromotionCommand[]
 

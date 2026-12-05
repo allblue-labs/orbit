@@ -30,17 +30,26 @@ Future<void> showCaptureSheet(
   BuildContext context,
   FieldEvidenceTargetRef target, {
   required int limit,
+  String? serviceSlot,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (context) => _CaptureSheet(target: target, limit: limit),
+  builder: (context) =>
+      _CaptureSheet(target: target, limit: limit, serviceSlot: serviceSlot),
 );
 
 class _CaptureSheet extends ConsumerStatefulWidget {
-  const _CaptureSheet({required this.target, required this.limit});
+  const _CaptureSheet({
+    required this.target,
+    required this.limit,
+    this.serviceSlot,
+  });
 
   final FieldEvidenceTargetRef target;
   final int limit;
+
+  /// De qual serviço da OS são as fotos desta captura; nulo sem secundário.
+  final String? serviceSlot;
 
   @override
   ConsumerState<_CaptureSheet> createState() => _CaptureSheetState();
@@ -135,6 +144,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
             target: widget.target,
             category: _category,
             caption: caption,
+            serviceSlot: widget.serviceSlot,
             source: switch (file.origin) {
               CaptureOrigin.camera => EvidenceSource.camera,
               CaptureOrigin.gallery => EvidenceSource.gallery,

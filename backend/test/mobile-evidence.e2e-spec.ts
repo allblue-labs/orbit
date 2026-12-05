@@ -148,6 +148,32 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
     ).expect(404);
   });
 
+  it('a foto guarda de qual serviço da OS ela é', async () => {
+    const operationId = await createOperation('SLOT');
+    const intent = await reserve(operationId, {
+      serviceSlot: 'SECONDARY',
+      expectedSha256: sha(PNG),
+    });
+    await upload(intent.uploadUrl, PNG, 'image/png');
+    const finalized = await finalize(intent.uploadId, sha(PNG));
+    expect(finalized.serviceSlot).toBe('SECONDARY');
+
+    const semServico = await reserve(operationId, {
+      expectedSha256: sha(PNG),
+    });
+    await upload(semServico.uploadUrl, PNG, 'image/png');
+    expect((await finalize(semServico.uploadId, sha(PNG))).serviceSlot).toBe(
+      'PRIMARY',
+    );
+
+    await auth(api().post('/api/v1/mobile/field/evidence/uploads'))
+      .send({
+        ...intentPayload(operationId, {}),
+        serviceSlot: 'TERCEIRO',
+      })
+      .expect(400);
+  });
+
   it('rejects fake MIME, wrong SHA and oversize declarations without final evidence', async () => {
     const operationId = await createOperation('VALIDATION');
     const fake = await reserve(operationId, { filename: 'fake.jpg', size: 12 });
@@ -416,6 +442,7 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       source: 'CAMERA',
       idempotencyKey: options.key ?? `evidence-${randomUUID()}`,
       ...(options.localMediaId ? { localMediaId: options.localMediaId } : {}),
+      ...(options.serviceSlot ? { serviceSlot: options.serviceSlot } : {}),
       ...(options.expectedSha256
         ? { expectedSha256: options.expectedSha256 }
         : {}),

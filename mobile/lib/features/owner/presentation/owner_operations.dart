@@ -3,24 +3,9 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_operation_wizard.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
-
-const _kinds = {
-  'MAINTENANCE': 'Manutenção',
-  'INSTALLATION': 'Instalação',
-  'UNINSTALLATION': 'Desinstalação',
-  'INSPECTION': 'Inspeção',
-  'DELIVERY': 'Entrega',
-  'OTHER': 'Outro',
-};
-
-const _priorities = {
-  'LOW': 'Baixa',
-  'NORMAL': 'Normal',
-  'HIGH': 'Alta',
-  'URGENT': 'Urgente',
-};
 
 OwnerRecords ownerOperations(OwnerTools tools, {bool today = false}) {
   final now = tools.now;
@@ -70,269 +55,27 @@ String _operationCaption(OwnerRow row, OwnerTools tools) => [
 Future<bool> _createOperation(BuildContext context, OwnerTools tools) async {
   final customer = await tools.customer(context);
   if (customer == null || !context.mounted) return false;
-  final code = ownerCode('OS');
-  return _operationForm(context, tools, customer: customer, code: code);
+  return showOwnerOperationWizard(
+    context,
+    tools,
+    customer: customer,
+    code: ownerCode('OS'),
+    checkSchedule: (context, users, start, end, {exclude}) =>
+        _checkSchedule(context, tools, users, start, end, exclude: exclude),
+  );
 }
 
 Future<bool> _operationForm(
   BuildContext context,
   OwnerTools tools, {
-  OwnerRow? current,
-  OwnerRow? customer,
-  String? code,
-}) {
-  final creating = current == null;
-  final row = current ?? {};
-  final customerId = customer == null
-      ? ownerString(row, 'customerId')
-      : ownerId(customer);
-  final start = tools.instant(row, 'scheduledStart');
-  final end = tools.instant(row, 'scheduledEnd');
-  final secondary = rowOrNull(row['secondaryService']);
-  final hasItems = ownerRows(row['serviceItems']).isNotEmpty;
-  bool withSecondary(OwnerRow values) => values['secondaryEnabled'] == true;
-  return ownerForm(
-    context,
-    title: creating
-        ? 'Nova OS · ${ownerText(customer ?? {})}'
-        : 'Editar ordem de serviço',
-    zone: tools.zone,
-    sections: {
-      'title': 'Serviço',
-      if (creating) 'assets': 'Local e equipamentos' else 'address': 'Local',
-      'secondaryEnabled': 'Serviço secundário',
-      'start': 'Agenda e equipe',
-      if (creating) 'services': 'Serviços e checklists',
-      'amount': 'Valores',
-    },
-    fields: [
-      OwnerFormField('title', 'Título', initial: row['title'], required: true),
-      OwnerFormField(
-        'kind',
-        'Tipo de serviço',
-        initial: row['kind'] ?? 'MAINTENANCE',
-        required: true,
-        choices: _kinds,
-      ),
-      OwnerFormField(
-        'priority',
-        'Prioridade',
-        initial: row['priority'] ?? 'NORMAL',
-        choices: _priorities,
-      ),
-      OwnerFormField(
-        'description',
-        'Solicitação do cliente',
-        initial: row['description'],
-        maxLength: 4000,
-        lines: 4,
-      ),
-      if (creating && customerId != null)
-        OwnerFormField(
-          'assets',
-          'Equipamentos',
-          many: true,
-          pick: (search) => tools.equipment(customerId, search),
-        ),
-      if (customerId != null)
-        OwnerFormField(
-          'address',
-          'Endereço',
-          initial: rowOrNull(row['customerAddress']),
-          pick: (search) => tools.addresses(customerId, search),
-        ),
-      OwnerFormField('sector', 'Setor', initial: row['sector'], maxLength: 120),
-      OwnerFormField(
-        'secondaryEnabled',
-        'Adicionar serviço secundário',
-        initial: secondary != null,
-        toggle: true,
-        help:
-            'Um segundo serviço na mesma OS — por exemplo, desinstalar num '
-            'endereço e instalar em outro.',
-      ),
-      OwnerFormField(
-        'secondaryKind',
-        'Tipo do serviço secundário',
-        initial: secondary?['kind'] ?? 'INSTALLATION',
-        required: true,
-        choices: _kinds,
-        visible: withSecondary,
-      ),
-      if (customerId != null) ...[
-        OwnerFormField(
-          'secondarySameAddress',
-          'Considerar o endereço do primeiro serviço',
-          initial: secondary?['customerAddressId'] == null,
-          toggle: true,
-          visible: withSecondary,
-        ),
-        OwnerFormField(
-          'secondaryAddress',
-          'Endereço do serviço secundário',
-          initial: rowOrNull(secondary?['customerAddress']),
-          required: true,
-          pick: (search) => tools.addresses(customerId, search),
-          visible: (values) =>
-              withSecondary(values) && values['secondarySameAddress'] != true,
-          help: 'Um dos endereços cadastrados do cliente.',
-        ),
-      ],
-      OwnerFormField(
-        'secondarySector',
-        'Setor do serviço secundário',
-        initial: secondary?['sector'],
-        maxLength: 120,
-        visible: withSecondary,
-      ),
-      OwnerFormField('start', 'Início previsto', initial: start, time: true),
-      OwnerFormField('end', 'Término previsto', initial: end, time: true),
-      if (creating) ...[
-        OwnerFormField(
-          'technician',
-          'Técnico em campo',
-          pick: tools.technicians,
-        ),
-        OwnerFormField(
-          'assistants',
-          'Auxiliares',
-          many: true,
-          pick: (search) => tools.technicians(search, assistant: true),
-        ),
-      ],
-      if (creating) ...[
-        OwnerFormField(
-          'services',
-          'Serviços do catálogo',
-          many: true,
-          pick: tools.catalogServices,
-          help:
-              'Opcional. Serviços de "Produtos e Serviços"; com eles, o valor '
-              'da OS é a soma dos preços.',
-        ),
-        OwnerFormField(
-          'secondaryServices',
-          'Serviços do catálogo — serviço secundário',
-          many: true,
-          pick: tools.catalogServices,
-          visible: withSecondary,
-        ),
-        OwnerFormField(
-          'checklists',
-          'Checklists do atendimento',
-          many: true,
-          pick: tools.checklistTemplates,
-          help: 'Opcional. Sem checklist, o atendimento segue em branco.',
-        ),
-        OwnerFormField(
-          'secondaryChecklists',
-          'Checklists do serviço secundário',
-          many: true,
-          pick: tools.checklistTemplates,
-          visible: withSecondary,
-        ),
-      ],
-      OwnerFormField(
-        'amount',
-        r'Valor (R$)',
-        initial: row['manualAmount'],
-        numeric: true,
-        help: hasItems
-            ? 'Esta OS tem serviços com preço: o valor é a soma deles.'
-            : creating
-            ? 'Com serviços do catálogo, o valor é a soma deles.'
-            : null,
-      ),
-      OwnerFormField(
-        'amountVisible',
-        'Mostrar valor ao técnico',
-        initial: row['amountVisibleInField'] == true,
-        toggle: true,
-      ),
-    ],
-    save: (values, sheet) async {
-      final tech = creating
-          ? pickId(values['technician'])
-          : ownerString(row, 'responsibleFieldTechnicianId');
-      final assistants = creating
-          ? pickIds(values['assistants'])
-          : ownerRows(
-              row['auxiliaryTechnicians'],
-            ).map((item) => item['userId'] as String).toList();
-      await _checkSchedule(
-        sheet,
-        tools,
-        [if (tech != null) tech, ...assistants],
-        isoInstant(values, 'start'),
-        isoInstant(values, 'end'),
-        exclude: creating ? null : ownerId(row),
-      );
-      final input = <String, dynamic>{
-        'title': values['title'],
-        'kind': values['kind'],
-        'priority': values['priority'],
-        'description': values['description'] ?? '',
-        'sector': values['sector'] ?? '',
-        if (pickId(values['address']) case final address?)
-          'customerAddressId': address,
-        'scheduledStart': isoInstant(values, 'start'),
-        'scheduledEnd': isoInstant(values, 'end'),
-        'manualAmount': double.tryParse(decimalText(values, 'amount') ?? ''),
-        'amountVisibleInField': values['amountVisible'],
-        ..._secondaryInput(values, hadSecondary: secondary != null),
-      };
-      if (creating) {
-        final primary = pickIds(values['services']);
-        final other = withSecondary(values)
-            ? pickIds(values['secondaryServices'])
-            : const <String>[];
-        final checklists = [
-          for (final id in pickIds(values['checklists']))
-            {'templateId': id, 'serviceSlot': 'PRIMARY'},
-          if (withSecondary(values))
-            for (final id in pickIds(values['secondaryChecklists']))
-              {'templateId': id, 'serviceSlot': 'SECONDARY'},
-        ];
-        await tools.repo.post('/operations', {
-          ...input,
-          'code': code,
-          'businessUnitId': tools.unitId,
-          'customerId': customerId,
-          'assetIds': pickIds(values['assets']),
-          if (tech != null) 'responsibleFieldTechnicianId': tech,
-          if (assistants.isNotEmpty) 'auxiliaryTechnicianIds': assistants,
-          if (primary.isNotEmpty || other.isNotEmpty)
-            'serviceItems': [
-              for (final id in primary)
-                {'slot': 'PRIMARY', 'catalogItemId': id, 'quantity': 1},
-              for (final id in other)
-                {'slot': 'SECONDARY', 'catalogItemId': id, 'quantity': 1},
-            ],
-          if (checklists.isNotEmpty) 'checklists': checklists,
-        });
-      } else {
-        await tools.repo.update('/operations/${ownerId(row)}', input);
-      }
-    },
-  );
-}
-
-/// O serviço secundário no corpo da OS. Desligado numa edição, `null` remove
-/// o secundário inteiro — e o servidor tira junto os serviços e os checklists
-/// abertos dele. Desligado na criação, nada vai.
-OwnerRow _secondaryInput(OwnerRow values, {required bool hadSecondary}) {
-  if (values['secondaryEnabled'] != true) {
-    return hadSecondary ? const {'secondaryKind': null} : const {};
-  }
-  final sameAddress = values['secondarySameAddress'] != false;
-  return {
-    'secondaryKind': values['secondaryKind'],
-    'secondaryCustomerAddressId': sameAddress
-        ? null
-        : pickId(values['secondaryAddress']),
-    'secondarySector': (values['secondarySector'] as String?)?.trim() ?? '',
-  };
-}
+  required OwnerRow current,
+}) => showOwnerOperationWizard(
+  context,
+  tools,
+  current: current,
+  checkSchedule: (context, users, start, end, {exclude}) =>
+      _checkSchedule(context, tools, users, start, end, exclude: exclude),
+);
 
 Future<void> _checkSchedule(
   BuildContext context,
@@ -506,7 +249,7 @@ Future<bool> showOwnerOperationActions(
         (
           'Serviço secundário',
           [
-            _kinds[other['kind']] ?? ownerText(other, ['kind']),
+            ownerOperationKinds[other['kind']] ?? ownerText(other, ['kind']),
             ownerText(ownerRow(other['customerAddress'])),
           ].where((part) => part.isNotEmpty).join(' · '),
         ),

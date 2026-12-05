@@ -26,9 +26,21 @@ class EvidenceSection extends ConsumerWidget {
     super.key,
     required this.target,
     required this.canCapture,
+    this.serviceSlot,
+    this.title = 'Evidências',
+    this.blockedReason,
   });
 
   final FieldEvidenceTargetRef target;
+
+  /// Numa OS com serviço secundário, cada serviço tem as suas fotos: a seção
+  /// mostra e registra só as deste serviço. Nulo, todas.
+  final String? serviceSlot;
+  final String title;
+
+  /// Por que não dá para registrar, quando não dá. Sem isso o botão sumia e a
+  /// pessoa ficava sem saber o motivo.
+  final String? blockedReason;
 
   /// Só quando o servidor publica `ADD_EVIDENCE`. A interface não decide quem
   /// pode anexar — ela mostra o que foi autorizado.
@@ -36,10 +48,23 @@ class EvidenceSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final confirmed = ref.watch(evidenceListProvider(target));
+    final slot = serviceSlot;
+    final confirmed = ref
+        .watch(evidenceListProvider(target))
+        .whenData(
+          (items) => slot == null
+              ? items
+              : items
+                    .where((item) => item.serviceSlot == slot)
+                    .toList(growable: false),
+        );
     final pending =
-        ref.watch(pendingMediaProvider(target)).valueOrNull ??
-        const <LocalMedia>[];
+        (ref.watch(pendingMediaProvider(target)).valueOrNull ??
+                const <LocalMedia>[])
+            .where(
+              (item) => slot == null || (item.serviceSlot ?? 'PRIMARY') == slot,
+            )
+            .toList(growable: false);
 
     final pmoc = target.type == FieldEvidenceTarget.pmocEquipmentExecution;
     final maximum = pmoc ? 6 : evidenceGalleryBatchLimit;
@@ -50,7 +75,7 @@ class EvidenceSection extends ConsumerWidget {
     final remaining = maximum - occupied;
 
     return SectionBlock(
-      title: 'Evidências',
+      title: title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -124,11 +149,38 @@ class EvidenceSection extends ConsumerWidget {
             const SizedBox(height: OrbitSpacing.sm),
             OutlinedButton.icon(
               onPressed: remaining > 0
-                  ? () => showCaptureSheet(context, target, limit: remaining)
+                  ? () => showCaptureSheet(
+                      context,
+                      target,
+                      limit: remaining,
+                      serviceSlot: slot,
+                    )
                   : null,
               icon: const Icon(Icons.add_a_photo_outlined),
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               label: const Text('Registrar evidência'),
+            ),
+          ] else if (blockedReason case final motivo?) ...[
+            const SizedBox(height: OrbitSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: OrbitColors.textSecondary,
+                ),
+                const SizedBox(width: OrbitSpacing.sm),
+                Expanded(
+                  child: Text(
+                    motivo,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: OrbitColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

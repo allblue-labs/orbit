@@ -114,6 +114,13 @@ export interface FieldOperationExecutionPreparationReadModel {
     completedAt: string | null;
     startedBy: MobilePartySummaryReadModel | null;
     completedBy: MobilePartySummaryReadModel | null;
+    /** O tipo do serviço primário, em português. */
+    serviceType: string | null;
+    /**
+     * O tipo do serviço secundário, em português; nulo sem secundário. Com
+     * ele, o roteiro tem checklist e fotos separados para cada serviço.
+     */
+    secondaryServiceType: string | null;
   };
   customer: MobileCustomerSummaryReadModel | null;
   serviceLocation: unknown;

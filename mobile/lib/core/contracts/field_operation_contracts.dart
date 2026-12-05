@@ -214,6 +214,8 @@ class FieldOperationStateContract {
     this.completedAt,
     this.startedBy,
     this.completedBy,
+    this.serviceType,
+    this.secondaryServiceType,
   });
   factory FieldOperationStateContract.fromJson(Map<String, dynamic> json) =>
       FieldOperationStateContract(
@@ -229,10 +231,20 @@ class FieldOperationStateContract {
         completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
         startedBy: _party(json['startedBy']),
         completedBy: _party(json['completedBy']),
+        serviceType: json['serviceType'] as String?,
+        secondaryServiceType: json['secondaryServiceType'] as String?,
       );
 
   final String id;
   final String code;
+
+  /// O tipo do serviço primário, em português.
+  final String? serviceType;
+
+  /// O tipo do serviço secundário; nulo sem secundário. Com ele, o roteiro
+  /// separa checklist e fotos por serviço.
+  final String? secondaryServiceType;
+  bool get hasSecondaryService => secondaryServiceType != null;
 
   /// `OS-000087` — o número da ordem de serviço, o mesmo que o documento imprime.
   ///
