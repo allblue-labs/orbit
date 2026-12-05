@@ -1791,6 +1791,9 @@ model Operation {
   title                        String    @db.VarChar(220)
   description                  String?   @db.Text
   status                       String    @default("OPEN") @db.VarChar(40)
+  /// Posição do estado na lista (0 aberto/agendado … 3 cancelado). Coluna
+  /// gerada pelo banco a partir de `status`: só leitura, nunca escrever.
+  listRank                     Int       @default(dbgenerated()) @map("list_rank") @db.SmallInt
   priority                     String    @default("NORMAL") @db.VarChar(30)
   scheduledStart               DateTime? @map("scheduled_start") @db.Timestamptz(3)
   scheduledEnd                 DateTime? @map("scheduled_end") @db.Timestamptz(3)

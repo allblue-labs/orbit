@@ -137,6 +137,24 @@ const operationInclude = {
   },
 } satisfies Prisma.OperationInclude;
 
+/**
+ * A ordem da lista de atendimentos.
+ *
+ * - Sem recorte de data (a lista do painel): o que ainda vai acontecer no
+ *   topo — em aberto e agendado, depois em andamento, concluído, cancelado —
+ *   e, dentro de cada grupo, o mais recente primeiro. Um atendimento criado
+ *   agora aparece em cima, e não no meio da lista.
+ * - Com recorte de data (a agenda do dia no app do proprietário, o filtro de
+ *   período): cronológica, como uma agenda se lê.
+ */
+export function operationListOrder(
+  query: Pick<OperationQueryDto, 'scheduledFrom' | 'scheduledTo'>,
+): Prisma.OperationOrderByWithRelationInput[] {
+  if (query.scheduledFrom || query.scheduledTo)
+    return [{ scheduledStart: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }];
+  return [{ listRank: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }];
+}
+
 @Injectable()
 export class OperationRepository {
   constructor(
@@ -235,7 +253,7 @@ export class OperationRepository {
       const data = await transaction.operation.findMany({
         where,
         include: operationInclude,
-        orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'desc' }],
+        orderBy: operationListOrder(query),
         ...PaginationHelper.toPrisma(pagination),
       });
       const total = await transaction.operation.count({ where });
