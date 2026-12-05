@@ -255,7 +255,7 @@ function WhatsappConfirmation({
         saveFile(pdf.data);
         notifyInfo(
           "PDF da OS baixado.",
-          "Anexe o arquivo na conversa pelo clipe do WhatsApp.",
+          "O link do WhatsApp só leva o texto: arraste o arquivo para a conversa ou anexe pelo clipe.",
         );
       } else if (pdf.isError) {
         notifyPdfFailure();
@@ -269,6 +269,9 @@ function WhatsappConfirmation({
     typeof navigator !== "undefined" &&
     typeof navigator.share === "function" &&
     typeof navigator.canShare === "function";
+
+  /** Há como mandar arquivo e texto juntos — o caminho principal. */
+  const sharesFile = wantsDocument && canShareFiles && Boolean(pdf.data);
 
   /** Também síncrono até o `share`: nada de `await` antes da folha abrir. */
   const shareWithDocument = () => {
@@ -396,8 +399,9 @@ function WhatsappConfirmation({
                 <span>
                   <span className="font-medium">Enviar o PDF da OS</span>
                   <span className="block text-xs text-muted-foreground">
-                    O WhatsApp não recebe anexo por link: o PDF é baixado para
-                    você anexar na conversa que abre.
+                    {canShareFiles
+                      ? "Enviar com o PDF abre o compartilhamento do sistema: escolha o WhatsApp e o contato, e o arquivo vai junto com a mensagem."
+                      : "O link do WhatsApp não carrega anexo: o PDF é baixado para você arrastar ou anexar na conversa que abre."}
                   </span>
                 </span>
               </label>
@@ -423,33 +427,18 @@ function WhatsappConfirmation({
                   </button>
                 </p>
               ) : null}
-              {withDocument && canShareFiles && pdf.data ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy !== null}
-                  onClick={shareWithDocument}
-                >
-                  {busy === "share" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Share2 className="size-4" />
-                  )}
-                  Compartilhar PDF e mensagem pelo sistema
-                </Button>
-              ) : null}
             </div>
           ) : null}
         </div>
       )}
 
-      <DialogFooter>
+      <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancelar
         </Button>
         <Button
           type="button"
+          variant={sharesFile ? "outline" : "default"}
           disabled={
             !number ||
             busy !== null ||
@@ -467,8 +456,24 @@ function WhatsappConfirmation({
           )}
           {needsNumber && typed
             ? "Salvar número e abrir conversa"
-            : "Abrir conversa"}
+            : wantsDocument && pdf.data
+              ? "Abrir conversa e baixar o PDF"
+              : "Abrir conversa"}
         </Button>
+        {sharesFile ? (
+          <Button
+            type="button"
+            disabled={busy !== null}
+            onClick={shareWithDocument}
+          >
+            {busy === "share" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Share2 className="size-4" />
+            )}
+            Enviar com o PDF
+          </Button>
+        ) : null}
       </DialogFooter>
     </>
   );
