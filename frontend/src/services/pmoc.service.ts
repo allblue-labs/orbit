@@ -512,6 +512,15 @@ export const pmocService = {
       { reason },
     ),
 
+  /** Cria (ou reabre) o laudo da avaliação no estúdio de documentos. */
+  issueAirQualityReport: (
+    assessmentId: string,
+  ): Promise<{ artifactExecutionId: string; created: boolean }> =>
+    apiClient.post<{ artifactExecutionId: string; created: boolean }>(
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report`,
+      {},
+    ),
+
   openAirQualityAction: (
     measurementId: string,
     input: CreatePmocAirQualityActionInput,

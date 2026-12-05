@@ -547,6 +547,14 @@ export function useVoidPmocAirQuality(planId: string) {
   );
 }
 
+/** Emite (ou reabre) o laudo; quem chama leva a pessoa até o documento. */
+export function useIssuePmocAirQualityReport(planId: string) {
+  return useApiMutation(
+    (assessmentId: string) => pmocService.issueAirQualityReport(assessmentId),
+    { invalidate: airQualityKeys(planId) },
+  );
+}
+
 export function useOpenPmocAirQualityAction(planId: string) {
   return useApiMutation(
     ({

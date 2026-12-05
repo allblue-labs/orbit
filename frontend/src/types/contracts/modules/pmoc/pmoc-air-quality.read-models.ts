@@ -86,6 +86,13 @@ export interface PmocAirQualityAttachmentReadModel {
   createdAt: string;
 }
 
+export interface PmocAirQualityReportReadModel {
+  artifactExecutionId: string;
+  code: string;
+  /** Situação do documento (rascunho, em andamento, concluído…). */
+  status: string;
+}
+
 export interface PmocAirQualityAssessmentReadModel {
   id: string;
   planId: string;
@@ -104,6 +111,8 @@ export interface PmocAirQualityAssessmentReadModel {
   } | null;
   createdBy: PmocAirQualityPersonReadModel | null;
   createdAt: string;
+  /** Laudo emitido a partir desta avaliação, no estúdio de documentos. */
+  report: PmocAirQualityReportReadModel | null;
   measurements: PmocAirQualityMeasurementReadModel[];
   attachments: PmocAirQualityAttachmentReadModel[];
 }

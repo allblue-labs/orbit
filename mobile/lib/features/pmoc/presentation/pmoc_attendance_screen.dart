@@ -31,6 +31,7 @@ import '../../../core/design/orbit_primitives.dart';
 import '../../../core/design/orbit_wizard.dart';
 import '../../../core/presentation/orbit_format.dart';
 import '../../../core/theme/orbit_theme.dart';
+import 'pmoc_procedure_checklist.dart';
 import '../../../core/widgets/section_states.dart';
 import '../../artifact/data/document_name.dart';
 import '../../evidence/presentation/widgets/evidence_section.dart';
@@ -113,7 +114,11 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
           performedAt: _performedAt,
           onPerformedAt: (value) => setState(() => _performedAt = value),
           onAnswer: (key, value) => setState(() {
-            _answers[key] = value;
+            if (value == null) {
+              _answers.remove(key);
+            } else {
+              _answers[key] = value;
+            }
             _roteiroConferido = false;
           }),
           reviewed: _roteiroConferido,
@@ -139,7 +144,7 @@ class _Body extends ConsumerWidget {
   final PmocAttendanceState state;
   final PmocAttendanceController controller;
   final Map<String, PmocProcedureResult> answers;
-  final void Function(String, PmocProcedureResult) onAnswer;
+  final void Function(String, PmocProcedureResult?) onAnswer;
   final bool reviewed;
   final ValueChanged<bool> onReviewed;
   final DateTime? performedAt;
@@ -462,7 +467,7 @@ class _Procedure extends StatelessWidget {
   final PmocEquipmentExecutionContract? execution;
   final bool canCapture;
   final Map<String, PmocProcedureResult> answers;
-  final void Function(String, PmocProcedureResult) onAnswer;
+  final void Function(String, PmocProcedureResult?) onAnswer;
   final bool enabled;
 
   @override
@@ -470,6 +475,10 @@ class _Procedure extends StatelessWidget {
     final palette = context.orbit;
     final grupos = preparation.procedureGroups;
     final adiadas = preparation.deferredActivities;
+    final chaves = [
+      for (var g = 0; g < grupos.length; g++)
+        for (var i = 0; i < grupos[g].items.length; i++) '$g:$i',
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -493,21 +502,47 @@ class _Procedure extends StatelessWidget {
         else
           SectionBlock(
             title: 'Roteiro do plano',
+            subtitle:
+                'Toque na atividade para marcar como realizada. O roteiro é '
+                'salvo ao avançar.',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Informe o resultado de cada atividade. O roteiro será salvo ao avançar.',
+                PmocChecklistProgress(
+                  done: chaves
+                      .where((k) => answers[k]?.isComplete == true)
+                      .length,
+                  total: chaves.length,
+                  onMarkAll: enabled
+                      ? () {
+                          for (final k in chaves) {
+                            if (answers[k] == null) {
+                              onAnswer(
+                                k,
+                                const PmocProcedureResult(
+                                  PmocProcedureStatus.performed,
+                                ),
+                              );
+                            }
+                          }
+                        }
+                      : null,
                 ),
                 for (var g = 0; g < grupos.length; g++) ...[
-                  Text(
-                    grupos[g].group,
-                    style: OrbitType.label.copyWith(color: palette.ink),
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: OrbitSpacing.lg,
+                      bottom: OrbitSpacing.sm,
+                    ),
+                    child: Text(
+                      grupos[g].group,
+                      style: OrbitType.label.copyWith(color: palette.inkMuted),
+                    ),
                   ),
                   for (var i = 0; i < grupos[g].items.length; i++)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-                      child: _ProcedureItem(
+                      padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+                      child: PmocProcedureChecklistItem(
                         label: grupos[g].items[i],
                         result: answers['$g:$i'],
                         onChange: enabled
@@ -554,55 +589,6 @@ class _Procedure extends StatelessWidget {
   }
 }
 
-class _ProcedureItem extends StatelessWidget {
-  const _ProcedureItem({required this.label, this.result, this.onChange});
-
-  final String label;
-  final PmocProcedureResult? result;
-  final ValueChanged<PmocProcedureResult>? onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = result;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DropdownButtonFormField<PmocProcedureStatus>(
-          isExpanded: true,
-          initialValue: current?.status,
-          decoration: InputDecoration(labelText: label),
-          hint: const Text('Pendente'),
-          items: [
-            for (final status in PmocProcedureStatus.values)
-              DropdownMenuItem(value: status, child: Text(status.label)),
-          ],
-          onChanged: onChange == null
-              ? null
-              : (status) {
-                  if (status != null) onChange!(PmocProcedureResult(status));
-                },
-        ),
-        if (current != null &&
-            current.status != PmocProcedureStatus.performed) ...[
-          const SizedBox(height: OrbitSpacing.sm),
-          TextFormField(
-            key: ValueKey(current.status),
-            enabled: onChange != null,
-            initialValue: current.reason,
-            maxLength: 500,
-            decoration: const InputDecoration(
-              labelText: 'Justificativa obrigatória',
-            ),
-            onChanged: (value) => onChange?.call(
-              PmocProcedureResult(current.status, reason: value),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _PerformedAt extends StatelessWidget {
   const _PerformedAt({required this.value, required this.onChange});
 
@@ -640,28 +626,43 @@ class _PerformedAt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final format = OrbitFormat.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(OrbitSpacing.gutter),
-      child: SectionBlock(
-        title: 'Data e hora da realização',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => _pick(context),
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text(
+    final palette = context.orbit;
+    return SectionBlock(
+      title: 'Data e hora da realização',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          /// Do tamanho de um campo do formulário, como os outros blocos: era
+          /// um botão estreito, com margem extra, e parecia de outra tela.
+          InkWell(
+            onTap: () => _pick(context),
+            borderRadius: OrbitRadius.field,
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Realizado em',
+                prefixIcon: Icon(Icons.event_outlined),
+                suffixIcon: Icon(Icons.edit_calendar_outlined),
+              ),
+              isEmpty: value == null,
+              child: Text(
                 value == null
-                    ? 'Selecionar data e hora'
+                    ? 'Toque para escolher'
                     : format.shortDateTimeOf(value!),
+                style: OrbitType.body.copyWith(
+                  color: value == null ? palette.inkSubtle : palette.ink,
+                ),
               ),
             ),
-            TextButton(
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
               onPressed: () => onChange(DateTime.now()),
-              child: const Text('Usar data e hora atuais'),
+              icon: const Icon(Icons.schedule, size: 18),
+              label: const Text('Usar data e hora atuais'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

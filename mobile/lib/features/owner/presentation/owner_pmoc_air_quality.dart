@@ -137,8 +137,15 @@ Future<bool> _detalhe(BuildContext context, OwnerTools tools, OwnerRow row) {
         ('Motivo da anulação', ownerText(anulada, ['reason'])),
       ('Laboratório', ownerString(row, 'laboratoryName')),
       ('Acreditação', ownerString(row, 'laboratoryAccreditation')),
-      ('Laudo', ownerString(row, 'reportNumber')),
+      ('Laudo do laboratório', ownerString(row, 'reportNumber')),
       ('Referência do laudo', ownerString(row, 'referenceStandard')),
+      (
+        'Laudo do Orbit',
+        switch (ownerString(ownerRow(row['report']), 'code')) {
+          final code? => '$code (abrir na Web)',
+          null => null,
+        },
+      ),
       ('Anexos', anexos.isEmpty ? null : '${anexos.length} (abrir na Web)'),
     ],
   );

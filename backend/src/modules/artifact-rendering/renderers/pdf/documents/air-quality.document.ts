@@ -62,11 +62,17 @@ export function composeAirQuality(
   theme: DocumentTheme,
 ): void {
   const leituras = medicoes(input);
+  const pmoc = avaliacaoDoPmoc(input);
 
-  identificacao(document, input, context, theme);
+  identificacao(document, input, context, theme, pmoc);
   ambiente(document, input, context, theme);
-  resumo(document, leituras, theme);
-  parametros(document, leituras, theme);
+  if (pmoc) {
+    coletaDoPmoc(document, pmoc, theme);
+    medicoesDoPmoc(document, pmoc, theme);
+  } else {
+    resumo(document, leituras, theme);
+    parametros(document, leituras, theme);
+  }
   parecer(document, input, theme);
   recomendacoes(document, input, theme);
   respostasLivres(document, input, theme);
@@ -80,13 +86,24 @@ function identificacao(
   input: RenderInput,
   context: DocumentContext,
   theme: DocumentTheme,
+  pmoc: AvaliacaoDoPmoc | undefined,
 ): void {
   const responsavel = responsavelTecnico(input);
 
   const itens: DefinitionItem[] = [
     { label: 'Número', value: input.execution.code },
     { label: 'Situação', value: situacao(input.execution.status) },
-    { label: 'Data da medição', value: context.operation?.completedAt },
+    {
+      label: 'Data da medição',
+      value: pmoc
+        ? formatDateTime(pmoc.collectedAt, pmoc.timezone)
+        : context.operation?.completedAt,
+    },
+    {
+      label: 'Plano PMOC',
+      value: pmoc ? `${pmoc.plan.code} — ${pmoc.plan.name}` : undefined,
+      full: true,
+    },
     { label: 'Atendimento relacionado', value: context.operation?.code },
     { label: 'Responsável técnico', value: responsavel?.signerName },
     {
@@ -117,7 +134,11 @@ function ambiente(
       label: 'Equipamento de medição',
       value: valorDoCampo(input, 'equipamento_medicao'),
     },
-    { label: 'Endereço', value: cliente?.address, full: true },
+    {
+      label: 'Endereço',
+      value: cliente?.address ?? valorDoCampo(input, 'endereco'),
+      full: true,
+    },
   ];
   if (!itens.some((item) => item.value)) return;
 
@@ -288,6 +309,184 @@ function fundamentoLegal(
 }
 
 /* ------------------------------------------------------------------ */
+/* Laudo emitido a partir de uma avaliação do PMOC                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * As medições da avaliação, como foram registradas no PMOC — congeladas nos
+ * metadados do snapshot quando o laudo nasceu (`pmocAirQuality`).
+ *
+ * Com elas, a tabela traz cada medição (ambiente, ponto, método) no lugar do
+ * valor único por parâmetro do formulário, que numa avaliação com vários
+ * ambientes é só uma média.
+ */
+interface AvaliacaoDoPmoc {
+  readonly plan: { readonly code: string; readonly name: string };
+  readonly collectedAt: string;
+  readonly timezone: string;
+  readonly collectorName: string;
+  readonly laboratory: {
+    readonly name: string;
+    readonly accreditation: string | null;
+  } | null;
+  readonly reportNumber: string | null;
+  readonly referenceStandard: string | null;
+  readonly notes: string | null;
+  readonly measurements: readonly {
+    readonly environment: string;
+    readonly samplingPoint: string | null;
+    readonly parameter: string;
+    readonly value: number;
+    readonly unit: string;
+    readonly method: string;
+    readonly limit: {
+      readonly min: number | null;
+      readonly max: number | null;
+      readonly reference: string;
+    } | null;
+    readonly outcome: string;
+  }[];
+}
+
+function avaliacaoDoPmoc(input: RenderInput): AvaliacaoDoPmoc | undefined {
+  const bruto = input.metadata.pmocAirQuality;
+  if (!bruto || typeof bruto !== 'object') return undefined;
+  const dados = bruto as Partial<AvaliacaoDoPmoc>;
+  if (!Array.isArray(dados.measurements) || !dados.plan || !dados.collectedAt)
+    return undefined;
+  return {
+    plan: dados.plan,
+    collectedAt: dados.collectedAt,
+    timezone: dados.timezone || 'America/Recife',
+    collectorName: dados.collectorName ?? '',
+    laboratory: dados.laboratory ?? null,
+    reportNumber: dados.reportNumber ?? null,
+    referenceStandard: dados.referenceStandard ?? null,
+    notes: dados.notes ?? null,
+    measurements: dados.measurements,
+  };
+}
+
+function coletaDoPmoc(
+  document: Doc,
+  pmoc: AvaliacaoDoPmoc,
+  theme: DocumentTheme,
+): void {
+  const itens: DefinitionItem[] = [
+    { label: 'Coletado por', value: pmoc.collectorName },
+    { label: 'Laboratório', value: pmoc.laboratory?.name },
+    { label: 'Acreditação', value: pmoc.laboratory?.accreditation },
+    { label: 'Laudo do laboratório nº', value: pmoc.reportNumber },
+    {
+      label: 'Norma seguida na coleta',
+      value: pmoc.referenceStandard,
+      full: true,
+    },
+    { label: 'Observações da coleta', value: pmoc.notes, full: true },
+  ];
+  sectionTitle(document, 'Coleta', theme);
+  definitionCard(document, itens, theme);
+}
+
+const COLUNAS_DO_PMOC: readonly TableColumn[] = [
+  { header: 'Ambiente', weight: 3 },
+  { header: 'Parâmetro', weight: 3 },
+  { header: 'Medido', weight: 2, align: 'right' },
+  { header: 'Método', weight: 3 },
+  { header: 'Limite do RT', weight: 3 },
+];
+
+/**
+ * A fonte do PDF não tem os dígitos subscritos: "CO₂" saía "CO" e um vazio.
+ * Na tabela, o índice vira dígito comum — "CO2", como se escreve em laudo.
+ */
+const SUBSCRITOS: Readonly<Record<string, string>> = {
+  '₀': '0',
+  '₁': '1',
+  '₂': '2',
+  '₃': '3',
+  '₄': '4',
+  '₅': '5',
+  '₆': '6',
+  '₇': '7',
+  '₈': '8',
+  '₉': '9',
+};
+export function semSubscrito(texto: string): string {
+  return texto.replace(/[₀-₉]/g, (c) => SUBSCRITOS[c] ?? c);
+}
+
+const RESULTADO: Readonly<Record<string, string>> = {
+  WITHIN: 'dentro',
+  OUTSIDE: 'fora',
+};
+
+function limiteDoRt(m: AvaliacaoDoPmoc['measurements'][number]): string {
+  if (!m.limit) return 'Sem limite declarado';
+  const n = (v: number) => formatarNumero(v);
+  const faixa =
+    m.limit.min !== null && m.limit.max !== null
+      ? `${n(m.limit.min)} a ${n(m.limit.max)}`
+      : m.limit.max !== null
+        ? `até ${n(m.limit.max)}`
+        : m.limit.min !== null
+          ? `a partir de ${n(m.limit.min)}`
+          : '';
+  const resultado = RESULTADO[m.outcome];
+  return [
+    `${faixa} ${m.unit}`.trim(),
+    resultado ? `(${resultado})` : '',
+    `— ${m.limit.reference}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Cada medição como foi registrada. O limite é o que o responsável técnico
+ * declarou no PMOC, com a referência dele; sem declaração, a linha diz isso.
+ */
+function medicoesDoPmoc(
+  document: Doc,
+  pmoc: AvaliacaoDoPmoc,
+  theme: DocumentTheme,
+): void {
+  if (pmoc.measurements.length === 0) return;
+  const ambientes = new Set(pmoc.measurements.map((m) => m.environment)).size;
+  const comLimite = pmoc.measurements.filter((m) => m.limit).length;
+  sectionTitle(document, 'Resultado da medição', theme);
+  statementBlock(
+    document,
+    `${pmoc.measurements.length} ${pmoc.measurements.length === 1 ? 'medição' : 'medições'} em ${ambientes} ${ambientes === 1 ? 'ambiente' : 'ambientes'}. ` +
+      (comLimite === 0
+        ? 'Nenhuma com limite declarado pelo responsável técnico. '
+        : comLimite === 1
+          ? '1 com limite declarado pelo responsável técnico no PMOC, comparada com esse limite. '
+          : `${comLimite} com limite declarado pelo responsável técnico no PMOC, comparadas com esse limite. `) +
+      'A avaliação dos resultados está no parecer do responsável técnico.',
+    theme,
+  );
+  sectionTitle(document, 'Parâmetros medidos', theme);
+  table(
+    document,
+    COLUNAS_DO_PMOC,
+    pmoc.measurements.map((m) =>
+      [
+        m.samplingPoint
+          ? `${m.environment} (${m.samplingPoint})`
+          : m.environment,
+        m.parameter,
+        `${formatarNumero(m.value)} ${m.unit}`.trim(),
+        m.method,
+        limiteDoRt(m),
+      ].map(semSubscrito),
+    ),
+    theme,
+    { continuationLabel: '(continuação)' },
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Leitura das medições                                                */
 /* ------------------------------------------------------------------ */
 
@@ -390,12 +589,12 @@ function situacao(status: string): string {
   return rotulos[status] ?? status;
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, timeZone = 'America/Recife'): string {
   const data = new Date(iso);
   if (Number.isNaN(data.getTime())) return iso;
   return new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'short',
     timeStyle: 'short',
-    timeZone: 'America/Recife',
+    timeZone,
   }).format(data);
 }

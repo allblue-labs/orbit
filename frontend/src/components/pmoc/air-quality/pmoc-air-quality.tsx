@@ -16,10 +16,13 @@
  * esconde os campos para os demais — o servidor recusa de qualquer forma.
  */
 import { useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Ban,
   Download,
+  FileText,
   FileUp,
   Loader2,
   Plus,
@@ -27,14 +30,19 @@ import {
   Wrench,
 } from "lucide-react";
 
+import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { PanelError } from "@/components/panels";
 import { PmocChip } from "@/components/pmoc/pmoc-presentation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUpload } from "@/hooks/api/use-transfer";
-import { usePmocAirQuality } from "@/hooks/pmoc/use-pmoc";
+import {
+  useIssuePmocAirQualityReport,
+  usePmocAirQuality,
+} from "@/hooks/pmoc/use-pmoc";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { browserUrlFor } from "@/lib/backend-url";
+import { ROUTES } from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 import { pmocService } from "@/services/pmoc.service";
 import type {
@@ -70,6 +78,9 @@ export function PmocAirQualityPanel({ planId }: { planId: string }) {
   const visao = usePmocAirQuality(planId);
   const session = useSession();
   const canManage = session.hasPermission("pmoc.manage");
+  /* O laudo é um documento do estúdio: criar exige também essa permissão. */
+  const canIssueReport =
+    canManage && session.hasPermission("artifact_executions.create");
   const [dialogo, setDialogo] = useState<Dialogo>(null);
 
   if (visao.isPending)
@@ -128,6 +139,7 @@ export function PmocAirQualityPanel({ planId }: { planId: string }) {
               planId={planId}
               assessment={assessment}
               canManage={canManage}
+              canIssueReport={canIssueReport}
               canDefineLimits={data.canDefineLimits}
               onDialog={setDialogo}
             />
@@ -236,18 +248,23 @@ function AssessmentCard({
   planId,
   assessment,
   canManage,
+  canIssueReport,
   canDefineLimits,
   onDialog,
 }: {
   planId: string;
   assessment: PmocAirQualityAssessmentReadModel;
   canManage: boolean;
+  canIssueReport: boolean;
   canDefineLimits: boolean;
   onDialog: (dialogo: Dialogo) => void;
 }) {
   const { formatDateTime, formatDate } = useDateFormatters();
   const anulada = assessment.status === "VOIDED";
   const ativa = !anulada;
+  const router = useRouter();
+  const emitir = useIssuePmocAirQualityReport(planId);
+  const laudo = assessment.report;
 
   return (
     <li
@@ -291,6 +308,33 @@ function AssessmentCard({
               }}
             />
           ) : null}
+          {laudo ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`${ROUTES.executions}/${laudo.artifactExecutionId}`}>
+                <FileText className="mr-1 h-4 w-4" />
+                Abrir laudo
+              </Link>
+            </Button>
+          ) : ativa && canIssueReport ? (
+            <Button
+              size="sm"
+              title="Abre o laudo de qualidade do ar já preenchido com esta avaliação. O responsável técnico completa o parecer, assina e emite o PDF."
+              disabled={emitir.isPending}
+              onClick={() =>
+                emitir.mutate(assessment.id, {
+                  onSuccess: ({ artifactExecutionId }) =>
+                    router.push(`${ROUTES.executions}/${artifactExecutionId}`),
+                })
+              }
+            >
+              {emitir.isPending ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="mr-1 h-4 w-4" />
+              )}
+              Emitir laudo
+            </Button>
+          ) : null}
           {ativa && canManage ? (
             <Button
               size="sm"
@@ -303,6 +347,8 @@ function AssessmentCard({
           ) : null}
         </div>
       </div>
+
+      <MutationError error={emitir.error} />
 
       {anulada && assessment.voided ? (
         <p className="rounded-lg bg-surface-strong p-2 text-sm">

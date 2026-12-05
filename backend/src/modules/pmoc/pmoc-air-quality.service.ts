@@ -15,8 +15,9 @@
  * FKs compostas garantem no banco que a avaliação é da mesma organização e
  * unidade do plano.
  */
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { RlsTransaction } from '../../database';
 import type { PrismaTransactionClient } from '../../database/prisma.types';
 import {
@@ -41,6 +42,15 @@ import {
   summaryOf,
   toAssessmentReadModel,
 } from './pmoc-air-quality.domain';
+import {
+  reportCode,
+  reportFacts,
+  reportResponses,
+  reportTitle,
+  type ReportEnvironmentFacts,
+  type ReportTemplateSection,
+} from './pmoc-air-quality-report';
+import { pmocLocationLabel } from './pmoc-location';
 import type {
   PmocAirQualityAssessmentReadModel,
   PmocAirQualityAttachmentKind,
@@ -454,6 +464,215 @@ export class PmocAirQualityService {
     });
   }
 
+  /**
+   * `POST /pmoc/air-quality/assessments/:id/report` — o laudo da avaliação.
+   *
+   * Cria, no estúdio de documentos, um documento do template oficial de
+   * qualidade do ar (`QUALIDADE_AR`) já preenchido com a avaliação. Quem
+   * assina completa o parecer e emite o PDF por lá.
+   *
+   * Idempotente: a avaliação guarda o laudo; pedir de novo devolve o mesmo
+   * documento. Se ele foi apagado, nasce outro.
+   */
+  async issueReport(
+    assessmentId: string,
+    actor: PmocAirQualityActor,
+  ): Promise<{ artifactExecutionId: string; created: boolean }> {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:air-quality-report:${assessmentId}`}))`;
+      const row = await tx.pmocAirQualityAssessment.findFirst({
+        where: { id: assessmentId, organizationId: actor.organizationId },
+        include: assessmentInclude,
+      });
+      if (!row)
+        throw new EntityNotFoundException(
+          'PmocAirQualityAssessment',
+          assessmentId,
+        );
+      this.assertRecorded(row.status);
+      if (
+        row.reportArtifactExecution &&
+        row.reportArtifactExecution.deletedAt === null
+      )
+        return {
+          artifactExecutionId: row.reportArtifactExecution.id,
+          created: false,
+        };
+
+      const plan = await tx.pmocPlan.findFirstOrThrow({
+        where: { id: row.planId, organizationId: actor.organizationId },
+        select: {
+          code: true,
+          name: true,
+          customerId: true,
+          technicalResponsibleUserId: true,
+          technicalDocumentation: true,
+          serviceLocation: true,
+          businessUnit: { select: { timezone: true } },
+          customer: {
+            select: { tradeName: true, legalName: true, documentNumber: true },
+          },
+        },
+      });
+
+      const template = await this.reportTemplate(tx, actor.organizationId);
+      const sections = (Array.isArray(template.version.sections)
+        ? template.version.sections
+        : []) as unknown as ReportTemplateSection[];
+
+      const source = {
+        assessment: toAssessmentReadModel(row, today()),
+        plan: { code: plan.code, name: plan.name },
+        customer: {
+          name: plan.customer.tradeName ?? plan.customer.legalName,
+          document: plan.customer.documentNumber,
+        },
+        address: pmocLocationLabel(plan.serviceLocation) ?? null,
+        environments: environmentFacts(plan.technicalDocumentation),
+        timezone: plan.businessUnit.timezone ?? 'America/Recife',
+      };
+      const facts = reportFacts(source);
+      const responses = reportResponses(source, sections);
+
+      const metadata = {
+        ...(template.version.metadata &&
+        typeof template.version.metadata === 'object' &&
+        !Array.isArray(template.version.metadata)
+          ? (template.version.metadata as Record<string, unknown>)
+          : {}),
+        pmocAirQuality: facts,
+      };
+      const structureHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            metadata,
+            sections: template.version.sections,
+            signatureSlots: template.version.signatureSlots,
+            layout: template.version.layout,
+          }),
+        )
+        .digest('hex');
+      const snapshot = await tx.artifactSnapshot.create({
+        data: {
+          organizationId: actor.organizationId,
+          templateId: template.id,
+          templateVersionId: template.version.id,
+          templateVersion: template.version.version,
+          templateKey: template.key,
+          templateName: template.name,
+          artifactType: template.artifactType,
+          segment: template.segment,
+          metadata: metadata as unknown as Prisma.InputJsonValue,
+          sections: template.version.sections ?? [],
+          signatureSlots: template.version.signatureSlots ?? [],
+          layout: template.version.layout ?? {},
+          structureHash,
+        },
+      });
+
+      /* Um laudo apagado deixa o código ocupado: o próximo ganha sufixo. */
+      const base = reportCode(row.id);
+      const ocupados = await tx.artifactExecution.count({
+        where: {
+          organizationId: actor.organizationId,
+          code: { startsWith: base },
+        },
+      });
+      const code = ocupados ? `${base}-${ocupados + 1}` : base;
+
+      const execution = await tx.artifactExecution.create({
+        data: {
+          organizationId: actor.organizationId,
+          businessUnitId: row.businessUnitId,
+          customerId: plan.customerId,
+          templateId: template.id,
+          snapshotId: snapshot.id,
+          responsibleUserId: plan.technicalResponsibleUserId,
+          createdById: actor.actorId,
+          code,
+          title: reportTitle(source),
+          context: {
+            sourceType: 'PMOC_AIR_QUALITY_ASSESSMENT',
+            sourceEntityId: row.id,
+            planId: row.planId,
+          },
+          responses: {
+            create: responses.map((r) => ({
+              organizationId: actor.organizationId,
+              sectionId: r.sectionId,
+              fieldId: r.fieldId,
+              value: r.value,
+              valueType: r.valueType,
+              unit: r.unit,
+              notes: r.notes,
+              provenance: 'IMPORT',
+              answeredById: actor.actorId,
+            })),
+          },
+        },
+        select: { id: true },
+      });
+
+      await tx.pmocAirQualityAssessment.update({
+        where: { id: row.id },
+        data: { reportArtifactExecutionId: execution.id },
+      });
+      await this.audit(
+        tx,
+        row.planId,
+        actor,
+        'PMOC_AIR_QUALITY_REPORT_CREATED',
+        {},
+        {
+          assessmentId: row.id,
+          artifactExecutionId: execution.id,
+          templateKey: template.key,
+          templateVersion: template.version.version,
+          prefilledFields: responses.length,
+        },
+      );
+      return { artifactExecutionId: execution.id, created: true };
+    });
+  }
+
+  /**
+   * O template de qualidade do ar em uso: o da organização, se ela tiver um
+   * ativo, senão o oficial. Sempre a versão corrente.
+   */
+  private async reportTemplate(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+  ) {
+    const candidatos = await tx.artifactTemplate.findMany({
+      where: {
+        artifactType: 'QUALIDADE_AR',
+        status: 'ACTIVE',
+        deletedAt: null,
+        OR: [
+          { organizationId },
+          { organizationId: null, visibility: 'GLOBAL' },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const template =
+      candidatos.find((t) => t.organizationId === organizationId) ??
+      candidatos[0];
+    if (!template)
+      throw new EntityNotFoundException('ArtifactTemplate', 'QUALIDADE_AR');
+    const version = await tx.artifactTemplateVersion.findUnique({
+      where: {
+        templateId_version: {
+          templateId: template.id,
+          version: template.currentVersion,
+        },
+      },
+    });
+    if (!version)
+      throw new EntityNotFoundException('ArtifactTemplate', 'QUALIDADE_AR');
+    return { ...template, version };
+  }
+
   /* ---------------------------------------------------------------- */
 
   private async plan(
@@ -602,4 +821,28 @@ export class PmocAirQualityService {
       },
     });
   }
+}
+
+/** Área e ocupação dos ambientes do plano, para o formulário do laudo. */
+function environmentFacts(documentation: unknown): ReportEnvironmentFacts[] {
+  if (!documentation || typeof documentation !== 'object') return [];
+  const lista = (documentation as { environments?: unknown }).environments;
+  if (!Array.isArray(lista)) return [];
+  const numero = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  return lista.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return [];
+    const e = item as Record<string, unknown>;
+    return typeof e.id === 'string' && typeof e.name === 'string'
+      ? [
+          {
+            id: e.id,
+            name: e.name,
+            areaM2: numero(e.areaM2),
+            fixedOccupants: numero(e.fixedOccupants),
+            floatingOccupants: numero(e.floatingOccupants),
+          },
+        ]
+      : [];
+  });
 }

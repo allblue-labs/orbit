@@ -186,4 +186,76 @@ describe('Qualidade do ar premium', () => {
     expect(texto).not.toContain('412.5');
     expect(texto).toContain('0,12');
   });
+
+  describe('laudo emitido a partir da avaliação do PMOC', () => {
+    const doPmoc = (): RenderInput => {
+      const base = entrada({ co2: 900.5, temperatura: 23.4 });
+      return {
+        ...base,
+        metadata: {
+          ...base.metadata,
+          pmocAirQuality: {
+            assessmentId: 'a',
+            plan: { code: 'PMOC-0007', name: 'Clínica Centro' },
+            collectedAt: '2026-12-05T13:30:00.000Z',
+            timezone: 'America/Recife',
+            collectorName: 'Lab Ar Limpo',
+            laboratory: { name: 'Lab Ar Limpo', accreditation: 'CRL 0001' },
+            reportNumber: 'LAU-22',
+            referenceStandard: null,
+            notes: null,
+            measurements: [
+              {
+                environment: 'Recepção',
+                samplingPoint: 'Centro do ambiente',
+                parameter: 'Dióxido de carbono (CO₂)',
+                value: 800,
+                unit: 'ppm',
+                method: 'Sensor NDIR',
+                limit: { min: null, max: 1000, reference: 'Critério do RT' },
+                outcome: 'WITHIN',
+              },
+              {
+                environment: 'Sala 2',
+                samplingPoint: null,
+                parameter: 'Dióxido de carbono (CO₂)',
+                value: 1001,
+                unit: 'ppm',
+                method: 'Sensor NDIR',
+                limit: null,
+                outcome: 'NO_REFERENCE',
+              },
+            ],
+          },
+        },
+      };
+    };
+
+    it('imprime cada medição com ambiente, ponto e o limite do RT — não a média', async () => {
+      const texto = pdfText((await renderer.render(doPmoc())).bytes);
+
+      expect(texto).toContain('PMOC-0007');
+      expect(texto).toContain('LAU-22');
+      expect(texto).toContain('CRL 0001');
+      expect(texto).toContain('Recepção (Centro do ambiente)');
+      expect(texto).toContain('Sala 2');
+      expect(texto).toContain('1.001');
+      expect(texto).toContain('Critério do RT');
+      expect(texto).toContain('Sem limite declarado');
+      expect(texto).toContain('2 medições em 2 ambientes');
+      expect(texto).toContain('1 com limite declarado');
+      expect(texto).toContain('comparada com esse limite');
+      /* O índice de CO₂ vira dígito: a fonte do PDF não tem subscrito. */
+      expect(texto).toContain('(CO2)');
+      /* A média do formulário não aparece como se fosse medição. */
+      expect(texto).not.toContain('900,5');
+      expect(texto).not.toContain('VMR');
+    });
+
+    it('data da medição no fuso da unidade', async () => {
+      const texto = pdfText((await renderer.render(doPmoc())).bytes);
+      expect(texto).toContain('05/12/2026');
+      expect(texto).toContain('10:30');
+    });
+  });
 });
