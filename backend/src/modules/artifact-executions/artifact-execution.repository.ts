@@ -15,6 +15,7 @@ import type {
 
 const details = Prisma.validator<Prisma.ArtifactExecutionInclude>()({
   snapshot: true,
+  pmocEquipmentExecution: { select: { id: true } },
   team: { orderBy: { assignedAt: 'asc' as const } },
   responses: {
     orderBy: [{ sectionId: 'asc' as const }, { fieldId: 'asc' as const }],

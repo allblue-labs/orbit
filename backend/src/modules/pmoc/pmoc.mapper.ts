@@ -1,4 +1,5 @@
-import { pmocProcedureAnswers } from './pmoc-procedure';
+import { responsibilityRecordFor, pmocRecord } from './pmoc-responsibility';
+import { pmocProcedureAnswers, pmocProcedureResults } from './pmoc-procedure';
 /**
  * Mapeadores do domínio PMOC.
  *
@@ -25,6 +26,7 @@ import type {
   PmocEquipmentExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
+  PmocTechnicalDocumentation,
 } from './pmoc.read-models';
 import type {
   CoverageRecord,
@@ -95,10 +97,17 @@ export class PmocMapper {
       configuration: {
         serviceLocation: source.serviceLocation,
         scope: source.scope,
+        technicalDocumentation:
+          (source.technicalDocumentation as PmocTechnicalDocumentation | null) ??
+          null,
         serviceTypes: source.serviceTypes,
         procedure: source.procedure,
         schedulingPaused: source.schedulingPaused,
         reviewRequired: source.reviewRequired,
+        responsibilityRecord: responsibilityRecordFor(
+          source.responsibilityRecord,
+          source.technicalResponsibleUserId,
+        ),
       },
       activatedAt: source.activatedAt?.toISOString() ?? null,
       createdBy: {
@@ -247,8 +256,16 @@ export class PmocMapper {
       notes: source.notes,
       version: source.updatedAt.toISOString(),
       procedureAnswers: pmocProcedureAnswers(source.operation?.data),
+      procedureResults: pmocProcedureResults(source.operation?.data),
       asset: source.asset,
       responsibleFieldTechnician: source.responsibleFieldTechnician,
+      technicalReviewerId:
+        source.artifactExecution?.status === 'UNDER_REVIEW'
+          ? typeof pmocRecord(source.technicalResponsibleSnapshot).userId ===
+            'string'
+            ? String(pmocRecord(source.technicalResponsibleSnapshot).userId)
+            : null
+          : null,
       auxiliaryTechnicians:
         source.operation?.auxiliaryTechnicians.map((item) => item.user) ?? [],
       operation: source.operation

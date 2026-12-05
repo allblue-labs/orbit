@@ -157,13 +157,15 @@ class PmocRepository {
     required String cycleId,
     required String executionId,
     required String expectedVersion,
-    required Map<String, bool> answers,
+    required Map<String, PmocProcedureResult> results,
     String? notes,
   }) => _client.patch<Object?>(
     '${_cycle(planId, cycleId)}/equipment-executions/${Uri.encodeComponent(executionId)}/work/mine',
     body: {
       'expectedVersion': expectedVersion,
-      'answers': answers,
+      'procedureResults': results.map(
+        (key, result) => MapEntry(key, result.toJson()),
+      ),
       if (notes != null) 'notes': notes,
     },
   );
@@ -174,21 +176,20 @@ class PmocRepository {
   /// resolvidos — não há passo separado para isso, e `cycleCompleted` diz se
   /// aconteceu agora.
   ///
-  /// `performedAt` ausente vale **agora**, pelo relógio do servidor: a hora da
-  /// manutenção é registro legal, e o relógio do aparelho pode estar errado.
   Future<PmocCompletionContract> complete({
     required String planId,
     required String cycleId,
     required String executionId,
-    DateTime? performedAt,
+    required DateTime performedAt,
+    required String expectedVersion,
     String? notes,
   }) async {
     final data = await _client.post<Map<String, dynamic>>(
       '${_cycle(planId, cycleId)}'
       '/equipment-executions/${Uri.encodeComponent(executionId)}/complete/mine',
       body: <String, Object?>{
-        if (performedAt != null)
-          'performedAt': performedAt.toUtc().toIso8601String(),
+        'performedAt': performedAt.toUtc().toIso8601String(),
+        'expectedVersion': expectedVersion,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       },
     );
@@ -200,6 +201,30 @@ class PmocRepository {
   /// A emissão é assíncrona: o `POST` de gerar pede a renderização e volta na
   /// hora, com o arquivo ainda por vir. A lista vazia — ou sem revisão emitida —
   /// é o estado normal dos primeiros segundos, não uma falha.
+  Future<List<PmocJson>> pendingTechnicalReviews() async {
+    final rows = await _client.get<List<dynamic>>(
+      '/pmoc/technical-reviews/mine',
+    );
+    return rows.whereType<PmocJson>().toList(growable: false);
+  }
+
+  Future<List<int>> technicalReviewDraft(String executionId) async {
+    final response = await _client.getBytes(
+      url: Uri.parse(
+        '/api/v1/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/review',
+      ),
+      isPublic: false,
+    );
+    return response.bytes;
+  }
+
+  Future<void> approveTechnicalReview(String executionId) async {
+    await _client.post<Map<String, dynamic>>(
+      '/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/approve',
+      body: {'confirmed': true},
+    );
+  }
+
   Future<List<PmocDocumentRevisionContract>> documentRevisions(
     String artifactExecutionId,
   ) async {

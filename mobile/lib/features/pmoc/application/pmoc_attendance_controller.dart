@@ -184,14 +184,15 @@ class PmocAttendanceController extends StateNotifier<PmocAttendanceState> {
     if (state.execution == null) {
       throw const OrbitException(
         kind: OrbitErrorKind.http,
-        publicMessage: 'Não foi possível iniciar o atendimento. Tente novamente.',
+        publicMessage:
+            'Não foi possível iniciar o atendimento. Tente novamente.',
         code: 'START_NOT_CONFIRMED',
       );
     }
   }
 
   Future<bool> saveWork({
-    required Map<String, bool> answers,
+    required Map<String, PmocProcedureResult> results,
     String? notes,
   }) async {
     final execution = state.execution;
@@ -205,14 +206,14 @@ class PmocAttendanceController extends StateNotifier<PmocAttendanceState> {
         cycleId: target.cycleId,
         executionId: execution.id,
         expectedVersion: execution.version,
-        answers: answers,
+        results: results,
         notes: notes,
       ),
     );
     return mounted && state.error == null;
   }
 
-  Future<void> complete({DateTime? performedAt, String? notes}) async {
+  Future<void> complete({required DateTime performedAt, String? notes}) async {
     final atual = state.execution;
     if (atual == null) return;
     await _run(PmocAttendanceCommand.complete, () async {
@@ -221,6 +222,7 @@ class PmocAttendanceController extends StateNotifier<PmocAttendanceState> {
         cycleId: target.cycleId,
         executionId: atual.id,
         performedAt: performedAt,
+        expectedVersion: atual.version,
         notes: notes,
       );
       /* O fechamento do ciclo é resposta do servidor, e vale mostrar: o técnico
@@ -232,11 +234,11 @@ class PmocAttendanceController extends StateNotifier<PmocAttendanceState> {
     });
   }
 
-  Future<bool> finishAfterConfirmation() async {
+  Future<bool> finishAfterConfirmation(DateTime performedAt) async {
     if (state.execution?.status == PmocEquipmentExecutionStatus.completed) {
       return true;
     }
-    await complete();
+    await complete(performedAt: performedAt);
     if (!mounted) return false;
     if (state.error case final Object error) {
       state = state.copyWith(clearError: true);

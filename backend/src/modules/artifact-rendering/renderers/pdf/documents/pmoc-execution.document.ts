@@ -37,11 +37,15 @@ import type { RenderInput, RenderSectionInput } from '../../artifact-renderer';
 import {
   PMOC_EQUIPMENT_SECTION,
   PMOC_TIMING_SECTION,
-  pmocStartedAt,
+  pmocPerformedAt,
 } from '../../document-content';
 import { formatAnswer } from '../../html/html-safe';
 import { roleLabel } from './labels';
-import { pmocProcedure } from '../../../../pmoc/pmoc-procedure';
+import {
+  pmocProcedure,
+  pmocProcedureOutcome,
+  pmocProcedureResults,
+} from '../../../../pmoc/pmoc-procedure';
 
 type Doc = PDFKit.PDFDocument;
 
@@ -152,7 +156,7 @@ function dadosOperacionais(
 ): void {
   const operacao = context.operation;
   const plano = context.plan;
-  const realizadaEm = pmocStartedAt(input);
+  const realizadaEm = pmocPerformedAt(input);
   if (!operacao && !plano && !realizadaEm) return;
 
   const itens: DefinitionItem[] = [
@@ -236,6 +240,9 @@ function roteiro(
   const secoes = [...input.sections]
     .sort((esquerda, direita) => esquerda.order - direita.order)
     .filter(ehRoteiro);
+  const results = pmocProcedureResults({
+    pmocProcedureResults: input.metadata.procedureResults,
+  });
   if (secoes.length === 0) {
     const groups = Object.entries(pmocProcedure(input.metadata?.procedure));
     if (!groups.length) return;
@@ -251,14 +258,14 @@ function roteiro(
         items.map((item, i) => {
           const answers = input.metadata?.procedureAnswers as
             Record<string, boolean> | undefined;
-          const value = answers?.[`${g}:${i}`];
+          const key = `${g}:${i}`;
+          const answer = answers?.[key];
+          const result = results[key];
           return [
             item,
-            value === true
-              ? 'Realizado'
-              : value === false
-                ? 'Não realizado'
-                : 'Previsto no plano',
+            result || answer !== undefined
+              ? pmocProcedureOutcome(result, answer)
+              : 'Previsto no plano',
           ];
         }),
         theme,
@@ -279,11 +286,18 @@ function roteiro(
       COLUNAS_DO_ROTEIRO,
       [...secao.fields]
         .sort((esquerda, direita) => esquerda.order - direita.order)
-        .map((campo) => [
-          campo.label,
-          formatAnswer(campo.value),
-          campo.notes ?? '—',
-        ]),
+        .map((campo) => {
+          const result = secao.id.startsWith('pmoc_procedure_')
+            ? results[campo.id]
+            : undefined;
+          return [
+            campo.label,
+            result
+              ? pmocProcedureOutcome({ status: result.status }, undefined)
+              : formatAnswer(campo.value),
+            result?.reason ?? campo.notes ?? '—',
+          ];
+        }),
       theme,
       { continuationLabel: '(continuação)' },
     );

@@ -1815,7 +1815,7 @@ describe('PMOC (e2e)', () => {
       where: { organizationId, userId: carlos },
       select: { id: true },
     });
-    await prisma.professionalCredential.create({
+    const carlosCredential = await prisma.professionalCredential.create({
       data: {
         organizationId,
         professionalProfileId: carlosProfile.id,
@@ -1862,16 +1862,14 @@ describe('PMOC (e2e)', () => {
     });
     const plan = await createPlan({
       technicalResponsibleUserId: carlos,
+      reviewRequired: false,
       serviceLocation: { address: 'Sala técnica', sector: 'Administrativo' },
       scope: {
         description: 'Inspeção dos equipamentos do setor administrativo.',
       },
       serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
       procedure: {
-        units: [
-          { id: 'A', items: ['item 1', 'item 2'] },
-          { id: 'B', items: ['item 3'] },
-        ],
+        Evaporadora: ['Limpar o filtro', 'Verificar o dreno'],
       },
     });
     expect(
@@ -2005,7 +2003,7 @@ describe('PMOC (e2e)', () => {
     ).toBe(1);
 
     await auth(http().patch(`/api/v1/pmoc/plans/${plan.id}`))
-      .send({ procedure: { units: [{ id: 'NEW', items: ['changed'] }] } })
+      .send({ procedure: { Condensadora: ['Inspecionar a serpentina'] } })
       .expect(200);
     const immutable = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
       where: { id: firstExecutionId },
@@ -2179,8 +2177,66 @@ describe('PMOC (e2e)', () => {
     ]);
     const completePath = (executionId: string) =>
       `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}/equipment-executions/${executionId}/complete`;
+    const performedAt = new Date(Date.now() - 3600_000).toISOString();
+    const procedureResults = {
+      '0:0': { status: 'PERFORMED' },
+      '0:1': { status: 'NOT_APPLICABLE', reason: 'Equipamento sem dreno.' },
+    };
+    const completeInput = async (executionId: string) => ({
+      performedAt,
+      procedureResults:
+        executionId === firstExecutionId
+          ? procedureResults
+          : { '0:0': { status: 'PERFORMED' } },
+      expectedVersion: (
+        await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+          where: { id: executionId },
+          select: { updatedAt: true },
+        })
+      ).updatedAt.toISOString(),
+    });
     await auth(http().post(completePath(firstExecutionId)))
-      .send({ performedAt: new Date(Date.now() - 3600_000).toISOString() })
+      .send({})
+      .expect(400);
+    const workPath = completePath(firstExecutionId).replace(
+      /complete$/,
+      'work/mine',
+    );
+    const { expectedVersion: initialVersion } =
+      await completeInput(firstExecutionId);
+    await auth(http().patch(workPath))
+      .send({
+        expectedVersion: initialVersion,
+        answers: { '0:0': true, '0:1': true },
+      })
+      .expect(200);
+    await auth(http().post(completePath(firstExecutionId)))
+      .send({ performedAt })
+      .expect(400);
+    const completeFirst = await completeInput(firstExecutionId);
+    await auth(http().post(completePath(firstExecutionId)))
+      .send({ ...completeFirst, performedAt: performedAt.slice(0, 10) })
+      .expect(400);
+    await auth(http().post(completePath(firstExecutionId)))
+      .send({ ...completeFirst, expectedVersion: '2000-01-01T12:00:00.000Z' })
+      .expect(409);
+    await auth(http().post(completePath(firstExecutionId)))
+      .send({
+        ...completeFirst,
+        procedureResults: {
+          ...procedureResults,
+          '0:1': { status: 'NOT_APPLICABLE', reason: '   ' },
+        },
+      })
+      .expect(400);
+    expect(
+      await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+        where: { id: firstExecutionId },
+        select: { status: true },
+      }),
+    ).toEqual({ status: 'IN_PROGRESS' });
+    await auth(http().post(completePath(firstExecutionId)))
+      .send(completeFirst)
       .expect(201);
 
     await prisma.$executeRawUnsafe(`
@@ -2196,7 +2252,7 @@ describe('PMOC (e2e)', () => {
       FOR EACH ROW EXECUTE FUNCTION pg_temp.pmoc_fail_equipment_completion();
     `);
     await auth(http().post(completePath(executionC)))
-      .send({})
+      .send(await completeInput(executionC))
       .expect(500);
     expect(
       await prisma.pmocEquipmentExecution.findUniqueOrThrow({
@@ -2208,7 +2264,7 @@ describe('PMOC (e2e)', () => {
       'DROP TRIGGER pmoc_fail_equipment_completion ON pmoc_equipment_executions',
     );
     await auth(http().post(completePath(executionC)))
-      .send({})
+      .send(await completeInput(executionC))
       .expect(201);
     expect(
       await prisma.pmocExecution.findUniqueOrThrow({
@@ -2230,7 +2286,7 @@ describe('PMOC (e2e)', () => {
       FOR EACH ROW EXECUTE FUNCTION pg_temp.pmoc_fail_rollover();
     `);
     await auth(http().post(completePath(executionD)))
-      .send({})
+      .send(await completeInput(executionD))
       .expect(500);
     expect(
       await prisma.pmocEquipmentExecution.findUniqueOrThrow({
@@ -2248,9 +2304,10 @@ describe('PMOC (e2e)', () => {
       'DROP TRIGGER pmoc_fail_rollover ON pmoc_executions',
     );
 
+    const completeLast = await completeInput(executionD);
     const finalResponses = await Promise.all(
       Array.from({ length: 4 }, () =>
-        auth(http().post(completePath(executionD))).send({}),
+        auth(http().post(completePath(executionD))).send(completeLast),
       ),
     );
     expect(
@@ -2307,6 +2364,13 @@ describe('PMOC (e2e)', () => {
         where: { pmocEquipmentExecution: { id: firstExecutionId } },
       }),
     ).toBe(1);
+    await auth(
+      http().post(
+        `/api/v1/pmoc/equipment-executions/${firstExecutionId}/artifact/approve`,
+      ),
+    )
+      .send({ confirmed: true })
+      .expect(403);
     const rendered = await drainUntil(() =>
       prisma.artifactExecution.findFirst({
         where: { id: artifactId, renderStatus: 'READY' },
@@ -2321,6 +2385,8 @@ describe('PMOC (e2e)', () => {
     expect(rendered.context).toMatchObject({
       sourceType: 'PMOC_EQUIPMENT_EXECUTION',
       sourceEntityId: firstExecutionId,
+      performedAt,
+      procedureResults,
       equipment: { id: assetA },
       serviceLocation: { address: 'Sala técnica' },
       scope: {
@@ -2328,15 +2394,9 @@ describe('PMOC (e2e)', () => {
       },
       serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
     });
-    expect(rendered.signatures).toHaveLength(2);
+    expect(rendered.signatures).toHaveLength(1);
     expect(rendered.signatures).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          signedAs: 'TECHNICAL_RESPONSIBLE',
-          userId: carlos,
-          credentialType: 'CREA',
-          credentialRegion: 'PE',
-        }),
         expect.objectContaining({
           signedAs: 'FIELD_TECHNICIAN',
           userId: ownerUserId,
@@ -2359,8 +2419,9 @@ describe('PMOC (e2e)', () => {
       'Inspeção dos equipamentos do setor administrativo.',
     );
     expect(html).toContain('Manutenção preventiva, Limpeza de filtros');
+    expect(html).toContain('Equipamento sem dreno.');
     expect(html).toContain('Carlos PMOC V2');
-    expect(html).toContain('CREA-PE-');
+    expect(html).toContain(`CREA PE ${carlosCredential.registrationNumber}`);
     expect(html).toContain('round-4-');
     expect(html).toContain('data:image/png;base64,');
 
@@ -2597,6 +2658,114 @@ describe('PMOC (e2e)', () => {
     ).expect(404);
   }, 300_000);
 
+  it('emite o PMOC somente após o aceite explícito do responsável técnico', async () => {
+    await ensureOwnerSignature();
+    const plan = await createPlan({
+      assetIds: [assetA],
+      responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+    });
+    await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+      201,
+    );
+    const cycleId = (await detail(plan.id)).currentExecution!.id;
+    const cyclePath = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+    const started = await auth(
+      http().post(`${cyclePath}/equipment/${assetA}/executions`),
+    )
+      .send({ responsibleFieldTechnicianId: ownerUserId })
+      .expect(201);
+    const executionId = (
+      started.body as Envelope<{ execution: { id: string } }>
+    ).data.execution.id;
+    await auth(
+      http().post(`${cyclePath}/equipment-executions/${executionId}/complete`),
+    )
+      .send({ performedAt: new Date().toISOString() })
+      .expect(201);
+
+    const artifactPath = `/api/v1/pmoc/equipment-executions/${executionId}/artifact`;
+    const generated = await auth(http().post(`${artifactPath}/generate`))
+      .send({})
+      .expect(201);
+    const pending = (
+      generated.body as Envelope<{
+        artifactExecutionId: string;
+        status: string;
+      }>
+    ).data;
+    expect(pending.status).toBe('UNDER_REVIEW');
+    const reviews = await auth(
+      http().get('/api/v1/pmoc/technical-reviews/mine'),
+    ).expect(200);
+    expect(reviews.body.data).toEqual(
+      expect.arrayContaining([expect.objectContaining({ executionId })]),
+    );
+    const neighbour = await auth(
+      http().get('/api/v1/pmoc/technical-reviews/mine'),
+      neighbourToken,
+    ).expect(200);
+    expect(neighbour.body.data).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ executionId })]),
+    );
+    const artifactId = pending.artifactExecutionId;
+    const genericPath = `/api/v1/artifact-executions/${artifactId}`;
+    expect(
+      await prisma.artifactExecutionSignature.count({
+        where: { executionId: artifactId, signedAs: 'TECHNICAL_RESPONSIBLE' },
+      }),
+    ).toBe(0);
+    await auth(http().post(`${genericPath}/render`))
+      .send({})
+      .expect(409);
+    await auth(http().patch(`${genericPath}/status`))
+      .send({ status: 'APPROVED' })
+      .expect(409);
+    await auth(http().get(`${artifactPath}/review`)).expect(200);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: false })
+      .expect(400);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: true })
+      .expect(201);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: true })
+      .expect(201);
+
+    const rendered = await drainUntil(() =>
+      prisma.artifactExecution.findFirst({
+        where: { id: artifactId, renderStatus: 'READY' },
+        include: { signatures: true, snapshot: true },
+      }),
+    );
+    expect(rendered.status).toBe('APPROVED');
+    expect(
+      rendered.signatures.filter(
+        (item) => item.signedAs === 'TECHNICAL_RESPONSIBLE',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        userId: ownerUserId,
+        signedAt: rendered.approvedAt,
+        credentialType: 'CREA',
+        signatureData: expect.objectContaining({
+          purpose: 'PMOC_TECHNICAL_APPROVAL',
+          sourceSnapshotHash: rendered.snapshot.structureHash,
+        }),
+      }),
+    ]);
+    expect(rendered.context).toMatchObject({
+      technicalResponsible: {
+        responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+      },
+    });
+    const manifest = await prisma.artifactManifest.findFirstOrThrow({
+      where: { executionId: artifactId, isActive: true, format: 'PDF' },
+    });
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${manifest.id}/download`),
+    ).expect(200);
+  });
+
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
     await ensureOwnerSignature();
     const makeProfessional = async (
@@ -2691,7 +2860,7 @@ describe('PMOC (e2e)', () => {
         code: `GATE29-${round}-${digits(5)}`,
         name: `PR29.1 Gate Round ${round}`,
         technicalResponsibleUserId: technical.id,
-        procedure: { gate: 'PR-29.1', round },
+        procedure: { Climatização: ['Inspecionar o equipamento'] },
       });
       gatePlanIds.push(plan.id);
       for (const assetId of gateAssets) {
@@ -2704,7 +2873,7 @@ describe('PMOC (e2e)', () => {
       );
       const activated = await detail(plan.id);
       const cycleId = activated.currentExecution!.id;
-      const physicalIds: string[] = [];
+      const physicalExecutions: { id: string; version: string }[] = [];
       for (const assetId of gateAssets) {
         const started = await auth(
           http().post(
@@ -2713,27 +2882,35 @@ describe('PMOC (e2e)', () => {
         )
           .send({ responsibleFieldTechnicianId: field.id })
           .expect(201);
-        physicalIds.push(
-          (started.body as Envelope<{ execution: { id: string } }>).data
-            .execution.id,
+        physicalExecutions.push(
+          (
+            started.body as Envelope<{
+              execution: { id: string; version: string };
+            }>
+          ).data.execution,
         );
       }
       const completePath = (executionId: string) =>
         `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}/equipment-executions/${executionId}/complete`;
-      await auth(http().post(completePath(physicalIds[0]!)))
+      const complete = (execution: { id: string; version: string }) =>
+        auth(http().post(completePath(execution.id))).send({
+          performedAt: new Date().toISOString(),
+          expectedVersion: execution.version,
+          procedureResults: { '0:0': { status: 'PERFORMED' } },
+        });
+      await complete(physicalExecutions[0]!)
         .set('x-request-id', `pr29.1-r${round}-equipment-a`)
-        .send({})
         .expect(201);
-      await auth(http().post(completePath(physicalIds[1]!)))
+      await complete(physicalExecutions[1]!)
         .set('x-request-id', `pr29.1-r${round}-equipment-b`)
-        .send({})
         .expect(201);
 
       const concurrent = await Promise.all(
         Array.from({ length: 4 }, (_, attempt) =>
-          auth(http().post(completePath(physicalIds[2]!)))
-            .set('x-request-id', `pr29.1-r${round}-final-${attempt + 1}`)
-            .send({}),
+          complete(physicalExecutions[2]!).set(
+            'x-request-id',
+            `pr29.1-r${round}-final-${attempt + 1}`,
+          ),
         ),
       );
       expect(
@@ -3170,6 +3347,51 @@ describe('PMOC (e2e)', () => {
         where: { planId, deletedAt: null },
       });
       expect(coberturas).toBe(2);
+    });
+
+    it('persiste, valida e imprime os dados técnicos durante a criação e a edição', async () => {
+      const technicalDocumentation = {
+        establishmentName: 'Unidade Sul',
+        customerRole: 'REPRESENTATIVE',
+        environments: [
+          { name: 'Sala de reuniões Sul', areaM2: 42.5, fixedOccupants: 0 },
+        ],
+        emergencyProcedures: 'Avisar a central pelo ramal 234.',
+        installationProjectReference: 'PLANTA-SUL-002',
+      };
+      const plan = await createPlan({
+        assetIds: [assetA],
+        serviceLocation: { address: 'Rua do Fórum, 144' },
+        technicalDocumentation,
+      });
+      const path = `/api/v1/pmoc/plans/${plan.id}`;
+      const detail = await auth(http().get(path)).expect(200);
+      expect(detail.body.data.configuration.technicalDocumentation).toEqual(
+        technicalDocumentation,
+      );
+
+      await auth(http().patch(path))
+        .send({
+          technicalDocumentation: {
+            environments: [{ name: '   ', areaM2: -1 }],
+          },
+        })
+        .expect(400);
+
+      const edited = {
+        ...technicalDocumentation,
+        emergencyProcedures: 'Chamar a coordenação pelo ramal 235.',
+      };
+      await auth(http().patch(path))
+        .send({ technicalDocumentation: edited })
+        .expect(200);
+      const refreshed = await auth(http().get(path)).expect(200);
+      expect(refreshed.body.data.configuration.technicalDocumentation).toEqual(
+        edited,
+      );
+      await auth(http().get(`${path}/document`))
+        .expect(200)
+        .expect('Content-Type', /application\/pdf/);
     });
 
     it('quatro criações simultâneas recebem quatro códigos distintos', async () => {

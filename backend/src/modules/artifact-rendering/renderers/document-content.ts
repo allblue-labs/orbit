@@ -1,6 +1,11 @@
+import { pmocLocationLabel } from '../../pmoc/pmoc-location';
 import type { RenderInput, RenderSectionInput } from './artifact-renderer';
 import { readDocumentContext } from './pdf/kit/document-context';
-import { pmocProcedure } from '../../pmoc/pmoc-procedure';
+import {
+  pmocProcedure,
+  pmocProcedureOutcome,
+  pmocProcedureResults,
+} from '../../pmoc/pmoc-procedure';
 import {
   documentLabel,
   documentValue,
@@ -32,20 +37,8 @@ function pmocDetailText(
   }
   const row = record(value);
   if (key === 'serviceLocation') {
-    const description = text(row.address) || text(row.formattedAddress);
-    if (description) return description;
-    const address = { ...row, ...record(row.address) };
-    const lines = [
-      text(address.label),
-      [text(address.street), text(address.number)].filter(Boolean).join(', '),
-      text(address.complement),
-      text(address.district),
-      [text(address.city), text(address.stateCode) || text(address.state)]
-        .filter(Boolean)
-        .join(' / '),
-      text(address.postalCode),
-    ].filter(Boolean);
-    if (lines.length) return lines.join(' · ');
+    const address = pmocLocationLabel(value);
+    if (address) return address;
   }
   if (Object.keys(row).length === 1 && text(row.description))
     return text(row.description);
@@ -79,16 +72,16 @@ function performedAt(value: unknown, timezone: string): unknown {
 export const PMOC_EQUIPMENT_SECTION = 'pmoc_equipment';
 export const PMOC_TIMING_SECTION = 'pmoc_operational_timing';
 
-export function pmocStartedAt(input: RenderInput): string | undefined {
-  const startedAt =
+export function pmocPerformedAt(input: RenderInput): string | undefined {
+  const occurredAt =
+    input.metadata.performedAt ??
     readDocumentContext(input.metadata).operation?.startedAt ??
-    input.execution.startedAt ??
-    input.metadata.performedAt;
+    input.execution.startedAt;
   const timezone =
     typeof input.metadata.timezone === 'string'
       ? input.metadata.timezone
       : 'America/Recife';
-  const display = performedAt(startedAt, timezone);
+  const display = performedAt(occurredAt, timezone);
   return typeof display === 'string' && display.trim() ? display : undefined;
 }
 
@@ -173,9 +166,13 @@ export function documentContent(input: RenderInput): RenderInput {
     ]),
   );
   const technical = record(context.technicalResponsible);
+  const responsibility = record(technical.responsibilityRecord);
+  const credential = record(technical.credential);
   const omit = new Set([
     'procedure',
     'procedureAnswers',
+    'procedureResults',
+    'timezone',
     'evidence',
     'reviewRequired',
     'equipment',
@@ -194,7 +191,8 @@ export function documentContent(input: RenderInput): RenderInput {
         case 'serviceLocation':
         case 'scope':
         case 'serviceTypes':
-          value = pmocDetailText(field.id, field.value) ?? details.get(field.id);
+          value =
+            pmocDetailText(field.id, field.value) ?? details.get(field.id);
           break;
         case 'plan': {
           if (!value || typeof value !== 'object') break;
@@ -241,7 +239,17 @@ export function documentContent(input: RenderInput): RenderInput {
           value = [
             technical.displayName,
             technical.name,
-            documentValue(technical.credential),
+            [
+              credential.type ?? credential.credentialType,
+              credential.region ?? credential.credentialRegion,
+              credential.registrationNumber ?? credential.credentialNumber,
+            ]
+              .filter((item) => typeof item === 'string' && item.trim())
+              .join(' '),
+            typeof responsibility.number === 'string' &&
+            (responsibility.type === 'ART' || responsibility.type === 'TRT')
+              ? `${responsibility.type} ${responsibility.number}`
+              : undefined,
           ]
             .filter((item) => item && item !== '—')
             .join(' · ');
@@ -249,6 +257,20 @@ export function documentContent(input: RenderInput): RenderInput {
       }
       return { ...field, label: documentLabel(field.id), value };
     });
+  if (
+    context.reviewRequired === true &&
+    input.execution.status === 'UNDER_REVIEW'
+  ) {
+    fields.unshift({
+      id: 'technicalReview',
+      label: 'Situação do relatório',
+      type: 'TEXT',
+      order: -1,
+      required: false,
+      hidden: false,
+      value: 'Rascunho — aguardando aprovação técnica',
+    });
+  }
   for (const [id, value] of details) {
     if (generated.fields.some((field) => field.id === id)) continue;
     fields.push({
@@ -270,7 +292,7 @@ export function documentContent(input: RenderInput): RenderInput {
       title: 'Dados operacionais',
       order: generated.order - 0.02,
       label: 'Realizada em',
-      value: pmocStartedAt(input),
+      value: pmocPerformedAt(input),
     },
     {
       id: PMOC_EQUIPMENT_SECTION,
@@ -305,6 +327,9 @@ export function documentContent(input: RenderInput): RenderInput {
   // form fields. Publish the same recorded answers to every rendering format.
   if (!sections.some((section) => section.type === 'CHECKLIST')) {
     const answers = record(context.procedureAnswers);
+    const results = pmocProcedureResults({
+      pmocProcedureResults: context.procedureResults,
+    });
     for (const [groupIndex, [group, items]] of Object.entries(
       pmocProcedure(context.procedure),
     ).entries()) {
@@ -313,20 +338,18 @@ export function documentContent(input: RenderInput): RenderInput {
         title: group,
         order: generated.order + (groupIndex + 1) / 100,
         type: 'CHECKLIST',
-        fields: items.map((label, index) => ({
-          id: `${groupIndex}:${index}`,
-          label,
-          type: 'TEXT',
-          order: index + 1,
-          required: false,
-          hidden: false,
-          value:
-            answers[`${groupIndex}:${index}`] === true
-              ? 'Realizado'
-              : answers[`${groupIndex}:${index}`] === false
-                ? 'Não realizado'
-                : 'Não informado',
-        })),
+        fields: items.map((label, index) => {
+          const id = `${groupIndex}:${index}`;
+          return {
+            id,
+            label,
+            type: 'TEXT',
+            order: index + 1,
+            required: false,
+            hidden: false,
+            value: pmocProcedureOutcome(results[id], answers[id]),
+          };
+        }),
       });
     }
   }

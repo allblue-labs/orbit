@@ -23,6 +23,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/contracts/mobile_evidence_contracts.dart';
 import '../../../core/contracts/pmoc_contracts.dart';
@@ -60,7 +61,8 @@ class PmocAttendanceScreen extends ConsumerStatefulWidget {
 }
 
 class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
-  final Map<String, bool> _answers = {};
+  final Map<String, PmocProcedureResult> _answers = {};
+  DateTime? _performedAt;
   String? _executionId;
 
   /// A pessoa percorreu o roteiro. **Não** é dado do servidor — é confirmação de
@@ -85,14 +87,10 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
     if (execution != null && _executionId != execution.id) {
       _executionId = execution.id;
       _roteiroConferido = false;
-      _answers.clear();
-      final groups = state.preparation!.procedureGroups;
-      for (var g = 0; g < groups.length; g++) {
-        for (var i = 0; i < groups[g].items.length; i++) {
-          final key = '$g:$i';
-          _answers[key] = execution.procedureAnswers[key] ?? true;
-        }
-      }
+      _answers
+        ..clear()
+        ..addAll(execution.procedureResults);
+      _performedAt = execution.performedAt;
     }
     return Scaffold(
       backgroundColor: context.orbit.background,
@@ -112,6 +110,8 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
           state: state,
           controller: controller,
           answers: _answers,
+          performedAt: _performedAt,
+          onPerformedAt: (value) => setState(() => _performedAt = value),
           onAnswer: (key, value) => setState(() {
             _answers[key] = value;
             _roteiroConferido = false;
@@ -132,14 +132,18 @@ class _Body extends ConsumerWidget {
     required this.onAnswer,
     required this.reviewed,
     required this.onReviewed,
+    required this.performedAt,
+    required this.onPerformedAt,
   });
 
   final PmocAttendanceState state;
   final PmocAttendanceController controller;
-  final Map<String, bool> answers;
-  final void Function(String, bool) onAnswer;
+  final Map<String, PmocProcedureResult> answers;
+  final void Function(String, PmocProcedureResult) onAnswer;
   final bool reviewed;
   final ValueChanged<bool> onReviewed;
+  final DateTime? performedAt;
+  final ValueChanged<DateTime> onPerformedAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -149,7 +153,7 @@ class _Body extends ConsumerWidget {
     final podeConcluir = state.allows('COMPLETE');
     final operationId = execution?.operation?['id'] as String?;
     Future<bool> save({String? notes}) async {
-      final saved = await controller.saveWork(answers: answers, notes: notes);
+      final saved = await controller.saveWork(results: answers, notes: notes);
       if (saved && operationId != null) {
         await ref
             .read(executionControllerProvider(operationId).notifier)
@@ -157,6 +161,18 @@ class _Body extends ConsumerWidget {
       }
       return saved;
     }
+
+    final hasCompleteProcedure = preparation.procedureGroups.indexed.every((
+      entry,
+    ) {
+      final (group, procedure) = entry;
+      return procedure.items.indexed.every(
+        (item) => answers['$group:${item.$1}']?.isComplete == true,
+      );
+    });
+    final hasValidDate =
+        performedAt != null &&
+        !performedAt!.isAfter(DateTime.now().add(const Duration(minutes: 1)));
 
     final etapas = <OrbitWizardStep>[
       OrbitWizardStep(
@@ -215,13 +231,20 @@ class _Body extends ConsumerWidget {
             ? null
             : 'Abra o atendimento na etapa anterior para percorrer o roteiro.',
         complete: reviewed,
-        child: _Procedure(
-          preparation: preparation,
-          execution: execution,
-          answers: answers,
-          onAnswer: onAnswer,
-          enabled: podeConcluir && !state.isBusy,
-          canCapture: state.allows('ADD_EVIDENCE'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Procedure(
+              preparation: preparation,
+              execution: execution,
+              answers: answers,
+              onAnswer: onAnswer,
+              enabled: podeConcluir && !state.isBusy,
+              canCapture: state.allows('ADD_EVIDENCE'),
+            ),
+            if (podeConcluir)
+              _PerformedAt(value: performedAt, onChange: onPerformedAt),
+          ],
         ),
       ),
 
@@ -315,6 +338,15 @@ class _Body extends ConsumerWidget {
                   ),
             onBeforeStepChanged: (from, to) async {
               if (from <= 1 && to > 1 && podeConcluir) {
+                if (!hasCompleteProcedure || !hasValidDate) {
+                  final message = !hasCompleteProcedure
+                      ? 'Registre o resultado de cada atividade e justifique as exceções.'
+                      : 'Informe uma data e hora de realização que já tenham ocorrido.';
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(message)));
+                  return false;
+                }
                 final saved = await save();
                 if (saved) onReviewed(true);
                 return saved;
@@ -324,7 +356,10 @@ class _Body extends ConsumerWidget {
             confirmationStep: 3,
             completed:
                 execution?.status == PmocEquipmentExecutionStatus.completed,
-            onComplete: controller.finishAfterConfirmation,
+            onComplete: () async {
+              if (performedAt == null) return false;
+              return controller.finishAfterConfirmation(performedAt!);
+            },
             steps: etapas,
             initialStep: podeAbrir
                 ? 0
@@ -426,8 +461,8 @@ class _Procedure extends StatelessWidget {
   final PmocExecutionPreparationContract preparation;
   final PmocEquipmentExecutionContract? execution;
   final bool canCapture;
-  final Map<String, bool> answers;
-  final void Function(String, bool) onAnswer;
+  final Map<String, PmocProcedureResult> answers;
+  final void Function(String, PmocProcedureResult) onAnswer;
   final bool enabled;
 
   @override
@@ -453,7 +488,7 @@ class _Procedure extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Os itens vêm marcados. Desmarque o que não foi realizado. O roteiro será salvo ao avançar.',
+                  'Informe o resultado de cada atividade. O roteiro será salvo ao avançar.',
                 ),
                 for (var g = 0; g < grupos.length; g++) ...[
                   Text(
@@ -461,14 +496,15 @@ class _Procedure extends StatelessWidget {
                     style: OrbitType.label.copyWith(color: palette.ink),
                   ),
                   for (var i = 0; i < grupos[g].items.length; i++)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: answers['$g:$i'] ?? true,
-                      onChanged: enabled
-                          ? (value) => onAnswer('$g:$i', value ?? false)
-                          : null,
-                      title: Text(grupos[g].items[i]),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+                      child: _ProcedureItem(
+                        label: grupos[g].items[i],
+                        result: answers['$g:$i'],
+                        onChange: enabled
+                            ? (value) => onAnswer('$g:$i', value)
+                            : null,
+                      ),
                     ),
                 ],
               ],
@@ -487,6 +523,119 @@ class _Procedure extends StatelessWidget {
             canCapture: canCapture,
           ),
       ],
+    );
+  }
+}
+
+class _ProcedureItem extends StatelessWidget {
+  const _ProcedureItem({required this.label, this.result, this.onChange});
+
+  final String label;
+  final PmocProcedureResult? result;
+  final ValueChanged<PmocProcedureResult>? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = result;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<PmocProcedureStatus>(
+          isExpanded: true,
+          initialValue: current?.status,
+          decoration: InputDecoration(labelText: label),
+          hint: const Text('Pendente'),
+          items: [
+            for (final status in PmocProcedureStatus.values)
+              DropdownMenuItem(value: status, child: Text(status.label)),
+          ],
+          onChanged: onChange == null
+              ? null
+              : (status) {
+                  if (status != null) onChange!(PmocProcedureResult(status));
+                },
+        ),
+        if (current != null &&
+            current.status != PmocProcedureStatus.performed) ...[
+          const SizedBox(height: OrbitSpacing.sm),
+          TextFormField(
+            key: ValueKey(current.status),
+            enabled: onChange != null,
+            initialValue: current.reason,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Justificativa obrigatória',
+            ),
+            onChanged: (value) => onChange?.call(
+              PmocProcedureResult(current.status, reason: value),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PerformedAt extends StatelessWidget {
+  const _PerformedAt({required this.value, required this.onChange});
+
+  final DateTime? value;
+  final ValueChanged<DateTime> onChange;
+
+  Future<void> _pick(BuildContext context) async {
+    final format = OrbitFormat.of(context);
+    final now = format.at(DateTime.now());
+    final current = value == null ? now : format.at(value!);
+    final day = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(1900),
+      lastDate: now,
+    );
+    if (day == null || !context.mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (time == null || !context.mounted) return;
+    onChange(
+      tz.TZDateTime(
+        format.timezone.location,
+        day.year,
+        day.month,
+        day.day,
+        time.hour,
+        time.minute,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final format = OrbitFormat.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(OrbitSpacing.gutter),
+      child: SectionBlock(
+        title: 'Data e hora da realização',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _pick(context),
+              icon: const Icon(Icons.calendar_today_outlined),
+              label: Text(
+                value == null
+                    ? 'Selecionar data e hora'
+                    : format.shortDateTimeOf(value!),
+              ),
+            ),
+            TextButton(
+              onPressed: () => onChange(DateTime.now()),
+              child: const Text('Usar data e hora atuais'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -515,6 +664,14 @@ class _ReportState extends State<_Report> {
     final state = widget.state;
     final execution = state.execution;
     final preparation = state.preparation;
+    if (execution?.artifactExecution?['status'] == 'UNDER_REVIEW') {
+      return const SectionBlock(
+        title: 'Aguardando aprovação técnica',
+        child: Text(
+          'A manutenção foi registrada. O relatório fica disponível após a aprovação do responsável técnico em Revisões técnicas de PMOC, na tela Documentos.',
+        ),
+      );
+    }
     if (execution?.artifactExecution?['id'] case final String documentId) {
       return PmocDocumentSection(
         artifactExecutionId: documentId,

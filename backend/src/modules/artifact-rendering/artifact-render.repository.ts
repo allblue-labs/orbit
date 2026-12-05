@@ -23,6 +23,7 @@ const renderSource = {
   code: true,
   title: true,
   status: true,
+  pmocEquipmentExecution: { select: { id: true } },
   renderStatus: true,
   renderRequestedAt: true,
   renderStartedAt: true,

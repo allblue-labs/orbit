@@ -142,18 +142,20 @@ um `ArtifactExecution` 1:1 com a execução física. O contexto persistido cont�
 `dueOn`, `performedAt`, cliente, local, equipamento, marca, modelo, setor,
 escopo, procedimento, equipe, RT e referências/hash das evidências.
 
-O RT, sua credencial, a versão/hash/objeto de assinatura e
-`signedAs=TECHNICAL_RESPONSIBLE` são congelados no início da execução física.
-O técnico de campo não é promovido a signatário. O renderer carrega o binário
-congelado da assinatura e as evidências pelo Storage interno; HTML incorpora
-imagens como `data:` e PDFKit incorpora PNG/JPEG nos bytes emitidos. Alterações
-posteriores no plano, equipamento, perfil, credencial ou assinatura não mudam
-snapshot nem manifest histórico.
+A execução guarda o responsável técnico indicado e a referência à ART ou ao
+TRT do plano. No fluxo com revisão, concluir a manutenção congela o relatório
+em `UNDER_REVIEW`. A revisão pode ser conferida como rascunho pelo responsável,
+sem publicar um arquivo final.
 
-`reviewRequired=true` cria o Artifact em `UNDER_REVIEW`; `false`, em
-`COMPLETED`. Ambos seguem a política existente do Manifest. Lock consultivo por
-execução física e a relação 1:1 impedem duplicação sem lock global. A fila usa
-a execução do Artifact como chave idempotente.
+Somente o responsável técnico registrado na execução pode aprovar o relatório.
+O Orbit confere a habilitação na unidade, o registro profissional ativo e a
+assinatura ativa. A aprovação registra autor, data, consentimento, hash do
+snapshot e a versão da assinatura. O PDF final é enfileirado após a aprovação.
+
+A revisão vem habilitada por padrão nos novos planos. Em planos com revisão
+desligada, a emissão ocorre após o registro de campo, sem aplicar a assinatura
+do responsável técnico como se ele tivesse aprovado. O lock consultivo por
+execução física e a relação 1:1 impedem duplicação.
 
 Uma falha antes da emissão mantém o Artifact fora de `READY`; a execução PMOC e
 o ciclo continuam válidos e o retry reutiliza a mesma autoridade documental.

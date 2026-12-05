@@ -172,6 +172,31 @@ const entries = [
     'Seu acesso não permite esta ação no PMOC. Se precisar realizá-la, peça ao responsável pela organização para revisar suas permissões.',
   ],
   [
+    'PMOC_TECHNICAL_REVIEW_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o responsável técnico desta execução pode revisar e aprovar o relatório.',
+  ],
+  [
+    'PMOC_TECHNICAL_REVIEW_PENDING',
+    HttpStatus.CONFLICT,
+    'Aguarde a aprovação do responsável técnico para emitir o relatório de PMOC.',
+  ],
+  [
+    'PMOC_REPORT_MANAGED',
+    HttpStatus.CONFLICT,
+    'Gerencie este relatório a partir da execução do PMOC.',
+  ],
+  [
+    'PMOC_REVIEW_CREDENTIAL_REQUIRED',
+    HttpStatus.CONFLICT,
+    'Cadastre um registro profissional ativo e compatível com a ART ou o TRT para aprovar o relatório.',
+  ],
+  [
+    'PMOC_REVIEW_SIGNATURE_REQUIRED',
+    HttpStatus.CONFLICT,
+    'Cadastre uma assinatura ativa em Minha Conta antes de aprovar o relatório.',
+  ],
+  [
     'PMOC_ATTENDANCE_UNAVAILABLE',
     HttpStatus.CONFLICT,
     'Não é possível iniciar este atendimento. Atualize a página e confira se o PMOC está ativo e o ciclo está em aberto.',

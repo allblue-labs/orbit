@@ -73,6 +73,7 @@ describe('reissuing frozen field documents after a renderer correction', () => {
         renderer: 'pdf.premium',
         rendererVersion: '2.0.2',
       }),
+      'RENDERER',
     );
     expect(env.manifests.issueWithContent).toHaveBeenCalledWith(
       'new-manifest',

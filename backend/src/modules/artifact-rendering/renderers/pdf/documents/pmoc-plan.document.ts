@@ -29,7 +29,12 @@ import {
   type TableColumn,
 } from '../kit/blocks';
 import { signatureBlock } from '../kit/media-blocks';
-import type { DocumentTheme } from '../kit/theme';
+import { FONTS, type DocumentTheme } from '../kit/theme';
+import type {
+  PmocCustomerRole,
+  PmocResponsibilityRecord,
+  PmocTechnicalDocumentation,
+} from '../../../../pmoc/pmoc.read-models';
 
 type Doc = PDFKit.PDFDocument;
 
@@ -43,9 +48,11 @@ export interface PmocPlanDocumentInput {
     readonly coverageEnd?: string;
     readonly cadence?: string;
     readonly serviceTypes?: readonly string[];
+    readonly scope?: string;
     readonly notes?: string;
     readonly technicalResponsible?: string;
     readonly technicalResponsibleCredential?: string;
+    readonly responsibilityRecord?: PmocResponsibilityRecord | null;
     /**
      * A assinatura do Responsável Técnico, em bytes.
      *
@@ -62,12 +69,17 @@ export interface PmocPlanDocumentInput {
     readonly nextDueOn?: string;
     readonly lastExecutedAt?: string;
   };
+  readonly installation?: {
+    readonly address?: string;
+    readonly documentation?: PmocTechnicalDocumentation | null;
+  };
   readonly customer: {
     readonly name?: string;
     readonly document?: string;
     readonly address?: string;
     readonly contactName?: string;
     readonly contactPhone?: string;
+    readonly contactEmail?: string;
     /**
      * A assinatura do contratante, coletada pelo link público.
      *
@@ -87,7 +99,9 @@ export interface PmocPlanDocumentInput {
     readonly model?: string;
     readonly capacity?: string;
     readonly identifier?: string;
+    readonly serialNumber?: string;
     readonly coverageStart?: string;
+    readonly coverageEnd?: string;
   }[];
   /** Os ambientes declarados no plano, quando a organização os usa. */
   readonly units: readonly {
@@ -114,8 +128,9 @@ const COLUNAS_DO_EQUIPAMENTO: readonly TableColumn[] = [
   { header: 'Equipamento', weight: 2.2 },
   { header: 'Marca', weight: 1.4 },
   { header: 'Modelo', weight: 1.6 },
-  { header: 'Identificação', weight: 1.8, mono: true },
+  { header: 'Identificação', weight: 2.3 },
   { header: 'Capacidade', weight: 1.8, align: 'right' },
+  { header: 'Cobertura', weight: 2 },
 ];
 
 export function composePmocPlan(
@@ -126,12 +141,20 @@ export function composePmocPlan(
   identificacao(document, input, theme);
   regimeDeManutencao(document, input, theme);
   ambientes(document, input, theme);
+  unidadesDeManutencao(document, input, theme);
   equipamentos(document, input, theme);
   roteiroPrevisto(document, input, theme);
+  orientacoesDeEmergencia(document, input, theme);
   observacoes(document, input, theme);
   responsabilidade(document, input, theme);
   referenciaLegal(document, input, theme);
 }
+
+const VINCULO: Record<PmocCustomerRole, string> = {
+  OWNER: 'Proprietário',
+  TENANT: 'Locatário',
+  REPRESENTATIVE: 'Preposto',
+};
 
 function identificacao(
   document: Doc,
@@ -145,9 +168,29 @@ function identificacao(
     { label: 'Documento do contratante', value: input.customer.document },
     { label: 'Contato', value: input.customer.contactName },
     { label: 'Telefone', value: input.customer.contactPhone },
+    { label: 'E-mail', value: input.customer.contactEmail },
+    {
+      label: 'Vínculo do contratante',
+      value: input.installation?.documentation?.customerRole
+        ? VINCULO[input.installation.documentation.customerRole]
+        : undefined,
+    },
+    {
+      label: 'Estabelecimento climatizado',
+      value: input.installation?.documentation?.establishmentName,
+      full: true,
+    },
+    {
+      label: 'Projeto de instalação',
+      value: input.installation?.documentation?.installationProjectReference,
+      full: true,
+    },
     {
       label: 'Endereço da instalação',
-      value: input.customer.address,
+      value:
+        input.installation?.address ??
+        input.customer.address ??
+        'Não informado neste plano',
       full: true,
     },
   ];
@@ -184,6 +227,8 @@ function regimeDeManutencao(
 
   sectionTitle(document, 'Regime de manutenção', theme);
   definitionCard(document, itens, theme);
+  if (plano.scope?.trim())
+    planoTexto(document, 'Escopo', plano.scope.trim(), theme);
 }
 
 function ambientes(
@@ -191,12 +236,53 @@ function ambientes(
   input: PmocPlanDocumentInput,
   theme: DocumentTheme,
 ): void {
-  if (input.units.length === 0) return;
-  sectionTitle(document, 'Ambientes atendidos', theme);
+  const environments = input.installation?.documentation?.environments ?? [];
+  sectionTitle(document, 'Ambientes climatizados', theme);
+  if (!environments.length) {
+    noteBlock(
+      document,
+      'Ambientes climatizados não informados neste plano.',
+      theme,
+    );
+    return;
+  }
+  const numeric = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+  const number = (value: number | undefined) =>
+    value == null ? '—' : numeric.format(value);
   table(
     document,
     [
-      { header: 'Ambiente', weight: 3 },
+      { header: 'Ambiente', weight: 2.4 },
+      { header: 'Atividade', weight: 2.2 },
+      { header: 'Ocupantes fixos', weight: 1.3, align: 'right' },
+      { header: 'Ocupantes flutuantes', weight: 1.5, align: 'right' },
+      { header: 'Área (m²)', weight: 1.2, align: 'right' },
+      { header: 'Carga (BTU/h)', weight: 1.5, align: 'right' },
+    ],
+    environments.map((environment) => [
+      environment.name,
+      environment.activity,
+      number(environment.fixedOccupants),
+      number(environment.floatingOccupants),
+      number(environment.areaM2),
+      number(environment.thermalLoadBtuH),
+    ]),
+    theme,
+    { continuationLabel: '(continuação)' },
+  );
+}
+
+function unidadesDeManutencao(
+  document: Doc,
+  input: PmocPlanDocumentInput,
+  theme: DocumentTheme,
+): void {
+  if (input.units.length === 0) return;
+  sectionTitle(document, 'Unidades de manutenção e roteiros', theme);
+  table(
+    document,
+    [
+      { header: 'Unidade', weight: 3 },
       { header: 'Roteiro aplicado', weight: 3 },
     ],
     input.units.map((unidade) => [unidade.name, unidade.checklist ?? '—']),
@@ -216,7 +302,7 @@ function equipamentos(
     sectionTitle(document, 'Equipamentos cobertos', theme);
     noteBlock(
       document,
-      'Nenhum equipamento está coberto por este plano. Um PMOC sem parque declarado não atende ao que a Lei 13.589/2018 exige.',
+      'Nenhum equipamento foi incluído na cobertura deste plano.',
       theme,
     );
     return;
@@ -232,8 +318,18 @@ function equipamentos(
       item.name,
       item.manufacturer,
       item.model,
-      item.identifier,
+      [
+        item.identifier,
+        item.serialNumber && item.serialNumber !== item.identifier
+          ? `Série ${item.serialNumber}`
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       item.capacity,
+      item.coverageStart && item.coverageEnd
+        ? `${item.coverageStart} a ${item.coverageEnd}`
+        : item.coverageStart,
     ]),
     theme,
     { continuationLabel: '(continuação)' },
@@ -251,12 +347,44 @@ function roteiroPrevisto(
   for (const grupo of input.procedure) {
     table(
       document,
-      [{ header: grupo.group, weight: 1 }],
-      grupo.items.map((item) => [item]),
+      [
+        { header: grupo.group, weight: 3 },
+        { header: 'Periodicidade', weight: 1 },
+      ],
+      grupo.items.map((item) => [item, input.plan.cadence]),
       theme,
       { continuationLabel: '(continuação)' },
     );
   }
+}
+
+function orientacoesDeEmergencia(
+  document: Doc,
+  input: PmocPlanDocumentInput,
+  theme: DocumentTheme,
+): void {
+  planoTexto(
+    document,
+    'Falhas e emergências',
+    input.installation?.documentation?.emergencyProcedures?.trim() ||
+      'Orientações para falhas e emergências não informadas neste plano.',
+    theme,
+  );
+}
+
+function planoTexto(
+  document: Doc,
+  title: string,
+  value: string,
+  theme: DocumentTheme,
+) {
+  sectionTitle(document, title, theme);
+  document
+    .font(FONTS.regular)
+    .fontSize(10)
+    .fillColor(theme.ink)
+    .text(value, { lineGap: 2 });
+  document.moveDown(0.8);
 }
 
 function observacoes(
@@ -289,7 +417,16 @@ function responsabilidade(
     document,
     [
       { label: 'Responsável técnico', value: input.plan.technicalResponsible },
-      { label: 'Registro', value: input.plan.technicalResponsibleCredential },
+      {
+        label: 'Registro profissional',
+        value: input.plan.technicalResponsibleCredential,
+      },
+      {
+        label: 'Registro de responsabilidade',
+        value: input.plan.responsibilityRecord
+          ? `${input.plan.responsibilityRecord.type} ${input.plan.responsibilityRecord.number}`
+          : undefined,
+      },
       { label: 'Técnico designado', value: input.plan.fieldTechnician },
     ],
     theme,

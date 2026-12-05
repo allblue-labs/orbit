@@ -28,9 +28,12 @@ import type {
   PmocCoverageReadModel,
   PmocCursorPageReadModel,
   PmocEquipmentExecutionReadModel,
+  PmocProcedureResults,
+  PmocResponsibilityRecord,
   PmocExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
+  PmocTechnicalDocumentation,
   PmocTimelineItemReadModel,
   PmocUnitReadModel,
   PmocUpcomingReadModel,
@@ -180,10 +183,12 @@ export interface CreatePmocPlanInput {
   technicalResponsibleUserId: string;
   serviceLocation?: Record<string, unknown>;
   scope?: Record<string, unknown>;
+  technicalDocumentation?: PmocTechnicalDocumentation;
   serviceTypes?: string[];
   procedure?: Record<string, unknown>;
   schedulingPaused?: boolean;
   reviewRequired?: boolean;
+  responsibilityRecord?: PmocResponsibilityRecord | null;
   notes?: string;
   /** Equipamentos que participam; plano e coberturas nascem juntos. */
   assetIds?: string[];
@@ -304,12 +309,13 @@ export interface StartPmocExecutionInput {
 /**
  * `POST .../equipment-executions/:executionId/complete`.
  *
- * `performedAt` ausente significa agora. O servidor recusa data no futuro — uma
- * manutenção que ainda não aconteceu não se registra como feita.
+ * A data informada corresponde à realização da manutenção.
  */
 export interface CompletePmocExecutionInput {
-  performedAt?: string;
+  performedAt: string;
   notes?: string;
+  procedureResults: PmocProcedureResults;
+  expectedVersion?: string;
 }
 
 /**

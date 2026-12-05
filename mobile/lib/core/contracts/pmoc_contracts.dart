@@ -52,6 +52,42 @@ class PmocExecutionEligibilityContract {
   final List<String> blockedReasons;
 }
 
+enum PmocProcedureStatus {
+  performed('PERFORMED', 'Realizado'),
+  notPerformed('NOT_PERFORMED', 'Não realizado'),
+  notApplicable('NOT_APPLICABLE', 'Não aplicável');
+
+  const PmocProcedureStatus(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+class PmocProcedureResult {
+  const PmocProcedureResult(this.status, {this.reason});
+
+  static PmocProcedureResult? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    for (final status in PmocProcedureStatus.values) {
+      if (value['status'] == status.code) {
+        return PmocProcedureResult(status, reason: value['reason'] as String?);
+      }
+    }
+    return null;
+  }
+
+  final PmocProcedureStatus status;
+  final String? reason;
+
+  bool get isComplete =>
+      status == PmocProcedureStatus.performed ||
+      (reason?.trim().isNotEmpty ?? false);
+
+  PmocJson toJson() => {
+    'status': status.code,
+    if (status != PmocProcedureStatus.performed) 'reason': reason?.trim(),
+  };
+}
+
 class PmocEquipmentExecutionContract {
   const PmocEquipmentExecutionContract({
     required this.id,
@@ -61,6 +97,7 @@ class PmocEquipmentExecutionContract {
     required this.auxiliaryTechnicians,
     this.version = '',
     this.procedureAnswers = const {},
+    this.procedureResults = const {},
     this.sequenceNumber,
     this.performedAt,
     this.startedAt,
@@ -79,6 +116,12 @@ class PmocEquipmentExecutionContract {
             (json['procedureAnswers'] as Map<String, dynamic>? ?? const {}).map(
               (key, value) => MapEntry(key, value == true),
             ),
+        procedureResults: {
+          for (final entry
+              in (json['procedureResults'] as PmocJson? ?? const {}).entries)
+            if (PmocProcedureResult.fromJson(entry.value) case final result?)
+              entry.key: result,
+        },
         sequenceNumber: json['sequenceNumber'] as int?,
         asset: json['asset'] as PmocJson? ?? const {},
         evidence: (json['evidence'] as List<dynamic>? ?? const [])
@@ -101,6 +144,7 @@ class PmocEquipmentExecutionContract {
   final String status;
   final String version;
   final Map<String, bool> procedureAnswers;
+  final Map<String, PmocProcedureResult> procedureResults;
 
   /// Qual manutenção **deste equipamento** é esta — 1, 2, 3…
   ///

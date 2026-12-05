@@ -4,6 +4,13 @@
  * Regenerar: npm run contracts:sync
  */
 
+export type PmocProcedureResult = {
+  status: "PERFORMED" | "NOT_PERFORMED" | "NOT_APPLICABLE";
+  reason?: string;
+};
+
+export type PmocProcedureResults = Record<string, PmocProcedureResult>;
+
 /**
  * Read Models do domínio PMOC.
  *
@@ -96,6 +103,7 @@ export interface PmocEquipmentExecutionReadModel {
   id: string;
   version: string;
   procedureAnswers: Record<string, boolean>;
+  procedureResults: PmocProcedureResults;
   status: string;
   /**
    * Qual manutenção deste equipamento esta é — 1, 2, 3…
@@ -117,6 +125,7 @@ export interface PmocEquipmentExecutionReadModel {
     serialNumber: string | null;
   };
   responsibleFieldTechnician: { id: string; displayName: string };
+  technicalReviewerId?: string | null;
   auxiliaryTechnicians: readonly { id: string; displayName: string }[];
   operation: { id: string; code: string; status: string } | null;
   artifactExecution: { id: string; code: string; status: string } | null;
@@ -202,15 +211,38 @@ export interface PmocUnitReadModel extends PmocPlanUnitReadModel {
   isActive: boolean;
 }
 
+export type PmocResponsibilityRecord = { type: "ART" | "TRT"; number: string };
+
+export type PmocCustomerRole = "OWNER" | "TENANT" | "REPRESENTATIVE";
+
+export type PmocEnvironment = {
+  name: string;
+  activity?: string;
+  fixedOccupants?: number;
+  floatingOccupants?: number;
+  areaM2?: number;
+  thermalLoadBtuH?: number;
+};
+
+export type PmocTechnicalDocumentation = {
+  establishmentName?: string;
+  customerRole?: PmocCustomerRole;
+  environments?: PmocEnvironment[];
+  emergencyProcedures?: string;
+  installationProjectReference?: string;
+};
+
 export interface PmocPlanReadModel extends PmocPlanSummaryReadModel {
   notes: string | null;
   configuration: {
     serviceLocation: unknown;
     scope: unknown;
+    technicalDocumentation?: PmocTechnicalDocumentation | null;
     serviceTypes: unknown;
     procedure: unknown;
     schedulingPaused: boolean;
     reviewRequired: boolean;
+    responsibilityRecord?: PmocResponsibilityRecord | null;
   };
   activatedAt: string | null;
   createdBy: { id: string; displayName: string };

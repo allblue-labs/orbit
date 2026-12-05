@@ -1,6 +1,8 @@
 import {
   pmocProcedureAnswers,
   pmocProcedureItems,
+  pmocProcedureOutcome,
+  pmocProcedureResults,
 } from '../pmoc/pmoc-procedure';
 import { ChecklistItemType } from '../operations/checklist.dto';
 
@@ -95,11 +97,12 @@ export function attendanceSummary(source: AttendanceSummarySource): string {
   }
   if (source.pmocEquipmentExecution) {
     const answers = pmocProcedureAnswers(source.data);
+    const results = pmocProcedureResults(source.data);
     for (const item of pmocProcedureItems(
       source.pmocEquipmentExecution.procedureSnapshot,
     ))
       lines.push(
-        `• ${item.group} — ${item.label}: ${answer(answers[item.key]) ?? NOT_INFORMED}`,
+        `• ${item.group} — ${item.label}: ${pmocProcedureOutcome(results[item.key], answers[item.key])}`,
       );
     if (source.pmocEquipmentExecution.notes?.trim())
       lines.push(

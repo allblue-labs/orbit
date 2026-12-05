@@ -4495,10 +4495,12 @@ model PmocPlan {
   technicalResponsibleUserId String? @map("technical_responsible_user_id") @db.Uuid
   serviceLocation            Json?   @map("service_location") @db.JsonB
   scope                      Json?   @db.JsonB
+  technicalDocumentation     Json?   @map("technical_documentation") @db.JsonB
   serviceTypes               Json    @default("[]") @map("service_types") @db.JsonB
   procedure                  Json    @default("{}") @db.JsonB
   schedulingPaused           Boolean @default(false) @map("scheduling_paused")
-  reviewRequired             Boolean @default(false) @map("review_required")
+  reviewRequired             Boolean @default(true) @map("review_required")
+  responsibilityRecord       Json?   @map("responsibility_record") @db.JsonB
 
   /// Derivados mantidos pelo servidor, nunca escritos pelo cliente.
   lastExecutedAt DateTime? @map("last_executed_at") @db.Timestamptz(3)

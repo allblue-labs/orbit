@@ -74,7 +74,16 @@ export class ArtifactManifestRepository {
     return this.rls.run((tx) =>
       tx.artifactManifest.findFirst({
         where: { id, organizationId, deletedAt: null },
-        include: details,
+        include: {
+          ...details,
+          execution: {
+            select: {
+              status: true,
+              organizationId: true,
+              pmocEquipmentExecution: { select: { id: true } },
+            },
+          },
+        },
       }),
     );
   }
