@@ -76,10 +76,9 @@ List<OwnerRow> pmocOptionRows(Iterable<String> options) => [
 
 /// Linhas escolhidas no seletor → textos, na ordem da lista de opções.
 List<String> pmocChosen(List<String> options, Object? rows) {
-  final chosen = ownerRows(rows)
-      .map((row) => row['id'])
-      .whereType<String>()
-      .toSet();
+  final chosen = ownerRows(
+    rows,
+  ).map((row) => row['id']).whereType<String>().toSet();
   return options.where(chosen.contains).toList();
 }
 

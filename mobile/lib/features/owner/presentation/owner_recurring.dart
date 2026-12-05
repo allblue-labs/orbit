@@ -162,10 +162,9 @@ Future<bool> _pmocForm(
         'Unidades e roteiros do PMOC',
         many: true,
         initial: ownerRows(row['units']),
-        pick: (search) async =>
-            (await tools.repo.options('/pmoc/units'))
-                .where((row) => matches(row, search))
-                .toList(),
+        pick: (search) async => (await tools.repo.options(
+          '/pmoc/units',
+        )).where((row) => matches(row, search)).toList(),
       ),
       OwnerFormField(
         'address',
@@ -880,10 +879,9 @@ Future<bool> _rvtForm(
         'Tipo de manutenção',
         initial: rowOrNull(row['maintenanceType']),
         required: true,
-        pick: (search) async =>
-            (await tools.repo.options('/rvt/maintenance-types'))
-                .where((row) => matches(row, search))
-                .toList(),
+        pick: (search) async => (await tools.repo.options(
+          '/rvt/maintenance-types',
+        )).where((row) => matches(row, search)).toList(),
       ),
       if (current == null)
         const OwnerFormField(
@@ -1194,9 +1192,9 @@ Future<bool> _visitForm(
             ? choices
             : choices
                   .where(
-                    (asset) =>
-                        ownerValues(row['equipmentIds'])
-                            .contains(ownerId(asset)),
+                    (asset) => ownerValues(
+                      row['equipmentIds'],
+                    ).contains(ownerId(asset)),
                   )
                   .toList(),
         pick: (search) async =>
