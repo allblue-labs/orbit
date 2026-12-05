@@ -51,10 +51,17 @@ import { MaterialsSection } from "./materials.section";
 import { StatusSection } from "./status.section";
 import { TimelineSection } from "./timeline.section";
 import { useSession } from "@/providers/session-provider";
+import { useSchedulingTimeZone } from "@/components/scheduling/use-scheduling-timezone";
+import { OperationWhatsappAction } from "../whatsapp/operation-whatsapp";
+import {
+  operationWhatsappContext,
+  whatsappKindFor,
+} from "../whatsapp/operation-whatsapp-context";
 import { PRODUCT_CAPABILITY, PRODUCT_FEATURE } from "@/registry/product-access";
 
 export function OperationWorkspace({ operationId }: { operationId: string }) {
   const { formatDateTime } = useDateFormatters();
+  const { timeZone } = useSchedulingTimeZone();
   const session = useSession();
   const canUseIntelligence =
     session.hasPermission("ai.executions.read") &&
@@ -111,20 +118,31 @@ export function OperationWorkspace({ operationId }: { operationId: string }) {
           ) : null}
         </div>
 
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Atualizar workspace"
-          onClick={() => {
-            void operation.refetch();
-            void timeline.refetch();
-            void checklists.refetch();
-            void fieldRecord.refetch();
-            if (canUseIntelligence) void intelligence.refetch();
-          }}
-        >
-          <RefreshCw className="size-4" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {operation.data && whatsappKindFor(operation.data) ? (
+            <OperationWhatsappAction
+              kind={whatsappKindFor(operation.data)!}
+              customerId={operation.data.customerId}
+              context={operationWhatsappContext(operation.data, timeZone)}
+              document={operation.data.document}
+              className="border border-input"
+            />
+          ) : null}
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Atualizar workspace"
+            onClick={() => {
+              void operation.refetch();
+              void timeline.refetch();
+              void checklists.refetch();
+              void fieldRecord.refetch();
+              if (canUseIntelligence) void intelligence.refetch();
+            }}
+          >
+            <RefreshCw className="size-4" />
+          </Button>
+        </div>
       </header>
 
       {operation.data?.pendingCancellation ? (

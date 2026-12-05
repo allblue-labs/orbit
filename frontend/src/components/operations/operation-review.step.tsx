@@ -8,6 +8,7 @@ import {
   useFieldTechnicians,
 } from "@/hooks/workforce/use-workforce";
 import { operationKindLabel, operationPriorityLabel } from "./operation-badges";
+import { OperationWhatsappAction } from "./whatsapp/operation-whatsapp";
 import {
   operationInstant,
   parseOperationAmount,
@@ -53,10 +54,43 @@ export function OperationReviewStep({
   };
   return (
     <div className="space-y-5">
-      <p className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
-        Confira o atendimento. Você pode voltar a qualquer etapa para ajustar os
-        dados.
-      </p>
+      <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
+        <p className="flex-1">
+          Confira o atendimento. Você pode voltar a qualquer etapa para ajustar
+          os dados.
+        </p>
+        {/*
+          Avisar o cliente sai daqui com os dados que estão na tela. O ícone é
+          discreto de propósito: o passo principal continua sendo salvar.
+        */}
+        {form.customerId ? (
+          <OperationWhatsappAction
+            kind="scheduled"
+            customerId={form.customerId}
+            className="-my-2 -mr-2 shrink-0"
+            context={{
+              customerName: customerLabel,
+              title: form.title,
+              kindLabel: operationKindLabel(form.kind),
+              reference: form.code || null,
+              scheduledStart:
+                operationInstant(form.startLocal, timeZone) ?? null,
+              timeZone,
+              address: address?.summary ?? null,
+              technicianName:
+                technicians.data?.find(
+                  (person) => person.id === form.responsibleId,
+                )?.name ?? null,
+              assets: form.assetIds
+                .map(
+                  (id) =>
+                    assets.data?.data.find((asset) => asset.id === id)?.name,
+                )
+                .filter((name): name is string => Boolean(name)),
+            }}
+          />
+        ) : null}
+      </div>
       <dl className="grid gap-4 sm:grid-cols-2">
         <Entry label="Cliente">
           {customerLabel || "Sem cliente vinculado"}

@@ -56,6 +56,37 @@ kubectl apply -f apps/orbit/ -f apps/nexus/
   `protect-kernel-defaults`, `servicelb`/`traefik` desativados e
   `nodeport-addresses=10.88.0.0/24`.
 
+## Backup do Orbit no R2
+
+`apps/orbit/backup.yaml`, aplicado por `bin/apply-orbit-backup.sh` (também no
+fim do `deploy-orbit.sh`) com a imagem `backup` assinada da release:
+
+- **orbit-backup** (CronJob, 03:15 UTC todo dia; domingo vai para `weekly/`):
+  `pg_dump` do snapshot com o papel `orbit_backup` (BYPASSRLS, sem escrita),
+  cifrado com age **dentro do pod**, enviado ao bucket privado
+  `orbit-production-backups` e relido para conferir tamanho e SHA-256.
+- **orbit-backup-verify** (CronJob, domingo 05:15 UTC): restaura o backup mais
+  recente num Postgres 17 descartável do próprio pod e confere contagens,
+  migrations, RLS e chaves estrangeiras. Usa token R2 só de leitura.
+- Os documentos e anexos já ficam no R2 (buckets do storage); o backup
+  guarda as referências e hashes deles.
+
+Secrets (criados pelo operador com `bin/configure-backup-secrets.sh`, nunca
+sobrescritos): `orbit-backup-r2-write`, `orbit-backup-r2-read`,
+`orbit-backup-passphrase` (cópia obrigatória no cofre: sem ela nenhum backup
+abre) e `orbit-backup-restore-db`.
+
+```bash
+# backup e ensaio fora de hora
+kubectl -n orbit create job --from=cronjob/orbit-backup backup-manual-$(date +%s)
+kubectl -n orbit create job --from=cronjob/orbit-backup-verify verify-manual-$(date +%s)
+kubectl -n orbit logs -l app.kubernetes.io/part-of=orbit,job-name --tail=5   # eventos orbit_backup_*
+```
+
+Sucesso = `orbit_backup_complete` e `orbit_backup_restore_verified` nos logs.
+Retenção no bucket (regras de ciclo de vida do R2): `daily/` 30 dias,
+`weekly/` 90 dias. Restore de incidente: `docs/release/backup-restore.md`.
+
 ## Rotação
 
 - Certificados de origem: automáticos (cert-manager, Let's Encrypt via DNS-01).

@@ -1,0 +1,271 @@
+# Backup do banco do Orbit no R2 (bucket privado orbit-production-backups).
+#
+# Não está no kustomization da base: bin/apply-orbit-backup.sh fixa a imagem
+# `backup` da release assinada e só aplica quando os Secrets existem
+# (bin/configure-backup-secrets.sh, executado pelo operador).
+#
+# - orbit-backup: dump custom do Postgres no mesmo snapshot,
+#   cifrado com age (scrypt) ANTES de sair do pod, enviado ao R2 e relido
+#   para conferir tamanho e SHA-256. O prefixo só vale para restore quando
+#   `complete.json` existe. Domingo vai para weekly/; ciclo de vida no
+#   bucket: daily/ 30 dias, weekly/ 90 dias.
+# - orbit-backup-verify: toda semana restaura o backup mais recente num
+#   Postgres descartável dentro do próprio pod (sidecar só em 127.0.0.1) e
+#   confere contagens, migrations, RLS e chaves estrangeiras. Usa um token
+#   R2 SOMENTE LEITURA.
+#
+# Horários em UTC: 03:15 = 00:15 em Recife.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: orbit-backup
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-backup, app.kubernetes.io/part-of: orbit}
+spec:
+  # Todo dia; aos domingos o mesmo backup vai para weekly/ (retenção de 90 dias).
+  schedule: "15 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-backup, app.kubernetes.io/part-of: orbit}
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: orbit-backup, app.kubernetes.io/part-of: orbit}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          imagePullSecrets: [{name: dockerhub-allbluelabs}]
+          nodeSelector: {allblue.io/tier: core}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile: {type: RuntimeDefault}
+          # A política de rede do k3s leva alguns segundos para liberar um pod
+          # recém-criado; sem esta espera a conexão com o banco é recusada
+          # (o mesmo caso do Job de migração).
+          initContainers:
+            - name: espera-banco
+              image: orbit-backup
+              command:
+                - node
+                - -e
+                - |
+                  const net = require("node:net");
+                  const fim = Date.now() + 120000;
+                  (function tenta() {
+                    const s = net.connect(5432, "orbit-db-rw");
+                    s.setTimeout(3000);
+                    s.on("connect", () => { s.end(); process.exit(0); });
+                    const falha = () => { s.destroy(); if (Date.now() > fim) process.exit(1); setTimeout(tenta, 2000); };
+                    s.on("error", falha); s.on("timeout", falha);
+                  })();
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 64Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+          containers:
+            - name: backup
+              image: orbit-backup
+              command: [sh, -c]
+              args:
+                - 'c=daily; [ "$(date -u +%u)" = 7 ] && c=weekly; exec node orbit-backup.js backup "$c"'
+              env:
+                - {name: NODE_ENV, value: production}
+                - {name: ORBIT_DEPLOYMENT, value: production}
+                - {name: ORBIT_BACKUP_DEPLOYMENT, value: production}
+                - {name: ORBIT_BACKUP_R2_BUCKET, value: orbit-production-backups}
+                - {name: ORBIT_BACKUP_PASSPHRASE_FILE, value: /run/secrets/orbit-backup/passphrase}
+                - {name: ORBIT_BACKUP_SCRATCH, value: /scratch}
+                - name: BACKUP_DATABASE_PASSWORD
+                  valueFrom: {secretKeyRef: {name: orbit-db-roles, key: BACKUP_DATABASE_PASSWORD}}
+                # Direto no Postgres (o script recusa o PgBouncer): o dump
+                # precisa de uma transação com snapshot exportado.
+                - name: DIRECT_DATABASE_URL
+                  value: postgresql://orbit_backup:$(BACKUP_DATABASE_PASSWORD)@orbit-db-rw:5432/orbit
+              envFrom:
+                - secretRef: {name: orbit-backup-r2-write}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 768Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: scratch, mountPath: /scratch}
+                - {name: tmp, mountPath: /tmp}
+                - {name: passphrase, mountPath: /run/secrets/orbit-backup, readOnly: true}
+          volumes:
+            # Só arquivos já cifrados passam por aqui, durante a execução.
+            - name: scratch
+              emptyDir: {sizeLimit: 8Gi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+            - name: passphrase
+              secret:
+                secretName: orbit-backup-passphrase
+                defaultMode: 0440
+                items: [{key: passphrase, path: passphrase}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: orbit-backup-verify
+  namespace: orbit
+  labels: {app.kubernetes.io/name: orbit-backup-verify, app.kubernetes.io/part-of: orbit}
+spec:
+  # Domingo, duas horas depois do backup semanal.
+  schedule: "15 5 * * 0"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels: {app.kubernetes.io/name: orbit-backup-verify, app.kubernetes.io/part-of: orbit}
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 5400
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: orbit-backup-verify, app.kubernetes.io/part-of: orbit}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          imagePullSecrets: [{name: dockerhub-allbluelabs}]
+          nodeSelector: {allblue.io/tier: core}
+          # O script só restaura num alvo chamado orbit-restore-db: aqui ele é
+          # o Postgres descartável deste mesmo pod.
+          hostAliases:
+            - {ip: 127.0.0.1, hostnames: [orbit-restore-db]}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            # Sidecar nativo: sobe antes do restore e termina com ele. A
+            # imagem de backup é a oficial do Postgres 17 (mesma major do
+            # orbit-db); escuta só no loopback do pod.
+            - name: restore-db
+              image: orbit-backup
+              restartPolicy: Always
+              command: [docker-entrypoint.sh]
+              args: [postgres, -c, listen_addresses=127.0.0.1, -c, fsync=off, -c, full_page_writes=off]
+              env:
+                - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+                - {name: POSTGRES_USER, value: orbit_restore_admin}
+                - {name: POSTGRES_DB, value: orbit_restore_5eb1c4a07d93}
+                - name: POSTGRES_PASSWORD
+                  valueFrom: {secretKeyRef: {name: orbit-backup-restore-db, key: password}}
+              startupProbe:
+                exec: {command: [pg_isready, -h, 127.0.0.1, -U, orbit_restore_admin, -d, orbit_restore_5eb1c4a07d93]}
+                periodSeconds: 2
+                failureThreshold: 90
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: restore-data, mountPath: /var/lib/postgresql/data}
+                - {name: restore-run, mountPath: /var/run/postgresql}
+                - {name: tmp, mountPath: /tmp}
+          containers:
+            - name: verify
+              image: orbit-backup
+              args: [verify]
+              env:
+                - {name: NODE_ENV, value: production}
+                - {name: ORBIT_DEPLOYMENT, value: production}
+                - {name: ORBIT_BACKUP_DEPLOYMENT, value: production}
+                - {name: ORBIT_BACKUP_R2_BUCKET, value: orbit-production-backups}
+                - {name: ORBIT_BACKUP_PASSPHRASE_FILE, value: /run/secrets/orbit-backup/passphrase}
+                - {name: ORBIT_BACKUP_SCRATCH, value: /scratch}
+                - name: RESTORE_DB_PASSWORD
+                  valueFrom: {secretKeyRef: {name: orbit-backup-restore-db, key: password}}
+                - name: DIRECT_DATABASE_URL
+                  value: postgresql://orbit_restore_admin:$(RESTORE_DB_PASSWORD)@orbit-restore-db:5432/orbit_restore_5eb1c4a07d93
+              envFrom:
+                - secretRef: {name: orbit-backup-r2-read}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 768Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: scratch, mountPath: /scratch}
+                - {name: tmp, mountPath: /tmp}
+                - {name: passphrase, mountPath: /run/secrets/orbit-backup, readOnly: true}
+          volumes:
+            - name: scratch
+              emptyDir: {sizeLimit: 8Gi}
+            - name: restore-data
+              emptyDir: {sizeLimit: 16Gi}
+            - name: restore-run
+              emptyDir: {sizeLimit: 1Mi}
+            - name: tmp
+              emptyDir: {sizeLimit: 64Mi}
+            - name: passphrase
+              secret:
+                secretName: orbit-backup-passphrase
+                defaultMode: 0440
+                items: [{key: passphrase, path: passphrase}]
+---
+# Rede: o backup fala só com o Postgres e com o R2 (HTTPS fora do cluster);
+# o ensaio de restore, só com o R2. Ninguém recebe conexões.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orbit-backup-egress, namespace: orbit}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: orbit-backup}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to: [{podSelector: {matchLabels: {cnpg.io/cluster: orbit-db}}}]
+      ports: [{port: 5432}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports: [{port: 443}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orbit-backup-verify-egress, namespace: orbit}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: orbit-backup-verify}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports: [{port: 443}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
