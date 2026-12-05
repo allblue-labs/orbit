@@ -43,14 +43,21 @@ import {
   toAssessmentReadModel,
 } from './pmoc-air-quality.domain';
 import {
+  isCurrentReport,
+  OPINION_FIELDS,
+  REPORT_LOCKED_STATUSES,
+  REPORT_SIGNATURE_SLOT_ID,
+  REPORT_SIGNATURE_SLOTS,
   reportCode,
   reportFacts,
+  reportSections,
   reportResponses,
   reportTitle,
   type ReportEnvironmentFacts,
   type ReportTemplateSection,
 } from './pmoc-air-quality-report';
 import { pmocLocationLabel } from './pmoc-location';
+import { credentialTypesFor, pmocRecord } from './pmoc-responsibility';
 import type {
   PmocAirQualityAssessmentReadModel,
   PmocAirQualityAttachmentKind,
@@ -467,16 +474,19 @@ export class PmocAirQualityService {
   /**
    * `POST /pmoc/air-quality/assessments/:id/report` — o laudo da avaliação.
    *
-   * Cria, no estúdio de documentos, um documento do template oficial de
-   * qualidade do ar (`QUALIDADE_AR`) já preenchido com a avaliação. Quem
-   * assina completa o parecer e emite o PDF por lá.
+   * Cria o documento do laudo (`QUALIDADE_AR`) a partir da avaliação: os dados
+   * da coleta ficam congelados no snapshot; só o parecer é escrito à mão, e a
+   * assinatura é a do RT, na aprovação (`approveReport`).
    *
-   * Idempotente: a avaliação guarda o laudo; pedir de novo devolve o mesmo
-   * documento. Se ele foi apagado, nasce outro.
+   * Idempotente: a avaliação guarda o laudo; pedir de novo devolve o mesmo.
+   * Com `refresh`, um laudo ainda não aprovado é refeito com a avaliação como
+   * está agora — medições, limites e ações corretivas mudam depois da coleta.
+   * O anterior é arquivado (não apagado) e o parecer já escrito é levado.
    */
   async issueReport(
     assessmentId: string,
     actor: PmocAirQualityActor,
+    options: { refresh?: boolean } = {},
   ): Promise<{ artifactExecutionId: string; created: boolean }> {
     return this.rls.run(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:air-quality-report:${assessmentId}`}))`;
@@ -490,14 +500,19 @@ export class PmocAirQualityService {
           assessmentId,
         );
       this.assertRecorded(row.status);
-      if (
+
+      const anterior =
         row.reportArtifactExecution &&
         row.reportArtifactExecution.deletedAt === null
-      )
-        return {
-          artifactExecutionId: row.reportArtifactExecution.id,
-          created: false,
-        };
+          ? row.reportArtifactExecution
+          : null;
+      if (anterior && !options.refresh)
+        return { artifactExecutionId: anterior.id, created: false };
+      if (anterior && REPORT_LOCKED_STATUSES.has(anterior.status))
+        throw new ConflictException(
+          'Este laudo já foi aprovado pelo responsável técnico e não pode ser refeito.',
+          'PMOC_AIR_QUALITY_REPORT_APPROVED',
+        );
 
       const plan = await tx.pmocPlan.findFirstOrThrow({
         where: { id: row.planId, organizationId: actor.organizationId },
@@ -516,9 +531,13 @@ export class PmocAirQualityService {
       });
 
       const template = await this.reportTemplate(tx, actor.organizationId);
-      const sections = (Array.isArray(template.version.sections)
-        ? template.version.sections
-        : []) as unknown as ReportTemplateSection[];
+      const sections = reportSections(
+        (Array.isArray(template.version.sections)
+          ? template.version.sections
+          : []) as unknown as (ReportTemplateSection & {
+          fields: ReportTemplateSection['fields'];
+        })[],
+      );
 
       const source = {
         assessment: toAssessmentReadModel(row, today()),
@@ -534,20 +553,53 @@ export class PmocAirQualityService {
       const facts = reportFacts(source);
       const responses = reportResponses(source, sections);
 
+      /* O parecer já escrito no laudo anterior vem junto: refazer é atualizar
+         os dados da coleta, não recomeçar o texto do RT. */
+      if (anterior) {
+        const escritos = await tx.artifactExecutionResponse.findMany({
+          where: {
+            organizationId: actor.organizationId,
+            executionId: anterior.id,
+            fieldId: { in: [...OPINION_FIELDS] },
+          },
+          select: {
+            sectionId: true,
+            fieldId: true,
+            value: true,
+            valueType: true,
+            unit: true,
+            notes: true,
+          },
+        });
+        for (const r of escritos) {
+          if (!sections.some((s) => s.id === r.sectionId)) continue;
+          responses.push({
+            sectionId: r.sectionId,
+            fieldId: r.fieldId,
+            value: r.value as string | number,
+            valueType: r.valueType,
+            unit: r.unit,
+            notes: r.notes,
+          });
+        }
+      }
+
       const metadata = {
         ...(template.version.metadata &&
         typeof template.version.metadata === 'object' &&
         !Array.isArray(template.version.metadata)
           ? (template.version.metadata as Record<string, unknown>)
           : {}),
+        sourceType: 'PMOC_AIR_QUALITY_ASSESSMENT',
+        sourceEntityId: row.id,
         pmocAirQuality: facts,
       };
       const structureHash = createHash('sha256')
         .update(
           JSON.stringify({
             metadata,
-            sections: template.version.sections,
-            signatureSlots: template.version.signatureSlots,
+            sections,
+            signatureSlots: REPORT_SIGNATURE_SLOTS,
             layout: template.version.layout,
           }),
         )
@@ -563,14 +615,14 @@ export class PmocAirQualityService {
           artifactType: template.artifactType,
           segment: template.segment,
           metadata: metadata as unknown as Prisma.InputJsonValue,
-          sections: template.version.sections ?? [],
-          signatureSlots: template.version.signatureSlots ?? [],
+          sections: sections as unknown as Prisma.InputJsonValue,
+          signatureSlots: REPORT_SIGNATURE_SLOTS,
           layout: template.version.layout ?? {},
           structureHash,
         },
       });
 
-      /* Um laudo apagado deixa o código ocupado: o próximo ganha sufixo. */
+      /* Um laudo apagado ou refeito deixa o código ocupado: o próximo ganha sufixo. */
       const base = reportCode(row.id);
       const ocupados = await tx.artifactExecution.count({
         where: {
@@ -613,6 +665,12 @@ export class PmocAirQualityService {
         select: { id: true },
       });
 
+      if (anterior)
+        await tx.artifactExecution.update({
+          where: { id: anterior.id },
+          data: { status: 'ARCHIVED' },
+        });
+
       await tx.pmocAirQualityAssessment.update({
         where: { id: row.id },
         data: { reportArtifactExecutionId: execution.id },
@@ -621,17 +679,272 @@ export class PmocAirQualityService {
         tx,
         row.planId,
         actor,
-        'PMOC_AIR_QUALITY_REPORT_CREATED',
-        {},
+        anterior
+          ? 'PMOC_AIR_QUALITY_REPORT_REFRESHED'
+          : 'PMOC_AIR_QUALITY_REPORT_CREATED',
+        anterior ? { artifactExecutionId: anterior.id } : {},
         {
           assessmentId: row.id,
           artifactExecutionId: execution.id,
           templateKey: template.key,
           templateVersion: template.version.version,
+          reportVersion: facts.version,
           prefilledFields: responses.length,
         },
       );
       return { artifactExecutionId: execution.id, created: true };
+    });
+  }
+
+  /**
+   * `POST /pmoc/air-quality/assessments/:id/report/approve` — o RT aprova.
+   *
+   * Mesmo desenho da aprovação técnica do relatório de PMOC: só o RT do plano,
+   * com registro profissional ativo e compatível com a ART/TRT do plano, e com
+   * assinatura salva em Minha Conta. A assinatura entra no laudo, o laudo fica
+   * `APPROVED` e pode ser emitido (renderizado) em PDF.
+   */
+  async approveReport(
+    assessmentId: string,
+    actor: PmocAirQualityActor,
+  ): Promise<{ artifactExecutionId: string; approvedAt: string }> {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:air-quality-report:${assessmentId}`}))`;
+      const row = await tx.pmocAirQualityAssessment.findFirst({
+        where: { id: assessmentId, organizationId: actor.organizationId },
+        select: {
+          id: true,
+          planId: true,
+          status: true,
+          businessUnitId: true,
+          reportArtifactExecution: {
+            select: {
+              id: true,
+              status: true,
+              approvedAt: true,
+              deletedAt: true,
+              snapshot: {
+                select: {
+                  structureHash: true,
+                  metadata: true,
+                  sections: true,
+                  signatureSlots: true,
+                },
+              },
+              responses: {
+                select: { sectionId: true, fieldId: true, value: true },
+              },
+            },
+          },
+        },
+      });
+      if (!row)
+        throw new EntityNotFoundException(
+          'PmocAirQualityAssessment',
+          assessmentId,
+        );
+      this.assertRecorded(row.status);
+      const laudo =
+        row.reportArtifactExecution?.deletedAt === null
+          ? row.reportArtifactExecution
+          : null;
+      if (!laudo)
+        throw new ConflictException(
+          'Prepare o laudo desta avaliação antes de aprová-lo.',
+          'PMOC_AIR_QUALITY_REPORT_MISSING',
+        );
+      if (REPORT_LOCKED_STATUSES.has(laudo.status) && laudo.approvedAt)
+        return {
+          artifactExecutionId: laudo.id,
+          approvedAt: laudo.approvedAt.toISOString(),
+        };
+      if (!isCurrentReport(laudo.snapshot.metadata))
+        throw new ConflictException(
+          'Este laudo foi preparado no modelo anterior. Atualize-o com a avaliação antes de aprovar.',
+          'PMOC_AIR_QUALITY_REPORT_OUTDATED',
+        );
+
+      const plan = await tx.pmocPlan.findFirstOrThrow({
+        where: { id: row.planId, organizationId: actor.organizationId },
+        select: {
+          technicalResponsibleUserId: true,
+          responsibilityRecord: true,
+        },
+      });
+      if (plan.technicalResponsibleUserId !== actor.actorId)
+        throw new ForbiddenException(
+          'Somente o responsável técnico do plano aprova o laudo de qualidade do ar.',
+          'PMOC_AIR_QUALITY_REPORT_FORBIDDEN',
+        );
+
+      /* O que falta preencher: os obrigatórios do formulário, sem a assinatura
+         — que é este ato. */
+      const respondidos = new Set(
+        laudo.responses
+          .filter((r) =>
+            typeof r.value === 'string'
+              ? r.value.trim() !== ''
+              : r.value !== null && r.value !== undefined,
+          )
+          .map((r) => `${r.sectionId}:${r.fieldId}`),
+      );
+      const faltando = (
+        Array.isArray(laudo.snapshot.sections)
+          ? (laudo.snapshot.sections as unknown as {
+              id: string;
+              fields?: {
+                id: string;
+                label?: string;
+                required?: boolean;
+                hidden?: boolean;
+              }[];
+            }[])
+          : []
+      ).flatMap((section) =>
+        (section.fields ?? [])
+          .filter(
+            (f) =>
+              f.required &&
+              !f.hidden &&
+              !respondidos.has(`${section.id}:${f.id}`),
+          )
+          .map((f) => f.label ?? f.id),
+      );
+      if (faltando.length)
+        throw new ConflictException(
+          `Preencha antes de aprovar: ${faltando.join(', ')}.`,
+          'PMOC_AIR_QUALITY_REPORT_INCOMPLETE',
+        );
+
+      const record = pmocRecord(plan.responsibilityRecord);
+      const credential = await tx.professionalCredential.findFirst({
+        where: {
+          organizationId: actor.organizationId,
+          userId: actor.actorId,
+          type: { in: credentialTypesFor(record.type) },
+          active: true,
+          revokedAt: null,
+        },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          type: true,
+          registrationNumber: true,
+          region: true,
+          user: { select: { displayName: true } },
+        },
+      });
+      if (!credential)
+        throw new ConflictException(
+          'Cadastre um registro profissional ativo e compatível com a ART ou o TRT do plano para aprovar o laudo.',
+          'PMOC_REVIEW_CREDENTIAL_REQUIRED',
+        );
+      const signature = await tx.userSignature.findFirst({
+        where: {
+          organizationId: actor.organizationId,
+          userId: actor.actorId,
+          active: true,
+          revokedAt: null,
+        },
+        select: {
+          id: true,
+          version: true,
+          sha256: true,
+          storageObjectId: true,
+          storageObject: { select: { status: true, sha256: true } },
+        },
+      });
+      if (
+        !signature ||
+        signature.storageObject.status !== 'AVAILABLE' ||
+        signature.storageObject.sha256 !== signature.sha256
+      )
+        throw new ConflictException(
+          'Cadastre uma assinatura ativa em Minha Conta antes de aprovar o laudo.',
+          'PMOC_REVIEW_SIGNATURE_REQUIRED',
+        );
+
+      const approvedAt = new Date();
+      const claimed = await tx.artifactExecution.updateMany({
+        where: {
+          id: laudo.id,
+          organizationId: actor.organizationId,
+          status: { in: ['DRAFT', 'IN_PROGRESS', 'PAUSED', 'UNDER_REVIEW'] },
+        },
+        data: {
+          status: 'APPROVED',
+          approvedAt,
+          renderStatus: 'NOT_RENDERED',
+          renderError: null,
+          renderRequestedAt: null,
+          renderStartedAt: null,
+          renderCompletedAt: null,
+        },
+      });
+      if (!claimed.count)
+        throw new ConflictException(
+          'O laudo foi alterado. Atualize a tela antes de aprovar.',
+        );
+
+      const signatureData = {
+        purpose: 'PMOC_AIR_QUALITY_REPORT_APPROVAL',
+        sourceSnapshotHash: laudo.snapshot.structureHash,
+        userSignatureId: signature.id,
+        version: signature.version,
+        sha256: signature.sha256,
+      };
+      const signed = {
+        userId: actor.actorId,
+        signedAs: 'TECHNICAL_RESPONSIBLE',
+        signerName: credential.user.displayName,
+        credentialType: credential.type,
+        credentialNumber: credential.registrationNumber,
+        credentialRegion: credential.region,
+        professionalRole: 'TECHNICAL_RESPONSIBLE',
+        signatureData,
+        signatureHash: createHash('sha256')
+          .update(JSON.stringify(signatureData))
+          .digest('hex'),
+        signatureAssetId: signature.storageObjectId,
+        signatureAssetHash: signature.sha256,
+        capturedAt: approvedAt,
+        signedAt: approvedAt,
+        revokedAt: null,
+        consentText:
+          'Conferi as medições, os limites e as ações corretivas desta avaliação e aprovo este laudo de qualidade do ar.',
+      };
+      await tx.artifactExecutionSignature.upsert({
+        where: {
+          executionId_slotId: {
+            executionId: laudo.id,
+            slotId: REPORT_SIGNATURE_SLOT_ID,
+          },
+        },
+        update: signed,
+        create: {
+          ...signed,
+          organizationId: actor.organizationId,
+          executionId: laudo.id,
+          slotId: REPORT_SIGNATURE_SLOT_ID,
+          signerRole: 'TECHNICAL_RESPONSIBLE',
+        },
+      });
+      await this.audit(
+        tx,
+        row.planId,
+        actor,
+        'PMOC_AIR_QUALITY_REPORT_APPROVED',
+        {},
+        {
+          assessmentId: row.id,
+          artifactExecutionId: laudo.id,
+          sourceSnapshotHash: laudo.snapshot.structureHash,
+          approvedAt: approvedAt.toISOString(),
+        },
+      );
+      return {
+        artifactExecutionId: laudo.id,
+        approvedAt: approvedAt.toISOString(),
+      };
     });
   }
 

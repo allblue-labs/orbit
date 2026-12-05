@@ -89,8 +89,19 @@ export interface PmocAirQualityAttachmentReadModel {
 export interface PmocAirQualityReportReadModel {
   artifactExecutionId: string;
   code: string;
-  /** Situação do documento (rascunho, em andamento, concluído…). */
+  /**
+   * Situação do laudo: `DRAFT` enquanto o parecer é escrito, `APPROVED` depois
+   * que o RT aprova e assina — daí ele pode ser emitido em PDF.
+   */
   status: string;
+  /** Emissão do PDF: `NOT_RENDERED`, `PENDING`, `RENDERING`, `READY`, `FAILED`. */
+  renderStatus: string;
+  approvedAt: string | null;
+  /**
+   * Preparado no modelo anterior (formulário com médias): não é aprovado
+   * assim — é atualizado com a avaliação, o que gera o laudo no modelo atual.
+   */
+  outdated: boolean;
 }
 
 export interface PmocAirQualityAssessmentReadModel {

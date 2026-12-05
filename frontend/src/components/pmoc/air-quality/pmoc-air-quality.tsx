@@ -16,8 +16,6 @@
  * esconde os campos para os demais — o servidor recusa de qualquer forma.
  */
 import { useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Ban,
@@ -42,7 +40,6 @@ import {
 } from "@/hooks/pmoc/use-pmoc";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { browserUrlFor } from "@/lib/backend-url";
-import { ROUTES } from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 import { pmocService } from "@/services/pmoc.service";
 import type {
@@ -50,7 +47,14 @@ import type {
   PmocAirQualityMeasurementReadModel,
   PmocAirQualityOverviewReadModel,
 } from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
-import { OUTCOME, formatLimit, formatMeasured } from "./air-quality.model";
+import {
+  OUTCOME,
+  REPORT_STAGE,
+  formatLimit,
+  formatMeasured,
+  reportStage,
+} from "./air-quality.model";
+import { AirQualityReportDialog } from "./air-quality-report.dialog";
 import { RecordAssessmentDialog } from "./air-quality-record.dialog";
 import {
   LimitDialog,
@@ -262,9 +266,9 @@ function AssessmentCard({
   const { formatDateTime, formatDate } = useDateFormatters();
   const anulada = assessment.status === "VOIDED";
   const ativa = !anulada;
-  const router = useRouter();
   const emitir = useIssuePmocAirQualityReport(planId);
   const laudo = assessment.report;
+  const [laudoAberto, setLaudoAberto] = useState(false);
 
   return (
     <li
@@ -309,22 +313,28 @@ function AssessmentCard({
             />
           ) : null}
           {laudo ? (
-            <Button asChild size="sm" variant="outline">
-              <Link href={`${ROUTES.executions}/${laudo.artifactExecutionId}`}>
-                <FileText className="mr-1 h-4 w-4" />
-                Abrir laudo
-              </Link>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setLaudoAberto(true)}
+            >
+              <FileText className="mr-1 h-4 w-4" />
+              Laudo
+              <PmocChip
+                className="ml-2"
+                presentation={REPORT_STAGE[reportStage(laudo)]}
+              />
             </Button>
           ) : ativa && canIssueReport ? (
             <Button
               size="sm"
-              title="Abre o laudo de qualidade do ar já preenchido com esta avaliação. O responsável técnico completa o parecer, assina e emite o PDF."
+              title="Prepara o laudo de qualidade do ar com esta avaliação. O responsável técnico escreve o parecer, aprova com a assinatura dele e emite o PDF."
               disabled={emitir.isPending}
               onClick={() =>
-                emitir.mutate(assessment.id, {
-                  onSuccess: ({ artifactExecutionId }) =>
-                    router.push(`${ROUTES.executions}/${artifactExecutionId}`),
-                })
+                emitir.mutate(
+                  { assessmentId: assessment.id },
+                  { onSuccess: () => setLaudoAberto(true) },
+                )
               }
             >
               {emitir.isPending ? (
@@ -397,6 +407,15 @@ function AssessmentCard({
         assessment={assessment}
         canUpload={ativa && canManage}
       />
+      {laudoAberto && laudo ? (
+        <AirQualityReportDialog
+          planId={planId}
+          assessment={assessment}
+          isTechnicalResponsible={canDefineLimits}
+          canIssueReport={canIssueReport}
+          onClose={() => setLaudoAberto(false)}
+        />
+      ) : null}
     </li>
   );
 }

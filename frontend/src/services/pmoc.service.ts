@@ -512,12 +512,25 @@ export const pmocService = {
       { reason },
     ),
 
-  /** Cria (ou reabre) o laudo da avaliação no estúdio de documentos. */
+  /**
+   * Prepara (ou reabre) o laudo da avaliação. `refresh` refaz um laudo ainda
+   * não aprovado com a avaliação como está agora; o anterior é arquivado.
+   */
   issueAirQualityReport: (
     assessmentId: string,
+    options: { refresh?: boolean } = {},
   ): Promise<{ artifactExecutionId: string; created: boolean }> =>
     apiClient.post<{ artifactExecutionId: string; created: boolean }>(
-      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report`,
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report${options.refresh ? "?refresh=true" : ""}`,
+      {},
+    ),
+
+  /** O RT do plano aprova e assina o laudo com a assinatura salva dele. */
+  approveAirQualityReport: (
+    assessmentId: string,
+  ): Promise<{ artifactExecutionId: string; approvedAt: string }> =>
+    apiClient.post<{ artifactExecutionId: string; approvedAt: string }>(
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report/approve`,
       {},
     ),
 

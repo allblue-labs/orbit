@@ -1,8 +1,11 @@
 import {
+  AIR_QUALITY_REPORT_VERSION,
+  isCurrentReport,
   localDate,
   reportCode,
   reportFacts,
   reportResponses,
+  reportSections,
   reportTitle,
   type AirQualityReportSource,
   type ReportTemplateSection,
@@ -194,9 +197,156 @@ describe('laudo de qualidade do ar a partir da avaliação', () => {
       expect.objectContaining({
         environment: 'Recepção',
         samplingPoint: 'Centro do ambiente',
-        limit: { min: null, max: 1000, reference: 'Critério do RT' },
+        outdoor: false,
+        limit: {
+          min: null,
+          max: 1000,
+          reference: 'Critério do RT',
+          definedBy: null,
+        },
+        outcome: 'WITHIN',
+        correctiveActions: [],
+      }),
+    ]);
+    expect(f.version).toBe(AIR_QUALITY_REPORT_VERSION);
+  });
+
+  it('ambientes com área, ocupação e pontos; resumo; ações e anexos', () => {
+    const acao = {
+      id: 'c',
+      measurementId: 'm',
+      description: 'Ajustar a renovação de ar',
+      responsible: { id: 'u', name: 'Ana' },
+      dueOn: '2026-12-20',
+      status: 'OPEN' as const,
+      overdue: false,
+      resolution: null,
+      resolvedAt: null,
+      resolvedBy: null,
+      verificationAssessmentId: null,
+      createdBy: null,
+      createdAt: '2026-12-05T10:00:00.000Z',
+    };
+    const s = fonte([
+      medicao({ samplingPoint: 'Centro', outcome: 'OUTSIDE', value: 1300 }),
+      medicao({
+        samplingPoint: 'Centro',
+        outcome: 'OUTSIDE',
+        value: 1250,
+        correctiveActions: [acao],
+      }),
+      medicao({
+        environmentId: 'env-2',
+        environmentName: 'Sala 2',
+        samplingPoint: 'Ar externo',
         outcome: 'WITHIN',
       }),
     ]);
+    s.assessment.measurements[0]!.requiresAction = true;
+    s.assessment.attachments = [
+      {
+        id: 'x',
+        kind: 'REPORT',
+        caption: 'Laudo do laboratório',
+        fileName: 'lau-22.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 10,
+        uploadedBy: null,
+        createdAt: '2026-12-05T10:00:00.000Z',
+      },
+    ];
+    const f = reportFacts(s);
+    expect(f.environments).toEqual([
+      {
+        name: 'Recepção',
+        areaM2: 40,
+        fixedOccupants: 2,
+        floatingOccupants: 8,
+        samplingPoints: ['Centro'],
+      },
+      {
+        name: 'Sala 2',
+        areaM2: 20.5,
+        fixedOccupants: 1,
+        floatingOccupants: null,
+        samplingPoints: ['Ar externo'],
+      },
+    ]);
+    expect(f.measurements[2]!.outdoor).toBe(true);
+    expect(f.measurements[1]!.correctiveActions).toEqual([
+      expect.objectContaining({
+        description: 'Ajustar a renovação de ar',
+        responsible: 'Ana',
+        dueOn: '2026-12-20',
+        status: 'OPEN',
+      }),
+    ]);
+    expect(f.summary).toEqual({
+      measurements: 3,
+      within: 1,
+      outside: 2,
+      noReference: 0,
+      openActions: 1,
+      outsideWithoutAction: 1,
+    });
+    expect(f.attachments).toEqual([
+      {
+        kind: 'REPORT',
+        fileName: 'lau-22.pdf',
+        caption: 'Laudo do laboratório',
+      },
+    ]);
+  });
+
+  it('o formulário do laudo: sem as seções de ambiente e parâmetros, identificação sem endereço obrigatório', () => {
+    const secoes = reportSections([
+      {
+        id: 'identificacao',
+        required: true,
+        fields: [
+          { id: 'cliente', type: 'TEXT', required: true },
+          { id: 'endereco', type: 'TEXT', required: true },
+          { id: 'data', type: 'DATE', required: true },
+        ],
+      },
+      {
+        id: 'ambiente',
+        fields: [{ id: 'local', type: 'TEXT', required: true }],
+      },
+      {
+        id: 'parametros',
+        fields: [{ id: 'temperatura', type: 'DECIMAL', required: true }],
+      },
+      {
+        id: 'parecer',
+        fields: [{ id: 'parecer', type: 'LONG_TEXT', required: true }],
+      },
+    ]);
+    expect(secoes.map((x) => x.id)).toEqual(['identificacao', 'parecer']);
+    expect(
+      secoes[0]!.fields.map((x) => [
+        x.id,
+        (x as { required?: boolean }).required,
+      ]),
+    ).toEqual([
+      ['cliente', true],
+      ['endereco', false],
+      ['data', true],
+    ]);
+    expect((secoes[1]!.fields[0] as { required?: boolean }).required).toBe(
+      true,
+    );
+  });
+
+  it('reconhece o laudo preparado no modelo anterior', () => {
+    expect(isCurrentReport({ pmocAirQuality: { measurements: [] } })).toBe(
+      false,
+    );
+    expect(isCurrentReport({})).toBe(false);
+    expect(
+      isCurrentReport({
+        pmocAirQuality: { version: AIR_QUALITY_REPORT_VERSION },
+      }),
+    ).toBe(true);
   });
 });

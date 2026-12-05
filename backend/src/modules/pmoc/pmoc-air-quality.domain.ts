@@ -7,6 +7,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import { ValidationException } from '../../exceptions';
+import { isCurrentReport } from './pmoc-air-quality-report';
 import type {
   PmocAirQualityAssessmentReadModel,
   PmocAirQualityCorrectiveActionReadModel,
@@ -137,7 +138,15 @@ export const assessmentInclude = {
   createdBy: person,
   voidedBy: person,
   reportArtifactExecution: {
-    select: { id: true, code: true, status: true, deletedAt: true },
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      renderStatus: true,
+      approvedAt: true,
+      deletedAt: true,
+      snapshot: { select: { metadata: true } },
+    },
   },
   measurements: {
     orderBy: [{ environmentName: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -217,6 +226,11 @@ export function toAssessmentReadModel(
             artifactExecutionId: row.reportArtifactExecution.id,
             code: row.reportArtifactExecution.code,
             status: row.reportArtifactExecution.status,
+            renderStatus: row.reportArtifactExecution.renderStatus,
+            approvedAt: iso(row.reportArtifactExecution.approvedAt),
+            outdated: !isCurrentReport(
+              row.reportArtifactExecution.snapshot.metadata,
+            ),
           }
         : null,
     measurements: row.measurements.map((m) => measurementOf(m, today)),

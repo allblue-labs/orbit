@@ -379,66 +379,15 @@ function sections(artifactType: SampleArtifactType): RenderInput['sections'] {
         },
       ];
 
+    /* O laudo nasce da avaliação do PMOC: ambientes, medições, limites e
+       ações vêm de `pmocAirQuality` (ver `sampleAirQuality`); o formulário
+       carrega só o parecer, que é do RT. */
     case 'QUALIDADE_AR':
       return [
         {
-          id: 'ambiente',
-          title: 'Ambiente',
-          order: 1,
-          type: 'FORM',
-          fields: [
-            field(
-              'local',
-              'Local',
-              'TEXT',
-              1,
-              'Pavimento 3 — escritório central',
-            ),
-            field('area', 'Área', 'DECIMAL', 2, 412.5, { unit: 'm²' }),
-            field('ocupacao', 'Ocupação média', 'NUMBER', 3, 48, {
-              unit: 'pessoas',
-            }),
-            field(
-              'equipamento_medicao',
-              'Equipamento de medição',
-              'TEXT',
-              4,
-              'Instrutherm THDL-400 (cal. 02/2026)',
-            ),
-          ],
-        },
-        {
-          id: 'parametros',
-          title: 'Parâmetros',
-          order: 2,
-          type: 'FORM',
-          fields: [
-            field('temperatura', 'Temperatura', 'DECIMAL', 1, 24.2, {
-              unit: '°C',
-            }),
-            field('umidade', 'Umidade relativa', 'DECIMAL', 2, 71, {
-              unit: '%',
-            }),
-            field('co2', 'Dióxido de carbono', 'DECIMAL', 3, 1340, {
-              unit: 'ppm',
-            }),
-            field('velocidade_ar', 'Velocidade do ar', 'DECIMAL', 4, 0.12, {
-              unit: 'm/s',
-            }),
-            field('particulas', 'Material particulado', 'DECIMAL', 5, 62, {
-              unit: 'µg/m³',
-            }),
-            /* Sem valor de propósito: o documento tem de dizer "não medido" em
-               vez de deixar a linha em branco. */
-            field('fungos', 'Contagem de fungos', 'DECIMAL', 6, undefined, {
-              unit: 'UFC/m³',
-            }),
-          ],
-        },
-        {
           id: 'parecer',
           title: 'Parecer',
-          order: 3,
+          order: 1,
           type: 'FORM',
           fields: [
             field(
@@ -446,14 +395,14 @@ function sections(artifactType: SampleArtifactType): RenderInput['sections'] {
               'Parecer técnico',
               'LONG_TEXT',
               1,
-              'O ambiente apresenta renovação de ar insuficiente para a ocupação observada. A concentração de CO₂ acima do referencial é compatível com a taxa de renovação medida no insuflamento.',
+              'Temperatura, umidade e velocidade do ar ficaram dentro dos limites adotados. A concentração de CO2 na recepção ficou acima do limite no horário de maior ocupação, compatível com a renovação de ar medida no insuflamento; a ação corretiva está registrada e em andamento.',
             ),
             field(
               'recomendacoes',
               'Recomendações',
               'LONG_TEXT',
               2,
-              'Revisar o ajuste do damper de ar externo e repetir a medição 15 dias após a correção.',
+              'Revisar o ajuste do damper de ar externo e repetir a medição de CO2 na recepção 15 dias após a correção.',
             ),
           ],
         },
@@ -489,6 +438,178 @@ export interface SampleOptions {
   readonly generatedAt?: Date;
 }
 
+/** O laudo de qualidade do ar é assinado pelo RT do plano, na aprovação. */
+function airQualitySignatures(generatedAt: Date): RenderInput['signatures'] {
+  return [
+    {
+      slotId: 'technical_responsible',
+      label: 'Responsável técnico',
+      signerRole: 'TECHNICAL_RESPONSIBLE',
+      required: true,
+      order: 1,
+      signerName: 'Helena Braga',
+      professionalCredential: 'Eng.ª Mecânica · CREA-PE 1234543434',
+      signedAt: generatedAt.toISOString(),
+    },
+  ];
+}
+
+/**
+ * Os fatos de uma avaliação de qualidade do ar do PMOC, como o laudo os
+ * congela (`pmocAirQuality`, versão 2): dois ambientes, uma amostra externa,
+ * limites declarados pelo RT, uma medição fora do limite com ação corretiva e
+ * o laudo do laboratório anexado.
+ */
+function sampleAirQuality(generatedAt: Date) {
+  const coleta = new Date(generatedAt.getTime() - 3 * 86_400_000);
+  const prazo = new Date(generatedAt.getTime() + 15 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const rt = 'Helena Braga';
+  const ref = 'ABNT NBR 16401-3:2008, tabela 1 (critério adotado pelo RT)';
+  const medicao = (
+    environment: string,
+    samplingPoint: string | null,
+    parameter: string,
+    value: number,
+    unit: string,
+    method: string,
+    limit: { min: number | null; max: number | null } | null,
+    outcome: string,
+    correctiveActions: unknown[] = [],
+  ) => ({
+    environment,
+    samplingPoint,
+    outdoor: /^ar externo/i.test(samplingPoint ?? ''),
+    parameter,
+    value,
+    unit,
+    method,
+    limit: limit ? { ...limit, reference: ref, definedBy: rt } : null,
+    outcome,
+    correctiveActions,
+  });
+  return {
+    version: 2,
+    assessmentId: 'amostra',
+    plan: { code: 'PMOC-0007', name: 'Edifício Aurora — Torre A' },
+    collectedAt: coleta.toISOString(),
+    timezone: 'America/Recife',
+    collectorName: 'Laboratório Ar Limpo — técnica Ana Lima',
+    laboratory: { name: 'Laboratório Ar Limpo', accreditation: 'CRL 0421' },
+    reportNumber: 'LAU-2026-118',
+    referenceStandard: 'ABNT NBR 17037:2023 — coleta e análise',
+    notes: 'Coleta entre 9h e 11h, com ocupação normal do pavimento.',
+    environments: [
+      {
+        name: 'Recepção',
+        areaM2: 86,
+        fixedOccupants: 4,
+        floatingOccupants: 30,
+        samplingPoints: ['Balcão', 'Ar externo'],
+      },
+      {
+        name: 'Escritório central',
+        areaM2: 326.5,
+        fixedOccupants: 44,
+        floatingOccupants: 6,
+        samplingPoints: ['Centro do ambiente'],
+      },
+    ],
+    measurements: [
+      medicao(
+        'Recepção',
+        'Balcão',
+        'Dióxido de carbono (CO₂)',
+        1340,
+        'ppm',
+        'Sensor NDIR, leitura contínua de 10 min',
+        { min: null, max: 1000 },
+        'OUTSIDE',
+        [
+          {
+            description:
+              'Reabrir o damper de ar externo e rebalancear a vazão do fan-coil da recepção',
+            responsible: 'Eduardo Silva',
+            dueOn: prazo,
+            status: 'OPEN',
+            overdue: false,
+            resolution: null,
+            resolvedAt: null,
+          },
+        ],
+      ),
+      medicao(
+        'Recepção',
+        'Balcão',
+        'Temperatura de bulbo seco',
+        24.2,
+        '°C',
+        'Termo-higrômetro digital',
+        { min: 23, max: 26 },
+        'WITHIN',
+      ),
+      medicao(
+        'Recepção',
+        'Balcão',
+        'Umidade relativa',
+        58,
+        '%',
+        'Termo-higrômetro digital',
+        { min: 35, max: 65 },
+        'WITHIN',
+      ),
+      medicao(
+        'Recepção',
+        'Ar externo',
+        'Fungos',
+        420,
+        'UFC/m³',
+        'Impactador de um estágio, ágar Sabouraud',
+        null,
+        'NO_REFERENCE',
+      ),
+      medicao(
+        'Recepção',
+        'Balcão',
+        'Fungos',
+        180,
+        'UFC/m³',
+        'Impactador de um estágio, ágar Sabouraud',
+        null,
+        'NO_REFERENCE',
+      ),
+      medicao(
+        'Escritório central',
+        'Centro do ambiente',
+        'Dióxido de carbono (CO₂)',
+        820,
+        'ppm',
+        'Sensor NDIR, leitura contínua de 10 min',
+        { min: null, max: 1000 },
+        'WITHIN',
+      ),
+      medicao(
+        'Escritório central',
+        'Centro do ambiente',
+        'Velocidade do ar',
+        0.12,
+        'm/s',
+        'Anemômetro de fio quente',
+        { min: null, max: 0.25 },
+        'WITHIN',
+      ),
+    ],
+    attachments: [
+      {
+        kind: 'REPORT',
+        fileName: 'LAU-2026-118.pdf',
+        caption: 'Laudo do laboratório',
+      },
+    ],
+  };
+}
+
 /**
  * A entrada de renderização de uma amostra.
  *
@@ -520,48 +641,58 @@ export function sampleRenderInput(
       structureHash: 'amostra',
     },
     sections: sections(artifactType),
-    signatures: [
-      {
-        slotId: 'cliente',
-        label: 'Cliente',
-        signerRole: 'CUSTOMER',
-        required: true,
-        order: 1,
-        signerName: 'Marcos Antunes',
-        signedAt: generatedAt.toISOString(),
-      },
-      {
-        slotId: 'responsavel',
-        label: 'Responsável técnico',
-        signerRole: 'TECHNICAL_MANAGER',
-        required: true,
-        order: 2,
-        signerName: 'Helena Braga',
-        professionalCredential: 'Eng.ª Mecânica · CREA-PE 1234543434',
-        signedAt: generatedAt.toISOString(),
-      },
-    ],
+    signatures:
+      artifactType === 'QUALIDADE_AR'
+        ? airQualitySignatures(generatedAt)
+        : [
+            {
+              slotId: 'cliente',
+              label: 'Cliente',
+              signerRole: 'CUSTOMER',
+              required: true,
+              order: 1,
+              signerName: 'Marcos Antunes',
+              signedAt: generatedAt.toISOString(),
+            },
+            {
+              slotId: 'responsavel',
+              label: 'Responsável técnico',
+              signerRole: 'TECHNICAL_MANAGER',
+              required: true,
+              order: 2,
+              signerName: 'Helena Braga',
+              professionalCredential: 'Eng.ª Mecânica · CREA-PE 1234543434',
+              signedAt: generatedAt.toISOString(),
+            },
+          ],
     branding: {},
     layout: {},
     metadata: {
+      ...(artifactType === 'QUALIDADE_AR'
+        ? { pmocAirQuality: sampleAirQuality(generatedAt) }
+        : {}),
       executionNotes:
         'Ambiente entregue limpo e equipamento em operação normal na saída.',
       documentContext: {
         emitter: options.emitter,
         customer: CUSTOMER,
-        operation: {
-          code: 'AMOSTRA-OP',
-          kind: 'CORRECTIVE',
-          priority: 'HIGH',
-          duration: '3 h 15 min',
-          openedAt: '24/09/2026, 19:20',
-          startedAt: '25/09/2026, 09:10',
-          completedAt: '25/09/2026, 12:25',
-          fieldTechnician: 'Eduardo Silva',
-          startedBy: 'Eduardo Silva',
-          completedBy: 'Eduardo Silva',
-          auxiliaryTechnicians: ['Rafael Nunes'],
-        },
+        /* O laudo de qualidade do ar nasce da avaliação, não de atendimento. */
+        operation:
+          artifactType === 'QUALIDADE_AR'
+            ? undefined
+            : {
+                code: 'AMOSTRA-OP',
+                kind: 'CORRECTIVE',
+                priority: 'HIGH',
+                duration: '3 h 15 min',
+                openedAt: '24/09/2026, 19:20',
+                startedAt: '25/09/2026, 09:10',
+                completedAt: '25/09/2026, 12:25',
+                fieldTechnician: 'Eduardo Silva',
+                startedBy: 'Eduardo Silva',
+                completedBy: 'Eduardo Silva',
+                auxiliaryTechnicians: ['Rafael Nunes'],
+              },
         equipment: EQUIPMENT,
       },
     },

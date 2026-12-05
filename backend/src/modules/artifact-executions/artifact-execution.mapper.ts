@@ -11,6 +11,10 @@ import type {
   ArtifactRenderStatus,
 } from './artifact-execution.read-models';
 import { ArtifactExecutionProgressCalculator } from './artifact-execution.progress';
+import {
+  executionManager,
+  nextExecutionStatuses,
+} from './artifact-execution.state-machine';
 
 type DateValue = Date | string;
 interface SnapshotSource {
@@ -115,6 +119,7 @@ interface ExecutionSource {
   context: unknown;
   createdAt: DateValue;
   updatedAt: DateValue;
+  pmocEquipmentExecution?: { id: string } | null;
   snapshot?: SnapshotSource;
   team?: readonly { userId: string; role: string; assignedAt: DateValue }[];
   responses?: readonly ResponseSource[];
@@ -178,8 +183,11 @@ export class ArtifactExecutionReadModelMapper {
     const signatures = (source.signatures ?? []).map((item) =>
       this.signature(item),
     );
+    const managedBy = executionManager(source);
     return {
       ...this.listItem(source),
+      managedBy,
+      transitions: managedBy ? [] : nextExecutionStatuses(source.status),
       createdById: source.createdById,
       pausedAt: this.nullableDate(source.pausedAt),
       submittedAt: this.nullableDate(source.submittedAt),

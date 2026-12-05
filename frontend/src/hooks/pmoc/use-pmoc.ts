@@ -547,11 +547,27 @@ export function useVoidPmocAirQuality(planId: string) {
   );
 }
 
-/** Emite (ou reabre) o laudo; quem chama leva a pessoa até o documento. */
+/** Prepara, reabre ou atualiza (`refresh`) o laudo da avaliação. */
 export function useIssuePmocAirQualityReport(planId: string) {
   return useApiMutation(
-    (assessmentId: string) => pmocService.issueAirQualityReport(assessmentId),
+    ({ assessmentId, refresh }: { assessmentId: string; refresh?: boolean }) =>
+      pmocService.issueAirQualityReport(assessmentId, { refresh }),
     { invalidate: airQualityKeys(planId) },
+  );
+}
+
+/** O RT aprova e assina; o PDF é pedido em seguida por quem chama. */
+export function useApprovePmocAirQualityReport(planId: string) {
+  return useApiMutation(
+    (assessmentId: string) => pmocService.approveAirQualityReport(assessmentId),
+    {
+      /* O módulo inteiro: a lista e o detalhe do laudo (status, assinatura). */
+      invalidate: [
+        ...airQualityKeys(planId),
+        queryKeys.module("artifact-executions"),
+      ],
+      notify: "Laudo aprovado e assinado.",
+    },
   );
 }
 
