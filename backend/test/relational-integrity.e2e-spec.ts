@@ -8,6 +8,7 @@ import {
   violationSql,
 } from '../src/database/relational-integrity/contract';
 import { adminPrisma, disconnectAdminPrisma } from './support/admin-prisma';
+import { OPERATIONAL_PURGE_TABLES } from '../src/modules/billing/retention/purge-tables';
 
 jest.setTimeout(120000);
 interface Scope {
@@ -518,5 +519,39 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
     } finally {
       client.release();
     }
+  });
+
+  it('a exclusão por retenção cobre toda tabela da organização que prende uma tabela apagada', async () => {
+    /* A lista do serviço e a da função SQL são a mesma. */
+    const [definicao] = await admin.$queryRaw<{ def: string }[]>`
+      SELECT pg_get_functiondef('app_purge_expired_tenant_table(uuid,text)'::regprocedure) AS def
+    `;
+    const sql = /ARRAY\[([^\]]*)\]::text\[\]/.exec(definicao!.def)![1]!;
+    const permitidas = [...sql.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+    expect([...permitidas].sort()).toEqual(
+      [...OPERATIONAL_PURGE_TABLES].sort(),
+    );
+
+    /* Uma tabela com `organization_id` cuja FK bloqueia (RESTRICT/NO ACTION)
+       o DELETE de uma tabela da lista precisa estar na lista: senão a
+       exclusão da organização inteira falha na FK. */
+    const bloqueios = await admin.$queryRaw<
+      { child: string; parent: string }[]
+    >`
+      SELECT DISTINCT c.conrelid::regclass::text AS child,
+                      c.confrelid::regclass::text AS parent
+        FROM pg_constraint c
+       WHERE c.contype = 'f' AND c.confdeltype IN ('r', 'a')
+         AND c.conrelid <> c.confrelid
+         AND EXISTS (SELECT 1 FROM information_schema.columns col
+                      WHERE col.table_schema = 'public'
+                        AND col.table_name = c.conrelid::regclass::text
+                        AND col.column_name = 'organization_id')
+    `;
+    const lista = new Set<string>(OPERATIONAL_PURGE_TABLES);
+    const faltando = bloqueios
+      .filter(({ child, parent }) => lista.has(parent) && !lista.has(child))
+      .map(({ child, parent }) => `${child} -> ${parent}`);
+    expect(faltando).toEqual([]);
   });
 });
