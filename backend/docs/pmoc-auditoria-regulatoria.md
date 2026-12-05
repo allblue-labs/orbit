@@ -80,7 +80,7 @@ do RT e gatilhos de imutabilidade para valores medidos e avaliações anuladas.
 | C4 | `outcome` gerado no banco: `WITHIN` / `OUTSIDE` / `NO_REFERENCE`; a tela diz "dentro/fora da referência", nunca "conforme" |
 | C5 | storage privado (namespace `attachment`), tipo detectado pelos bytes, URL assinada; RLS por organização e unidade |
 | C6 | ação com descrição, responsável (membro), prazo e `overdue`; encerramento exige resolução e aceita só comprovação posterior do mesmo plano |
-| C7 | sem DELETE para `orbit_app`; anulação com motivo, final; `AuditLog` `PMOC_AIR_QUALITY_*` no plano; nenhuma alteração em planos ou PDFs existentes |
+| C7 | sem DELETE para `orbit_app` (retirado em `provision-database-roles.ts`, que concede DELETE em todas as tabelas a cada deploy e só o retira das listadas); anulação com motivo, final; `AuditLog` `PMOC_AIR_QUALITY_*` no plano; nenhuma alteração em planos ou PDFs existentes |
 
 Web: aba "Qualidade do ar" no plano (registro, limites do RT, ações,
 anulação, anexos). Flutter (app do proprietário): leitura das coletas e
@@ -97,7 +97,7 @@ todo ciclo, como antes.
 | Critério | Onde está |
 | --- | --- |
 | Definição rastreável | tabela `pmoc_activity_frequencies` (RLS forçado por organização e unidade; FK composta com o plano e com a cobertura do mesmo plano); `technical_basis` obrigatório; `defined_by_id`; só o RT atual do plano (`PMOC_ACTIVITY_FREQUENCY_FORBIDDEN`); atividade e equipamento validados contra o roteiro e a cobertura atuais |
-| Histórico | redefinir revoga a vigente e grava outra; revogar volta ao padrão; gatilho impede alterar uma regra além da revogação; sem DELETE para `orbit_app`; `AuditLog` `PMOC_ACTIVITY_FREQUENCY_DEFINED/REVOKED` no plano |
+| Histórico | redefinir revoga a vigente e grava outra; revogar volta ao padrão; gatilho impede alterar uma regra além da revogação; sem DELETE para `orbit_app` (via lista do `provision-database-roles.ts`); `AuditLog` `PMOC_ACTIVITY_FREQUENCY_DEFINED/REVOKED` no plano |
 | Decisão por atendimento | ao iniciar a execução do equipamento, a atividade é exigida se nunca foi realizada (`PERFORMED`, ou resposta legada `true`) em execução concluída do mesmo equipamento no plano, ou se a distância em ciclos ≥ N; a decisão fica congelada em `pmoc_equipment_executions.procedure_schedule` e o snapshot do roteiro contém só as exigidas |
 | Legado | sem regras, `procedure_schedule` fica nulo e o snapshot é o roteiro completo; execuções e PDFs já emitidos não mudam; mudar regras não altera atendimentos em andamento |
 | Relatório | PDF da execução ganha a seção "Atividades não exigidas nesta execução" (periodicidade, fundamento, último ciclo, ciclo de retorno) |

@@ -303,6 +303,17 @@ async function provision(): Promise<void> {
       'email_provider_messages',
       'email_feedback_events',
       'email_suppressions',
+      /**
+       * Histórico do PMOC: coletas e laudos de qualidade do ar (anulados com
+       * motivo, nunca apagados) e periodicidades definidas pelo RT (revogadas,
+       * nunca apagadas). Os gatilhos impedem reescrever; sem `DELETE`, também
+       * não há como sumir com a linha.
+       */
+      'pmoc_air_quality_assessments',
+      'pmoc_air_quality_measurements',
+      'pmoc_air_quality_attachments',
+      'pmoc_air_quality_corrective_actions',
+      'pmoc_activity_frequencies',
     ]) {
       await admin.query(
         `DO $$
