@@ -20,6 +20,7 @@ import '../../../core/design/orbit_primitives.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
 import '../application/pmoc_providers.dart';
+import 'pmoc_dossier.dart';
 import 'pmoc_entry.dart';
 import 'pmoc_labels.dart';
 
@@ -137,6 +138,8 @@ class _Plan extends StatelessWidget {
                     style: OrbitType.caption.copyWith(color: palette.inkSubtle),
                   ),
                 ),
+              const SizedBox(height: OrbitSpacing.sm),
+              PmocDossierButton(planId: plan.id),
             ],
           ),
         ),

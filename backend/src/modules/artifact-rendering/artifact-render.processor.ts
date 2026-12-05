@@ -102,6 +102,8 @@ export class ArtifactRenderProcessor implements JobProcessor, OnModuleInit {
     }
     if (source.pmocEquipmentExecution && source.status === 'UNDER_REVIEW')
       throw new PermanentJobError('Aguardando aprovação técnica do PMOC.');
+    if (source.status === 'RETURNED')
+      throw new PermanentJobError('Relatório devolvido para correção.');
 
     /**
      * Crash/retry depois da emissão, mas antes de marcar READY: o manifest já

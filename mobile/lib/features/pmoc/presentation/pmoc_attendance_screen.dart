@@ -469,11 +469,20 @@ class _Procedure extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.orbit;
     final grupos = preparation.procedureGroups;
+    final adiadas = preparation.deferredActivities;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (grupos.isEmpty)
+        if (grupos.isEmpty && adiadas.isNotEmpty)
+          const OrbitEmptyState(
+            icon: Icons.event_repeat_outlined,
+            title: 'Nenhuma atividade vence neste ciclo',
+            description:
+                'Pela periodicidade definida pelo responsável técnico, as '
+                'atividades do roteiro voltam em ciclos seguintes.',
+          )
+        else if (grupos.isEmpty)
           const OrbitEmptyState(
             icon: Icons.checklist_outlined,
             title: 'Sem roteiro previsto',
@@ -507,6 +516,24 @@ class _Procedure extends StatelessWidget {
                       ),
                     ),
                 ],
+              ],
+            ),
+          ),
+
+        if (adiadas.isNotEmpty)
+          SectionBlock(
+            title: 'Não exigidas neste ciclo',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final a in adiadas)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+                    child: Text(
+                      '${a.group} — ${a.label}: a cada ${a.everyCycles} '
+                      'ciclos; volta no ciclo ${a.dueAtCycle}.',
+                    ),
+                  ),
               ],
             ),
           ),

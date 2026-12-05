@@ -47,6 +47,11 @@ const ISSUABLE_EXECUTION_STATUSES: readonly string[] = [
 @Injectable()
 export class ArtifactManifestPolicy {
   assertExecutionCanIssue(execution: ExecutionPolicySource): void {
+    if (execution.status === 'RETURNED')
+      throw new ConflictException(
+        'Este relatório foi devolvido para correção e não pode ser emitido.',
+        'PMOC_REPORT_RETURNED',
+      );
     if (execution.pmocEquipmentExecution && execution.status === 'UNDER_REVIEW')
       throw new ConflictException(
         'Aguarde a aprovação do Responsável Técnico para emitir o relatório de PMOC.',

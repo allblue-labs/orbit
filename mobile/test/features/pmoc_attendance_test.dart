@@ -24,6 +24,7 @@ import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/features/pmoc/application/pmoc_attendance_controller.dart';
 import 'package:orbit_operator/features/pmoc/data/pmoc_repository.dart';
+import 'package:orbit_operator/features/pmoc/presentation/pmoc_report_returns.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
@@ -85,6 +86,7 @@ class Backend {
   Map<String, Object?> preparation;
 
   final approvalBodies = <Object?>[];
+  final reportBodies = <String, Object?>{};
   final preparations = <String>[];
   final starts = <String>[];
   final workBodies = <Map<String, dynamic>>[];
@@ -115,6 +117,32 @@ class Backend {
         [37, 80, 68, 70], 200,
         headers: {'content-type': ['application/pdf']},
       );
+    }
+    if (path.endsWith('/report-returns/mine')) {
+      return jsonResponse({
+        'success': true,
+        'data': [
+          {
+            'executionId': execucaoId,
+            'planId': plano,
+            'cycleId': ciclo,
+            'planCode': 'PMOC-CLIENTE-01',
+            'planName': 'PMOC Matriz',
+            'asset': {'id': equipamento, 'name': 'Split 12.000'},
+            'revision': 1,
+            'reason': 'Dreno marcado como realizado sem foto',
+            'returnedAt': '2026-12-01T13:00:00.000Z',
+            'returnedBy': {'id': 'rt-1', 'displayName': 'Marcos'},
+          },
+        ],
+      });
+    }
+    for (final suffix in ['/artifact/return', '/correction', '/artifact/resubmit']) {
+      if (path.endsWith('/pmoc/equipment-executions/$execucaoId$suffix')) {
+        final body = options.data;
+        reportBodies[suffix] = body is String ? jsonDecode(body) : body;
+        return jsonResponse({'success': true, 'data': <String, Object?>{}});
+      }
     }
     if (path.endsWith('/artifact/approve')) {
       final body = options.data;
@@ -279,6 +307,120 @@ void main() {
     expect(backend.approvalBodies, [{'confirmed': true}]);
   });
 
+  test('o RT devolve; o técnico lista, corrige e reenvia pelo app', () async {
+    final backend = Backend();
+    final repository = buildRepository(backend);
+
+    await repository.returnTechnicalReview(execucaoId, ' Falta a foto do dreno ');
+    expect(backend.reportBodies['/artifact/return'], {
+      'reason': 'Falta a foto do dreno',
+    });
+
+    final abertas = await repository.openReportReturns();
+    expect(abertas.single.executionId, execucaoId);
+    expect(abertas.single.assetId, equipamento);
+    expect(abertas.single.returnedByName, 'Marcos');
+
+    await repository.correctReturnedReport(
+      execucaoId,
+      results: {
+        '0:0': const PmocProcedureResult(
+          PmocProcedureStatus.notPerformed,
+          reason: 'Peça em falta',
+        ),
+      },
+      clearNotes: true,
+    );
+    expect(backend.reportBodies['/correction'], {
+      'procedureResults': {
+        '0:0': {'status': 'NOT_PERFORMED', 'reason': 'Peça em falta'},
+      },
+      'notes': null,
+    });
+
+    await repository.resubmitReport(execucaoId, 'Corrigido o dreno');
+    expect(backend.reportBodies['/artifact/resubmit'], {
+      'response': 'Corrigido o dreno',
+    });
+  });
+
+  test('a execução traz a devolução aberta pelo RT', () {
+    final execucao = PmocEquipmentExecutionContract.fromJson({
+      ...execucaoJson(status: 'COMPLETED'),
+      'reportReturn': {
+        'revision': 2,
+        'reason': 'Observação incompleta',
+        'returnedAt': '2026-12-01T13:00:00.000Z',
+        'returnedBy': {'id': 'rt-1', 'displayName': 'Marcos'},
+      },
+    });
+    expect(execucao.reportReturn?.revision, 2);
+    expect(execucao.reportReturn?.reason, 'Observação incompleta');
+    expect(execucao.reportReturn?.returnedByName, 'Marcos');
+    expect(
+      PmocEquipmentExecutionContract.fromJson(execucaoJson()).reportReturn,
+      isNull,
+    );
+  });
+
+  group('correção do relatório devolvido', () {
+    const realizado = PmocProcedureResult(PmocProcedureStatus.performed);
+    final original = {'0:0': realizado, '0:1': realizado};
+
+    test('não manda o que não mudou', () {
+      final plano = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: original,
+        originalNotes: 'ok',
+        notes: ' ok ',
+      );
+      expect(plano.problem, contains('Nada mudou'));
+    });
+
+    test('exige justificativa e manda o roteiro inteiro quando muda', () {
+      final semMotivo = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: {
+          ...original,
+          '0:1': const PmocProcedureResult(PmocProcedureStatus.notApplicable),
+        },
+        originalNotes: '',
+        notes: '',
+      );
+      expect(semMotivo.problem, contains('Justifique'));
+
+      final certo = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: {
+          ...original,
+          '0:1': const PmocProcedureResult(
+            PmocProcedureStatus.notApplicable,
+            reason: 'Sem dreno',
+          ),
+        },
+        originalNotes: 'ok',
+        notes: '',
+      );
+      expect(certo.problem, isNull);
+      expect(certo.results?.keys, ['0:0', '0:1']);
+      expect(certo.clearNotes, isTrue);
+    });
+
+    test('legado: "sim" vira Realizado e "não" fica em branco', () {
+      final inicio = pmocCorrectionStart(
+        PmocEquipmentExecutionContract.fromJson({
+          ...execucaoJson(status: 'COMPLETED'),
+          'procedureAnswers': {'0:0': true, '0:1': false},
+        }),
+      );
+      expect(inicio.keys, ['0:0']);
+      expect(inicio['0:0']?.status, PmocProcedureStatus.performed);
+    });
+  });
+
   test('lê o local do atendimento informado no plano de PMOC', () {
     final web = PmocExecutionPreparationContract.fromJson({
       'serviceLocation': {'address': 'Unidade Norte, sala 12'},
@@ -289,6 +431,33 @@ void main() {
     expect(web.serviceLocation, 'Unidade Norte, sala 12');
     expect(mobile.serviceLocation, 'Rua das Acácias, 150');
   });
+  test('lê as atividades que a periodicidade deixou fora do ciclo', () {
+    final sem = PmocExecutionPreparationContract.fromJson(preparacaoJson());
+    expect(sem.deferredActivities, isEmpty);
+
+    final com = PmocExecutionPreparationContract.fromJson({
+      ...preparacaoJson(),
+      'procedureGroups': <Object?>[],
+      'deferredActivities': [
+        {
+          'group': 'Evaporadora',
+          'label': 'Limpar filtros de ar',
+          'everyCycles': 3,
+          'lastPerformedCycle': 6,
+          'technicalBasis': 'Manual do fabricante',
+          'dueAtCycle': 9,
+        },
+      ],
+    });
+    expect(com.procedureGroups, isEmpty);
+    final adiada = com.deferredActivities.single;
+    expect(adiada.label, 'Limpar filtros de ar');
+    expect(adiada.everyCycles, 3);
+    expect(adiada.lastPerformedCycle, 6);
+    expect(adiada.dueAtCycle, 9);
+    expect(adiada.technicalBasis, 'Manual do fabricante');
+  });
+
   group('abrir a tela', () {
     test('lê a preparação e não abre nada', () async {
       final backend = Backend();

@@ -11,6 +11,7 @@
  * `DomainEventEmitter` vem do `AutomationsModule`, que é global.
  */
 import { PmocDocumentExports } from './pmoc-document-exports';
+import { PmocDossierExports } from './pmoc-dossier-exports';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
@@ -24,6 +25,10 @@ import { PmocMapper } from './pmoc.mapper';
 import { PmocRepository } from './pmoc.repository';
 import { PmocService } from './pmoc.service';
 import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
+import { PmocAirQualityController } from './pmoc-air-quality.controller';
+import { PmocAirQualityService } from './pmoc-air-quality.service';
+import { PmocActivityFrequencyController } from './pmoc-activity-frequency.controller';
+import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service';
 
 @Module({
   imports: [
@@ -37,6 +42,8 @@ import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
     PmocController,
     PmocPublicContractController,
     PmocWebEvidenceController,
+    PmocAirQualityController,
+    PmocActivityFrequencyController,
   ],
   providers: [
     PmocRepository,
@@ -44,6 +51,9 @@ import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
     PmocService,
     PmocDueProcessor,
     PmocDocumentExports,
+    PmocDossierExports,
+    PmocAirQualityService,
+    PmocActivityFrequencyService,
   ],
   exports: [PmocService, PmocRepository],
 })

@@ -276,6 +276,14 @@ export class PmocMapper {
           }
         : null,
       artifactExecution: source.artifactExecution,
+      reportReturn: source.reportReturns?.[0]
+        ? {
+            revision: source.reportReturns[0].revisionNumber,
+            reason: source.reportReturns[0].reason,
+            returnedAt: source.reportReturns[0].returnedAt.toISOString(),
+            returnedBy: source.reportReturns[0].returnedBy,
+          }
+        : null,
       evidence: [
         ...source.evidence,
         ...(source.fieldEvidence ?? []).map((item) => ({

@@ -19,6 +19,7 @@ import {
   Min,
   MinLength,
   IsNumber,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { IsUUIDv7 } from '../../validators';
@@ -148,6 +149,12 @@ const technicalMeasurement = ({ value }: { value: unknown }): unknown =>
     : value;
 
 class PmocEnvironmentDto implements PmocEnvironment {
+  /** Reenviado pelo cliente para manter a identidade; ver `withEnvironmentIds`. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @ApiProperty()
   @Transform(trim)
   @IsString()
@@ -871,4 +878,60 @@ export class ApprovePmocArtifactDto {
     message: 'Confirme que revisou o relatório antes de aprovar.',
   })
   confirmed!: true;
+}
+
+/** O RT devolve o relatório em revisão, dizendo o que precisa ser corrigido. */
+export class ReturnPmocArtifactDto {
+  @ApiProperty({ minLength: 10, maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MinLength(10, {
+    message: 'Explique o que precisa ser corrigido (ao menos 10 caracteres).',
+  })
+  @MaxLength(1000)
+  reason!: string;
+}
+
+/** Correção de um relatório devolvido: resultados do roteiro e observação. */
+export class CorrectPmocReportDto {
+  @ApiPropertyOptional({
+    description: 'Resultados de todas as atividades do roteiro congelado',
+  })
+  @IsOptional()
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+}
+
+/** Reenvio do relatório corrigido, com a resposta a quem devolveu. */
+export class ResubmitPmocArtifactDto {
+  @ApiProperty({ minLength: 3, maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MinLength(3, { message: 'Diga ao responsável técnico o que foi corrigido.' })
+  @MaxLength(1000)
+  response!: string;
+}
+
+/**
+ * Período do dossiê, em dias locais da unidade (AAAA-MM-DD, fim incluído).
+ * A validação de datas é do serviço, para devolver o código público
+ * `PMOC_DOSSIER_PERIOD_INVALID` em vez de um erro genérico de formulário.
+ */
+export class RequestPmocDossierDto {
+  @ApiProperty({ example: '2026-01-01' })
+  @IsString()
+  @MaxLength(10)
+  from!: string;
+
+  @ApiProperty({ example: '2026-12-31' })
+  @IsString()
+  @MaxLength(10)
+  to!: string;
 }

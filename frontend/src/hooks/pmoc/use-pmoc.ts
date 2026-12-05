@@ -7,6 +7,7 @@
  * humana, o ciclo muda quando alguém executa, a preparação de execução muda
  * assim que o RT perde a assinatura ou o plano é suspenso.
  */
+import type { CorrectPmocReportInput } from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
 import { queryKeys } from "@/api/query-keys";
 import { CACHE } from "@/hooks/api/cache-policy";
 import { useApiMutation } from "@/hooks/api/use-api-mutation";
@@ -26,6 +27,13 @@ import type {
   UpdatePmocUnitInput,
   UpdatePmocEquipmentScheduleInput,
 } from "@/types/pmoc";
+import type {
+  CreatePmocAirQualityActionInput,
+  CreatePmocAirQualityAssessmentInput,
+  PmocAirQualityLimitInput,
+  ResolvePmocAirQualityActionInput,
+} from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
+import type { DefinePmocActivityFrequencyInput } from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -383,6 +391,14 @@ export function usePmocPlanDocument(id: string) {
   });
 }
 
+/** Pede, acompanha e baixa o dossiê da instalação (ZIP) de um período. */
+export function usePmocDossier(id: string) {
+  return useApiMutation(
+    (period: { from: string; to: string }) => pmocService.dossier(id, period),
+    { scope: { id: `pmoc-dossier-${id}` } },
+  );
+}
+
 export function useAddPmocCoverage(id: string) {
   return useApiMutation(
     (input: { assetId: string; notes?: string }) =>
@@ -476,4 +492,203 @@ export function useRemovePmocUnit() {
   return useApiMutation((id: string) => pmocService.removeUnit(id), {
     invalidate: [pmocService.keys.units()],
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Qualidade do ar interior                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * As avaliações do plano. Toda escrita devolve a avaliação alterada, mas o
+ * resumo é do plano inteiro — por isso a invalidação é da visão toda, e a
+ * linha do tempo entra porque cada escrita é auditada no plano.
+ */
+export function usePmocAirQuality(planId: string) {
+  return useApiQuery(
+    pmocService.keys.airQuality(planId),
+    ({ signal }) => pmocService.airQuality(planId, { signal }),
+    CACHE.fresh,
+  );
+}
+
+function airQualityKeys(planId: string) {
+  return [
+    pmocService.keys.airQuality(planId),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useRecordPmocAirQuality(planId: string) {
+  return useApiMutation(
+    (input: CreatePmocAirQualityAssessmentInput) =>
+      pmocService.recordAirQuality(planId, input),
+    { invalidate: airQualityKeys(planId), notify: "Avaliação registrada." },
+  );
+}
+
+export function useDefinePmocAirQualityLimit(planId: string) {
+  return useApiMutation(
+    ({
+      measurementId,
+      limit,
+    }: {
+      measurementId: string;
+      limit: PmocAirQualityLimitInput;
+    }) => pmocService.defineAirQualityLimit(measurementId, limit),
+    { invalidate: airQualityKeys(planId), notify: "Limite registrado." },
+  );
+}
+
+export function useVoidPmocAirQuality(planId: string) {
+  return useApiMutation(
+    ({ assessmentId, reason }: { assessmentId: string; reason: string }) =>
+      pmocService.voidAirQuality(assessmentId, reason),
+    { invalidate: airQualityKeys(planId), notify: "Avaliação anulada." },
+  );
+}
+
+export function useOpenPmocAirQualityAction(planId: string) {
+  return useApiMutation(
+    ({
+      measurementId,
+      input,
+    }: {
+      measurementId: string;
+      input: CreatePmocAirQualityActionInput;
+    }) => pmocService.openAirQualityAction(measurementId, input),
+    { invalidate: airQualityKeys(planId), notify: "Ação corretiva aberta." },
+  );
+}
+
+export function useResolvePmocAirQualityAction(planId: string) {
+  return useApiMutation(
+    ({
+      actionId,
+      input,
+    }: {
+      actionId: string;
+      input: ResolvePmocAirQualityActionInput;
+    }) => pmocService.resolveAirQualityAction(actionId, input),
+    { invalidate: airQualityKeys(planId), notify: "Ação corretiva encerrada." },
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Periodicidade por atividade                                         */
+/* ------------------------------------------------------------------ */
+
+export function usePmocActivityFrequencies(planId: string) {
+  return useApiQuery(
+    pmocService.keys.activityFrequencies(planId),
+    ({ signal }) => pmocService.activityFrequencies(planId, { signal }),
+    CACHE.fresh,
+  );
+}
+
+/**
+ * Mudar a periodicidade muda o que o próximo atendimento exige: a preparação
+ * de execução e a linha do tempo (auditoria) entram na invalidação.
+ */
+function activityFrequencyKeys(planId: string) {
+  return [
+    pmocService.keys.activityFrequencies(planId),
+    queryKeys.query("pmoc", "execution-preparation", { planId }),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useDefinePmocActivityFrequency(planId: string) {
+  return useApiMutation(
+    (input: DefinePmocActivityFrequencyInput) =>
+      pmocService.defineActivityFrequency(planId, input),
+    {
+      invalidate: activityFrequencyKeys(planId),
+      notify: "Periodicidade registrada.",
+    },
+  );
+}
+
+export function useRevokePmocActivityFrequency(planId: string) {
+  return useApiMutation(
+    (ruleId: string) => pmocService.revokeActivityFrequency(ruleId),
+    {
+      invalidate: activityFrequencyKeys(planId),
+      notify:
+        "Periodicidade revogada: a atividade volta a valer em todo ciclo.",
+    },
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Devolução do relatório para correção                                */
+/* ------------------------------------------------------------------ */
+
+export function usePmocReportRevisions(executionId: string, enabled = true) {
+  return useApiQuery(
+    pmocService.keys.reportRevisions(executionId),
+    ({ signal }) => pmocService.reportRevisions(executionId, { signal }),
+    { ...CACHE.fresh, enabled },
+  );
+}
+
+/**
+ * Devolver, corrigir e reenviar mudam a linha da execução no ciclo, o
+ * histórico de revisões e a fila de revisões do RT.
+ */
+function reportReturnKeys(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return [
+    pmocService.keys.equipmentExecutions(planId, cycleId),
+    pmocService.keys.reportRevisions(executionId),
+    queryKeys.query("pmoc", "execution-preparation", { planId }),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useReturnPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (reason: string) =>
+      pmocService.returnExecutionArtifact(executionId, reason),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Relatório devolvido para correção.",
+    },
+  );
+}
+
+export function useCorrectPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (input: CorrectPmocReportInput) =>
+      pmocService.correctReturnedReport(executionId, input),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Correção registrada.",
+    },
+  );
+}
+
+export function useResubmitPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (response: string) =>
+      pmocService.resubmitExecutionArtifact(executionId, response),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Relatório reenviado ao responsável técnico.",
+    },
+  );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/time/orbit_timezone.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_pmoc_air_quality.dart';
 import 'owner_pmoc_environments.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
@@ -53,10 +54,13 @@ Future<bool> _pmocForm(
   final responsibilityRecord = ownerRow(config['responsibilityRecord']);
   final reviewRequired = config['reviewRequired'] as bool? ?? true;
   final documentation = Map.of(ownerRow(config['technicalDocumentation']))
-    ..removeWhere((key, value) =>
-      value == null || (key == 'environments' && ownerRows(value).isEmpty),
+    ..removeWhere(
+      (key, value) =>
+          value == null || (key == 'environments' && ownerRows(value).isEmpty),
     );
-  var environments = pmocEnvironmentSelection(ownerRows(documentation['environments']));
+  var environments = pmocEnvironmentSelection(
+    ownerRows(documentation['environments']),
+  );
   final location = ownerRow(config['serviceLocation']);
   final locationLabel = pmocLocationLabel(config['serviceLocation']);
   final initialAddress = locationLabel == null
@@ -110,7 +114,11 @@ Future<bool> _pmocForm(
         'responsibilityType',
         'Registro de responsabilidade',
         initial: responsibilityRecord['type'] ?? 'UNSPECIFIED',
-        choices: const {'UNSPECIFIED': 'Não informado', 'ART': 'ART', 'TRT': 'TRT'},
+        choices: const {
+          'UNSPECIFIED': 'Não informado',
+          'ART': 'ART',
+          'TRT': 'TRT',
+        },
       ),
       OwnerFormField(
         'responsibilityNumber',
@@ -297,13 +305,17 @@ Future<bool> _pmocForm(
       final documentationChanged =
           technicalDocumentation.length != documentation.length ||
           technicalDocumentation.entries.any(
-            (entry) => jsonEncode(documentation[entry.key]) != jsonEncode(entry.value),
+            (entry) =>
+                jsonEncode(documentation[entry.key]) != jsonEncode(entry.value),
           );
       final recordType = ownerString(values, 'responsibilityType');
       final recordNumber = ownerString(values, 'responsibilityNumber');
-      final recordChanged = recordType != (responsibilityRecord['type'] ?? 'UNSPECIFIED') ||
+      final recordChanged =
+          recordType != (responsibilityRecord['type'] ?? 'UNSPECIFIED') ||
           recordNumber != responsibilityRecord['number'];
-      if (recordChanged && (recordType == 'ART' || recordType == 'TRT') && recordNumber == null) {
+      if (recordChanged &&
+          (recordType == 'ART' || recordType == 'TRT') &&
+          recordNumber == null) {
         throw const OwnerInputError('Informe o número da ART ou do TRT.');
       }
       final input = {
@@ -313,11 +325,13 @@ Future<bool> _pmocForm(
           'responsibilityRecord': recordType == 'ART' || recordType == 'TRT'
               ? {'type': recordType, 'number': recordNumber}
               : null,
-        if (current == null || (values['reviewRequired'] == true) != reviewRequired)
+        if (current == null ||
+            (values['reviewRequired'] == true) != reviewRequired)
           'reviewRequired': values['reviewRequired'] == true,
         if (pickId(values['technician']) case final id?) 'technicianUserId': id,
         'unitIds': pickIds(values['units']),
-        if (documentationChanged) 'technicalDocumentation': technicalDocumentation,
+        if (documentationChanged)
+          'technicalDocumentation': technicalDocumentation,
         if (manualAddress != null ||
             (!identical(values['address'], initialAddress) &&
                 (current != null || address.isNotEmpty)))
@@ -402,6 +416,13 @@ Future<bool> _pmocActions(
       }),
       OwnerAction('Equipamentos cobertos', Icons.handyman_outlined, () async {
         await ownerOpenRecords(context, _pmocEquipment(tools, path, row));
+        return false;
+      }),
+      OwnerAction('Qualidade do ar', Icons.air_outlined, () async {
+        await ownerOpenRecords(
+          context,
+          ownerPmocAirQuality(tools, ownerId(row)),
+        );
         return false;
       }),
       if (manage) ...[

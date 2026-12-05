@@ -211,6 +211,106 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'Defina um Responsável Técnico habilitado na unidade deste PMOC. Confira o cadastro em Equipe e edite o plano.',
   ],
+  [
+    'PMOC_AIR_QUALITY_PARAMETER_LABEL_REQUIRED',
+    HttpStatus.BAD_REQUEST,
+    'Informe o nome do parâmetro medido.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_LIMIT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise o limite: informe o mínimo, o máximo ou os dois, e a referência técnica que o sustenta.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_COLLECTED_AT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise a data da coleta. Ela não pode estar no futuro.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_ENVIRONMENT_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'O ambiente informado não está cadastrado neste PMOC. Atualize a documentação técnica do plano e tente de novo.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_LIMIT_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o responsável técnico do PMOC pode definir limites de qualidade do ar.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_ASSESSMENT_VOIDED',
+    HttpStatus.CONFLICT,
+    'Esta avaliação foi anulada e não aceita alterações.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_ACTION_RESOLVED',
+    HttpStatus.CONFLICT,
+    'Esta ação corretiva já foi encerrada.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_VERIFICATION_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'A verificação precisa ser uma avaliação válida deste PMOC, coletada depois da medição corrigida.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_COLLECTOR_REQUIRED',
+    HttpStatus.BAD_REQUEST,
+    'Informe quem fez a coleta.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_MEMBER_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'A pessoa informada não faz parte da equipe desta organização.',
+  ],
+  [
+    'PMOC_ACTIVITY_FREQUENCY_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o responsável técnico do PMOC pode definir a periodicidade das atividades.',
+  ],
+  [
+    'PMOC_ACTIVITY_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'Esta atividade não está no roteiro atual do plano. Atualize a página e escolha uma atividade da lista.',
+  ],
+  [
+    'PMOC_ACTIVITY_COVERAGE_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'O equipamento informado não está coberto por este plano.',
+  ],
+  [
+    'PMOC_ACTIVITY_FREQUENCY_REVOKED',
+    HttpStatus.CONFLICT,
+    'Esta periodicidade já foi revogada. Atualize a página para ver a vigente.',
+  ],
+  [
+    'PMOC_REPORT_NOT_UNDER_REVIEW',
+    HttpStatus.CONFLICT,
+    'Este relatório não está aguardando aprovação técnica. Atualize a tela.',
+  ],
+  [
+    'PMOC_REPORT_NOT_RETURNED',
+    HttpStatus.CONFLICT,
+    'Este relatório não está devolvido para correção. Atualize a tela.',
+  ],
+  [
+    'PMOC_REPORT_CORRECTION_EMPTY',
+    HttpStatus.BAD_REQUEST,
+    'Nada mudou em relação ao relatório devolvido.',
+  ],
+  [
+    'PMOC_REPORT_CORRECTION_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o técnico escalado ou o proprietário corrige o relatório devolvido.',
+  ],
+  [
+    'PMOC_REPORT_RETURNED',
+    HttpStatus.CONFLICT,
+    'Este relatório foi devolvido para correção e não pode ser emitido.',
+  ],
+  [
+    'PMOC_DOSSIER_PERIOD_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Período inválido para o dossiê: use datas reais, até hoje e no máximo cinco anos.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

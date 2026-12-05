@@ -123,6 +123,11 @@ export interface PmocEquipmentExecutionReadModel {
   auxiliaryTechnicians: readonly { id: string; displayName: string }[];
   operation: { id: string; code: string; status: string } | null;
   artifactExecution: { id: string; code: string; status: string } | null;
+  /**
+   * Devolução aberta pelo RT: o relatório (`artifactExecution`, RETURNED)
+   * espera correção e reenvio. Nula quando não há devolução pendente.
+   */
+  reportReturn?: PmocOpenReportReturnReadModel | null;
   evidence: readonly {
     id: string;
     kind: string;
@@ -213,6 +218,12 @@ export type PmocResponsibilityRecord = {
 export type PmocCustomerRole = 'OWNER' | 'TENANT' | 'REPRESENTATIVE';
 
 export type PmocEnvironment = {
+  /**
+   * Identidade estável do ambiente, atribuída pelo servidor. Sempre presente
+   * na leitura; opcional na escrita (sem ela, o servidor reaproveita a do
+   * ambiente de mesmo nome).
+   */
+  id?: string;
   name: string;
   activity?: string;
   fixedOccupants?: number;
@@ -439,4 +450,12 @@ export interface PmocPublicContractReadModel {
 export interface PmocContractSignatureResultReadModel {
   readonly state: PmocSignatureLinkStateReadModel;
   readonly reason: string | null;
+}
+
+/** O que a tela precisa para mostrar que o relatório voltou para correção. */
+export interface PmocOpenReportReturnReadModel {
+  revision: number;
+  reason: string;
+  returnedAt: string;
+  returnedBy: { id: string; displayName: string } | null;
 }

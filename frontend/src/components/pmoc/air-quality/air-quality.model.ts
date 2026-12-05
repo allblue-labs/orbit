@@ -1,0 +1,256 @@
+/**
+ * Regras de tela da qualidade do ar interior.
+ *
+ * Nada aqui decide se um valor está bom: o resultado vem do servidor, que só
+ * compara com um limite declarado pelo responsável técnico do plano. A tela
+ * converte o que a pessoa digitou e diz, em palavras, o que o servidor achou.
+ */
+import type {
+  CreatePmocAirQualityAssessmentInput,
+  PmocAirQualityLimitInput,
+  PmocAirQualityOutcome,
+  PmocAirQualityParameter,
+} from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
+import type { PmocTone } from "@/registry";
+
+/** Rótulo e unidade sugerida. A unidade efetiva é a do laudo. */
+export const PARAMETERS: readonly {
+  value: PmocAirQualityParameter;
+  label: string;
+  unit: string;
+}[] = [
+  { value: "CO2", label: "Dióxido de carbono (CO₂)", unit: "ppm" },
+  { value: "TEMPERATURE", label: "Temperatura de bulbo seco", unit: "°C" },
+  { value: "RELATIVE_HUMIDITY", label: "Umidade relativa", unit: "%" },
+  { value: "AIR_VELOCITY", label: "Velocidade do ar", unit: "m/s" },
+  { value: "FUNGI", label: "Fungos", unit: "UFC/m³" },
+  {
+    value: "FUNGI_INDOOR_OUTDOOR_RATIO",
+    label: "Relação interior/exterior de fungos",
+    unit: "I/E",
+  },
+  {
+    value: "TOTAL_PARTICULATE",
+    label: "Aerodispersoides totais",
+    unit: "µg/m³",
+  },
+  { value: "PM10", label: "Material particulado MP10", unit: "µg/m³" },
+  { value: "PM2_5", label: "Material particulado MP2,5", unit: "µg/m³" },
+  { value: "OTHER", label: "Outro parâmetro", unit: "" },
+];
+
+export const OUTCOME: Readonly<
+  Record<
+    PmocAirQualityOutcome,
+    { label: string; tone: PmocTone; description: string }
+  >
+> = {
+  WITHIN: {
+    label: "Dentro da referência",
+    tone: "success",
+    description: "Dentro do limite declarado pelo responsável técnico.",
+  },
+  OUTSIDE: {
+    label: "Fora da referência",
+    tone: "critical",
+    description: "Fora do limite declarado pelo responsável técnico.",
+  },
+  NO_REFERENCE: {
+    label: "Sem referência",
+    tone: "neutral",
+    description:
+      "O responsável técnico ainda não declarou o limite desta medição.",
+  },
+};
+
+/**
+ * Número digitado em português. Devolve `null` quando não é um número que o
+ * servidor aceitaria (até quatro casas decimais).
+ *
+ * - com vírgula, ela é a decimal e os pontos são milhar: `1.180,5` → 1180,5;
+ * - sem vírgula, pontos em grupos de três são milhar: `1.180` → 1180;
+ * - qualquer outro ponto é decimal: `52.5` → 52,5, `0.125` → 0,125.
+ *
+ * A tela mostra como leu o valor (`formatMeasured`) para tirar a dúvida.
+ */
+export function parseDecimal(raw: string): number | null {
+  const texto = raw.trim().replace(/\s/g, "");
+  if (!texto) return null;
+  let normalizado = texto;
+  if (texto.includes(",")) {
+    if (!/^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(texto)) return null;
+    normalizado = texto.replace(/\./g, "").replace(",", ".");
+  } else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(texto)) {
+    normalizado = texto.replace(/\./g, "");
+  }
+  if (!/^-?\d+(\.\d{1,4})?$/.test(normalizado)) return null;
+  const valor = Number(normalizado);
+  return Number.isFinite(valor) ? valor : null;
+}
+
+export interface LimitDraft {
+  min: string;
+  max: string;
+  reference: string;
+}
+
+export const EMPTY_LIMIT: LimitDraft = { min: "", max: "", reference: "" };
+
+/**
+ * Converte o limite digitado. `undefined` quando nada foi preenchido; um texto
+ * quando está incompleto ou incoerente — e o texto é a mensagem para a tela.
+ */
+export function limitFromDraft(
+  draft: LimitDraft,
+): PmocAirQualityLimitInput | undefined | string {
+  const vazio =
+    !draft.min.trim() && !draft.max.trim() && !draft.reference.trim();
+  if (vazio) return undefined;
+  const min = draft.min.trim() ? parseDecimal(draft.min) : undefined;
+  const max = draft.max.trim() ? parseDecimal(draft.max) : undefined;
+  if (min === null || max === null)
+    return "Use números com até quatro casas decimais no limite.";
+  if (min === undefined && max === undefined)
+    return "Informe o mínimo, o máximo ou os dois.";
+  if (min !== undefined && max !== undefined && min > max)
+    return "O mínimo não pode ser maior que o máximo.";
+  if (draft.reference.trim().length < 3)
+    return "Informe a referência técnica do limite (norma, edição e item).";
+  return {
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    reference: draft.reference.trim(),
+  };
+}
+
+export interface MeasurementDraft {
+  key: string;
+  environmentId: string;
+  samplingPoint: string;
+  parameter: PmocAirQualityParameter;
+  parameterLabel: string;
+  value: string;
+  unit: string;
+  method: string;
+  limit: LimitDraft;
+}
+
+export function emptyMeasurement(
+  key: string,
+  environmentId = "",
+): MeasurementDraft {
+  return {
+    key,
+    environmentId,
+    samplingPoint: "",
+    parameter: "CO2",
+    parameterLabel: "",
+    value: "",
+    unit: "ppm",
+    method: "",
+    limit: { ...EMPTY_LIMIT },
+  };
+}
+
+export interface AssessmentDraft {
+  /** `datetime-local`, no fuso da tela. */
+  collectedAt: string;
+  collector: "ME" | "THIRD_PARTY";
+  collectorName: string;
+  laboratoryName: string;
+  laboratoryAccreditation: string;
+  reportNumber: string;
+  referenceStandard: string;
+  notes: string;
+  measurements: MeasurementDraft[];
+}
+
+const opcional = (texto: string) => texto.trim() || undefined;
+
+/**
+ * O payload do registro, ou a lista do que falta. `canDefineLimits` vem do
+ * servidor: quem não é RT nem vê os campos de limite, e eles não seguem.
+ */
+export function assessmentPayload(
+  draft: AssessmentDraft,
+  context: { userId: string | null; canDefineLimits: boolean },
+): { payload: CreatePmocAirQualityAssessmentInput } | { problems: string[] } {
+  const problems: string[] = [];
+  const instante = new Date(draft.collectedAt);
+  if (!draft.collectedAt || Number.isNaN(instante.getTime()))
+    problems.push("Informe a data e a hora da coleta.");
+  else if (instante.getTime() > Date.now() + 5 * 60_000)
+    problems.push("A data da coleta não pode estar no futuro.");
+  if (draft.collector === "THIRD_PARTY" && !draft.collectorName.trim())
+    problems.push("Informe quem fez a coleta.");
+  if (draft.collector === "ME" && !context.userId)
+    problems.push("Sessão sem usuário: informe o nome de quem coletou.");
+  if (!draft.measurements.length) problems.push("Inclua ao menos uma medição.");
+
+  const measurements = draft.measurements.flatMap((m, index) => {
+    const linha = `Medição ${index + 1}`;
+    const value = parseDecimal(m.value);
+    const erros: string[] = [];
+    if (!m.environmentId) erros.push(`${linha}: escolha o ambiente.`);
+    if (value === null)
+      erros.push(`${linha}: informe o valor com até quatro casas decimais.`);
+    if (!m.unit.trim()) erros.push(`${linha}: informe a unidade.`);
+    if (m.method.trim().length < 3)
+      erros.push(`${linha}: descreva o método de coleta ou análise.`);
+    if (m.parameter === "OTHER" && !m.parameterLabel.trim())
+      erros.push(`${linha}: informe o nome do parâmetro.`);
+    const limit = context.canDefineLimits ? limitFromDraft(m.limit) : undefined;
+    if (typeof limit === "string") erros.push(`${linha}: ${limit}`);
+    problems.push(...erros);
+    if (erros.length || value === null) return [];
+    return [
+      {
+        environmentId: m.environmentId,
+        samplingPoint: opcional(m.samplingPoint),
+        parameter: m.parameter,
+        parameterLabel: opcional(m.parameterLabel),
+        value,
+        unit: m.unit.trim(),
+        method: m.method.trim(),
+        ...(limit && typeof limit !== "string" ? { limit } : {}),
+      },
+    ];
+  });
+
+  if (problems.length) return { problems };
+  return {
+    payload: {
+      collectedAt: instante.toISOString(),
+      ...(draft.collector === "ME" && context.userId
+        ? { collectorUserId: context.userId }
+        : { collectorName: draft.collectorName.trim() }),
+      laboratoryName: opcional(draft.laboratoryName),
+      laboratoryAccreditation: opcional(draft.laboratoryAccreditation),
+      reportNumber: opcional(draft.reportNumber),
+      referenceStandard: opcional(draft.referenceStandard),
+      notes: opcional(draft.notes),
+      measurements,
+    },
+  };
+}
+
+/** "1.180 ppm", "52,5 %": o número no formato da tela, com a unidade do laudo. */
+export function formatMeasured(value: number, unit: string): string {
+  const numero = value.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+  return unit ? `${numero} ${unit}` : numero;
+}
+
+/** "≤ 1.000 ppm", "40 – 65 %", "≥ 10 °C". */
+export function formatLimit(
+  limit: { min: number | null; max: number | null },
+  unit: string,
+): string {
+  const n = (v: number) =>
+    v.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+  const sufixo = unit ? ` ${unit}` : "";
+  if (limit.min !== null && limit.max !== null)
+    return `${n(limit.min)} – ${n(limit.max)}${sufixo}`;
+  if (limit.max !== null) return `≤ ${n(limit.max)}${sufixo}`;
+  if (limit.min !== null) return `≥ ${n(limit.min)}${sufixo}`;
+  return "—";
+}

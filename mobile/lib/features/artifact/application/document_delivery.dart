@@ -21,6 +21,13 @@ import 'package:open_filex/open_filex.dart';
 import '../../../core/errors/orbit_exception.dart';
 import 'document_downloader.dart';
 
+/// A extensão que o "Salvar como" oferece: a do nome do arquivo (`zip` no
+/// dossiê do PMOC), ou `pdf` quando o nome não traz uma.
+String deliveryExtension(String fileName) {
+  final match = RegExp(r'\.([A-Za-z0-9]{1,5})$').firstMatch(fileName);
+  return match?.group(1)?.toLowerCase() ?? 'pdf';
+}
+
 /// O desfecho, já como a fase que as telas mostram.
 class DeliveryResult {
   const DeliveryResult(this.phase, {this.error});
@@ -54,7 +61,7 @@ class SystemDocumentDelivery implements DocumentDelivery {
         dialogTitle: 'Salvar documento',
         fileName: fileName,
         type: FileType.custom,
-        allowedExtensions: const ['pdf'],
+        allowedExtensions: [deliveryExtension(fileName)],
         bytes: bytes,
       );
       return DeliveryResult(

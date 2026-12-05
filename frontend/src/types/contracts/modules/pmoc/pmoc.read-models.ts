@@ -126,6 +126,8 @@ export interface PmocEquipmentExecutionReadModel {
   };
   responsibleFieldTechnician: { id: string; displayName: string };
   technicalReviewerId?: string | null;
+  /** Devolução aberta pelo RT; nula quando não há correção pendente. */
+  reportReturn?: PmocOpenReportReturnReadModel | null;
   auxiliaryTechnicians: readonly { id: string; displayName: string }[];
   operation: { id: string; code: string; status: string } | null;
   artifactExecution: { id: string; code: string; status: string } | null;
@@ -216,6 +218,12 @@ export type PmocResponsibilityRecord = { type: "ART" | "TRT"; number: string };
 export type PmocCustomerRole = "OWNER" | "TENANT" | "REPRESENTATIVE";
 
 export type PmocEnvironment = {
+  /**
+   * Identidade estável do ambiente, atribuída pelo servidor. Sempre presente
+   * na leitura; opcional na escrita (sem ela, o servidor reaproveita a do
+   * ambiente de mesmo nome).
+   */
+  id?: string;
   name: string;
   activity?: string;
   fixedOccupants?: number;
@@ -442,4 +450,12 @@ export interface PmocPublicContractReadModel {
 export interface PmocContractSignatureResultReadModel {
   readonly state: PmocSignatureLinkStateReadModel;
   readonly reason: string | null;
+}
+
+/** O relatório voltou para correção: quem devolveu, quando e por quê. */
+export interface PmocOpenReportReturnReadModel {
+  revision: number;
+  reason: string;
+  returnedAt: string;
+  returnedBy: { id: string; displayName: string } | null;
 }

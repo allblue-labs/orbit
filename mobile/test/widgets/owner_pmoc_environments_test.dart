@@ -58,4 +58,48 @@ void main() {
       {'name': 'Laboratório Norte', 'fixedOccupants': 0, 'areaM2': 32.5},
     ]);
   });
+
+  testWidgets('editar um ambiente mantém o id dele', (tester) async {
+    OwnerRow? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OrbitTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return FilledButton(
+                onPressed: () async {
+                  final result = await ownerPmocEnvironments(
+                    context,
+                    pmocEnvironmentSelection([
+                      {'id': 'amb-1', 'name': 'Recepção'},
+                    ]),
+                  );
+                  selected = result?.value;
+                },
+                child: const Text('Selecionar ambientes'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Selecionar ambientes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recepção'));
+    await tester.pumpAndSettle();
+    final nome = find.widgetWithText(TextFormField, 'Nome do ambiente *');
+    await tester.enterText(nome, 'Recepção principal');
+    final save = find.widgetWithText(FilledButton, 'Salvar');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
+    await tester.pumpAndSettle();
+
+    expect(selected?['items'], [
+      {'id': 'amb-1', 'name': 'Recepção principal'},
+    ]);
+  });
 }

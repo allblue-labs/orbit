@@ -57,6 +57,7 @@ import {
 const READ_PERMISSION: Readonly<Record<DocumentExportKind, string | null>> = {
   QUOTE: 'quotes.read',
   PMOC_PLAN: 'pmoc.read',
+  PMOC_DOSSIER: 'pmoc.read',
   EQUIPMENT_QR: 'assets.read',
   /* Só pelo link público, com o token. */
   QUOTE_ACCEPTED: null,

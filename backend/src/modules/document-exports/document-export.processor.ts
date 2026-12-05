@@ -16,6 +16,7 @@
  * Só a última tentativa (ou um erro permanente) fecha o registro como
  * `FAILED`; antes disso ele continua `PROCESSING` e o job repete.
  */
+import { DocumentExportRefusal } from './document-export.types';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { RlsTransaction } from '../../database';
 import { classifyInternalError } from '../../errors';
@@ -136,9 +137,11 @@ export class DocumentExportProcessor implements JobProcessor, OnModuleInit {
           error instanceof JobTimeoutError ||
           (signal?.aborted && signal.reason instanceof JobTimeoutError)
             ? 'EXPORT_TIMEOUT'
-            : error instanceof PermanentJobError
-              ? 'EXPORT_INVALID'
-              : `EXPORT_${classified.category}`.slice(0, 60);
+            : error instanceof DocumentExportRefusal
+              ? error.code.slice(0, 60)
+              : error instanceof PermanentJobError
+                ? 'EXPORT_INVALID'
+                : `EXPORT_${classified.category}`.slice(0, 60);
         await this.rls.run((tx) =>
           tx.documentExport.updateMany({
             where: { id: row.id, status: { in: ['PENDING', 'PROCESSING'] } },

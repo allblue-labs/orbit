@@ -271,6 +271,18 @@ export function documentContent(input: RenderInput): RenderInput {
       value: 'Rascunho — aguardando aprovação técnica',
     });
   }
+  if (input.execution.status === 'RETURNED') {
+    fields.unshift({
+      id: 'technicalReview',
+      label: 'Situação do relatório',
+      type: 'TEXT',
+      order: -1,
+      required: false,
+      hidden: false,
+      value:
+        'Revisão devolvida para correção pelo responsável técnico — sem validade',
+    });
+  }
   for (const [id, value] of details) {
     if (generated.fields.some((field) => field.id === id)) continue;
     fields.push({

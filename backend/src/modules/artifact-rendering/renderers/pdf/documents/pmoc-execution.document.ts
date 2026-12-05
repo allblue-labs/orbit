@@ -91,8 +91,10 @@ export function composePmocExecution(
   dadosOperacionais(document, input, context, theme);
   equipamentos(document, input, context, theme);
   roteiro(document, input, theme);
+  atividadesAdiadas(document, input, theme);
   respostasLivres(document, input, theme);
   observacoes(document, input, theme);
+  historicoDeRevisoes(document, input, theme);
   evidencias(document, input, theme);
   assinaturas(document, input, theme);
   referenciaLegal(document, context, theme);
@@ -305,6 +307,55 @@ function roteiro(
 }
 
 /**
+ * Atividades que a periodicidade do RT não exigiu nesta execução.
+ *
+ * Sem esta seção, quem fiscaliza veria um roteiro menor que o do plano e não
+ * saberia por quê. Ela diz a periodicidade, o fundamento e quando a
+ * atividade volta. Execuções anteriores à periodicidade não têm a lista.
+ */
+function atividadesAdiadas(
+  document: Doc,
+  input: RenderInput,
+  theme: DocumentTheme,
+): void {
+  const lista = input.metadata?.procedureDeferred;
+  if (!Array.isArray(lista) || !lista.length) return;
+  const linhas = lista.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return [];
+    const a = item as Record<string, unknown>;
+    const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+    const numero = (v: unknown) => (typeof v === 'number' ? v : null);
+    const every = numero(a.everyCycles);
+    const ultimo = numero(a.lastPerformedCycle);
+    const volta = numero(a.dueAtCycle);
+    return [
+      [
+        [texto(a.group), texto(a.label)].filter(Boolean).join(' — '),
+        every ? `A cada ${every} ciclos` : '—',
+        texto(a.technicalBasis) || '—',
+        ultimo === null ? '—' : `Ciclo ${ultimo}`,
+        volta === null ? '—' : `Ciclo ${volta}`,
+      ],
+    ];
+  });
+  if (!linhas.length) return;
+  sectionTitle(document, 'Atividades não exigidas nesta execução', theme);
+  table(
+    document,
+    [
+      { header: 'Atividade', weight: 4 },
+      { header: 'Periodicidade', weight: 2 },
+      { header: 'Fundamento (RT)', weight: 3 },
+      { header: 'Última realização', weight: 2 },
+      { header: 'Volta no', weight: 2 },
+    ],
+    linhas,
+    theme,
+    { continuationLabel: '(continuação)' },
+  );
+}
+
+/**
  * O que o template pediu e não é roteiro.
  *
  * Medições, textos livres, seleções. Continuam saindo — o template é de quem
@@ -422,6 +473,73 @@ function referenciaLegal(
   noteBlock(document, context.legalReference, theme, {
     title: 'Referência do plano',
   });
+}
+
+/**
+ * Revisões anteriores deste relatório.
+ *
+ * Só existe quando o RT devolveu o relatório para correção: o documento
+ * reenviado diz qual revisão é, por que a anterior voltou, o que mudou (antes
+ * e depois) e o que quem corrigiu respondeu.
+ */
+function historicoDeRevisoes(
+  document: Doc,
+  input: RenderInput,
+  theme: DocumentTheme,
+): void {
+  const revisao = input.metadata?.reportRevision;
+  if (!revisao || typeof revisao !== 'object') return;
+  const { number, history } = revisao as {
+    number?: unknown;
+    history?: unknown;
+  };
+  if (typeof number !== 'number' || !Array.isArray(history)) return;
+  const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+  const linhas = history.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return [];
+    const r = item as Record<string, unknown>;
+    const quando = (iso: unknown, quem: unknown) =>
+      [texto(iso) ? formatDateTime(texto(iso)) : '', texto(quem)]
+        .filter(Boolean)
+        .join(' · ') || '—';
+    const correcoes = (Array.isArray(r.corrections) ? r.corrections : [])
+      .flatMap((entrada: unknown): unknown[] => {
+        const changes = (entrada as { changes?: unknown })?.changes;
+        return Array.isArray(changes) ? (changes as unknown[]) : [];
+      })
+      .map((c: unknown) => {
+        const m = (c ?? {}) as Record<string, unknown>;
+        return m.field === 'notes'
+          ? `Observação: "${texto(m.before) || '—'}" → "${texto(m.after) || '—'}"`
+          : `${[texto(m.group), texto(m.item)].filter(Boolean).join(' — ')}: ${texto(m.before)} → ${texto(m.after)}`;
+      });
+    return [
+      [
+        `Revisão ${typeof r.revision === 'number' ? r.revision : '—'}`,
+        `${quando(r.returnedAt, r.returnedBy)}\n${texto(r.reason)}`,
+        correcoes.length ? correcoes.join('\n') : 'Sem alteração registrada',
+        `${quando(r.resubmittedAt, r.resubmittedBy)}${texto(r.response) ? `\n${texto(r.response)}` : ''}`,
+      ],
+    ];
+  });
+  if (!linhas.length) return;
+  sectionTitle(
+    document,
+    `Histórico de revisões — esta é a revisão ${number}`,
+    theme,
+  );
+  table(
+    document,
+    [
+      { header: 'Revisão', weight: 2 },
+      { header: 'Devolução pelo RT (motivo)', weight: 4 },
+      { header: 'Correções (antes → depois)', weight: 5 },
+      { header: 'Reenvio (resposta)', weight: 4 },
+    ],
+    linhas,
+    theme,
+    { continuationLabel: '(continuação)' },
+  );
 }
 
 /** Data e hora legíveis; ISO cru num documento impresso é defeito. */

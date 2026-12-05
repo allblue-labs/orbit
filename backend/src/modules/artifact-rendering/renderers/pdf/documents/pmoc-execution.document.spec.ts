@@ -197,4 +197,96 @@ describe('PMOC de execução — contagem de manutenção', () => {
     expect(text).toContain('Não realizado');
     expect(text).not.toContain('Previsto no plano');
   });
+
+  it('explica as atividades que a periodicidade do RT não exigiu', async () => {
+    const base = entrada({ sequence: 2, total: 12 });
+    const texto = pdfText(
+      (
+        await renderer.render({
+          ...base,
+          metadata: {
+            ...base.metadata,
+            procedureDeferred: [
+              {
+                group: 'Evaporadora',
+                label: 'Limpar bandeja de condensado',
+                everyCycles: 3,
+                lastPerformedCycle: 1,
+                dueAtCycle: 4,
+                technicalBasis: 'Manual do fabricante, seção 7.2',
+              },
+            ],
+          },
+        })
+      ).bytes,
+    );
+
+    expect(texto).toContain('Atividades não exigidas nesta execução');
+    expect(texto).toContain('Limpar bandeja de condensado');
+    expect(texto).toContain('A cada 3 ciclos');
+    expect(texto).toContain('Manual do fabricante');
+    expect(texto).toContain('Ciclo 4');
+  });
+
+  it('sem periodicidade, a seção de adiadas não aparece', async () => {
+    const texto = await render({ sequence: 1, total: 12 });
+
+    expect(texto).not.toContain('Atividades não exigidas');
+  });
+
+  it('a revisão reenviada imprime a devolução, as correções e a resposta', async () => {
+    const base = entrada({ sequence: 2, total: 12 });
+    const texto = pdfText(
+      (
+        await renderer.render({
+          ...base,
+          metadata: {
+            ...base.metadata,
+            reportRevision: {
+              number: 2,
+              history: [
+                {
+                  revision: 1,
+                  reason: 'Dreno marcado como realizado sem evidência',
+                  returnedAt: '2026-12-01T13:00:00.000Z',
+                  returnedBy: 'Marcos RT',
+                  corrections: [
+                    {
+                      at: '2026-12-01T14:00:00.000Z',
+                      byId: 'u1',
+                      byName: 'Ana',
+                      changes: [
+                        {
+                          field: 'procedureResult',
+                          group: 'Evaporadora',
+                          item: 'Verificar dreno',
+                          before: 'Realizado',
+                          after: 'Não realizado · peça em falta',
+                        },
+                      ],
+                    },
+                  ],
+                  response: 'Corrigido o resultado do dreno',
+                  resubmittedAt: '2026-12-01T15:00:00.000Z',
+                  resubmittedBy: 'Ana',
+                },
+              ],
+            },
+          },
+        })
+      ).bytes,
+    );
+
+    expect(texto).toContain('esta é a revisão 2');
+    expect(texto).toContain('Dreno marcado como realizado sem evidência');
+    expect(texto).toContain('Verificar dreno');
+    expect(texto).toContain('peça em falta');
+    expect(texto).toContain('Corrigido o resultado do dreno');
+  });
+
+  it('a primeira emissão não tem histórico de revisões', async () => {
+    const texto = await render({ sequence: 1, total: 12 });
+
+    expect(texto).not.toContain('Histórico de revisões');
+  });
 });

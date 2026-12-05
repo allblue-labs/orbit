@@ -40,6 +40,7 @@ import '../../../core/widgets/section_states.dart';
 import '../application/documents_providers.dart';
 import '../data/documents_repository.dart';
 import 'document_open_sheet.dart';
+import '../../pmoc/presentation/pmoc_report_returns.dart';
 import '../../pmoc/presentation/pmoc_technical_reviews.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
@@ -163,6 +164,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             aoDigitar: _aoDigitar,
           ),
           const PmocTechnicalReviews(),
+          const PmocReportReturns(),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () =>

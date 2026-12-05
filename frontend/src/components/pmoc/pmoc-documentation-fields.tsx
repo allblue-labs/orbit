@@ -31,6 +31,8 @@ const measurements = [
 
 type Measurement = (typeof measurements)[number];
 type EnvironmentDraft = {
+  /** Identidade do ambiente no servidor; ausente em ambiente novo. */
+  id?: string;
   name: string;
   activity: string;
 } & Record<Measurement["key"], string>;
@@ -61,6 +63,7 @@ export function documentationDraft(
     emergencyProcedures: source?.emergencyProcedures ?? "",
     installationProjectReference: source?.installationProjectReference ?? "",
     environments: (source?.environments ?? []).map((item) => ({
+      id: item.id,
       name: item.name,
       activity: item.activity ?? "",
       fixedOccupants: item.fixedOccupants?.toString() ?? "",
@@ -101,6 +104,7 @@ export function documentationPayload(
     installationProjectReference:
       value.installationProjectReference.trim() || undefined,
     environments: value.environments.map((item) => ({
+      ...(item.id ? { id: item.id } : {}),
       name: item.name.trim(),
       activity: item.activity.trim() || undefined,
       ...Object.fromEntries(
