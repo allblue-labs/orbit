@@ -19,6 +19,7 @@ import {
   Min,
   MinLength,
   IsNumber,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { IsUUIDv7 } from '../../validators';
@@ -148,6 +149,12 @@ const technicalMeasurement = ({ value }: { value: unknown }): unknown =>
     : value;
 
 class PmocEnvironmentDto implements PmocEnvironment {
+  /** Reenviado pelo cliente para manter a identidade; ver `withEnvironmentIds`. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @ApiProperty()
   @Transform(trim)
   @IsString()

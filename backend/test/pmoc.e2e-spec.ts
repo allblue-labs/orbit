@@ -3366,9 +3366,26 @@ describe('PMOC (e2e)', () => {
       });
       const path = `/api/v1/pmoc/plans/${plan.id}`;
       const detail = await auth(http().get(path)).expect(200);
-      expect(detail.body.data.configuration.technicalDocumentation).toEqual(
-        technicalDocumentation,
-      );
+      type Documentacao = {
+        configuration: {
+          technicalDocumentation: {
+            environments: { id: string; name: string }[];
+          };
+        };
+      };
+      const documentacao = (resposta: { body: unknown }) =>
+        (resposta.body as Envelope<Documentacao>).data.configuration
+          .technicalDocumentation;
+      const gravada = documentacao(detail);
+      /* O servidor dá identidade a cada ambiente; o resto volta como foi. */
+      const ambienteId = gravada.environments[0]!.id;
+      expect(ambienteId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(gravada).toEqual({
+        ...technicalDocumentation,
+        environments: [
+          { ...technicalDocumentation.environments[0], id: ambienteId },
+        ],
+      });
 
       await auth(http().patch(path))
         .send({
@@ -3386,9 +3403,34 @@ describe('PMOC (e2e)', () => {
         .send({ technicalDocumentation: edited })
         .expect(200);
       const refreshed = await auth(http().get(path)).expect(200);
-      expect(refreshed.body.data.configuration.technicalDocumentation).toEqual(
-        edited,
-      );
+      /* Editado sem reenviar o id (cliente antigo): o ambiente de mesmo nome
+         mantém a identidade. */
+      expect(documentacao(refreshed)).toEqual({
+        ...edited,
+        environments: [{ ...edited.environments[0], id: ambienteId }],
+      });
+
+      /* Nome corrigido com o id reenviado: mesma identidade; um ambiente
+         novo ganha outra. */
+      await auth(http().patch(path))
+        .send({
+          technicalDocumentation: {
+            ...edited,
+            environments: [
+              { id: ambienteId, name: 'Sala de reunião Sul', areaM2: 42.5 },
+              { name: 'Copa' },
+            ],
+          },
+        })
+        .expect(200);
+      const renomeado = await auth(http().get(path)).expect(200);
+      const ambientes = documentacao(renomeado).environments;
+      expect(ambientes[0]).toMatchObject({
+        id: ambienteId,
+        name: 'Sala de reunião Sul',
+      });
+      expect(ambientes[1]?.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(ambientes[1]?.id).not.toBe(ambienteId);
       await auth(http().get(`${path}/document`))
         .expect(200)
         .expect('Content-Type', /application\/pdf/);

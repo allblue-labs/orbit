@@ -102,6 +102,7 @@ import { managesRecurringAssignments } from '../operations/recurring-authorizati
 import { WorkforceService } from '../workforce/workforce.service';
 import { ArtifactRenderService } from '../artifact-rendering/artifact-render.service';
 import { pmocLocationLabel } from './pmoc-location';
+import { withEnvironmentIds } from './pmoc-environment';
 import {
   responsibilityRecordFor,
   credentialTypesFor,
@@ -795,7 +796,8 @@ export class PmocService {
           technicalResponsibleUserId: input.technicalResponsibleUserId,
           serviceLocation: input.serviceLocation as never,
           scope: input.scope as never,
-          technicalDocumentation: input.technicalDocumentation ?? undefined,
+          technicalDocumentation:
+            withEnvironmentIds(input.technicalDocumentation, null) ?? undefined,
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
@@ -1120,7 +1122,12 @@ export class PmocService {
           : { serviceLocation: input.serviceLocation as never }),
         ...(input.scope === undefined ? {} : { scope: input.scope as never }),
         ...(input.technicalDocumentation
-          ? { technicalDocumentation: input.technicalDocumentation }
+          ? {
+              technicalDocumentation: withEnvironmentIds(
+                input.technicalDocumentation,
+                plan.technicalDocumentation,
+              ),
+            }
           : {}),
         ...(input.serviceTypes === undefined
           ? {}

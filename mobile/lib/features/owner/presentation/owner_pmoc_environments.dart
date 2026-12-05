@@ -157,6 +157,9 @@ Future<OwnerRow?> _editEnvironment(
       final area = _measurement(values, 'areaM2');
       final load = _measurement(values, 'thermalLoadBtuH');
       result = {
+        // A identidade é do servidor: reenviada para que corrigir o nome não
+        // desligue as medições já registradas neste ambiente.
+        if (current['id'] case final String id) 'id': id,
         'name': values['name'],
         if (values['activity'] != null) 'activity': values['activity'],
         if (fixed != null) 'fixedOccupants': fixed,

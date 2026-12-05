@@ -216,6 +216,12 @@ export type PmocResponsibilityRecord = { type: "ART" | "TRT"; number: string };
 export type PmocCustomerRole = "OWNER" | "TENANT" | "REPRESENTATIVE";
 
 export type PmocEnvironment = {
+  /**
+   * Identidade estável do ambiente, atribuída pelo servidor. Sempre presente
+   * na leitura; opcional na escrita (sem ela, o servidor reaproveita a do
+   * ambiente de mesmo nome).
+   */
+  id?: string;
   name: string;
   activity?: string;
   fixedOccupants?: number;
