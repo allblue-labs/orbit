@@ -11,6 +11,7 @@
  * `DomainEventEmitter` vem do `AutomationsModule`, que é global.
  */
 import { PmocDocumentExports } from './pmoc-document-exports';
+import { PmocDossierExports } from './pmoc-dossier-exports';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
@@ -50,6 +51,7 @@ import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service'
     PmocService,
     PmocDueProcessor,
     PmocDocumentExports,
+    PmocDossierExports,
     PmocAirQualityService,
     PmocActivityFrequencyService,
   ],

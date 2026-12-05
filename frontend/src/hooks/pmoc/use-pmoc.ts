@@ -391,6 +391,14 @@ export function usePmocPlanDocument(id: string) {
   });
 }
 
+/** Pede, acompanha e baixa o dossiê da instalação (ZIP) de um período. */
+export function usePmocDossier(id: string) {
+  return useApiMutation(
+    (period: { from: string; to: string }) => pmocService.dossier(id, period),
+    { scope: { id: `pmoc-dossier-${id}` } },
+  );
+}
+
 export function useAddPmocCoverage(id: string) {
   return useApiMutation(
     (input: { assetId: string; notes?: string }) =>

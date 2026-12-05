@@ -1,4 +1,5 @@
 import { PmocDocumentExports } from './pmoc-document-exports';
+import { PmocDossierExports } from './pmoc-dossier-exports';
 import {
   MobileManagement,
   MobileManagementShared,
@@ -56,6 +57,7 @@ import {
   CorrectPmocReportDto,
   ResubmitPmocArtifactDto,
   ReturnPmocArtifactDto,
+  RequestPmocDossierDto,
   CompletePmocExecutionDto,
   CreatePmocOperationDto,
   CreatePmocPlanDto,
@@ -83,6 +85,7 @@ export class PmocController {
   constructor(
     private readonly pmoc: PmocService,
     private readonly documentExports: PmocDocumentExports,
+    private readonly dossierExports: PmocDossierExports,
   ) {}
 
   /* ---------------------------------------------------------------- */
@@ -252,6 +255,26 @@ export class PmocController {
     @Req() request: IdentityRequest,
   ) {
     return this.documentExports.request(id, this.actor(request));
+  }
+
+  /**
+   * Dossiê da instalação para fiscalização: ZIP com o plano, os relatórios
+   * emitidos no período (arquivos originais, conferidos pelo hash), a
+   * qualidade do ar com laudos, as devoluções e um índice SHA-256.
+   */
+  @Post('plans/:id/dossier/exports')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  @ApiOperation({
+    summary: 'Request the PMOC installation dossier for a period',
+  })
+  exportDossier(
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Body() dto: RequestPmocDossierDto,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.dossierExports.request(id, this.actor(request), dto);
   }
 
   @Get('plans/:id/document')

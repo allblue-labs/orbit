@@ -34,21 +34,35 @@ export function exportPollDelay(attempt: number): number {
 export type ExportFailure = "FAILED" | "RATE_LIMITED" | "TIMEOUT";
 
 const MESSAGES: Record<ExportFailure, string> = {
-  FAILED:
-    "Não foi possível gerar o documento. Tente novamente em instantes.",
+  FAILED: "Não foi possível gerar o documento. Tente novamente em instantes.",
   RATE_LIMITED:
     "Há muitos documentos sendo gerados agora na sua empresa. Aguarde um instante e tente de novo.",
   TIMEOUT:
     "O documento está demorando mais que o normal para ficar pronto. Tente novamente em alguns minutos.",
 };
 
+/**
+ * Recusas do gerador com frase própria (`errorCode` da exportação `FAILED`).
+ * Qualquer outro código cai na mensagem genérica de falha.
+ */
+const REFUSALS: Record<string, string> = {
+  PMOC_DOSSIER_TOO_LARGE:
+    "O dossiê deste período ficou grande demais para um único arquivo. Peça um período menor.",
+};
+
 /** Erro com a frase certa para a pessoa — exibido pelas telas como os demais. */
-export function exportError(failure: ExportFailure, cause?: unknown): ApiError {
+export function exportError(
+  failure: ExportFailure,
+  cause?: unknown,
+  errorCode?: string | null,
+): ApiError {
+  const refusal = errorCode ? REFUSALS[errorCode] : undefined;
   return new ApiError({
     kind: "http",
-    status: failure === "RATE_LIMITED" ? 429 : failure === "TIMEOUT" ? 504 : 500,
-    code: `DOCUMENT_EXPORT_${failure}`,
-    message: MESSAGES[failure],
+    status:
+      failure === "RATE_LIMITED" ? 429 : failure === "TIMEOUT" ? 504 : 500,
+    code: refusal ? errorCode! : `DOCUMENT_EXPORT_${failure}`,
+    message: refusal ?? MESSAGES[failure],
     cause,
   });
 }
@@ -62,6 +76,8 @@ export interface ExportLoop {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   signal?: AbortSignal;
+  /** Prazo total; o dossiê, que empacota muitos arquivos, pede mais. */
+  timeoutMs?: number;
 }
 
 const wait = (ms: number) =>
@@ -79,6 +95,7 @@ export async function runDocumentExport({
   sleep = wait,
   now = Date.now,
   signal,
+  timeoutMs = EXPORT_TIMEOUT_MS,
 }: ExportLoop): Promise<DocumentExportReadModel> {
   let accepted: DocumentExportAcceptedReadModel;
   try {
@@ -92,10 +109,11 @@ export async function runDocumentExport({
   const started = now();
   for (let attempt = 0; ; attempt++) {
     if (signal?.aborted) throw exportError("TIMEOUT", signal.reason);
-    if (now() - started >= EXPORT_TIMEOUT_MS) throw exportError("TIMEOUT");
+    if (now() - started >= timeoutMs) throw exportError("TIMEOUT");
     await sleep(exportPollDelay(attempt));
     const status = await poll(accepted.exportId);
     if (status.status === "COMPLETED" && status.download) return status;
-    if (status.status === "FAILED") throw exportError("FAILED");
+    if (status.status === "FAILED")
+      throw exportError("FAILED", undefined, status.errorCode);
   }
 }

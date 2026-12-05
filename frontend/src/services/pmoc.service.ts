@@ -219,6 +219,22 @@ export const pmocService = {
       fallbackName: "plano-pmoc.pdf",
     }),
 
+  /**
+   * Dossiê da instalação para fiscalização (ZIP): plano, relatórios emitidos
+   * no período com os arquivos originais, qualidade do ar, devoluções do RT e
+   * índice SHA-256. Período em dias locais da unidade, fim incluído.
+   */
+  dossier: (
+    id: string,
+    period: { from: string; to: string },
+  ): Promise<ExportedFile> =>
+    exportAndSave({
+      requestPath: `${plan(id)}/dossier/exports`,
+      body: period,
+      fallbackName: "dossie-pmoc.zip",
+      timeoutMs: 5 * 60_000,
+    }),
+
   addCoverage: (id: string, assetId: string, notes?: string) =>
     apiClient.post<PmocCoverage>(`${plan(id)}/equipment`, { assetId, notes }),
 

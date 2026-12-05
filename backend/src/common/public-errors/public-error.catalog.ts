@@ -306,6 +306,11 @@ const entries = [
     HttpStatus.CONFLICT,
     'Este relatório foi devolvido para correção e não pode ser emitido.',
   ],
+  [
+    'PMOC_DOSSIER_PERIOD_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Período inválido para o dossiê: use datas reais, até hoje e no máximo cinco anos.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

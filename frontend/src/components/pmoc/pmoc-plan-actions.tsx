@@ -14,7 +14,7 @@
  *
  * ## Baixar o contrato não é administrar
  *
- * O relatório de configuração exige `pmoc.read`, e por isso o botão fica **fora**
+ * O relatório de configuração (e o dossiê para fiscalização) exige `pmoc.read`, e por isso o botão fica **fora**
  * do portão de `pmoc.manage`: quem só consulta o plano tem direito ao contrato
  * impresso. Dentro do portão, o componente inteiro desaparecia para essa pessoa —
  * e com ele um documento que o servidor entrega.
@@ -30,6 +30,7 @@
 import { useState } from "react";
 import {
   FileDown,
+  FolderArchive,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -56,6 +57,7 @@ import { useSession } from "@/providers/session-provider";
 import type { PmocPlan } from "@/types/pmoc";
 import { PmocSignatureLinkDialog } from "./pmoc-signature-link.dialog";
 import { PmocPlanEditDialog } from "./pmoc-plan-edit.dialog";
+import { PmocDossierDialog } from "./dossier/pmoc-dossier.dialog";
 
 /**
  * Cada transição, com o texto que o usuário precisa para decidir.
@@ -99,6 +101,7 @@ export function PmocPlanActions({ plan }: { plan: PmocPlan }) {
   const signatureLink = useCreatePmocSignatureLink();
 
   const [editing, setEditing] = useState(false);
+  const [dossier, setDossier] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
 
   /** Só o que o servidor publicou como transição possível agora. */
@@ -132,6 +135,13 @@ export function PmocPlanActions({ plan }: { plan: PmocPlan }) {
             <FileDown className="size-3.5" />
           )}
           {document.isPending ? "Gerando documento…" : "Baixar contrato"}
+        </Button>
+
+        {/* Mesma permissão do contrato (`pmoc.read`): quem acompanha o plano
+            reúne o que a fiscalização pede ver. */}
+        <Button variant="outline" size="sm" onClick={() => setDossier(true)}>
+          <FolderArchive className="size-3.5" />
+          Dossiê para fiscalização
         </Button>
 
         {canManage && plan.coveredEquipment > 0 ? (
@@ -213,6 +223,15 @@ export function PmocPlanActions({ plan }: { plan: PmocPlan }) {
         isPending={signatureLink.isPending}
         onOpenChange={() => signatureLink.reset()}
       />
+
+      {dossier ? (
+        <PmocDossierDialog
+          planId={plan.id}
+          planCode={plan.code}
+          open={dossier}
+          onOpenChange={setDossier}
+        />
+      ) : null}
 
       <PmocPlanEditDialog
         plan={plan}

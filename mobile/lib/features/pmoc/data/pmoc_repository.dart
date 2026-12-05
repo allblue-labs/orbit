@@ -52,12 +52,30 @@ library;
 
 import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../../../core/contracts/pmoc_contracts.dart';
+import '../../../core/errors/orbit_exception.dart';
 import '../../../core/network/orbit_api_client.dart';
+import '../../customers/data/mobile_quote_repository.dart';
 
 class PmocRepository {
-  const PmocRepository({required OrbitApiClient client}) : _client = client;
+  const PmocRepository({
+    required OrbitApiClient client,
+    this.sleep = _wait,
+    this.now = DateTime.now,
+  }) : _client = client;
 
   final OrbitApiClient _client;
+
+  /// Substituíveis no teste: o polling do dossiê não precisa esperar.
+  final Future<void> Function(Duration) sleep;
+  final DateTime Function() now;
+
+  static Future<void> _wait(Duration duration) => Future.delayed(duration);
+
+  /// O dossiê empacota muitos arquivos: mais prazo que um PDF avulso.
+  static const dossierTimeout = Duration(minutes: 5);
+
+  /// Teto do download, um pouco acima do teto do servidor (150 MB).
+  static const dossierMaxBytes = 160 * 1024 * 1024;
 
   String _plan(String planId) => '/pmoc/plans/${Uri.encodeComponent(planId)}';
 
@@ -326,5 +344,74 @@ class PmocRepository {
       body: const <String, Object?>{},
     );
     return PmocGeneratedArtifactContract.fromJson(data);
+  }
+
+  /// Dossiê da instalação para fiscalização (ZIP): pede (202), acompanha até
+  /// ficar pronto e baixa da URL assinada. Período em dias locais da unidade,
+  /// fim incluído; o servidor valida (`PMOC_DOSSIER_PERIOD_INVALID`).
+  Future<({List<int> bytes, String fileName})> exportDossier(
+    String planId, {
+    required String from,
+    required String to,
+  }) async {
+    final Map<String, dynamic> accepted;
+    try {
+      accepted = await _client.post<Map<String, dynamic>>(
+        '${_plan(planId)}/dossier/exports',
+        body: {'from': from, 'to': to},
+      );
+    } on OrbitException catch (error) {
+      if (error.status != 429) rethrow;
+      throw OrbitException(
+        kind: OrbitErrorKind.http,
+        publicMessage:
+            'Há muitos documentos sendo gerados agora na sua empresa. '
+            'Aguarde um instante e tente de novo.',
+        status: 429,
+        code: 'DOCUMENT_EXPORT_RATE_LIMITED',
+        requestId: error.requestId,
+      );
+    }
+    final exportId = accepted['exportId'] as String;
+    final started = now();
+    for (var attempt = 0; ; attempt++) {
+      if (now().difference(started) >= dossierTimeout) {
+        throw const OrbitException(
+          kind: OrbitErrorKind.timeout,
+          publicMessage:
+              'O dossiê está demorando mais que o normal. Tente novamente em '
+              'alguns minutos ou peça um período menor.',
+          code: 'DOCUMENT_EXPORT_TIMEOUT',
+        );
+      }
+      await sleep(MobileQuoteRepository.exportPollDelay(attempt));
+      final status = await _client.get<Map<String, dynamic>>(
+        '/document-exports/${Uri.encodeComponent(exportId)}',
+      );
+      final link = status['download'];
+      if (status['status'] == 'COMPLETED' && link is Map<String, dynamic>) {
+        final data = await _client.getBytes(
+          url: Uri.parse(link['url'] as String),
+          isPublic: true,
+          maxBytes: dossierMaxBytes,
+        );
+        return (
+          bytes: data.bytes,
+          fileName: status['fileName'] as String? ?? 'dossie-pmoc.zip',
+        );
+      }
+      if (status['status'] == 'FAILED') {
+        final tooLarge = status['errorCode'] == 'PMOC_DOSSIER_TOO_LARGE';
+        throw OrbitException(
+          kind: OrbitErrorKind.http,
+          publicMessage: tooLarge
+              ? 'O dossiê deste período ficou grande demais para um único '
+                    'arquivo. Peça um período menor.'
+              : 'Não foi possível gerar o dossiê. Tente novamente em instantes.',
+          status: 500,
+          code: tooLarge ? 'PMOC_DOSSIER_TOO_LARGE' : 'DOCUMENT_EXPORT_FAILED',
+        );
+      }
+    }
   }
 }

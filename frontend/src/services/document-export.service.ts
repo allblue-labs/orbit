@@ -47,12 +47,14 @@ export async function exportAndSave({
   fallbackName,
   body = {},
   options,
+  timeoutMs,
 }: {
   requestPath: string;
   statusPath?: (exportId: string) => string;
   fallbackName: string;
   body?: Record<string, unknown>;
   options?: RequestOptions;
+  timeoutMs?: number;
 }): Promise<ExportedFile> {
   const ready = await runDocumentExport({
     request: () =>
@@ -63,6 +65,7 @@ export async function exportAndSave({
       ),
     poll: (exportId) =>
       apiClient.get<DocumentExportReadModel>(statusPath(exportId), options),
+    timeoutMs,
   });
   const fileName = ready.fileName ?? fallbackName;
   saveFromUrl(ready.download!.url, fileName);

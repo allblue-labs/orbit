@@ -33,14 +33,14 @@ confiável (auditoria, responsabilidade do RT).
 | R2 | Identificação do ambiente/estabelecimento (Anexo I, item 1) | `technicalDocumentation.establishmentName`, `serviceLocation`; impresso em `pmoc-plan.document.ts` | — | — | Atende |
 | R3 | Proprietário, locatário ou preposto (Anexo I, item 2) | `technicalDocumentation.customerRole` + cliente do plano | — | — | Atende |
 | R4 | RT habilitado, registro no conselho e ART (Portaria, art. 6º; Anexo I, item 3) | `responsibilityRecord` (ART/TRT, CREA/CRT/CFT), `technicalResponsibleUserId`, aprovação explícita com hash do snapshot (`af2dd08b`) | — | — | Atende |
-| R5 | Relação dos ambientes com atividade, ocupantes, área e carga térmica (Anexo I, item 4) | `technicalDocumentation.environments` (`90f425b0`) | Ambientes sem identificador estável: nenhum outro registro consegue apontar para um ambiente de forma rastreável | Cada ambiente tem `id` estável, preservado em edições Web e Flutter; planos legados recebem ids sem perder dados | **Lacuna** (L1) |
-| R6 | Parâmetros de qualidade do ar, com poluentes, tolerâncias e métodos de controle (Lei, art. 3º) | Template genérico `ORBIT_QUALIDADE_AR` (um valor por parâmetro, local em texto livre) | Medição sem vínculo com plano, instalação ou ambiente; sem método, laboratório, ponto de coleta ou responsável pela coleta; sem anexo do laudo; sem acompanhamento de ação corretiva | Ver critérios C1–C7 abaixo | **Lacuna** (L2) |
-| R7 | Referência técnica dos limites (Lei, art. 3º, parágrafo único) | `air-quality-limits.ts` aplica limites fixos da RE 9/2003 e imprime "Dentro/Acima do VMR" | Norma revogada apresentada como referência vigente; limites não definidos pelo RT | O relatório só compara com limite informado pelo RT, com referência registrada; a RE 9/2003 aparece apenas como referência histórica | **Lacuna** (L2a) |
+| R5 | Relação dos ambientes com atividade, ocupantes, área e carga térmica (Anexo I, item 4) | `technicalDocumentation.environments` (`90f425b0`) | Ambientes sem identificador estável: nenhum outro registro consegue apontar para um ambiente de forma rastreável | Cada ambiente tem `id` estável, preservado em edições Web e Flutter; planos legados recebem ids sem perder dados | **Atendido** (L1) |
+| R6 | Parâmetros de qualidade do ar, com poluentes, tolerâncias e métodos de controle (Lei, art. 3º) | Template genérico `ORBIT_QUALIDADE_AR` (um valor por parâmetro, local em texto livre) | Medição sem vínculo com plano, instalação ou ambiente; sem método, laboratório, ponto de coleta ou responsável pela coleta; sem anexo do laudo; sem acompanhamento de ação corretiva | Ver critérios C1–C7 abaixo | **Atendido** (L2, ver "Situação da L2") |
+| R7 | Referência técnica dos limites (Lei, art. 3º, parágrafo único) | `air-quality-limits.ts` aplica limites fixos da RE 9/2003 e imprime "Dentro/Acima do VMR" | Norma revogada apresentada como referência vigente; limites não definidos pelo RT | O relatório só compara com limite informado pelo RT, com referência registrada; a RE 9/2003 aparece apenas como referência histórica | **Atendido** (L2a) |
 | R8 | Atividades e periodicidade (Portaria, art. 6º, a) | Roteiro (`procedure`) por grupo + periodicidade única do plano (`frequencyAmount/Unit`) | Toda atividade e todo equipamento seguem a mesma cadência; não há como registrar "filtro mensal, limpeza de bandeja trimestral" | Periodicidade por atividade e, quando necessário, por equipamento, definida pelo RT; ciclos e vencimentos refletem a menor cadência devida; planos legados mantêm a periodicidade única | **Atendido** (L3, ver "Situação da L3") |
 | R9 | Recomendações para falhas e emergências (Portaria, art. 6º, a) | `technicalDocumentation.emergencyProcedures`, impresso no plano | — | — | Atende |
 | R10 | Execução contínua e registro da execução (Portaria, art. 6º, b e c) | `PmocEquipmentExecution`, `performedAt`, resultado do roteiro (`07a94c77`), evidências | — | — | Atende |
 | R11 | Aprovação técnica com correção (Controle; Portaria, art. 9º, responsabilidade do RT) | Só `artifact/approve`; estado `UNDER_REVIEW` → `APPROVED` | O RT não consegue devolver o relatório para correção; não há histórico de revisões | O RT devolve com motivo; o técnico corrige; cada rodada fica registrada (autor, data, motivo, hash); PDFs já emitidos não mudam | **Atendido** (L4, ver "Situação da L4") |
-| R12 | PMOC disponível para fiscalização (Portaria, art. 6º, a) | Exportação `PMOC_PLAN` (documento do plano) | Não existe dossiê por instalação e período (plano + execuções + relatórios aprovados + qualidade do ar + ações corretivas) | Exportação assíncrona por plano/instalação e intervalo de datas, com índice e hashes, respeitando unidade e organização | **Lacuna** (L5) |
+| R12 | PMOC disponível para fiscalização (Portaria, art. 6º, a) | Exportação `PMOC_DOSSIER`: ZIP por plano (instalação) e período, com plano, relatórios emitidos (PDF original conferido pelo hash), qualidade do ar, ações corretivas, devoluções, índice SHA-256 e LEIA-ME de pendências | — | Exportação assíncrona por plano/instalação e intervalo de datas, com índice e hashes, respeitando unidade e organização | **Atendido** (L5, ver "Situação da L5") |
 | R13 | Divulgação dos resultados aos ocupantes (Portaria, art. 6º, d) | Documentos PMOC no portal do cliente (contratante) | Não há peça de divulgação aos ocupantes (aviso afixável) | — | Parcial (melhoria M1) |
 | R14 | Anexar o projeto de instalação (Anexo I, nota do item 4) | `installationProjectReference` (texto) | Projeto não é anexado como arquivo | — | Parcial (melhoria M2) |
 | R15 | Limiar de 60.000 BTU/h para exigir RT (Portaria, art. 6º) | Capacidade em JSON livre do equipamento (`capacidadeDeclarada`) | Sem soma da capacidade nem alerta | — | Parcial (melhoria M3) |
@@ -140,6 +140,39 @@ no histórico o que mudou depois dele; não há notificação push/e-mail da
 devolução (o técnico vê a fila no app e na Web); renderizadores HTML/DOCX não
 mostram o histórico.
 
+### Situação da L5 (2026-12-05)
+
+Modelo: o dossiê **não cria documento com valor técnico**. Empacota o que já
+foi emitido e declara, no LEIA-ME, o que falta. A instalação é o plano (um
+endereço de atendimento por plano). O período é de dias locais no fuso da
+unidade, com o fim incluído.
+
+| Critério | Onde está |
+| --- | --- |
+| Pedido | `POST /pmoc/plans/:id/dossier/exports` `{from, to}` (`pmoc.read`, 202). O plano é conferido pelo RLS de quem pede (outra organização ou unidade: 404). O período precisa de datas reais, início ≤ fim, fim até hoje no fuso da unidade e no máximo 5 anos (`PMOC_DOSSIER_PERIOD_INVALID`). O pedido vai para a trilha do plano (`AuditLog` `PMOC_DOSSIER_REQUESTED`, com período e exportação) |
+| Geração | worker de documentos, sob o RLS do job (kind `PMOC_DOSSIER`). Acompanhamento e download pela mesma `GET /document-exports/:id`, com URL assinada de 300 s |
+| Conteúdo | `plano/` (documento atual do plano); `ciclos.csv` (vencimento no período); `execucoes.csv` (manutenções concluídas no período: técnico, situação do relatório, aprovação do RT, SHA-256, atividades não realizadas ou não aplicáveis); `relatorios/` (o PDF emitido ativo de cada execução); `qualidade-do-ar/medicoes.csv`, `acoes-corretivas.csv` e `anexos/` (laudos); `revisoes.csv` (devoluções da L4, com correções e resposta); `indice.csv` (arquivo, bytes, SHA-256); `LEIA-ME.txt` |
+| Integridade | cada arquivo armazenado é relido e conferido contra o SHA-256 gravado na emissão. Um arquivo divergente ou indisponível **não entra** e vira pendência no LEIA-ME |
+| Pendências declaradas | manutenção sem relatório emitido (e a situação dele); ciclo vencido em aberto; ação corretiva aberta; devolução não reenviada; anexo indisponível; plano sem RT |
+| Limites | 150 MB e 2.000 arquivos por pacote (`PMOC_DOSSIER_TOO_LARGE`, mostrado como "peça um período menor"). O ZIP é gerado sem dependência nova (`utils/zip-archive.ts`, deflate para texto, sem recompressão de PDF/imagem). Os CSV usam `;` e UTF-8 com BOM e neutralizam fórmulas (`=`, `+`, `-`, `@`) |
+| Banco | migration `20261205160000_pmoc_dossier_export_kind` só amplia o CHECK de `document_exports.kind`. Nenhuma tabela nova e nenhum dado alterado |
+
+Web: botão "Dossiê para fiscalização" nas ações do plano (mesma permissão do
+contrato). O período vem pré-preenchido com os últimos 12 meses, as regras de
+data são validadas na tela e a espera vai até 5 min. Flutter: o mesmo botão na
+tela do plano (`pmoc.read`) pede o período, acompanha a geração e abre o
+"Salvar como" do sistema com o ZIP.
+
+Pendências:
+- O documento do plano no pacote é o **atual**, gerado na hora. Versões
+  anteriores do contrato não são guardadas pelo produto.
+- O job de documentos tem limite de 120 s. Um período muito grande, com
+  muitos anexos, pode estourar esse tempo e cair em falha depois das novas
+  tentativas.
+- Execuções canceladas e ordens de serviço avulsas fora do PMOC não entram.
+- Não há assinatura digital do pacote. O índice SHA-256 serve de conferência,
+  não de prova de autoria.
+
 ## Melhorias de produto (fora da conformidade estrita)
 
 - **M1** — aviso de divulgação aos ocupantes gerado a partir do último ciclo
@@ -159,4 +192,4 @@ mostram o histórico.
 3. L2 — avaliações de qualidade do ar: API, Web e Flutter.
 4. L3 — periodicidade por atividade/equipamento.
 5. L4 — devolução para correção com histórico de revisões.
-6. L5 — dossiê por instalação e período.
+6. L5 — dossiê por instalação e período (feito).

@@ -25,7 +25,9 @@ import { REGISTRATION_LEGAL_ACCEPTANCE } from './helpers/legal-acceptance';
  */
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
+import { todayIn } from './../src/modules/pmoc/pmoc-dossier';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -4695,6 +4697,7 @@ describe('PMOC (e2e)', () => {
       canReturn: boolean;
       canCorrect: boolean;
     };
+    let planoDevolvido = '';
 
     it('o RT devolve, o técnico corrige e reenvia, e a revisão 2 é aprovada sem apagar a 1', async () => {
       await ensureOwnerSignature();
@@ -4704,6 +4707,7 @@ describe('PMOC (e2e)', () => {
         procedure: { Evaporadora: [FILTRO, DRENO] },
         responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-99' },
       });
+      planoDevolvido = plan.id;
       await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
         201,
       );
@@ -5070,5 +5074,181 @@ describe('PMOC (e2e)', () => {
       `;
       expect(deletaveis).toEqual([]);
     }, 120_000);
+
+    /** Leitor mínimo de ZIP (diretório central) para conferir o dossiê. */
+    function unzip(zip: Buffer): Map<string, Buffer> {
+      const fim = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+      const total = zip.readUInt16LE(fim + 10);
+      let at = zip.readUInt32LE(fim + 16);
+      const arquivos = new Map<string, Buffer>();
+      for (let i = 0; i < total; i++) {
+        const metodo = zip.readUInt16LE(at + 10);
+        const tamanho = zip.readUInt32LE(at + 20);
+        const nomeLen = zip.readUInt16LE(at + 28);
+        const extra = zip.readUInt16LE(at + 30);
+        const comentario = zip.readUInt16LE(at + 32);
+        const local = zip.readUInt32LE(at + 42);
+        const nome = zip.subarray(at + 46, at + 46 + nomeLen).toString('utf8');
+        const inicio =
+          local +
+          30 +
+          zip.readUInt16LE(local + 26) +
+          zip.readUInt16LE(local + 28);
+        const dados = zip.subarray(inicio, inicio + tamanho);
+        arquivos.set(nome, metodo === 8 ? inflateRawSync(dados) : dados);
+        at += 46 + nomeLen + extra + comentario;
+      }
+      return arquivos;
+    }
+
+    it('o dossiê da instalação reúne o plano, o relatório emitido, a devolução e o índice SHA-256', async () => {
+      expect(planoDevolvido).not.toBe('');
+      const tz =
+        (
+          await prisma.businessUnit.findUniqueOrThrow({
+            where: { id: unitA },
+            select: { timezone: true },
+          })
+        ).timezone || 'America/Sao_Paulo';
+      const hoje = todayIn(tz);
+      const inicio = `${Number(hoje.slice(0, 4)) - 1}${hoje.slice(4)}`;
+      const dossiePath = `/api/v1/pmoc/plans/${planoDevolvido}/dossier/exports`;
+
+      /* Período inválido: fim no futuro, invertido, data impossível, > 5 anos. */
+      for (const periodo of [
+        { from: inicio, to: '2999-01-01' },
+        { from: hoje, to: inicio },
+        { from: '2026-02-30', to: hoje },
+        { from: '2001-01-01', to: hoje },
+      ])
+        expect(
+          codigo(await auth(http().post(dossiePath)).send(periodo).expect(400)),
+        ).toBe('PMOC_DOSSIER_PERIOD_INVALID');
+      /* Outra organização não enxerga o plano. */
+      await auth(http().post(dossiePath), neighbourToken)
+        .send({ from: inicio, to: hoje })
+        .expect(404);
+
+      const pedido = corpo<{ exportId: string; status: string }>(
+        await auth(http().post(dossiePath))
+          .send({ from: inicio, to: hoje })
+          .expect(202),
+      );
+      expect(pedido.status).toBe('PENDING');
+      type Status = {
+        kind: string;
+        status: string;
+        contentType: string | null;
+        fileName: string | null;
+        errorCode: string | null;
+        download: { url: string } | null;
+      };
+      const pronto = await drainUntil(async () => {
+        const atual = corpo<Status>(
+          await auth(
+            http().get(`/api/v1/document-exports/${pedido.exportId}`),
+          ).expect(200),
+        );
+        return atual.status === 'PENDING' || atual.status === 'PROCESSING'
+          ? null
+          : atual;
+      });
+      expect(pronto).toMatchObject({
+        kind: 'PMOC_DOSSIER',
+        status: 'COMPLETED',
+        contentType: 'application/zip',
+        errorCode: null,
+      });
+      expect(pronto.fileName).toMatch(/^dossie-.+\.zip$/);
+      await auth(
+        http().get(`/api/v1/document-exports/${pedido.exportId}`),
+        neighbourToken,
+      ).expect(404);
+
+      const url = new URL(pronto.download!.url);
+      const baixado = await http()
+        .get(`${url.pathname}${url.search}`)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      const arquivos = unzip(baixado.body as Buffer);
+      const nomes = [...arquivos.keys()];
+      expect(nomes).toEqual(
+        expect.arrayContaining([
+          'LEIA-ME.txt',
+          'indice.csv',
+          'ciclos.csv',
+          'execucoes.csv',
+          'revisoes.csv',
+          'qualidade-do-ar/medicoes.csv',
+          'qualidade-do-ar/acoes-corretivas.csv',
+        ]),
+      );
+      expect(nomes.some((nome) => /^plano\/.+\.pdf$/.test(nome))).toBe(true);
+      const relatorios = nomes.filter((nome) => nome.startsWith('relatorios/'));
+      expect(relatorios).toHaveLength(1);
+
+      /* O relatório no pacote é o PDF emitido, byte a byte. */
+      const manifesto = await prisma.artifactManifest.findFirstOrThrow({
+        where: {
+          isActive: true,
+          status: 'ISSUED',
+          format: 'PDF',
+          execution: {
+            status: 'APPROVED',
+            pmocEquipmentExecution: { planId: planoDevolvido },
+          },
+        },
+        select: { contentHash: true },
+      });
+      const pdf = arquivos.get(relatorios[0]!)!;
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(createHash('sha256').update(pdf).digest('hex')).toBe(
+        manifesto.contentHash,
+      );
+
+      /* O índice confere com cada arquivo do pacote. */
+      const indice = arquivos
+        .get('indice.csv')!
+        .toString('utf8')
+        .replace(/^\uFEFF/, '')
+        .trim()
+        .split('\r\n')
+        .slice(1)
+        .map((linha) => linha.split(';'));
+      expect(indice.map(([nome]) => nome).sort()).toEqual(
+        nomes.filter((nome) => nome !== 'indice.csv').sort(),
+      );
+      for (const [nome, bytes, hash] of indice) {
+        const conteudo = arquivos.get(nome!)!;
+        expect(conteudo.length).toBe(Number(bytes));
+        expect(createHash('sha256').update(conteudo).digest('hex')).toBe(hash);
+      }
+
+      /* A devolução da L4 aparece com motivo e reenvio. */
+      const revisoes = arquivos.get('revisoes.csv')!.toString('utf8');
+      expect(revisoes).toContain('Split devolução');
+      expect(revisoes.split('\r\n').filter(Boolean)).toHaveLength(2);
+      const leiame = arquivos.get('LEIA-ME.txt')!.toString('utf8');
+      expect(leiame).toContain('DOSSIÊ DO PMOC');
+      expect(leiame).toContain('1 relatório(s) emitido(s)');
+
+      const trilha = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          organizationId,
+          entityId: planoDevolvido,
+          action: 'PMOC_DOSSIER_REQUESTED',
+        },
+      });
+      expect(trilha.after).toMatchObject({
+        exportId: pedido.exportId,
+        from: inicio,
+        to: hoje,
+      });
+    }, 180_000);
   });
 });

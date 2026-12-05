@@ -918,3 +918,20 @@ export class ResubmitPmocArtifactDto {
   @MaxLength(1000)
   response!: string;
 }
+
+/**
+ * Período do dossiê, em dias locais da unidade (AAAA-MM-DD, fim incluído).
+ * A validação de datas é do serviço, para devolver o código público
+ * `PMOC_DOSSIER_PERIOD_INVALID` em vez de um erro genérico de formulário.
+ */
+export class RequestPmocDossierDto {
+  @ApiProperty({ example: '2026-01-01' })
+  @IsString()
+  @MaxLength(10)
+  from!: string;
+
+  @ApiProperty({ example: '2026-12-31' })
+  @IsString()
+  @MaxLength(10)
+  to!: string;
+}

@@ -17,6 +17,7 @@ export const DOCUMENT_EXPORT_KINDS = [
   'QUOTE_ACCEPTED',
   'PMOC_PLAN',
   'EQUIPMENT_QR',
+  'PMOC_DOSSIER',
 ] as const;
 export type DocumentExportKind = (typeof DOCUMENT_EXPORT_KINDS)[number];
 
