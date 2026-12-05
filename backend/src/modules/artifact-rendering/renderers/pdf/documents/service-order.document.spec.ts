@@ -177,6 +177,7 @@ describe('Ordem de Serviço premium', () => {
     }
     for (const [kind, rotulo] of [
       ['INSTALLATION', 'Instalação'],
+      ['UNINSTALLATION', 'Desinstalação'],
       ['MAINTENANCE', 'Manutenção'],
       ['INSPECTION', 'Inspeção'],
       ['DELIVERY', 'Entrega'],
@@ -212,6 +213,45 @@ describe('Ordem de Serviço premium', () => {
         expect(pdf).not.toContain(kind);
       }
     }
+  });
+
+  it('com serviço secundário, imprime os dois serviços, cada um no seu endereço', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000072',
+        kind: 'UNINSTALLATION',
+        sector: 'Sala 1',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          address: 'Loja Centro · Rua Nova, 45 · Centro · Recife/PE',
+          sector: 'Recepção',
+        },
+      },
+    });
+    const ctx = input.metadata.documentContext as Record<string, unknown>;
+    ctx.customer = {
+      name: 'Darlan Simplício',
+      address: 'Matriz · Rua Velha, 10 · Boa Vista · Recife/PE',
+    };
+    const texto = pdfText((await renderer.render(input)).bytes);
+
+    expect(texto).toContain('Serviços da ordem');
+    expect(texto).toContain('Primário');
+    expect(texto).toContain('Secundário');
+    expect(texto).toContain('Desinstalação + Instalação');
+    expect(texto).toContain('Rua Velha, 10');
+    expect(texto).toContain('Rua Nova, 45');
+    expect(texto).toContain('Recepção');
+    expect(texto).not.toContain('UNINSTALLATION');
+  });
+
+  it('sem serviço secundário, o documento não ganha a seção de serviços', async () => {
+    const texto = pdfText((await renderer.render(entrada())).bytes);
+
+    expect(texto).not.toContain('Serviços da ordem');
+    expect(texto).not.toContain('Secundário');
+    expect(texto).not.toContain('SERVIÇOS');
+    expect(texto).toContain('TIPO DE SERVIÇO');
   });
 
   it('separa o que foi pedido do que foi feito', async () => {

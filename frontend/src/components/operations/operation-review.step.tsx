@@ -38,6 +38,9 @@ export function OperationReviewStep({
     : undefined;
   const technicians = useFieldTechnicians(scope, Boolean(form.responsibleId));
   const assistants = useFieldAssistants(scope, form.auxiliaryIds.length > 0);
+  const secondaryAddress = addresses.data?.find(
+    (item) => item.id === form.secondaryCustomerAddressId,
+  );
   const address = addresses.data?.find(
     (item) => item.id === form.customerAddressId,
   );
@@ -96,7 +99,13 @@ export function OperationReviewStep({
           {customerLabel || "Sem cliente vinculado"}
         </Entry>
         <Entry label="Unidade">{unitLabel}</Entry>
-        <Entry label="Endereço">{address?.summary || "Não informado"}</Entry>
+        <Entry
+          label={
+            form.secondaryEnabled ? "Endereço do serviço primário" : "Endereço"
+          }
+        >
+          {address?.summary || "Não informado"}
+        </Entry>
         <Entry label="Setor">{form.sector || "Não informado"}</Entry>
         <Entry label="Complemento">
           {address?.complement || "Não informado"}
@@ -106,7 +115,22 @@ export function OperationReviewStep({
         </Entry>
         <Entry label="Título">{form.title}</Entry>
         <Entry label="Código">{form.code}</Entry>
-        <Entry label="Tipo">{operationKindLabel(form.kind)}</Entry>
+        <Entry label={form.secondaryEnabled ? "Serviço primário" : "Tipo"}>
+          {operationKindLabel(form.kind)}
+        </Entry>
+        {form.secondaryEnabled ? (
+          <>
+            <Entry label="Serviço secundário">
+              {operationKindLabel(form.secondaryKind)}
+            </Entry>
+            <Entry label="Endereço do serviço secundário">
+              {secondaryAddress?.summary || "Não informado"}
+            </Entry>
+            <Entry label="Setor do serviço secundário">
+              {form.secondarySector || "Não informado"}
+            </Entry>
+          </>
+        ) : null}
         <Entry label="Prioridade">
           {operationPriorityLabel(form.priority)}
         </Entry>

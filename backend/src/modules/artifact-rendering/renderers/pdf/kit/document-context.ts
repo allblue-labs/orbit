@@ -62,6 +62,13 @@ export interface DocumentEquipment {
   readonly serialNumber?: string;
 }
 
+export interface DocumentSecondaryService {
+  readonly kind: string;
+  /** Endereço em uma linha, como o do serviço primário. */
+  readonly address?: string;
+  readonly sector?: string;
+}
+
 /** O atendimento que originou o documento. */
 export interface DocumentOperation {
   readonly code?: string;
@@ -69,6 +76,11 @@ export interface DocumentOperation {
   readonly sector?: string;
   /** Natureza do atendimento — corretiva, preventiva, instalação. */
   readonly kind?: string;
+  /**
+   * O segundo serviço da mesma OS, com o endereço dele. Ausente quando a OS
+   * tem um serviço só — e aí o documento sai exatamente como sempre saiu.
+   */
+  readonly secondaryService?: DocumentSecondaryService;
   readonly priority?: string;
   /** O que o cliente pediu, como foi registrado na abertura. */
   readonly description?: string;

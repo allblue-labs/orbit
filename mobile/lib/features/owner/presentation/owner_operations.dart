@@ -9,6 +9,7 @@ import 'owner_tools.dart';
 const _kinds = {
   'MAINTENANCE': 'Manutenção',
   'INSTALLATION': 'Instalação',
+  'UNINSTALLATION': 'Desinstalação',
   'INSPECTION': 'Inspeção',
   'DELIVERY': 'Entrega',
   'OTHER': 'Outro',

@@ -1401,7 +1401,8 @@ model CustomerAddress {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  operations   Operation[]
+  operations   Operation[] @relation("OperationPrimaryAddress")
+  secondaryOperations Operation[] @relation("OperationSecondaryAddress")
   quotes       Quote[]
 
   @@index([organizationId, customerId, deletedAt])
@@ -1822,6 +1823,15 @@ model Operation {
   completedAt                  DateTime? @map("completed_at") @db.Timestamptz(3)
   location                     Json?     @db.JsonB
   data                         Json?     @db.JsonB
+
+  /// O serviço secundário da mesma OS — "Desinstalação" aqui, "Instalação"
+  /// ali. Opcional, e no máximo um: o primário continua sendo `kind`,
+  /// `customerAddressId` e `sector`. Cada serviço tem o endereço dele, sempre
+  /// do mesmo cliente. `secondaryKind` nulo significa que não há secundário.
+  secondaryKind              String? @map("secondary_kind") @db.VarChar(60)
+  secondaryCustomerAddressId String? @map("secondary_customer_address_id") @db.Uuid
+  secondarySector            String? @map("secondary_sector") @db.VarChar(120)
+
   createdById                  String?   @map("created_by_id") @db.Uuid
   responsibleFieldTechnicianId String?   @map("responsible_field_technician_id") @db.Uuid
 
@@ -1858,7 +1868,8 @@ model Operation {
   organization               Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   businessUnit               BusinessUnit                   @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
   customer                   Customer?                      @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  customerAddress            CustomerAddress?               @relation(fields: [customerAddressId], references: [id], onDelete: SetNull)
+  customerAddress            CustomerAddress?               @relation("OperationPrimaryAddress", fields: [customerAddressId], references: [id], onDelete: SetNull)
+  secondaryCustomerAddress   CustomerAddress?               @relation("OperationSecondaryAddress", fields: [secondaryCustomerAddressId], references: [id], onDelete: SetNull)
   assets                     OperationAsset[]
   responsibleFieldTechnician User?                          @relation("OperationResponsibleFieldTechnician", fields: [responsibleFieldTechnicianId], references: [id], onDelete: SetNull)
   authorizedBy               User?                          @relation("OperationAuthorizedBy", fields: [authorizedById], references: [id], onDelete: SetNull)
@@ -1895,6 +1906,7 @@ model Operation {
   @@index([organizationId, businessUnitId, status, scheduledStart])
   @@index([organizationId, customerId, createdAt])
   @@index([organizationId, customerAddressId])
+  @@index([organizationId, secondaryCustomerAddressId])
   /// Relatórios gerenciais: "tudo da organização entre duas datas".
   @@index([organizationId, createdAt])
   @@index([organizationId, completedAt])

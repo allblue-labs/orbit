@@ -1,5 +1,9 @@
 import { instantFromZoned } from "@/lib/scheduling";
-import { OPERATION_LIMITS, type ChecklistItem } from "@/types/operations";
+import {
+  OPERATION_LIMITS,
+  type ChecklistItem,
+  type CreateOperationInput,
+} from "@/types/operations";
 
 export const OPERATION_STEPS = [
   {
@@ -45,6 +49,11 @@ export interface OperationFormState extends OperationWizardFields {
   assetIds: string[];
   customerAddressId: string;
   sector: string;
+  /** Há um segundo serviço nesta OS? Os três campos abaixo só valem com ele. */
+  secondaryEnabled: boolean;
+  secondaryKind: string;
+  secondaryCustomerAddressId: string;
+  secondarySector: string;
   amountVisibleInField: boolean;
   responsibleId: string;
   auxiliaryIds: string[];
@@ -136,4 +145,30 @@ export function operationStepIssues(
       );
   }
   return issues;
+}
+
+/**
+ * O serviço secundário no corpo. Criando, só vai quando foi adicionado.
+ * Editando, vai sempre: desligado é `secondaryKind: null`, que remove o que
+ * houver; ligado, endereço e setor vazios vão `null` para limpar.
+ */
+export function secondaryServicePayload(
+  form: Pick<
+    OperationFormState,
+    | "secondaryEnabled"
+    | "secondaryKind"
+    | "secondaryCustomerAddressId"
+    | "secondarySector"
+  >,
+  modo: "criar" | "editar",
+): Partial<CreateOperationInput> {
+  if (!form.secondaryEnabled)
+    return modo === "editar" ? { secondaryKind: null } : {};
+  return {
+    secondaryKind: form.secondaryKind as CreateOperationInput["kind"],
+    secondaryCustomerAddressId:
+      form.secondaryCustomerAddressId || (modo === "editar" ? null : undefined),
+    secondarySector:
+      form.secondarySector.trim() || (modo === "editar" ? null : undefined),
+  };
 }

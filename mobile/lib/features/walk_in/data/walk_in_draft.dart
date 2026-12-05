@@ -172,6 +172,35 @@ class WalkInCustomerDraft {
   };
 }
 
+/// O segundo serviço da OS — "Instalação" no endereço novo depois da
+/// "Desinstalação" no antigo, por exemplo.
+///
+/// O endereço vem de um dos dois jeitos, nunca dos dois: um já cadastrado do
+/// cliente ([customerAddressId]) ou um novo ([address]), que o servidor
+/// guarda no cadastro do cliente.
+class WalkInSecondaryServiceDraft {
+  const WalkInSecondaryServiceDraft({
+    required this.kind,
+    this.customerAddressId,
+    this.address,
+    this.sector,
+  });
+
+  final String kind;
+  final String? customerAddressId;
+  final WalkInAddressDraft? address;
+  final String? sector;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    if (customerAddressId?.isNotEmpty ?? false)
+      'customerAddressId': customerAddressId
+    else if (address?.hasAnything ?? false)
+      'address': address!.toJson(),
+    ..._opcional('sector', sector),
+  };
+}
+
 /// O rascunho inteiro.
 class WalkInDraft {
   const WalkInDraft({
@@ -185,6 +214,8 @@ class WalkInDraft {
     this.description,
     this.priority,
     this.sector,
+    this.customerAddressId,
+    this.secondaryService,
   });
 
   final WalkInOrigin origin;
@@ -204,6 +235,13 @@ class WalkInDraft {
   final String? description;
   final String? priority;
   final String? sector;
+
+  /// O endereço do serviço primário, entre os do cliente existente. Nulo, o
+  /// servidor usa o principal do cadastro.
+  final String? customerAddressId;
+
+  /// O segundo serviço da OS, opcional.
+  final WalkInSecondaryServiceDraft? secondaryService;
 
   /// Os equipamentos que vale enviar: nome em branco não vira aparelho.
   List<WalkInEquipmentDraft> get usableEquipment =>
@@ -252,6 +290,11 @@ class WalkInDraft {
     ..._opcional('description', description),
     ..._opcional('priority', priority),
     ..._opcional('sector', sector),
+    if (origin == WalkInOrigin.existing &&
+        (customerAddressId?.isNotEmpty ?? false))
+      'customerAddressId': customerAddressId,
+    if (secondaryService != null)
+      'secondaryService': secondaryService!.toJson(),
   };
 }
 

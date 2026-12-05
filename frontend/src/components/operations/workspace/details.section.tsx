@@ -59,7 +59,16 @@ export function DetailsSection({ query }: { query: PanelQuery<Operation> }) {
                     }).format(Number(operation.manualAmount))
                   : "Usar orçamento vinculado"}
               </Field>
-              <Field label="Tipo">{operationKindLabel(operation.kind)}</Field>
+              <Field
+                label={operation.secondaryService ? "Serviço primário" : "Tipo"}
+              >
+                {operationKindLabel(operation.kind)}
+              </Field>
+              {operation.secondaryService ? (
+                <Field label="Serviço secundário">
+                  {operationKindLabel(operation.secondaryService.kind)}
+                </Field>
+              ) : null}
               <Field label="Prioridade">
                 {operationPriorityLabel(operation.priority)}
               </Field>
@@ -147,7 +156,11 @@ export function RelationsSection({ query }: { query: PanelQuery<Operation> }) {
             {operation.customerAddress ? (
               <RelationRow
                 icon={<MapPin className="size-4" />}
-                label="Endereço do atendimento"
+                label={
+                  operation.secondaryService
+                    ? "Endereço do serviço primário"
+                    : "Endereço do atendimento"
+                }
                 value={operation.customerAddress.label}
                 detail={
                   <span className="text-xs text-muted-foreground">
@@ -178,6 +191,47 @@ export function RelationsSection({ query }: { query: PanelQuery<Operation> }) {
                 icon={<DoorOpen className="size-4" />}
                 label="Setor"
                 value={operation.sector}
+              />
+            ) : null}
+            {operation.secondaryService ? (
+              <RelationRow
+                icon={<MapPin className="size-4" />}
+                label={`Serviço secundário — ${operationKindLabel(operation.secondaryService.kind)}`}
+                value={
+                  operation.secondaryService.customerAddress?.label ??
+                  "Endereço não informado"
+                }
+                detail={
+                  <span className="text-xs text-muted-foreground">
+                    {[
+                      operation.secondaryService.customerAddress
+                        ? [
+                            [
+                              operation.secondaryService.customerAddress.street,
+                              operation.secondaryService.customerAddress.number,
+                            ]
+                              .filter(Boolean)
+                              .join(", "),
+                            operation.secondaryService.customerAddress.district,
+                            [
+                              operation.secondaryService.customerAddress.city,
+                              operation.secondaryService.customerAddress
+                                .stateCode,
+                            ]
+                              .filter(Boolean)
+                              .join("/"),
+                          ]
+                            .filter(Boolean)
+                            .join(" — ")
+                        : null,
+                      operation.secondaryService.sector
+                        ? `Setor: ${operation.secondaryService.sector}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                }
               />
             ) : null}
             <RelationRow

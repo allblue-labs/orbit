@@ -114,6 +114,19 @@ export interface OperationCustomerAddressReadModel {
   postalCode: string | null;
 }
 
+/**
+ * O serviço secundário da OS — opcional, no máximo um.
+ *
+ * O primário continua em `kind`, `customerAddress` e `sector`. Cada serviço
+ * tem o endereço dele, sempre do mesmo cliente da OS.
+ */
+export interface OperationSecondaryServiceReadModel {
+  kind: OperationKind;
+  customerAddressId: string | null;
+  customerAddress: OperationCustomerAddressReadModel | null;
+  sector: string | null;
+}
+
 export interface OperationListItemReadModel {
   id: string;
   organizationId: string;
@@ -174,6 +187,8 @@ export interface OperationListItemReadModel {
   businessUnit: OperationBusinessUnitReadModel;
   customer: OperationCustomerReadModel | null;
   customerAddress: OperationCustomerAddressReadModel | null;
+  /** Segundo serviço da mesma OS, com o endereço dele. Nulo quando não há. */
+  secondaryService: OperationSecondaryServiceReadModel | null;
   /**
    * Os equipamentos do atendimento.
    *

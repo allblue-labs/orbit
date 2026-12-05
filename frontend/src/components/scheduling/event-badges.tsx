@@ -65,6 +65,7 @@ const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
   MAINTENANCE: "Manutenção",
   MANUTENCAO: "Manutenção",
   INSTALLATION: "Instalação",
+  UNINSTALLATION: "Desinstalação",
   INSTALACAO: "Instalação",
   INSPECTION: "Inspeção",
   INSPECAO: "Inspeção",

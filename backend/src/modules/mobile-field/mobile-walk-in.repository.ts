@@ -195,6 +195,11 @@ export class MobileWalkInRepository {
       const customerId = await this.resolveCustomer(tx, input);
       const assetIds = await this.resolveAssets(tx, input, customerId);
       const endereco = await this.resolveAddress(tx, input, customerId);
+      const secundario = await this.resolveSecondaryService(
+        tx,
+        input,
+        customerId,
+      );
 
       const nome = await tx.customer.findFirst({
         where: { id: customerId },
@@ -212,6 +217,9 @@ export class MobileWalkInRepository {
           customerId,
           customerAddressId: endereco?.id ?? null,
           sector: input.command.sector ?? null,
+          secondaryKind: secundario?.kind ?? null,
+          secondaryCustomerAddressId: secundario?.addressId ?? null,
+          secondarySector: secundario?.sector ?? null,
           /* O código carrega a origem: quem olha a lista no escritório vê de
              imediato que a ordem nasceu em campo, sem abrir. */
           code: `AVULSO-${generateUuidV7()}`,
@@ -455,6 +463,20 @@ export class MobileWalkInRepository {
     customerId: string,
   ): Promise<{ id: string } | null> {
     if (input.command.customerId) {
+      /* Escolhido na tela: precisa ser deste cliente. */
+      if (input.command.customerAddressId) {
+        const escolhido = await tx.customerAddress.findFirst({
+          where: {
+            id: input.command.customerAddressId,
+            customerId,
+            organizationId: input.organizationId,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!escolhido) throw new Error('WALK_IN_ADDRESS_SCOPE_INVALID');
+        return escolhido;
+      }
       return tx.customerAddress.findFirst({
         where: { customerId, deletedAt: null },
         orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
@@ -486,6 +508,66 @@ export class MobileWalkInRepository {
       },
       select: { id: true },
     });
+  }
+
+  /**
+   * O serviço secundário, com o endereço dele: um já cadastrado do cliente ou
+   * um novo, que entra no cadastro do cliente como os outros — não principal,
+   * porque o principal continua sendo o do primeiro serviço.
+   */
+  private async resolveSecondaryService(
+    tx: Prisma.TransactionClient,
+    input: {
+      organizationId: string;
+      command: CreateWalkInOperationDto;
+    },
+    customerId: string,
+  ): Promise<{
+    kind: string;
+    addressId: string | null;
+    sector: string | null;
+  } | null> {
+    const servico = input.command.secondaryService;
+    if (!servico) return null;
+    const sector = servico.sector?.trim() || null;
+    if (servico.customerAddressId && servico.address)
+      throw new Error('WALK_IN_SECONDARY_ADDRESS_AMBIGUOUS');
+
+    if (servico.customerAddressId) {
+      const escolhido = await tx.customerAddress.findFirst({
+        where: {
+          id: servico.customerAddressId,
+          customerId,
+          organizationId: input.organizationId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!escolhido) throw new Error('WALK_IN_ADDRESS_SCOPE_INVALID');
+      return { kind: servico.kind, addressId: escolhido.id, sector };
+    }
+
+    const endereco = servico.address;
+    if (!endereco?.street || !endereco.city)
+      return { kind: servico.kind, addressId: null, sector };
+    const criado = await tx.customerAddress.create({
+      data: {
+        organizationId: input.organizationId,
+        customerId,
+        label: 'Endereço do serviço secundário',
+        street: endereco.street,
+        number: endereco.number ?? null,
+        complement: endereco.complement ?? null,
+        district: endereco.district ?? null,
+        city: endereco.city,
+        stateCode: endereco.stateCode?.slice(0, 2) ?? null,
+        postalCode: endereco.postalCode?.replace(/\D/g, '') || null,
+        notes: endereco.reference ?? null,
+        isPrimary: false,
+      },
+      select: { id: true },
+    });
+    return { kind: servico.kind, addressId: criado.id, sector };
   }
 
   private json(value: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {

@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { OperationStatus } from '../../contracts';
+import { OperationKind, OperationStatus } from '../../contracts';
 import {
   ConflictException,
   EntityNotFoundException,
@@ -74,6 +74,15 @@ export class OperationService {
       assetIds,
       input.customerAddressId,
     );
+    const secundario = await this.validateSecondaryService(
+      organizationId,
+      input.customerId ?? references.assetCustomerId,
+      {
+        kind: input.secondaryKind ?? null,
+        customerAddressId: input.secondaryCustomerAddressId ?? null,
+        sector: input.secondarySector?.trim() || null,
+      },
+    );
     await this.validateTechnicianAssignments(
       organizationId,
       input.businessUnitId,
@@ -115,6 +124,9 @@ export class OperationService {
               customerId: input.customerId ?? references.assetCustomerId,
               customerAddressId: input.customerAddressId,
               sector: input.sector,
+              secondaryKind: secundario.kind,
+              secondaryCustomerAddressId: secundario.customerAddressId,
+              secondarySector: secundario.sector,
               manualAmount: input.manualAmount,
               code: input.code.trim().toUpperCase(),
               kind: input.kind,
@@ -217,6 +229,40 @@ export class OperationService {
       assetIds,
       customerAddressId,
     );
+    /* PATCH: o que não veio continua como está; `secondaryKind: null` tira o
+       secundário inteiro. O resultado é validado de novo contra o cliente,
+       que pode ter mudado nesta mesma edição. */
+    const mexeNoSecundario =
+      input.secondaryKind !== undefined ||
+      input.secondaryCustomerAddressId !== undefined ||
+      input.secondarySector !== undefined;
+    const atual = current.secondaryKind
+      ? {
+          kind: current.secondaryKind,
+          customerAddressId: current.secondaryCustomerAddressId,
+          sector: current.secondarySector,
+        }
+      : null;
+    const secundario = mexeNoSecundario
+      ? input.secondaryKind === null
+        ? { kind: null, customerAddressId: null, sector: null }
+        : {
+            kind: input.secondaryKind ?? atual?.kind ?? null,
+            customerAddressId:
+              input.secondaryCustomerAddressId === undefined
+                ? (atual?.customerAddressId ?? null)
+                : input.secondaryCustomerAddressId,
+            sector:
+              input.secondarySector === undefined
+                ? (atual?.sector ?? null)
+                : input.secondarySector?.trim() || null,
+          }
+      : {
+          kind: atual?.kind ?? null,
+          customerAddressId: atual?.customerAddressId ?? null,
+          sector: atual?.sector ?? null,
+        };
+    await this.validateSecondaryService(organizationId, customerId, secundario);
     try {
       return await this.repository.update(
         id,
@@ -231,6 +277,15 @@ export class OperationService {
             ? { connect: { id: input.customerAddressId } }
             : undefined,
           sector: input.sector,
+          ...(mexeNoSecundario
+            ? {
+                secondaryKind: secundario.kind,
+                secondarySector: secundario.sector,
+                secondaryCustomerAddress: secundario.customerAddressId
+                  ? { connect: { id: secundario.customerAddressId } }
+                  : { disconnect: true },
+              }
+            : {}),
           manualAmount: input.manualAmount,
           code: input.code?.trim().toUpperCase(),
           kind: input.kind,
@@ -880,6 +935,44 @@ export class OperationService {
    * o técnico com a rota errada e o relatório citando um lugar onde ninguém
    * esteve.
    */
+  /**
+   * O serviço secundário: tipo obrigatório quando houver qualquer parte dele,
+   * e endereço sempre do cliente da OS — o mesmo cuidado do primário, para o
+   * técnico não ir ao endereço de outro cliente.
+   */
+  private async validateSecondaryService(
+    organizationId: string,
+    customerId: string | undefined,
+    service: {
+      kind: OperationKind | null;
+      customerAddressId: string | null;
+      sector: string | null;
+    },
+  ) {
+    if (!service.kind) {
+      if (service.customerAddressId || service.sector)
+        throw new ValidationException(
+          'Informe o tipo do serviço secundário antes do endereço ou do setor.',
+        );
+      return { kind: null, customerAddressId: null, sector: null };
+    }
+    if (service.customerAddressId) {
+      if (!customerId)
+        throw new ValidationException(
+          'O endereço do serviço secundário exige o cliente da OS.',
+        );
+      const address = await this.repository.findCustomerAddress(
+        service.customerAddressId,
+        organizationId,
+      );
+      if (!address || address.customerId !== customerId)
+        throw new ValidationException(
+          'O endereço do serviço secundário precisa ser do cliente da OS.',
+        );
+    }
+    return service;
+  }
+
   private async validateReferences(
     organizationId: string,
     businessUnitId: string,

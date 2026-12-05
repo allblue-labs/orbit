@@ -392,4 +392,169 @@ describe('Service address, sector and operation equipment (e2e)', () => {
         .data.customerAddress?.label,
     ).toBe('Matriz');
   });
+  describe('serviço secundário na mesma OS', () => {
+    type Secundario = {
+      kind: string;
+      customerAddressId: string | null;
+      sector: string | null;
+      customerAddress: { street: string } | null;
+    } | null;
+
+    async function enderecoDe(customerId: string, street: string) {
+      const resposta = await auth(
+        http().post(`/api/v1/customers/${customerId}/addresses`),
+      )
+        .send({
+          label: street,
+          street,
+          number: '1',
+          city: 'Olinda',
+          stateCode: 'PE',
+        })
+        .expect(201);
+      return (resposta.body as Envelope<{ id: string }>).data.id;
+    }
+
+    /* Próprio: o teste de remoção lógica, acima, apaga o `addressA`. */
+    let origem: string;
+    beforeAll(async () => {
+      origem = await enderecoDe(customerA, 'Rua da Origem');
+    });
+
+    const ler = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{ kind: string; secondaryService: Secundario }>
+      ).data;
+
+    it('grava os dois serviços, cada um com o seu endereço, e o técnico recebe os dois', async () => {
+      const destino = await enderecoDe(customerA, 'Rua do Destino');
+      const {
+        data: { id },
+      } = await criarOrdem({
+        kind: 'UNINSTALLATION',
+        customerAddressId: origem,
+        sector: 'Sala 1',
+        secondaryKind: 'INSTALLATION',
+        secondaryCustomerAddressId: destino,
+        secondarySector: 'Recepção',
+      });
+
+      expect(await ler(id)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          customerAddressId: destino,
+          sector: 'Recepção',
+          customerAddress: { street: 'Rua do Destino' },
+        },
+      });
+
+      const campo = await auth(
+        http().get(`/api/v1/mobile/field/work-items/SERVICE_OPERATION:${id}`),
+      ).expect(200);
+      expect(JSON.stringify(campo.body)).toContain('Desinstalação');
+      expect(JSON.stringify(campo.body)).toContain('Rua do Destino');
+
+      /* `null` tira o secundário inteiro. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      expect((await ler(id)).secondaryService).toBeNull();
+      const linha = await prisma.operation.findUniqueOrThrow({
+        where: { id },
+        select: {
+          secondaryKind: true,
+          secondaryCustomerAddressId: true,
+          secondarySector: true,
+        },
+      });
+      expect(linha).toEqual({
+        secondaryKind: null,
+        secondaryCustomerAddressId: null,
+        secondarySector: null,
+      });
+
+      /* E volta numa edição, mantendo o primário. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({
+          secondaryKind: 'MAINTENANCE',
+          secondaryCustomerAddressId: origem,
+        })
+        .expect(200);
+      expect(await ler(id)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'MAINTENANCE', customerAddressId: origem },
+      });
+    });
+
+    it('sem secundário, a OS segue como sempre', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({ customerAddressId: origem });
+      expect((await ler(id)).secondaryService).toBeNull();
+    });
+
+    it('recusa endereço de outro cliente e endereço sem tipo de serviço', async () => {
+      const deOutro = await enderecoDe(customerB, 'Rua de Outro');
+      await criarOrdem(
+        { secondaryKind: 'INSTALLATION', secondaryCustomerAddressId: deOutro },
+        400,
+      );
+      await criarOrdem({ secondaryCustomerAddressId: origem }, 400);
+      await criarOrdem({ secondaryKind: 'TELEPORT' }, 400);
+    });
+
+    it('o atendimento avulso abre a OS com o secundário num endereço novo', async () => {
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          kind: 'UNINSTALLATION',
+          customerAddressId: origem,
+          secondaryService: {
+            kind: 'INSTALLATION',
+            address: {
+              street: 'Avenida Nova',
+              number: '9',
+              city: 'Recife',
+              stateCode: 'PE',
+            },
+            sector: 'Cozinha',
+          },
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      expect(await ler(operationId)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          sector: 'Cozinha',
+          customerAddress: { street: 'Avenida Nova' },
+        },
+      });
+      const novo = await prisma.customerAddress.findFirstOrThrow({
+        where: { customerId: customerA, street: 'Avenida Nova' },
+        select: { isPrimary: true },
+      });
+      expect(novo.isPrimary).toBe(false);
+
+      /* Endereço de outro cliente, recusado também no avulso. */
+      const deOutro = await enderecoDe(customerB, 'Rua Alheia');
+      await auth(http().post('/api/v1/mobile/field/operations/walk-in'))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          secondaryService: {
+            kind: 'INSTALLATION',
+            customerAddressId: deOutro,
+          },
+        })
+        .expect(400);
+    });
+  });
 });

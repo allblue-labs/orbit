@@ -208,6 +208,20 @@ export class ArtifactRenderRepository {
                   postalCode: true,
                 },
               },
+              /* O serviço secundário da OS, quando houver. */
+              secondaryKind: true,
+              secondarySector: true,
+              secondaryCustomerAddress: {
+                select: {
+                  label: true,
+                  street: true,
+                  number: true,
+                  district: true,
+                  city: true,
+                  stateCode: true,
+                  postalCode: true,
+                },
+              },
               /**
                * As fotos do atendimento.
                *

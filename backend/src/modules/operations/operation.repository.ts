@@ -43,6 +43,19 @@ const operationInclude = {
       postalCode: true,
     },
   },
+  secondaryCustomerAddress: {
+    select: {
+      id: true,
+      label: true,
+      street: true,
+      number: true,
+      complement: true,
+      district: true,
+      city: true,
+      stateCode: true,
+      postalCode: true,
+    },
+  },
   responsibleFieldTechnician: {
     select: { id: true, displayName: true, avatarUrl: true },
   },

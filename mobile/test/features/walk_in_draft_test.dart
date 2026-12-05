@@ -329,4 +329,69 @@ void main() {
       });
     });
   });
+
+  group('serviço secundário', () {
+    test('sem secundário, o corpo não muda', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'cliente-1',
+      );
+      final corpo = rascunho.toJson();
+      expect(corpo.containsKey('secondaryService'), isFalse);
+      expect(corpo.containsKey('customerAddressId'), isFalse);
+    });
+
+    test('cliente da carteira: endereços cadastrados viajam por id', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'cliente-1',
+        kind: 'UNINSTALLATION',
+        customerAddressId: 'end-1',
+        secondaryService: WalkInSecondaryServiceDraft(
+          kind: 'INSTALLATION',
+          customerAddressId: 'end-2',
+          address: WalkInAddressDraft(street: 'ignorada', city: 'x'),
+          sector: ' Recepção ',
+        ),
+      );
+      final corpo = rascunho.toJson();
+      expect(corpo['kind'], 'UNINSTALLATION');
+      expect(corpo['customerAddressId'], 'end-1');
+      expect(corpo['secondaryService'], {
+        'kind': 'INSTALLATION',
+        'customerAddressId': 'end-2',
+        'sector': 'Recepção',
+      });
+    });
+
+    test('cliente novo: endereço do secundário vai digitado', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.fresh,
+        customer: WalkInCustomerDraft(type: 'COMPANY', legalName: 'Loja'),
+        customerAddressId: 'nao-vai',
+        secondaryService: WalkInSecondaryServiceDraft(
+          kind: 'INSTALLATION',
+          address: WalkInAddressDraft(street: 'Rua Nova', city: 'Recife'),
+        ),
+      );
+      final corpo = rascunho.toJson();
+      expect(corpo.containsKey('customerAddressId'), isFalse);
+      expect(corpo['secondaryService'], {
+        'kind': 'INSTALLATION',
+        'address': {'street': 'Rua Nova', 'city': 'Recife'},
+      });
+    });
+
+    test('endereço do secundário em branco não viaja', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'cliente-1',
+        secondaryService: WalkInSecondaryServiceDraft(
+          kind: 'INSTALLATION',
+          address: WalkInAddressDraft(street: '  '),
+        ),
+      );
+      expect(rascunho.toJson()['secondaryService'], {'kind': 'INSTALLATION'});
+    });
+  });
 }

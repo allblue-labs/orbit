@@ -83,6 +83,8 @@ class WalkInRepository {
     String? description,
     String? priority,
     String? sector,
+    String? customerAddressId,
+    Map<String, dynamic>? secondaryService,
   }) async {
     final data = await _client.post<Map<String, dynamic>>(
       '/mobile/field/operations/walk-in',
@@ -99,6 +101,8 @@ class WalkInRepository {
           'description': description.trim(),
         if (priority != null) 'priority': priority,
         if (sector != null && sector.trim().isNotEmpty) 'sector': sector.trim(),
+        if (customerAddressId != null) 'customerAddressId': customerAddressId,
+        if (secondaryService != null) 'secondaryService': secondaryService,
       },
     );
     return WalkInResultContract.fromJson(data);

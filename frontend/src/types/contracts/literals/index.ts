@@ -43,6 +43,7 @@ export type PlanType = (typeof PlanType)[keyof typeof PlanType];
 
 export const OperationKind = literal({
   INSTALLATION: "INSTALLATION",
+  UNINSTALLATION: "UNINSTALLATION",
   MAINTENANCE: "MAINTENANCE",
   INSPECTION: "INSPECTION",
   DELIVERY: "DELIVERY",

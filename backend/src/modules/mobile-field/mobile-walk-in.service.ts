@@ -190,6 +190,14 @@ export class MobileWalkInService {
         );
       case 'WALK_IN_CUSTOMER_NOT_FOUND':
         return new EntityNotFoundException('Cliente');
+      case 'WALK_IN_ADDRESS_SCOPE_INVALID':
+        return new ValidationException(
+          'O endereço escolhido não é deste cliente',
+        );
+      case 'WALK_IN_SECONDARY_ADDRESS_AMBIGUOUS':
+        return new ValidationException(
+          'Escolha um endereço cadastrado ou informe um novo para o serviço secundário, não os dois',
+        );
       case 'WALK_IN_ASSET_SCOPE_INVALID':
         return new ValidationException(
           'Algum equipamento não pertence a este cliente ou a esta organização',

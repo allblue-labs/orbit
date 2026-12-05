@@ -13,7 +13,7 @@ import {
   type MobileFieldProjectionTarget,
 } from './mobile-field.repository';
 import type { ArtifactRenderStatus } from '../artifact-rendering/artifact-render.read-models';
-import type { OperationKind } from '../../contracts/literals';
+import { OPERATION_KIND_LABELS } from '../operations/operation-kind-labels';
 import type {
   MobileArtifactSummaryReadModel,
   MobileCustomerSummaryReadModel,
@@ -52,22 +52,6 @@ const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
   RELATORIO_VISITA: 'RVT',
   TECHNICAL_REPORT: 'Relatório técnico',
   RELATORIO_TECNICO: 'Relatório técnico',
-};
-
-/**
- * O tipo do atendimento, em português.
- *
- * Fechado sobre `OperationKind` pela mesma razão que `DOCUMENT_STATES`: um tipo novo
- * no domínio deixa de compilar aqui até alguém decidir como ele se chama para quem
- * está em campo. A alternativa — o aplicativo traduzir a sigla — espalharia o
- * vocabulário do produto por duas bases de código.
- */
-const OPERATION_KIND_LABELS: Record<OperationKind, string> = {
-  INSTALLATION: 'Instalação',
-  MAINTENANCE: 'Manutenção',
-  INSPECTION: 'Inspeção',
-  DELIVERY: 'Entrega',
-  OTHER: 'Outro',
 };
 
 /**
@@ -747,6 +731,17 @@ export class MobileFieldService {
           operation.sector,
         ),
         serviceType: OPERATION_KIND_LABELS[operation.kind] ?? null,
+        secondaryService: operation.secondaryKind
+          ? {
+              serviceType:
+                OPERATION_KIND_LABELS[operation.secondaryKind] ??
+                operation.secondaryKind,
+              serviceAddress: this.serviceAddress(
+                operation.secondaryCustomerAddress,
+                operation.secondarySector,
+              ),
+            }
+          : null,
         pendingCancellation:
           !blocked && operation.cancellationRequests?.[0]
             ? {
@@ -882,6 +877,7 @@ export class MobileFieldService {
              do plano, que viaja em `location`. Inventar um aqui a partir do
              endereço fiscal do cliente mandaria o técnico para a contabilidade. */
           serviceAddress: null,
+          secondaryService: null,
           serviceType: 'Manutenção programada (PMOC)',
           /* O pedido é da operação. Um ciclo de PMOC sem operação aberta não tem
              o que cancelar — e, com ela aberta, o pedido aparece pelo item dela. */
@@ -987,6 +983,7 @@ export class MobileFieldService {
           customers.get(configuration.customerId)?.address ??
           null,
         serviceAddress: null,
+        secondaryService: null,
         serviceType: configuration.maintenanceType?.label ?? 'Visita técnica',
         pendingCancellation: null,
         scheduledFor: occurrence.scheduledFor?.toISOString() ?? null,

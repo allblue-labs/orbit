@@ -63,7 +63,7 @@ import {
   useUpdateOperation,
 } from "@/hooks/operations/use-operations";
 import { zonedParts } from "@/lib/scheduling";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 
 import { useSession } from "@/providers/session-provider";
 import { useActiveScope } from "@/providers/use-active-scope";
@@ -93,6 +93,7 @@ import {
   operationStepIssues,
   operationInstant as toInstant,
   parseOperationAmount,
+  secondaryServicePayload,
   type OperationFormState as FormState,
 } from "./operation-wizard.model";
 
@@ -279,7 +280,8 @@ function OperationForm({
   const needsTechnician =
     !form.responsibleId &&
     form.auxiliaryIds.some(
-      (id) => !editing?.auxiliaryTechnicians?.some((item) => item.userId === id),
+      (id) =>
+        !editing?.auxiliaryTechnicians?.some((item) => item.userId === id),
     );
   const issues = [
     ...(needsTechnician && (editing || step >= 2)
@@ -373,6 +375,7 @@ function OperationForm({
             edit({
               customerId: customerId ?? "",
               customerAddressId: "",
+              secondaryCustomerAddressId: "",
               assetIds: [],
             });
             setLabels((current) => ({ ...current, customer: label }));
@@ -385,6 +388,11 @@ function OperationForm({
           customerId={form.customerId}
           value={form.customerAddressId}
           onChange={(customerAddressId) => edit({ customerAddressId })}
+          label={
+            form.secondaryEnabled
+              ? "Endereço do serviço primário"
+              : "Endereço do atendimento"
+          }
         />
       </div>
 
@@ -430,7 +438,7 @@ function OperationForm({
 
       <div className="space-y-2">
         <Label htmlFor="operation-kind" required>
-          Tipo
+          {form.secondaryEnabled ? "Serviço primário" : "Tipo"}
         </Label>
         <Select
           value={form.kind}
@@ -448,6 +456,8 @@ function OperationForm({
           </SelectContent>
         </Select>
       </div>
+
+      <SecondaryServiceFields form={form} edit={edit} />
 
       <div className="space-y-2 sm:col-span-2">
         <Label htmlFor="operation-description">Descrição</Label>
@@ -818,6 +828,12 @@ function initialState(
       assetIds: (editing.assets ?? []).map((equipamento) => equipamento.id),
       customerAddressId: editing.customerAddressId ?? "",
       sector: editing.sector ?? "",
+      secondaryEnabled: Boolean(editing.secondaryService),
+      secondaryKind:
+        editing.secondaryService?.kind ?? OperationKind.INSTALLATION,
+      secondaryCustomerAddressId:
+        editing.secondaryService?.customerAddressId ?? "",
+      secondarySector: editing.secondaryService?.sector ?? "",
       amountVisibleInField: editing.amountVisibleInField ?? false,
     };
   }
@@ -852,6 +868,10 @@ function initialState(
     assetIds: prefill?.assetId ? [prefill.assetId] : [],
     customerAddressId: "",
     sector: "",
+    secondaryEnabled: false,
+    secondaryKind: OperationKind.INSTALLATION,
+    secondaryCustomerAddressId: "",
+    secondarySector: "",
     /* Desmarcado ao criar: liberar o valor combinado com o cliente é um ato
        consciente, não o que acontece quando ninguém olha o campo. */
     amountVisibleInField: false,
@@ -902,6 +922,103 @@ function buildPayload(
     assetIds: form.assetIds.length > 0 ? form.assetIds : undefined,
     customerAddressId: form.customerAddressId || undefined,
     sector: form.sector.trim() || undefined,
+    ...secondaryServicePayload(form, modo),
     amountVisibleInField: form.amountVisibleInField,
   };
+}
+
+/**
+ * "+ Adicionar serviço secundário": tipo, endereço e setor do segundo
+ * serviço da mesma OS — "Desinstalação" num lugar, "Instalação" em outro.
+ */
+function SecondaryServiceFields({
+  form,
+  edit,
+}: {
+  form: FormState;
+  edit: (patch: Partial<FormState>) => void;
+}) {
+  if (!form.secondaryEnabled)
+    return (
+      <div className="sm:col-span-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => edit({ secondaryEnabled: true })}
+        >
+          <Plus className="mr-1 h-4 w-4" />
+          Adicionar serviço secundário
+        </Button>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Opcional — um segundo serviço na mesma OS, com o endereço dele.
+        </p>
+      </div>
+    );
+
+  return (
+    <fieldset className="space-y-4 rounded-xl border bg-muted/30 p-4 sm:col-span-2">
+      <div className="flex items-center justify-between">
+        <legend className="text-sm font-medium">Serviço secundário</legend>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            edit({
+              secondaryEnabled: false,
+              secondaryCustomerAddressId: "",
+              secondarySector: "",
+            })
+          }
+        >
+          <Trash2 className="mr-1 h-4 w-4" />
+          Remover
+        </Button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="operation-secondary-kind" required>
+            Tipo
+          </Label>
+          <Select
+            value={form.secondaryKind}
+            onValueChange={(value) => edit({ secondaryKind: value })}
+          >
+            <SelectTrigger id="operation-secondary-kind">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.values(OperationKind).map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {operationKindLabel(kind)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="operation-secondary-sector">Setor</Label>
+          <Input
+            id="operation-secondary-sector"
+            value={form.secondarySector}
+            onChange={(event) => edit({ secondarySector: event.target.value })}
+            placeholder="Auditório, Sala 2, Cozinha…"
+            maxLength={120}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <OperationAddressField
+            id="operation-secondary-address"
+            label="Endereço do serviço secundário"
+            customerId={form.customerId}
+            value={form.secondaryCustomerAddressId}
+            onChange={(secondaryCustomerAddressId) =>
+              edit({ secondaryCustomerAddressId })
+            }
+          />
+        </div>
+      </div>
+    </fieldset>
+  );
 }

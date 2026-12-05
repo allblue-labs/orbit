@@ -747,6 +747,22 @@ export class MobileFieldRepository {
         },
         kind: true,
         sector: true,
+        /* O segundo serviço da OS, quando houver, com o endereço dele. */
+        secondaryKind: true,
+        secondarySector: true,
+        secondaryCustomerAddress: {
+          select: {
+            label: true,
+            street: true,
+            number: true,
+            complement: true,
+            district: true,
+            city: true,
+            stateCode: true,
+            postalCode: true,
+            notes: true,
+          },
+        },
         /* O pedido em aberto, para a tela parar de oferecer a ação. No máximo um
            por atendimento — garantido pelo índice parcial. */
         cancellationRequests: {

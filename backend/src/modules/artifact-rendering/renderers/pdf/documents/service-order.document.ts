@@ -46,6 +46,13 @@ import { roleLabel } from './labels';
 
 type Doc = PDFKit.PDFDocument;
 
+const COLUNAS_DOS_SERVICOS: readonly TableColumn[] = [
+  { header: 'Serviço', weight: 1.3 },
+  { header: 'Tipo', weight: 1.6 },
+  { header: 'Endereço', weight: 4.6 },
+  { header: 'Setor', weight: 1.6 },
+];
+
 const COLUNAS_DO_EQUIPAMENTO: readonly TableColumn[] = [
   { header: 'Item', weight: 0.7, align: 'center' },
   { header: 'Setor', weight: 1.8 },
@@ -72,6 +79,7 @@ export function composeServiceOrder(
 ): void {
   identificacao(document, input, context, theme);
   cliente(document, context, theme);
+  servicos(document, input, context, theme);
   equipe(document, context, theme);
   solicitacao(document, input, context, theme);
   observacoes(document, input, theme);
@@ -94,22 +102,38 @@ function identificacao(
   theme: DocumentTheme,
 ): void {
   const operacao = context.operation;
+  const secundario = operacao?.secondaryService;
 
+  /* Com dois serviços, tipo e setor de cada um vão para a tabela "Serviços da
+     ordem", ao lado do endereço de cada um. Aqui ficariam pela metade. */
   const itens: DefinitionItem[] = [
     { label: 'Número', value: input.execution.code },
     { label: 'Situação', value: situacao(input.execution.status) },
     {
-      label: 'Tipo de serviço',
-      value: natureza(valorDoCampo(input, 'tipo_servico') ?? operacao?.kind),
+      label: secundario ? 'Serviços' : 'Tipo de serviço',
+      value: secundario
+        ? [tipoPrimario(input, context), natureza(secundario.kind)]
+            .filter(Boolean)
+            .join(' + ')
+        : tipoPrimario(input, context),
     },
     { label: 'Prioridade', value: prioridade(operacao?.priority) },
     { label: 'Agendamento', value: operacao?.scheduledFor },
     { label: 'Início do atendimento', value: operacao?.startedAt },
-    { label: 'Setor', value: operacao?.sector },
+    ...(secundario ? [] : [{ label: 'Setor', value: operacao?.sector }]),
   ];
 
   sectionTitle(document, 'Identificação da ordem de serviço', theme);
   definitionCard(document, itens, theme);
+}
+
+function tipoPrimario(
+  input: RenderInput,
+  context: DocumentContext,
+): string | undefined {
+  return natureza(
+    valorDoCampo(input, 'tipo_servico') ?? context.operation?.kind,
+  );
 }
 
 function cliente(
@@ -119,17 +143,63 @@ function cliente(
 ): void {
   const dados = context.customer;
   if (!dados) return;
+  const doisServicos = Boolean(context.operation?.secondaryService);
 
   const itens: DefinitionItem[] = [
     { label: 'Cliente', value: dados.name },
     { label: 'Razão social', value: dados.legalName },
     { label: 'Documento', value: dados.document },
     { label: 'Contato', value: dados.contactPhone ?? dados.contactName },
-    { label: 'Endereço do atendimento', value: dados.address, full: true },
+    /* Com dois serviços, cada endereço sai na linha do seu serviço. */
+    ...(doisServicos
+      ? []
+      : [
+          {
+            label: 'Endereço do atendimento',
+            value: dados.address,
+            full: true,
+          },
+        ]),
   ];
 
   sectionTitle(document, 'Cliente', theme);
   definitionCard(document, itens, theme);
+}
+
+/**
+ * Os dois serviços da OS, cada um com o seu endereço — só quando há um
+ * secundário. Com um serviço só, tipo, setor e endereço continuam na
+ * identificação e no cliente, como sempre.
+ */
+function servicos(
+  document: Doc,
+  input: RenderInput,
+  context: DocumentContext,
+  theme: DocumentTheme,
+): void {
+  const secundario = context.operation?.secondaryService;
+  if (!secundario) return;
+
+  sectionTitle(document, 'Serviços da ordem', theme);
+  table(
+    document,
+    COLUNAS_DOS_SERVICOS,
+    [
+      [
+        'Primário',
+        tipoPrimario(input, context),
+        context.customer?.address,
+        context.operation?.sector,
+      ],
+      [
+        'Secundário',
+        natureza(secundario.kind),
+        secundario.address,
+        secundario.sector,
+      ],
+    ],
+    theme,
+  );
 }
 
 /**
@@ -505,6 +575,7 @@ function natureza(kind?: string): string | undefined {
     PREVENTIVE: 'Preventiva',
     MAINTENANCE: 'Manutenção',
     INSTALLATION: 'Instalação',
+    UNINSTALLATION: 'Desinstalação',
     INSPECTION: 'Inspeção',
     DELIVERY: 'Entrega',
     OTHER: 'Outro',
