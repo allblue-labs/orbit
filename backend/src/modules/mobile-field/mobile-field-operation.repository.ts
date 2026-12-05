@@ -106,7 +106,9 @@ export class MobileFieldOperationRepository {
           },
           startedBy: { select: { id: true, displayName: true } },
           completedBy: { select: { id: true, displayName: true } },
+          /* Cancelado (o serviço saiu da OS, por exemplo) não vai ao técnico. */
           checklistExecutions: {
+            where: { status: { not: 'CANCELLED' } },
             orderBy: { createdAt: 'asc' },
             include: { template: { select: { name: true } } },
           },

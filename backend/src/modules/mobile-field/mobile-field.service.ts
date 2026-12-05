@@ -742,6 +742,19 @@ export class MobileFieldService {
               ),
             }
           : null,
+        serviceItems: (
+          (operation.serviceItems ?? []) as ReadonlyArray<{
+            serviceSlot: string;
+            description: string;
+            quantity: { toString(): string };
+            unit: string;
+          }>
+        ).map((item) => ({
+          slot: item.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+          description: item.description,
+          quantity: item.quantity.toString(),
+          unit: item.unit,
+        })),
         pendingCancellation:
           !blocked && operation.cancellationRequests?.[0]
             ? {
@@ -878,6 +891,7 @@ export class MobileFieldService {
              endereço fiscal do cliente mandaria o técnico para a contabilidade. */
           serviceAddress: null,
           secondaryService: null,
+          serviceItems: [],
           serviceType: 'Manutenção programada (PMOC)',
           /* O pedido é da operação. Um ciclo de PMOC sem operação aberta não tem
              o que cancelar — e, com ela aberta, o pedido aparece pelo item dela. */
@@ -984,6 +998,7 @@ export class MobileFieldService {
           null,
         serviceAddress: null,
         secondaryService: null,
+        serviceItems: [],
         serviceType: configuration.maintenanceType?.label ?? 'Visita técnica',
         pendingCancellation: null,
         scheduledFor: occurrence.scheduledFor?.toISOString() ?? null,

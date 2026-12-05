@@ -411,7 +411,7 @@ export class MobileFieldArtifactService {
                       ]
                         .filter(Boolean)
                         .join(' — ')
-                    : undefined,
+                    : 'Mesmo endereço do serviço primário',
                 'Setor do serviço secundário':
                   operation.secondarySector ?? undefined,
               }
@@ -477,28 +477,41 @@ export class MobileFieldArtifactService {
             observacao: item.notes,
           })),
         }),
-        ...(operation.checklistExecutions ?? []).map((checklist, index) => {
-          const snapshot = this.record(checklist.templateSnapshot);
-          const answers = this.record(checklist.answers);
-          const items = Array.isArray(snapshot.items) ? snapshot.items : [];
-          return {
-            id: `checklist-${checklist.id}`,
-            title: String(snapshot.name ?? 'Checklist do atendimento'),
-            order: 6 + index,
-            type: 'CHECKLIST',
-            fields: items.map((raw, position) => {
-              const item = this.record(raw);
-              const key = String(item.key ?? position);
-              return {
-                id: key,
-                label: String(item.label ?? key),
-                order: position + 1,
-                type: String(item.type ?? 'BOOLEAN'),
-                value: answers[key] ?? null,
-              };
-            }),
-          };
-        }),
+        /* Com dois serviços, os checklists saem agrupados por serviço — o
+           primário antes — e o título diz de qual serviço é cada um. */
+        ...[...(operation.checklistExecutions ?? [])]
+          .sort(
+            (a, b) =>
+              Number(a.serviceSlot === 'SECONDARY') -
+              Number(b.serviceSlot === 'SECONDARY'),
+          )
+          .map((checklist, index) => {
+            const snapshot = this.record(checklist.templateSnapshot);
+            const answers = this.record(checklist.answers);
+            const items = Array.isArray(snapshot.items) ? snapshot.items : [];
+            const nome = String(snapshot.name ?? 'Checklist do atendimento');
+            return {
+              id: `checklist-${checklist.id}`,
+              title: operation.secondaryKind
+                ? checklist.serviceSlot === 'SECONDARY'
+                  ? `Serviço secundário · ${operationKindLabel(operation.secondaryKind)} — ${nome}`
+                  : `Serviço primário · ${operationKindLabel(operation.kind)} — ${nome}`
+                : nome,
+              order: 6 + index,
+              type: 'CHECKLIST',
+              fields: items.map((raw, position) => {
+                const item = this.record(raw);
+                const key = String(item.key ?? position);
+                return {
+                  id: key,
+                  label: String(item.label ?? key),
+                  order: position + 1,
+                  type: String(item.type ?? 'BOOLEAN'),
+                  value: answers[key] ?? null,
+                };
+              }),
+            };
+          }),
       ],
       signatures: [
         {

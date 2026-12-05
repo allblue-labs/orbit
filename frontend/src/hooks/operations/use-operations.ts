@@ -471,6 +471,34 @@ export function useRemoveChecklistTemplate() {
 }
 
 /**
+ * As mudanças de checklist feitas na edição da OS: os novos começam, os
+ * retirados são cancelados. Em série — um erro para no ponto em que aconteceu,
+ * e o que já foi aplicado continua aplicado.
+ */
+export function useApplyOperationChecklists(operationId: string) {
+  return useApiMutation(
+    async ({
+      start,
+      cancel,
+    }: {
+      start: readonly StartChecklistInput[];
+      cancel: readonly string[];
+    }) => {
+      for (const id of cancel) await operationChecklistsService.cancel(id);
+      for (const input of start)
+        await operationChecklistsService.start(operationId, input);
+    },
+    {
+      scope: { id: `operations:${operationId}` },
+      invalidate: [
+        ...affectedKeys(operationId),
+        operationChecklistsService.keys.module(),
+      ],
+    },
+  );
+}
+
+/**
  * Começa a execução do checklist num atendimento.
  *
  * O id vai no disparo, e não na criação do hook: quem cria a operação só o

@@ -5,7 +5,15 @@ import {
   operationStepIssues,
   parseOperationAmount,
   type OperationWizardFields,
+  type ServiceItemDraft,
+  activeServiceItems,
+  amountToInput,
+  parseServiceQuantity,
+  quantityToInput,
   secondaryServicePayload,
+  serviceItemIssues,
+  serviceItemsPayload,
+  serviceItemsTotal,
 } from "./operation-wizard.model";
 
 const valid: OperationWizardFields = {
@@ -104,12 +112,14 @@ describe("serviço secundário no corpo", () => {
     secondaryEnabled: false,
     secondaryKind: "INSTALLATION",
     secondaryCustomerAddressId: "",
+    secondarySameAddress: true,
     secondarySector: "",
   };
   const ligado = {
     secondaryEnabled: true,
     secondaryKind: "INSTALLATION",
     secondaryCustomerAddressId: "addr-2",
+    secondarySameAddress: false,
     secondarySector: " Recepção ",
   };
 
@@ -131,6 +141,29 @@ describe("serviço secundário no corpo", () => {
     });
   });
 
+  it("no endereço do primeiro serviço, o endereço escolhido antes não vai", () => {
+    expect(
+      secondaryServicePayload(
+        { ...ligado, secondarySameAddress: true },
+        "editar",
+      ),
+    ).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: null,
+      secondarySector: "Recepção",
+    });
+    expect(
+      secondaryServicePayload(
+        { ...ligado, secondarySameAddress: true },
+        "criar",
+      ),
+    ).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: undefined,
+      secondarySector: "Recepção",
+    });
+  });
+
   it("editando, endereço e setor vazios vão nulos para limpar", () => {
     expect(
       secondaryServicePayload(
@@ -142,5 +175,70 @@ describe("serviço secundário no corpo", () => {
       secondaryCustomerAddressId: null,
       secondarySector: null,
     });
+  });
+});
+
+describe("itens dos serviços da OS", () => {
+  const item = (patch: Partial<ServiceItemDraft> = {}): ServiceItemDraft => ({
+    key: "k",
+    slot: "PRIMARY",
+    description: "Visita",
+    unit: "UN",
+    quantity: "1",
+    unitPrice: "100,00",
+    ...patch,
+  });
+
+  it("soma linha a linha em centavos, aceitando vírgula", () => {
+    expect(
+      serviceItemsTotal([
+        item({ quantity: "2", unitPrice: "150,00" }),
+        item({ quantity: "1,5", unitPrice: "33,33" }),
+      ]),
+    ).toBe(350);
+  });
+
+  it("os itens do secundário só valem com o secundário ligado", () => {
+    const itens = [item(), item({ key: "s", slot: "SECONDARY" })];
+    expect(activeServiceItems(itens, false)).toHaveLength(1);
+    expect(activeServiceItems(itens, true)).toHaveLength(2);
+  });
+
+  it("avulso exige descrição; quantidade e valor precisam ser válidos", () => {
+    expect(serviceItemIssues([item()])).toEqual([]);
+    expect(serviceItemIssues([item({ description: " " })])).toHaveLength(1);
+    expect(
+      serviceItemIssues([item({ catalogItemId: "c", description: "" })]),
+    ).toEqual([]);
+    expect(serviceItemIssues([item({ quantity: "0" })])).toHaveLength(1);
+    expect(serviceItemIssues([item({ unitPrice: "" })])).toHaveLength(1);
+  });
+
+  it("o corpo leva o id do catálogo ou a descrição, com números", () => {
+    expect(
+      serviceItemsPayload([
+        item({ catalogItemId: "c", quantity: "2", unitPrice: "150,00" }),
+        item({
+          slot: "SECONDARY",
+          description: " Suporte ",
+          unitPrice: "75,5",
+        }),
+      ]),
+    ).toEqual([
+      { slot: "PRIMARY", catalogItemId: "c", quantity: 2, unitPrice: 150 },
+      {
+        slot: "SECONDARY",
+        description: "Suporte",
+        quantity: 1,
+        unitPrice: 75.5,
+      },
+    ]);
+  });
+
+  it("converte o que vem da API para os campos", () => {
+    expect(amountToInput("150.00")).toBe("150,00");
+    expect(amountToInput(null)).toBe("");
+    expect(quantityToInput("1.500")).toBe("1,5");
+    expect(parseServiceQuantity("1,2345")).toBeNaN();
   });
 });

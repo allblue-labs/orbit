@@ -663,12 +663,16 @@ export class MobileFieldOperationService {
   }
 
   private checklist(source: any) {
+    const serviceSlot: 'PRIMARY' | 'SECONDARY' =
+      source.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY';
     const snapshot = source.templateSnapshot as { items?: any[] };
     const items = Array.isArray(snapshot?.items) ? snapshot.items : [];
     const answers = source.answers as Record<string, unknown>;
     return {
       id: source.id,
       name: source.template.name,
+      /* De qual serviço da OS: o aplicativo agrupa por serviço. */
+      serviceSlot,
       status: source.status,
       progress: source.progress,
       version: source.updatedAt.toISOString(),

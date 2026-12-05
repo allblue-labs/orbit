@@ -88,6 +88,9 @@ Future<bool> _operationForm(
       : ownerId(customer);
   final start = tools.instant(row, 'scheduledStart');
   final end = tools.instant(row, 'scheduledEnd');
+  final secondary = rowOrNull(row['secondaryService']);
+  final hasItems = ownerRows(row['serviceItems']).isNotEmpty;
+  bool withSecondary(OwnerRow values) => values['secondaryEnabled'] == true;
   return ownerForm(
     context,
     title: creating
@@ -97,7 +100,9 @@ Future<bool> _operationForm(
     sections: {
       'title': 'Serviço',
       if (creating) 'assets': 'Local e equipamentos' else 'address': 'Local',
+      'secondaryEnabled': 'Serviço secundário',
       'start': 'Agenda e equipe',
+      if (creating) 'services': 'Serviços e checklists',
       'amount': 'Valores',
     },
     fields: [
@@ -137,6 +142,49 @@ Future<bool> _operationForm(
           pick: (search) => tools.addresses(customerId, search),
         ),
       OwnerFormField('sector', 'Setor', initial: row['sector'], maxLength: 120),
+      OwnerFormField(
+        'secondaryEnabled',
+        'Adicionar serviço secundário',
+        initial: secondary != null,
+        toggle: true,
+        help:
+            'Um segundo serviço na mesma OS — por exemplo, desinstalar num '
+            'endereço e instalar em outro.',
+      ),
+      OwnerFormField(
+        'secondaryKind',
+        'Tipo do serviço secundário',
+        initial: secondary?['kind'] ?? 'INSTALLATION',
+        required: true,
+        choices: _kinds,
+        visible: withSecondary,
+      ),
+      if (customerId != null) ...[
+        OwnerFormField(
+          'secondarySameAddress',
+          'Considerar o endereço do primeiro serviço',
+          initial: secondary?['customerAddressId'] == null,
+          toggle: true,
+          visible: withSecondary,
+        ),
+        OwnerFormField(
+          'secondaryAddress',
+          'Endereço do serviço secundário',
+          initial: rowOrNull(secondary?['customerAddress']),
+          required: true,
+          pick: (search) => tools.addresses(customerId, search),
+          visible: (values) =>
+              withSecondary(values) && values['secondarySameAddress'] != true,
+          help: 'Um dos endereços cadastrados do cliente.',
+        ),
+      ],
+      OwnerFormField(
+        'secondarySector',
+        'Setor do serviço secundário',
+        initial: secondary?['sector'],
+        maxLength: 120,
+        visible: withSecondary,
+      ),
       OwnerFormField('start', 'Início previsto', initial: start, time: true),
       OwnerFormField('end', 'Término previsto', initial: end, time: true),
       if (creating) ...[
@@ -152,11 +200,48 @@ Future<bool> _operationForm(
           pick: (search) => tools.technicians(search, assistant: true),
         ),
       ],
+      if (creating) ...[
+        OwnerFormField(
+          'services',
+          'Serviços do catálogo',
+          many: true,
+          pick: tools.catalogServices,
+          help:
+              'Opcional. Serviços de "Produtos e Serviços"; com eles, o valor '
+              'da OS é a soma dos preços.',
+        ),
+        OwnerFormField(
+          'secondaryServices',
+          'Serviços do catálogo — serviço secundário',
+          many: true,
+          pick: tools.catalogServices,
+          visible: withSecondary,
+        ),
+        OwnerFormField(
+          'checklists',
+          'Checklists do atendimento',
+          many: true,
+          pick: tools.checklistTemplates,
+          help: 'Opcional. Sem checklist, o atendimento segue em branco.',
+        ),
+        OwnerFormField(
+          'secondaryChecklists',
+          'Checklists do serviço secundário',
+          many: true,
+          pick: tools.checklistTemplates,
+          visible: withSecondary,
+        ),
+      ],
       OwnerFormField(
         'amount',
         r'Valor (R$)',
         initial: row['manualAmount'],
         numeric: true,
+        help: hasItems
+            ? 'Esta OS tem serviços com preço: o valor é a soma deles.'
+            : creating
+            ? 'Com serviços do catálogo, o valor é a soma deles.'
+            : null,
       ),
       OwnerFormField(
         'amountVisible',
@@ -194,8 +279,20 @@ Future<bool> _operationForm(
         'scheduledEnd': isoInstant(values, 'end'),
         'manualAmount': double.tryParse(decimalText(values, 'amount') ?? ''),
         'amountVisibleInField': values['amountVisible'],
+        ..._secondaryInput(values, hadSecondary: secondary != null),
       };
       if (creating) {
+        final primary = pickIds(values['services']);
+        final other = withSecondary(values)
+            ? pickIds(values['secondaryServices'])
+            : const <String>[];
+        final checklists = [
+          for (final id in pickIds(values['checklists']))
+            {'templateId': id, 'serviceSlot': 'PRIMARY'},
+          if (withSecondary(values))
+            for (final id in pickIds(values['secondaryChecklists']))
+              {'templateId': id, 'serviceSlot': 'SECONDARY'},
+        ];
         await tools.repo.post('/operations', {
           ...input,
           'code': code,
@@ -204,12 +301,37 @@ Future<bool> _operationForm(
           'assetIds': pickIds(values['assets']),
           if (tech != null) 'responsibleFieldTechnicianId': tech,
           if (assistants.isNotEmpty) 'auxiliaryTechnicianIds': assistants,
+          if (primary.isNotEmpty || other.isNotEmpty)
+            'serviceItems': [
+              for (final id in primary)
+                {'slot': 'PRIMARY', 'catalogItemId': id, 'quantity': 1},
+              for (final id in other)
+                {'slot': 'SECONDARY', 'catalogItemId': id, 'quantity': 1},
+            ],
+          if (checklists.isNotEmpty) 'checklists': checklists,
         });
       } else {
         await tools.repo.update('/operations/${ownerId(row)}', input);
       }
     },
   );
+}
+
+/// O serviço secundário no corpo da OS. Desligado numa edição, `null` remove
+/// o secundário inteiro — e o servidor tira junto os serviços e os checklists
+/// abertos dele. Desligado na criação, nada vai.
+OwnerRow _secondaryInput(OwnerRow values, {required bool hadSecondary}) {
+  if (values['secondaryEnabled'] != true) {
+    return hadSecondary ? const {'secondaryKind': null} : const {};
+  }
+  final sameAddress = values['secondarySameAddress'] != false;
+  return {
+    'secondaryKind': values['secondaryKind'],
+    'secondaryCustomerAddressId': sameAddress
+        ? null
+        : pickId(values['secondaryAddress']),
+    'secondarySector': (values['secondarySector'] as String?)?.trim() ?? '',
+  };
 }
 
 Future<void> _checkSchedule(
@@ -380,6 +502,21 @@ Future<bool> showOwnerOperationActions(
         'Técnico responsável',
         ownerText(ownerRow(row['responsibleFieldTechnician'])),
       ),
+      if (rowOrNull(row['secondaryService']) case final other?)
+        (
+          'Serviço secundário',
+          [
+            _kinds[other['kind']] ?? ownerText(other, ['kind']),
+            ownerText(ownerRow(other['customerAddress'])),
+          ].where((part) => part.isNotEmpty).join(' · '),
+        ),
+      if (ownerRows(row['serviceItems']).isNotEmpty)
+        (
+          'Serviços da OS',
+          ownerRows(
+            row['serviceItems'],
+          ).map((item) => ownerText(item, ['description'])).join(', '),
+        ),
       (
         'Equipamentos',
         ownerRows(row['assets']).map((item) => ownerText(item)).join(', '),

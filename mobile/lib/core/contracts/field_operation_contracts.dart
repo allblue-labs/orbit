@@ -132,6 +132,7 @@ class FieldOperationChecklistContract {
     required this.version,
     required this.items,
     this.notes,
+    this.serviceSlot = 'PRIMARY',
   });
   factory FieldOperationChecklistContract.fromJson(Map<String, dynamic> json) =>
       FieldOperationChecklistContract(
@@ -145,11 +146,16 @@ class FieldOperationChecklistContract {
             .map(FieldOperationChecklistItemContract.fromJson)
             .toList(growable: false),
         notes: json['notes'] as String?,
+        serviceSlot: json['serviceSlot'] as String? ?? 'PRIMARY',
       );
 
   final String id;
   final String name;
   final String status;
+
+  /// O serviço da OS a que o checklist pertence: `PRIMARY` ou `SECONDARY`.
+  final String serviceSlot;
+  bool get isSecondary => serviceSlot == 'SECONDARY';
 
   /// Progresso calculado pelo servidor.
   final int progress;

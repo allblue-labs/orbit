@@ -136,7 +136,9 @@ export function TechnicianAssignment({
                     aria-label={`Remover ${assistantName(id)}`}
                     onClick={() =>
                       onChange({
-                        auxiliaryIds: auxiliaryIds.filter((item) => item !== id),
+                        auxiliaryIds: auxiliaryIds.filter(
+                          (item) => item !== id,
+                        ),
                       })
                     }
                     className="text-muted-foreground hover:text-destructive"

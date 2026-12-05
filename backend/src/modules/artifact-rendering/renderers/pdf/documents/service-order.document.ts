@@ -11,12 +11,13 @@
  * As observações ficam em bloco próprio logo após a solicitação do cliente,
  * antes dos equipamentos e do registro da execução.
  *
- * ## Materiais são texto, e continuam texto
+ * ## Valor só do que foi combinado
  *
- * O template oficial registra materiais aplicados como texto livre, e o
- * domínio de operações não tem peça nem valor estruturado. Imprimir uma tabela
- * de itens com quantidade e preço exigiria inventar dado que ninguém digitou —
- * e numa folha que vira cobrança, isso é pior que a falta dela.
+ * Os itens dos serviços (catálogo ou avulsos) saem com quantidade, valor e
+ * soma, porque foram precificados na abertura da OS. Materiais continuam sem
+ * preço: o campo registra o que foi usado, não quanto custou, e imprimir um
+ * valor que ninguém digitou numa folha que vira cobrança seria pior que a
+ * falta dele.
  */
 import {
   checkList,
@@ -53,6 +54,15 @@ const COLUNAS_DOS_SERVICOS: readonly TableColumn[] = [
   { header: 'Setor', weight: 1.6 },
 ];
 
+const COLUNAS_DOS_ITENS: readonly TableColumn[] = [
+  { header: 'Item', weight: 0.7, align: 'center' },
+  { header: 'Descrição', weight: 4.2 },
+  { header: 'Qtd.', weight: 0.9, align: 'right' },
+  { header: 'Un.', weight: 0.7, align: 'center' },
+  { header: 'Valor unit.', weight: 1.6, align: 'right' },
+  { header: 'Total', weight: 1.6, align: 'right' },
+];
+
 const COLUNAS_DO_EQUIPAMENTO: readonly TableColumn[] = [
   { header: 'Item', weight: 0.7, align: 'center' },
   { header: 'Setor', weight: 1.8 },
@@ -80,12 +90,13 @@ export function composeServiceOrder(
   identificacao(document, input, context, theme);
   cliente(document, context, theme);
   servicos(document, input, context, theme);
+  itensDosServicos(document, input, context, theme);
   equipe(document, context, theme);
   solicitacao(document, input, context, theme);
   observacoes(document, input, theme);
   equipamentos(document, input, context, theme);
   execucao(document, input, theme);
-  checklist(document, input, theme);
+  checklist(document, input, context, theme);
   evidencias(document, input, theme);
   const garantia = valorDoCampo(input, 'garantia');
   if (garantia) {
@@ -194,10 +205,62 @@ function servicos(
       [
         'Secundário',
         natureza(secundario.kind),
-        secundario.address,
+        /* Sem endereço próprio, o secundário é feito no mesmo lugar. */
+        secundario.address ?? 'Mesmo endereço do serviço primário',
         secundario.sector,
       ],
     ],
+    theme,
+  );
+}
+
+/**
+ * O que foi combinado em cada serviço: itens do catálogo e avulsos, com
+ * quantidade, valor e a soma. Com dois serviços, uma tabela por serviço —
+ * cada uma com o tipo do serviço no título. Sem itens, a seção não sai.
+ */
+function itensDosServicos(
+  document: Doc,
+  input: RenderInput,
+  context: DocumentContext,
+  theme: DocumentTheme,
+): void {
+  const operacao = context.operation;
+  const itens = operacao?.serviceItems ?? [];
+  if (itens.length === 0) return;
+
+  sectionTitle(document, 'Itens dos serviços', theme);
+  const linhas = (slot: 'PRIMARY' | 'SECONDARY') =>
+    itens
+      .filter((item) => item.slot === slot)
+      .map((item, indice) => [
+        String(indice + 1),
+        item.description,
+        item.quantity,
+        item.unit,
+        item.unitPrice,
+        item.total,
+      ]);
+  const grupos: [string | undefined, string[][]][] = operacao?.secondaryService
+    ? [
+        [
+          `Serviço primário — ${tipoPrimario(input, context) ?? ''}`,
+          linhas('PRIMARY'),
+        ],
+        [
+          `Serviço secundário — ${natureza(operacao.secondaryService.kind) ?? ''}`,
+          linhas('SECONDARY'),
+        ],
+      ]
+    : [[undefined, linhas('PRIMARY')]];
+  for (const [titulo, linhasDoGrupo] of grupos) {
+    if (linhasDoGrupo.length === 0) continue;
+    if (titulo) groupLabel(document, titulo.replace(/ — $/, ''), theme);
+    table(document, COLUNAS_DOS_ITENS, linhasDoGrupo, theme);
+  }
+  definitionCard(
+    document,
+    [{ label: 'Total dos serviços', value: operacao?.serviceItemsTotal }],
     theme,
   );
 }
@@ -403,6 +466,7 @@ function textoDe(value: unknown): string {
 function checklist(
   document: Doc,
   input: RenderInput,
+  context: DocumentContext,
   theme: DocumentTheme,
 ): void {
   const secoes = secoesDeVerificacao(input);
@@ -412,8 +476,12 @@ function checklist(
     espacoMinimo: 120,
   });
 
+  /* Com dois serviços, o título de cada checklist diz de qual serviço ele é
+     — mesmo quando há um só. */
+  const rotular =
+    secoes.length > 1 || Boolean(context.operation?.secondaryService);
   for (const secao of secoes) {
-    if (secoes.length > 1) groupLabel(document, secao.title, theme);
+    if (rotular) groupLabel(document, secao.title, theme);
 
     const itens: CheckItem[] = [...secao.fields]
       .sort((esquerda, direita) => esquerda.order - direita.order)

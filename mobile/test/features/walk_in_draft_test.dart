@@ -349,6 +349,7 @@ void main() {
         customerAddressId: 'end-1',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
+          sameAddress: false,
           customerAddressId: 'end-2',
           address: WalkInAddressDraft(street: 'ignorada', city: 'x'),
           sector: ' Recepção ',
@@ -371,6 +372,7 @@ void main() {
         customerAddressId: 'nao-vai',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
+          sameAddress: false,
           address: WalkInAddressDraft(street: 'Rua Nova', city: 'Recife'),
         ),
       );
@@ -382,16 +384,157 @@ void main() {
       });
     });
 
-    test('endereço do secundário em branco não viaja', () {
+    test('padrão: o secundário usa o endereço do primeiro serviço', () {
       const rascunho = WalkInDraft(
         origin: WalkInOrigin.existing,
         customerId: 'cliente-1',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
-          address: WalkInAddressDraft(street: '  '),
+          customerAddressId: 'ignorado',
+          address: WalkInAddressDraft(street: 'Ignorada', city: 'x'),
         ),
       );
+      expect(rascunho.isReady, isTrue);
       expect(rascunho.toJson()['secondaryService'], {'kind': 'INSTALLATION'});
+    });
+
+    test('outro endereço sem rua e cidade segura a abertura', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'cliente-1',
+        secondaryService: WalkInSecondaryServiceDraft(
+          kind: 'INSTALLATION',
+          sameAddress: false,
+          address: WalkInAddressDraft(street: 'Rua Nova'),
+        ),
+      );
+      expect(rascunho.isReady, isFalse);
+      expect(rascunho.blockedReason, contains('serviço secundário'));
+    });
+  });
+
+  group('serviços da OS', () {
+    const catalogo = WalkInServiceItemDraft(
+      slot: 'PRIMARY',
+      catalogItemId: 'srv-1',
+      description: 'Limpeza de split',
+      quantity: 2,
+      unitPrice: 150,
+    );
+    const avulso = WalkInServiceItemDraft(
+      slot: 'SECONDARY',
+      description: ' Instalação de suporte ',
+      quantity: 1.5,
+      unitPrice: 33.33,
+    );
+
+    test('vai o id do catálogo ou a descrição, e o total é a soma', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        secondaryService: WalkInSecondaryServiceDraft(kind: 'INSTALLATION'),
+        serviceItems: [catalogo, avulso],
+      );
+      expect(rascunho.isReady, isTrue);
+      expect(rascunho.serviceItemsTotal, 350.0);
+      expect(rascunho.toJson()['serviceItems'], [
+        {
+          'slot': 'PRIMARY',
+          'catalogItemId': 'srv-1',
+          'quantity': 2.0,
+          'unitPrice': 150.0,
+        },
+        {
+          'slot': 'SECONDARY',
+          'description': 'Instalação de suporte',
+          'quantity': 1.5,
+          'unitPrice': 33.33,
+        },
+      ]);
+    });
+
+    test('sem secundário, os itens dele não vão', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        serviceItems: [catalogo, avulso],
+      );
+      expect(rascunho.activeServiceItems, [catalogo]);
+      expect(rascunho.serviceItemsTotal, 300.0);
+    });
+
+    test('sem itens, o corpo não leva a chave', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+      );
+      expect(rascunho.toJson().containsKey('serviceItems'), isFalse);
+    });
+
+    test('avulso sem valor bloqueia, com o motivo', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        serviceItems: [
+          WalkInServiceItemDraft(
+            slot: 'PRIMARY',
+            description: 'Visita',
+            quantity: 1,
+          ),
+        ],
+      );
+      expect(rascunho.isReady, isFalse);
+      expect(rascunho.blockedReason, contains('serviços da OS'));
+    });
+  });
+
+  group('checklists por serviço', () {
+    const primario = WalkInChecklistDraft(
+      slot: 'PRIMARY',
+      templateId: 't-1',
+      name: 'Limpeza',
+      extras: [(key: 'EXTRA_1', label: 'Conferir dreno')],
+    );
+    const secundario = WalkInChecklistDraft(
+      slot: 'SECONDARY',
+      templateId: 't-2',
+      name: 'Instalação',
+    );
+
+    test('cada checklist leva o serviço e os itens extras', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        secondaryService: WalkInSecondaryServiceDraft(kind: 'INSTALLATION'),
+        checklists: [primario, secundario],
+      );
+      expect(rascunho.toJson()['checklists'], [
+        {
+          'templateId': 't-1',
+          'serviceSlot': 'PRIMARY',
+          'additionalItems': [
+            {'key': 'EXTRA_1', 'label': 'Conferir dreno', 'type': 'BOOLEAN'},
+          ],
+        },
+        {'templateId': 't-2', 'serviceSlot': 'SECONDARY'},
+      ]);
+    });
+
+    test('sem secundário, os checklists dele não vão', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        checklists: [primario, secundario],
+      );
+      expect(rascunho.activeChecklists, [primario]);
+    });
+
+    test('sem checklist, o corpo não leva a chave', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+      );
+      expect(rascunho.toJson().containsKey('checklists'), isFalse);
     });
   });
 }

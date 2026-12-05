@@ -245,6 +245,83 @@ describe('Ordem de Serviço premium', () => {
     expect(texto).not.toContain('UNINSTALLATION');
   });
 
+  it('imprime os itens de cada serviço, com valor e a soma', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000073',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+        serviceItems: [
+          {
+            slot: 'PRIMARY',
+            description: 'Desinstalação de split 12k',
+            quantity: '2',
+            unit: 'UN',
+            unitPrice: 'R$ 150,00',
+            total: 'R$ 300,00',
+          },
+          {
+            slot: 'SECONDARY',
+            description: 'Instalação de suporte',
+            quantity: '1',
+            unit: 'UN',
+            unitPrice: 'R$ 75,50',
+            total: 'R$ 75,50',
+          },
+        ],
+        serviceItemsTotal: 'R$ 375,50',
+      },
+    });
+    const texto = pdfText((await renderer.render(input)).bytes);
+
+    expect(texto).toContain('Itens dos serviços');
+    expect(texto).toContain('Desinstalação de split 12k');
+    expect(texto).toContain('Instalação de suporte');
+    expect(texto).toContain('R$ 375,50');
+  });
+
+  it('com dois serviços, o checklist sai com o serviço no título, mesmo sendo um só', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000074',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+      },
+    });
+    const sections = [
+      ...input.sections,
+      {
+        id: 'checklist-1',
+        title: 'Serviço secundário · Instalação — Instalação de split',
+        order: 9,
+        type: 'CHECKLIST',
+        fields: [
+          {
+            id: 'vacuo',
+            label: 'Vácuo feito',
+            type: 'BOOLEAN',
+            order: 1,
+            required: false,
+            hidden: false,
+            value: true,
+          },
+        ],
+      },
+    ];
+    const texto = pdfText(
+      (await renderer.render({ ...input, sections })).bytes,
+    );
+    expect(texto).toContain(
+      'Serviço secundário · Instalação — Instalação de split',
+    );
+    expect(texto).toContain('Vácuo feito');
+  });
+
+  it('sem itens, a seção de itens não sai', async () => {
+    const texto = pdfText((await renderer.render(entrada())).bytes);
+    expect(texto).not.toContain('Itens dos serviços');
+  });
+
   it('sem serviço secundário, o documento não ganha a seção de serviços', async () => {
     const texto = pdfText((await renderer.render(entrada())).bytes);
 

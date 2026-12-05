@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { OperationKind, OperationStatus } from '../../contracts';
 import { ForbiddenException, ValidationException } from '../../exceptions';
 import type { OperationRepository } from './operation.repository';
@@ -26,6 +27,7 @@ describe('OperationService', () => {
     findBusinessUnit: jest.fn(),
     findCustomer: jest.fn(),
     findAsset: jest.fn(),
+    findServiceCatalogItems: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     changeStatus: jest.fn(),
@@ -170,9 +172,109 @@ describe('OperationService', () => {
         'actor-id',
         expect.any(Object),
         false,
+        undefined,
       );
     },
   );
+
+  it('com itens, o valor da OS é a soma deles e a lista substitui a anterior', async () => {
+    repository.find.mockResolvedValue({
+      id: 'operation-id',
+      businessUnitId: 'unit-id',
+      customerId: null,
+      customerAddressId: null,
+      assets: [],
+      scheduledStart: null,
+      scheduledEnd: null,
+      serviceItems: [],
+    });
+    repository.findServiceCatalogItems.mockResolvedValue([
+      {
+        id: 'srv-1',
+        name: 'Limpeza de split',
+        unit: 'UN',
+        salePrice: new Prisma.Decimal('150'),
+        kind: 'SERVICE',
+        status: 'ACTIVE',
+        businessUnitId: null,
+      },
+    ]);
+    repository.update.mockResolvedValue({ id: 'operation-id' });
+    await service.update('operation-id', 'organization-id', 'actor-id', {
+      manualAmount: 10,
+      serviceItems: [
+        { slot: 'PRIMARY', catalogItemId: 'srv-1', quantity: 2 },
+        {
+          slot: 'PRIMARY',
+          description: 'Visita técnica',
+          quantity: 1,
+          unitPrice: 80,
+        },
+      ],
+    });
+    const [, data, , , , itens] = repository.update.mock.calls[0] as [
+      string,
+      { manualAmount: Prisma.Decimal },
+      string,
+      unknown,
+      boolean,
+      Array<{ description: string; organizationId: string }>,
+    ];
+    expect(data.manualAmount.toFixed(2)).toBe('380.00');
+    expect(itens.map((item) => item.description)).toEqual([
+      'Limpeza de split',
+      'Visita técnica',
+    ]);
+    expect(itens[0]).toMatchObject({
+      organizationId: 'organization-id',
+      businessUnitId: 'unit-id',
+    });
+  });
+
+  it('tirar o secundário leva os itens dele junto; o valor é recalculado', async () => {
+    repository.find.mockResolvedValue({
+      id: 'operation-id',
+      businessUnitId: 'unit-id',
+      customerId: null,
+      customerAddressId: null,
+      assets: [],
+      scheduledStart: null,
+      scheduledEnd: null,
+      secondaryKind: 'INSTALLATION',
+      serviceItems: [
+        {
+          serviceSlot: 'PRIMARY',
+          catalogItemId: null,
+          description: 'Desinstalação',
+          unit: 'UN',
+          quantity: new Prisma.Decimal(1),
+          unitPrice: new Prisma.Decimal(100),
+        },
+        {
+          serviceSlot: 'SECONDARY',
+          catalogItemId: null,
+          description: 'Instalação',
+          unit: 'UN',
+          quantity: new Prisma.Decimal(1),
+          unitPrice: new Prisma.Decimal(200),
+        },
+      ],
+    });
+    repository.update.mockResolvedValue({ id: 'operation-id' });
+    await service.update('operation-id', 'organization-id', 'actor-id', {
+      secondaryKind: null,
+    });
+    const [, data, , , , itens] = repository.update.mock.calls[0] as [
+      string,
+      { manualAmount: Prisma.Decimal },
+      string,
+      unknown,
+      boolean,
+      Array<{ description: string }>,
+    ];
+    expect(itens.map((item) => item.description)).toEqual(['Desinstalação']);
+    expect(data.manualAmount.toFixed(2)).toBe('100.00');
+  });
 
   it('permite remover o término anterior ao reagendar uma operação', async () => {
     repository.find.mockResolvedValue({
@@ -196,6 +298,7 @@ describe('OperationService', () => {
       'actor-id',
       expect.any(Object),
       true,
+      undefined,
     );
   });
 

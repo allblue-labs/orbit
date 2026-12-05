@@ -1,3 +1,5 @@
+import { OperationServiceItemDto } from '../operations/dto/operation.dto';
+import { StartChecklistExecutionDto } from '../operations/checklist.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -385,4 +387,32 @@ export class CreateWalkInOperationDto {
   @Type(() => WalkInSecondaryServiceDto)
   @ValidateNested()
   secondaryService?: WalkInSecondaryServiceDto;
+
+  /**
+   * Os itens de cada serviço — do catálogo ou avulsos. Com itens, o valor da
+   * OS é a soma deles, como na criação pela web.
+   */
+  @ApiPropertyOptional({ type: () => [OperationServiceItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => OperationServiceItemDto)
+  serviceItems?: OperationServiceItemDto[];
+
+  /**
+   * Os checklists de cada serviço: o modelo, o serviço e itens extras só
+   * desta OS. O mesmo modelo pode servir aos dois serviços.
+   */
+  @ApiPropertyOptional({ type: () => [StartChecklistExecutionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique(
+    (item: StartChecklistExecutionDto) =>
+      `${item.serviceSlot ?? 'PRIMARY'}:${item.templateId}`,
+  )
+  @ValidateNested({ each: true })
+  @Type(() => StartChecklistExecutionDto)
+  checklists?: StartChecklistExecutionDto[];
 }

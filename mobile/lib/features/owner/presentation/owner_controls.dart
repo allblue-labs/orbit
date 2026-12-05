@@ -161,6 +161,7 @@ class OwnerFormField {
     this.suffixText,
     this.suggestion,
     this.help,
+    this.visible,
   });
 
   final String key;
@@ -183,6 +184,10 @@ class OwnerFormField {
 
   /// Explicação curta embaixo do campo: o que é e para que serve.
   final String? help;
+
+  /// Mostra o campo só quando os valores atuais pedem. Escondido, o campo não
+  /// valida e quem salva decide o que fazer com o valor que ficou.
+  final bool Function(OwnerRow values)? visible;
 }
 
 Future<bool> ownerForm(
@@ -396,11 +401,12 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final field in _steps[index].fields)
-          Padding(
-            key: ValueKey(field.key),
-            padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-            child: _input(field),
-          ),
+          if (field.visible?.call(_values) ?? true)
+            Padding(
+              key: ValueKey(field.key),
+              padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+              child: _input(field),
+            ),
       ],
     ),
   );
@@ -465,7 +471,9 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
                   DropdownMenuItem(value: item.key, child: Text(item.value)),
             )
             .toList(),
-        onChanged: _saving ? null : (value) => _values[field.key] = value,
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _values[field.key] = value),
       );
     }
     if (field.pick != null ||
@@ -997,8 +1005,9 @@ Future<bool> ownerActions(
     return await selected.run();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(ownerError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(ownerError(error))));
     }
     return false;
   }

@@ -16,12 +16,7 @@ import {
   OperationPriority,
   OperationStatus,
 } from "@/types/contracts";
-import {
-  FilterBar,
-  FilterSelect,
-  SearchField,
-  optionsFrom,
-} from "@/workspace";
+import { FilterBar, FilterSelect, SearchField, optionsFrom } from "@/workspace";
 import {
   OPERATION_KIND_LABELS,
   OPERATION_PRIORITY_LABELS,

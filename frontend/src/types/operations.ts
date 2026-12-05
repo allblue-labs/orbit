@@ -89,8 +89,23 @@ export interface OperationQuery {
  * `OPERATION_LIMITS` para retorno imediato na tela — a recusa continua sendo
  * do servidor.
  */
+/** Um item de um serviço da OS (`OperationServiceItemDto`). */
+export interface OperationServiceItemInput {
+  slot: "PRIMARY" | "SECONDARY";
+  /** Do catálogo; sem ele, é serviço avulso. */
+  catalogItemId?: string;
+  description?: string;
+  quantity: number;
+  unitPrice?: number;
+}
+
 export interface CreateOperationInput {
   checklists?: readonly StartChecklistInput[];
+  /**
+   * Os itens dos serviços. Com itens, o valor da OS é a soma deles e
+   * `manualAmount` é ignorado. Numa edição, a lista substitui a atual.
+   */
+  serviceItems?: readonly OperationServiceItemInput[];
   /** Optional manual service value. Null restores the linked quote value. */
   manualAmount?: number | null;
   businessUnitId: string;
@@ -203,6 +218,8 @@ export interface ChecklistTemplateQuery {
 /** `POST /operations/:id/checklists`. */
 export interface StartChecklistInput {
   templateId: string;
+  /** De qual serviço da OS. Omitido, o primário. */
+  serviceSlot?: "PRIMARY" | "SECONDARY";
   notes?: string;
   /** Itens só desta execução; o modelo não muda. */
   additionalItems?: readonly ChecklistItem[];
@@ -227,6 +244,8 @@ export interface ChecklistExecution {
   createdById: string;
   status: string;
   templateVersion: number;
+  /** Serviço a que o checklist pertence; `null` vale como o primário. */
+  serviceSlot?: "PRIMARY" | "SECONDARY" | null;
   templateSnapshot: { items?: readonly ChecklistItem[] } | null;
   answers: Readonly<Record<string, unknown>>;
   progress: number;

@@ -14,6 +14,8 @@ export type FieldOperationAllowedAction =
 export interface FieldOperationChecklistReadModel {
   id: string;
   name: string;
+  /** De qual serviço da OS é o checklist. */
+  serviceSlot: 'PRIMARY' | 'SECONDARY';
   status: string;
   progress: number;
   version: string;

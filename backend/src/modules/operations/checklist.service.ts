@@ -1,4 +1,4 @@
-import { checklistDefaults } from './checklist-defaults';
+import { checklistExecutionSeed } from './checklist-execution-seed';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -115,45 +115,18 @@ export class ChecklistService {
     if (!template || !template.isActive) {
       throw new ValidationException('Active checklist template is required');
     }
-    const items = [
-      ...(template.items as Prisma.InputJsonValue[]),
-      ...((input.additionalItems ?? []) as unknown as Prisma.InputJsonValue[]),
-    ];
-    const keys = items.map((item) =>
-      String((item as { key: string }).key)
-        .trim()
-        .toLowerCase(),
-    );
-    if (new Set(keys).size !== keys.length)
+    if (input.serviceSlot === 'SECONDARY' && !operation.secondaryKind)
       throw new ValidationException(
-        'Os itens adicionais não podem repetir uma chave do checklist.',
+        'Adicione o serviço secundário antes de incluir um checklist nele.',
       );
-    const answers = checklistDefaults(items);
     return this.repository.createExecution(
       {
         organizationId,
         businessUnitId: operation.businessUnitId,
-        templateId: template.id,
         operationId,
         createdById: actorId,
-        templateVersion: template.version,
-        /**
-         * O snapshot é o que a execução responde — e o que o documento cita.
-         *
-         * Os itens extras entram aqui, ao lado dos herdados, e o modelo do
-         * dono da organização segue intacto: um atendimento que pediu uma
-         * verificação a mais não reescreve o padrão dos próximos.
-         */
-        templateSnapshot: {
-          key: template.key,
-          name: template.name,
-          version: template.version,
-          items,
-        },
-        answers,
-        progress: items.length
-          ? Math.round((Object.keys(answers).length / items.length) * 100)
-          : 100,
+        serviceSlot: input.serviceSlot ?? 'PRIMARY',
+        ...checklistExecutionSeed(template, input.additionalItems ?? []),
         notes: input.notes?.trim(),
       },
       actorId,

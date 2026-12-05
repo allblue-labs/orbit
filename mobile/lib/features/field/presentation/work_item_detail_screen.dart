@@ -153,9 +153,15 @@ class _Detail extends StatelessWidget {
           _Bloco(
             titulo: 'Serviço secundário · ${secundario.serviceType}',
             child: secundario.serviceAddress == null
-                ? const _NaoInformado(rotulo: 'Endereço')
+                ? const Text(
+                    'Mesmo endereço do serviço primário.',
+                    style: TextStyle(fontSize: 14),
+                  )
                 : _Endereco(endereco: secundario.serviceAddress!),
           ),
+
+        /// O que foi combinado em cada serviço, quando a OS lista itens.
+        if (item.serviceItems.isNotEmpty) _ServicosDaOs(item: item),
 
         if (item.customer case final MobileCustomerSummaryContract cliente)
           _ClienteEContato(cliente: cliente),
@@ -313,6 +319,72 @@ class _Onde extends StatelessWidget {
           : solto != null
           ? Text(solto, style: OrbitType.body.copyWith(color: palette.ink))
           : const _NaoInformado(rotulo: 'Endereço'),
+    );
+  }
+}
+
+/// Os itens de cada serviço: o que o técnico vai executar, sem valores.
+class _ServicosDaOs extends StatelessWidget {
+  const _ServicosDaOs({required this.item});
+
+  final MobileWorkItemContract item;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final grupos = <(String, List<MobileServiceItemContract>)>[
+      (
+        item.secondaryService == null
+            ? 'Serviços'
+            : 'Serviço primário${item.serviceType == null ? '' : ' · ${item.serviceType}'}',
+        item.serviceItems.where((i) => i.slot == 'PRIMARY').toList(),
+      ),
+      if (item.secondaryService case final MobileSecondaryServiceContract s)
+        (
+          'Serviço secundário · ${s.serviceType}',
+          item.serviceItems.where((i) => i.slot == 'SECONDARY').toList(),
+        ),
+    ];
+    String quantidade(String valor) {
+      final numero = double.tryParse(valor) ?? 1;
+      return numero == numero.roundToDouble()
+          ? numero.toStringAsFixed(0)
+          : numero.toString().replaceAll('.', ',');
+    }
+
+    return _Bloco(
+      titulo: 'Serviços da OS',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (titulo, itens) in grupos) ...[
+            if (grupos.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Text(
+                  titulo,
+                  style: OrbitType.caption.copyWith(
+                    color: palette.inkMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            if (itens.isEmpty)
+              Text(
+                'Nenhum serviço listado.',
+                style: OrbitType.caption.copyWith(color: palette.inkSubtle),
+              ),
+            for (final servico in itens)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  '${quantidade(servico.quantity)} ${servico.unit} · ${servico.description}',
+                  style: OrbitType.body.copyWith(color: palette.ink),
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

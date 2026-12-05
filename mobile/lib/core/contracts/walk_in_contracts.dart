@@ -155,6 +155,67 @@ class WalkInEquipmentContract {
   ].where((part) => part?.trim().isNotEmpty ?? false).join(' · ');
 }
 
+/// Um serviço do catálogo ("Produtos e Serviços", tipo Serviço) que pode
+/// entrar na OS.
+class WalkInCatalogServiceContract {
+  const WalkInCatalogServiceContract({
+    required this.id,
+    required this.name,
+    this.sku,
+    this.unit = 'UN',
+    this.salePrice,
+  });
+
+  factory WalkInCatalogServiceContract.fromJson(Map<String, dynamic> json) =>
+      WalkInCatalogServiceContract(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        sku: json['sku'] as String?,
+        unit: json['unit'] as String? ?? 'UN',
+        salePrice: double.tryParse(json['salePrice']?.toString() ?? ''),
+      );
+
+  final String id;
+  final String name;
+  final String? sku;
+  final String unit;
+
+  /// Preço de venda do cadastro; nulo quando o serviço não tem preço.
+  final double? salePrice;
+}
+
+/// Um modelo de checklist que pode acompanhar um serviço do atendimento.
+class WalkInChecklistTemplateContract {
+  const WalkInChecklistTemplateContract({
+    required this.id,
+    required this.name,
+    this.operationKind,
+    this.isGeneral = false,
+    this.itemCount = 0,
+  });
+
+  factory WalkInChecklistTemplateContract.fromJson(Map<String, dynamic> json) =>
+      WalkInChecklistTemplateContract(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        operationKind: json['operationKind'] as String?,
+        isGeneral: json['isGeneral'] as bool? ?? false,
+        itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String name;
+
+  /// O tipo de serviço a que o modelo se destina; nulo serve para qualquer.
+  final String? operationKind;
+  final bool isGeneral;
+  final int itemCount;
+
+  /// Serve para um serviço deste tipo?
+  bool servesKind(String kind) =>
+      isGeneral || operationKind == null || operationKind == kind;
+}
+
 /// O endereço que a consulta de CEP devolveu.
 class PostalAddressContract {
   const PostalAddressContract({

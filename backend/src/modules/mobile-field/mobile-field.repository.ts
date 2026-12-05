@@ -747,6 +747,19 @@ export class MobileFieldRepository {
         },
         kind: true,
         sector: true,
+        /* Os itens de cada serviço, na ordem combinada. */
+        serviceItems: {
+          orderBy: [
+            { serviceSlot: 'asc' as const },
+            { position: 'asc' as const },
+          ],
+          select: {
+            serviceSlot: true,
+            description: true,
+            quantity: true,
+            unit: true,
+          },
+        },
         /* O segundo serviço da OS, quando houver, com o endereço dele. */
         secondaryKind: true,
         secondarySector: true,
