@@ -54,9 +54,32 @@ export async function fetchIssuedDocumentFile(
   }
   if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
   const blob = await resposta.blob();
-  return new File([blob], issuedFileName(names, blob.type), {
-    type: blob.type || "application/pdf",
-  });
+  const tipo = await fileTypeOf(blob);
+  return new File([blob], issuedFileName(names, tipo), { type: tipo });
+}
+
+const TIPOS_CONHECIDOS = new Set([
+  "application/pdf",
+  "text/html",
+  "application/json",
+]);
+
+/**
+ * O tipo real do arquivo.
+ *
+ * O download assinado chega como `application/octet-stream` (o storage local
+ * do staging sempre; e qualquer objeto gravado sem tipo). Com esse tipo o
+ * Chrome recusa o `navigator.share` com NotAllowedError — o Safari aceita, e
+ * por isso o problema só aparecia no computador. O PDF é reconhecido pelos
+ * bytes (`%PDF-`), como o backend faz na pré-visualização.
+ */
+export async function fileTypeOf(blob: Blob): Promise<string> {
+  const declarado = blob.type.split(";")[0]!.trim().toLowerCase();
+  if (TIPOS_CONHECIDOS.has(declarado)) return declarado;
+  const inicio = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+  const assinatura = String.fromCharCode(...inicio);
+  if (assinatura === "%PDF-") return "application/pdf";
+  return declarado || "application/pdf";
 }
 
 /** Salva o arquivo pelo navegador (o "Baixar" de sempre). */
