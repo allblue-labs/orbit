@@ -181,21 +181,34 @@ class WalkInCustomerDraft {
 class WalkInSecondaryServiceDraft {
   const WalkInSecondaryServiceDraft({
     required this.kind,
+    this.sameAddress = true,
     this.customerAddressId,
     this.address,
     this.sector,
   });
 
   final String kind;
+
+  /// Feito no endereço do serviço primário — o padrão. Então não vai endereço
+  /// nenhum: o servidor guarda o secundário sem endereço próprio, e quem lê
+  /// entende "o mesmo do primário".
+  final bool sameAddress;
   final String? customerAddressId;
   final WalkInAddressDraft? address;
   final String? sector;
 
+  /// Endereço próprio pedido, mas sem cadastro escolhido nem rua e cidade.
+  bool get missingAddress =>
+      !sameAddress &&
+      !(customerAddressId?.isNotEmpty ?? false) &&
+      !((address?.street?.trim().isNotEmpty ?? false) &&
+          (address?.city?.trim().isNotEmpty ?? false));
+
   Map<String, dynamic> toJson() => {
     'kind': kind,
-    if (customerAddressId?.isNotEmpty ?? false)
+    if (!sameAddress && (customerAddressId?.isNotEmpty ?? false))
       'customerAddressId': customerAddressId
-    else if (address?.hasAnything ?? false)
+    else if (!sameAddress && (address?.hasAnything ?? false))
       'address': address!.toJson(),
     ..._opcional('sector', sector),
   };
@@ -251,15 +264,25 @@ class WalkInDraft {
   ///
   /// No cadastro avulso, um ou mais equipamentos acompanham o novo cliente.
   /// Para quem já está cadastrado, a ordem pode identificar os aparelhos depois.
-  bool get isReady => switch (origin) {
-    WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
-    WalkInOrigin.fresh =>
-      (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
-  };
+  bool get isReady =>
+      switch (origin) {
+        WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
+        WalkInOrigin.fresh =>
+          (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
+      } &&
+      !(secondaryService?.missingAddress ?? false);
 
   /// Por que ainda não dá para abrir, na frase de quem está em campo.
   String? get blockedReason {
     if (isReady) return null;
+    final base = switch (origin) {
+      WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
+      WalkInOrigin.fresh =>
+        (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
+    };
+    if (base && (secondaryService?.missingAddress ?? false)) {
+      return 'Informe rua e cidade do serviço secundário, ou considere o endereço do primeiro serviço.';
+    }
     return switch (origin) {
       WalkInOrigin.existing => 'Escolha o cliente deste atendimento.',
       WalkInOrigin.fresh =>

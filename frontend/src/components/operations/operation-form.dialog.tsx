@@ -833,6 +833,8 @@ function initialState(
         editing.secondaryService?.kind ?? OperationKind.INSTALLATION,
       secondaryCustomerAddressId:
         editing.secondaryService?.customerAddressId ?? "",
+      /* Secundário sem endereço próprio é feito no endereço do primário. */
+      secondarySameAddress: !editing.secondaryService?.customerAddressId,
       secondarySector: editing.secondaryService?.sector ?? "",
       amountVisibleInField: editing.amountVisibleInField ?? false,
     };
@@ -871,6 +873,7 @@ function initialState(
     secondaryEnabled: false,
     secondaryKind: OperationKind.INSTALLATION,
     secondaryCustomerAddressId: "",
+    secondarySameAddress: true,
     secondarySector: "",
     /* Desmarcado ao criar: liberar o valor combinado com o cliente é um ato
        consciente, não o que acontece quando ninguém olha o campo. */
@@ -968,6 +971,7 @@ function SecondaryServiceFields({
             edit({
               secondaryEnabled: false,
               secondaryCustomerAddressId: "",
+              secondarySameAddress: true,
               secondarySector: "",
             })
           }
@@ -1007,16 +1011,44 @@ function SecondaryServiceFields({
             maxLength={120}
           />
         </div>
-        <div className="sm:col-span-2">
-          <OperationAddressField
-            id="operation-secondary-address"
-            label="Endereço do serviço secundário"
-            customerId={form.customerId}
-            value={form.secondaryCustomerAddressId}
-            onChange={(secondaryCustomerAddressId) =>
-              edit({ secondaryCustomerAddressId })
-            }
-          />
+        <div className="space-y-3 sm:col-span-2">
+          {/* O caso comum é o mesmo lugar: ligado por padrão, sem formulário. */}
+          <label className="flex items-start gap-3 rounded-lg border bg-background px-3 py-2.5">
+            <Checkbox
+              id="operation-secondary-same-address"
+              className="mt-0.5"
+              checked={form.secondarySameAddress}
+              onCheckedChange={(checked) =>
+                edit({
+                  secondarySameAddress: checked === true,
+                  ...(checked === true
+                    ? { secondaryCustomerAddressId: "" }
+                    : {}),
+                })
+              }
+            />
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">
+                Considerar o endereço do primeiro serviço
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {form.secondarySameAddress
+                  ? "O serviço secundário é feito no mesmo endereço do primário."
+                  : "Escolha abaixo onde o serviço secundário é feito."}
+              </span>
+            </span>
+          </label>
+          {form.secondarySameAddress ? null : (
+            <OperationAddressField
+              id="operation-secondary-address"
+              label="Endereço do serviço secundário"
+              customerId={form.customerId}
+              value={form.secondaryCustomerAddressId}
+              onChange={(secondaryCustomerAddressId) =>
+                edit({ secondaryCustomerAddressId })
+              }
+            />
+          )}
         </div>
       </div>
     </fieldset>

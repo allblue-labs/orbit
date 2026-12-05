@@ -349,6 +349,7 @@ void main() {
         customerAddressId: 'end-1',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
+          sameAddress: false,
           customerAddressId: 'end-2',
           address: WalkInAddressDraft(street: 'ignorada', city: 'x'),
           sector: ' Recepção ',
@@ -371,6 +372,7 @@ void main() {
         customerAddressId: 'nao-vai',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
+          sameAddress: false,
           address: WalkInAddressDraft(street: 'Rua Nova', city: 'Recife'),
         ),
       );
@@ -382,16 +384,32 @@ void main() {
       });
     });
 
-    test('endereço do secundário em branco não viaja', () {
+    test('padrão: o secundário usa o endereço do primeiro serviço', () {
       const rascunho = WalkInDraft(
         origin: WalkInOrigin.existing,
         customerId: 'cliente-1',
         secondaryService: WalkInSecondaryServiceDraft(
           kind: 'INSTALLATION',
-          address: WalkInAddressDraft(street: '  '),
+          customerAddressId: 'ignorado',
+          address: WalkInAddressDraft(street: 'Ignorada', city: 'x'),
         ),
       );
+      expect(rascunho.isReady, isTrue);
       expect(rascunho.toJson()['secondaryService'], {'kind': 'INSTALLATION'});
+    });
+
+    test('outro endereço sem rua e cidade segura a abertura', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'cliente-1',
+        secondaryService: WalkInSecondaryServiceDraft(
+          kind: 'INSTALLATION',
+          sameAddress: false,
+          address: WalkInAddressDraft(street: 'Rua Nova'),
+        ),
+      );
+      expect(rascunho.isReady, isFalse);
+      expect(rascunho.blockedReason, contains('serviço secundário'));
     });
   });
 }

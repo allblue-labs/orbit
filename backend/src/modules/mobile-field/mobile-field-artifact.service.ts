@@ -411,7 +411,7 @@ export class MobileFieldArtifactService {
                       ]
                         .filter(Boolean)
                         .join(' — ')
-                    : undefined,
+                    : 'Mesmo endereço do serviço primário',
                 'Setor do serviço secundário':
                   operation.secondarySector ?? undefined,
               }

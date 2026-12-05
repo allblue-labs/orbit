@@ -104,12 +104,14 @@ describe("serviço secundário no corpo", () => {
     secondaryEnabled: false,
     secondaryKind: "INSTALLATION",
     secondaryCustomerAddressId: "",
+    secondarySameAddress: true,
     secondarySector: "",
   };
   const ligado = {
     secondaryEnabled: true,
     secondaryKind: "INSTALLATION",
     secondaryCustomerAddressId: "addr-2",
+    secondarySameAddress: false,
     secondarySector: " Recepção ",
   };
 
@@ -127,6 +129,29 @@ describe("serviço secundário no corpo", () => {
     expect(secondaryServicePayload(ligado, "criar")).toEqual({
       secondaryKind: "INSTALLATION",
       secondaryCustomerAddressId: "addr-2",
+      secondarySector: "Recepção",
+    });
+  });
+
+  it("no endereço do primeiro serviço, o endereço escolhido antes não vai", () => {
+    expect(
+      secondaryServicePayload(
+        { ...ligado, secondarySameAddress: true },
+        "editar",
+      ),
+    ).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: null,
+      secondarySector: "Recepção",
+    });
+    expect(
+      secondaryServicePayload(
+        { ...ligado, secondarySameAddress: true },
+        "criar",
+      ),
+    ).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: undefined,
       secondarySector: "Recepção",
     });
   });

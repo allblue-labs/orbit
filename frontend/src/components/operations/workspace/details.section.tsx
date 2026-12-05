@@ -199,7 +199,7 @@ export function RelationsSection({ query }: { query: PanelQuery<Operation> }) {
                 label={`Serviço secundário — ${operationKindLabel(operation.secondaryService.kind)}`}
                 value={
                   operation.secondaryService.customerAddress?.label ??
-                  "Endereço não informado"
+                  "Mesmo endereço do serviço primário"
                 }
                 detail={
                   <span className="text-xs text-muted-foreground">

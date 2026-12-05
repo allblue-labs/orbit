@@ -194,7 +194,8 @@ function servicos(
       [
         'Secundário',
         natureza(secundario.kind),
-        secundario.address,
+        /* Sem endereço próprio, o secundário é feito no mesmo lugar. */
+        secundario.address ?? 'Mesmo endereço do serviço primário',
         secundario.sector,
       ],
     ],

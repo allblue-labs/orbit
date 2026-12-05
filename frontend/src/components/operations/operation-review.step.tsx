@@ -124,7 +124,7 @@ export function OperationReviewStep({
               {operationKindLabel(form.secondaryKind)}
             </Entry>
             <Entry label="Endereço do serviço secundário">
-              {secondaryAddress?.summary || "Não informado"}
+              {secondaryAddress?.summary || "Mesmo endereço do serviço primário"}
             </Entry>
             <Entry label="Setor do serviço secundário">
               {form.secondarySector || "Não informado"}

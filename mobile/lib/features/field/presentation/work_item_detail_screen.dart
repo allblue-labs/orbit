@@ -153,7 +153,10 @@ class _Detail extends StatelessWidget {
           _Bloco(
             titulo: 'Serviço secundário · ${secundario.serviceType}',
             child: secundario.serviceAddress == null
-                ? const _NaoInformado(rotulo: 'Endereço')
+                ? const Text(
+                    'Mesmo endereço do serviço primário.',
+                    style: TextStyle(fontSize: 14),
+                  )
                 : _Endereco(endereco: secundario.serviceAddress!),
           ),
 

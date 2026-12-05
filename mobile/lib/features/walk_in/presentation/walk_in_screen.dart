@@ -127,7 +127,11 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
   bool _comSecundario = false;
   String _naturezaSecundaria = 'INSTALLATION';
   String? _enderecoSecundario;
+
+  /* O secundário no endereço do primário: o padrão, formulário escondido. */
+  bool _secMesmoEndereco = true;
   final _setorSec = TextEditingController();
+  final _secCep = TextEditingController();
   final _secRua = TextEditingController();
   final _secNumero = TextEditingController();
   final _secComplemento = TextEditingController();
@@ -172,6 +176,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
       _descricao,
       _setor,
       _setorSec,
+      _secCep,
       _secRua,
       _secNumero,
       _secComplemento,
@@ -245,6 +250,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
     secondaryService: _comSecundario
         ? WalkInSecondaryServiceDraft(
             kind: _naturezaSecundaria,
+            sameAddress: _secMesmoEndereco,
             customerAddressId: _origem == WalkInOrigin.existing
                 ? _enderecoSecundario
                 : null,
@@ -252,6 +258,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
                 _origem == WalkInOrigin.existing && _enderecoSecundario != null
                 ? null
                 : WalkInAddressDraft(
+                    postalCode: _secCep.text,
                     street: _secRua.text,
                     number: _secNumero.text,
                     complement: _secComplemento.text,
@@ -264,6 +271,33 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
           )
         : null,
   );
+
+  /// O endereço do serviço primário numa linha: o escolhido, o principal do
+  /// cadastro ou o digitado para o cliente novo.
+  String? get _resumoDoPrimario {
+    if (_origem == WalkInOrigin.fresh) {
+      final rua = [
+        _rua.text.trim(),
+        _numero.text.trim(),
+      ].where((p) => p.isNotEmpty).join(', ');
+      final cidade = [
+        _cidade.text.trim(),
+        _uf.text.trim(),
+      ].where((p) => p.isNotEmpty).join(' - ');
+      final linha = [
+        rua,
+        _bairro.text.trim(),
+        cidade,
+      ].where((p) => p.isNotEmpty).join(' · ');
+      return linha.isEmpty ? null : linha;
+    }
+    final enderecos = _enderecosDoCliente;
+    if (enderecos.isEmpty) return null;
+    final escolhido =
+        enderecos.where((e) => e.id == _enderecoPrimario).firstOrNull ??
+        enderecos.first;
+    return escolhido.oneLine;
+  }
 
   /// Os endereços cadastrados do cliente escolhido — vazio no cliente novo.
   List<WalkInAddressContract> get _enderecosDoCliente =>
@@ -533,8 +567,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
                 const OrbitEmptyState(
                   icon: Icons.hourglass_top_rounded,
                   title: 'Aguardando autorização',
-                  description:
-                      'O atendimento foi cadastrado com sucesso. O proprietário precisa autorizá-lo em Operações → Pendências. Após a liberação, ele aparecerá em Atendimentos para você iniciar.',
+                  description: 'O atendimento foi cadastrado com sucesso. O proprietário precisa autorizá-lo em Operações → Pendências. Após a liberação, ele aparecerá em Atendimentos para você iniciar.',
                 ),
                 const SizedBox(height: OrbitSpacing.lg),
                 FilledButton(
@@ -575,8 +608,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
         body: OrbitBusyOverlay(
           busy: _abrindo,
           title: 'Abrindo atendimento',
-          message:
-              'Salvando os dados do cliente e dos equipamentos. Aguarde um instante.',
+          message: 'Salvando os dados do cliente e dos equipamentos. Aguarde um instante.',
           child: ListView(
             controller: _scroll,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -893,7 +925,10 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
               naturezas: _FormularioDoAtendimento._naturezas,
               enderecos: _enderecosDoCliente,
               enderecoEscolhido: _enderecoSecundario,
+              mesmoEndereco: _secMesmoEndereco,
+              resumoDoPrimario: _resumoDoPrimario,
               setor: _setorSec,
+              cep: _secCep,
               rua: _secRua,
               numero: _secNumero,
               complemento: _secComplemento,
@@ -905,6 +940,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
               onNatureza: (valor) =>
                   setState(() => _naturezaSecundaria = valor),
               onEndereco: (id) => setState(() => _enderecoSecundario = id),
+              onMesmoEndereco: (valor) =>
+                  setState(() => _secMesmoEndereco = valor),
+              onMudou: () => setState(() {}),
             ),
           ],
         ),
@@ -1497,8 +1535,7 @@ class _FormularioDoAtendimento extends StatelessWidget {
           controller: setor,
           maxLength: 120,
           onChanged: onSetor,
-          helper:
-              'Preenchido a partir da localização do equipamento quando há um único setor. Você pode alterar ou complementar.',
+          helper: 'Preenchido a partir da localização do equipamento quando há um único setor. Você pode alterar ou complementar.',
           hint: 'Recepção, sala 2, cobertura',
         ),
         ?extra,

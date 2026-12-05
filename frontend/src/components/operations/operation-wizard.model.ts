@@ -53,6 +53,8 @@ export interface OperationFormState extends OperationWizardFields {
   secondaryEnabled: boolean;
   secondaryKind: string;
   secondaryCustomerAddressId: string;
+  /** O secundário no endereço do primário — o padrão; sem endereço próprio. */
+  secondarySameAddress: boolean;
   secondarySector: string;
   amountVisibleInField: boolean;
   responsibleId: string;
@@ -158,16 +160,20 @@ export function secondaryServicePayload(
     | "secondaryEnabled"
     | "secondaryKind"
     | "secondaryCustomerAddressId"
+    | "secondarySameAddress"
     | "secondarySector"
   >,
   modo: "criar" | "editar",
 ): Partial<CreateOperationInput> {
   if (!form.secondaryEnabled)
     return modo === "editar" ? { secondaryKind: null } : {};
+  const endereco = form.secondarySameAddress
+    ? ""
+    : form.secondaryCustomerAddressId;
   return {
     secondaryKind: form.secondaryKind as CreateOperationInput["kind"],
     secondaryCustomerAddressId:
-      form.secondaryCustomerAddressId || (modo === "editar" ? null : undefined),
+      endereco || (modo === "editar" ? null : undefined),
     secondarySector:
       form.secondarySector.trim() || (modo === "editar" ? null : undefined),
   };
