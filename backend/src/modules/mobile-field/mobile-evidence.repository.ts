@@ -55,6 +55,7 @@ export interface CreateEvidenceIntentData {
   category: string;
   source: string;
   caption: string | null;
+  serviceSlot: 'PRIMARY' | 'SECONDARY' | null;
   capturedAt: Date | null;
   expectedSha256: string | null;
   expiresAt: Date;
@@ -185,6 +186,7 @@ export class MobileEvidenceRepository {
           category: input.category,
           source: input.source,
           caption: input.caption,
+          serviceSlot: input.serviceSlot,
           capturedAt: input.capturedAt,
           expectedSha256: input.expectedSha256,
           expiresAt: input.expiresAt,
@@ -348,6 +350,7 @@ export class MobileEvidenceRepository {
           /* A legenda declarada na captura vira legenda da evidência: é o mesmo
              texto, materializado quando a prova passa a existir. */
           caption: upload.caption,
+          serviceSlot: upload.serviceSlot,
           fileName: upload.storageFile.fileName,
           mimeType: verified.mimeType,
           sizeBytes: verified.sizeBytes,

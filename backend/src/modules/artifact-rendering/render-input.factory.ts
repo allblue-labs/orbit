@@ -152,11 +152,22 @@ export class RenderInputFactory {
       source.pmocEquipmentExecution && Array.isArray(snapshot.evidence)
         ? new Set(snapshot.evidence.map((item: unknown) => pmocRecord(item).id))
         : null;
-    const itens = [
+    const itens: {
+      id: string;
+      kind: string;
+      caption: string | null;
+      serviceSlot: 'PRIMARY' | 'SECONDARY' | null;
+      fileName: string;
+      mimeType: string;
+      sha256: string | null;
+      storageFile: (typeof source.operation &
+        object)['fieldEvidence'][number]['storageFile'];
+    }[] = [
       ...(source.pmocEquipmentExecution?.evidence ?? []).map((item) => ({
         id: item.id,
         kind: item.kind,
         caption: item.caption,
+        serviceSlot: null,
         fileName: item.storageFile.fileName,
         mimeType: item.storageFile.mimeType,
         sha256: item.storageFile.sha256,
@@ -166,6 +177,7 @@ export class RenderInputFactory {
         id: item.id,
         kind: item.category,
         caption: item.caption,
+        serviceSlot: null,
         fileName: item.fileName,
         mimeType: item.mimeType,
         sha256: item.sha256,
@@ -184,6 +196,7 @@ export class RenderInputFactory {
         id: item.id,
         kind: item.category,
         caption: item.caption,
+        serviceSlot: slotDaFoto(item.serviceSlot),
         fileName: item.fileName,
         mimeType: item.mimeType,
         sha256: item.sha256,
@@ -209,6 +222,7 @@ export class RenderInputFactory {
             id: item.id,
             kind: item.kind,
             caption: item.caption,
+            serviceSlot: item.serviceSlot,
             fileName: item.fileName,
             sha256: item.sha256,
             mimeType: image?.mimeType ?? item.mimeType,
@@ -282,4 +296,9 @@ export class RenderInputFactory {
       ),
     );
   }
+}
+
+/** As fotos sem serviço contam como do serviço primário. */
+function slotDaFoto(value: string | null): 'PRIMARY' | 'SECONDARY' {
+  return value === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY';
 }

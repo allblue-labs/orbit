@@ -42,6 +42,8 @@ export interface FieldEvidenceReadModel {
    * "Depois" saíam com a mesma frase.
    */
   caption: string | null;
+  /** De qual serviço da OS é a foto; as sem serviço contam como o primário. */
+  serviceSlot: 'PRIMARY' | 'SECONDARY';
   filename: string;
   mimeType: string;
   sizeBytes: string;

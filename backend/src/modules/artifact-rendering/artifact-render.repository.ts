@@ -257,6 +257,7 @@ export class ArtifactRenderRepository {
                   id: true,
                   category: true,
                   caption: true,
+                  serviceSlot: true,
                   fileName: true,
                   mimeType: true,
                   sha256: true,

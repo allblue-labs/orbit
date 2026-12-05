@@ -97,7 +97,7 @@ export function composeServiceOrder(
   equipamentos(document, input, context, theme);
   execucao(document, input, theme);
   checklist(document, input, context, theme);
-  evidencias(document, input, theme);
+  evidencias(document, input, context, theme);
   const garantia = valorDoCampo(input, 'garantia');
   if (garantia) {
     sectionTitle(document, 'Garantia do serviço', theme);
@@ -498,6 +498,7 @@ function checklist(
 function evidencias(
   document: Doc,
   input: RenderInput,
+  context: DocumentContext,
   theme: DocumentTheme,
 ): void {
   const fotos = input.evidence ?? [];
@@ -505,16 +506,39 @@ function evidencias(
   sectionTitle(document, 'Evidências do atendimento', theme, {
     espacoMinimo: 200,
   });
-  photoGrid(
-    document,
-    fotos.map((item) => ({
-      caption: item.caption,
-      bytes: item.bytes,
-      mimeType: item.mimeType,
-      fileName: item.fileName,
-    })),
-    theme,
-  );
+  const grade = (lista: typeof fotos) =>
+    photoGrid(
+      document,
+      lista.map((item) => ({
+        caption: item.caption,
+        bytes: item.bytes,
+        mimeType: item.mimeType,
+        fileName: item.fileName,
+      })),
+      theme,
+    );
+  /* Com serviço secundário, as fotos saem separadas por serviço — como o
+     técnico as registrou, uma etapa para cada um. */
+  const secundario = context.operation?.secondaryService;
+  if (!secundario) {
+    grade(fotos);
+    return;
+  }
+  const grupos: [string, typeof fotos][] = [
+    [
+      `Serviço primário — ${tipoPrimario(input, context) ?? ''}`,
+      fotos.filter((item) => item.serviceSlot !== 'SECONDARY'),
+    ],
+    [
+      `Serviço secundário — ${natureza(secundario.kind) ?? ''}`,
+      fotos.filter((item) => item.serviceSlot === 'SECONDARY'),
+    ],
+  ];
+  for (const [titulo, lista] of grupos) {
+    if (lista.length === 0) continue;
+    groupLabel(document, titulo.replace(/ — $/, ''), theme);
+    grade(lista);
+  }
 }
 
 /**
