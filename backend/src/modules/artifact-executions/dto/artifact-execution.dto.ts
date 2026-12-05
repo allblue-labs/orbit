@@ -35,6 +35,8 @@ export const ARTIFACT_EXECUTION_STATUSES = [
   'APPROVED',
   'COMPLETED',
   'ARCHIVED',
+  /** Relatório de PMOC devolvido pelo RT; terminal, nunca emite documento. */
+  'RETURNED',
 ] as const;
 export type ArtifactExecutionStatus =
   (typeof ARTIFACT_EXECUTION_STATUSES)[number];

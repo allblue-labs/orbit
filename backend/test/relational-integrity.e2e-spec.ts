@@ -255,6 +255,14 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         'pmoc_activity_frequencies_coverage_plan_fk',
         'pmoc_activity_frequencies_defined_by_fkey',
         'pmoc_activity_frequencies_revoked_by_fkey',
+        'pmoc_report_returns_organization_fkey',
+        'pmoc_report_returns_business_unit_fkey',
+        'pmoc_report_returns_plan_scope_fk',
+        'pmoc_report_returns_equipment_execution_fkey',
+        'pmoc_report_returns_artifact_execution_fkey',
+        'pmoc_report_returns_next_artifact_execution_fkey',
+        'pmoc_report_returns_returned_by_fkey',
+        'pmoc_report_returns_resubmitted_by_fkey',
       ].sort(),
     );
     const contactLink = await db.query<{

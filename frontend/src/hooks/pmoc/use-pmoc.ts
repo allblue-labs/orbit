@@ -7,6 +7,7 @@
  * humana, o ciclo muda quando alguém executa, a preparação de execução muda
  * assim que o RT perde a assinatura ou o plano é suspenso.
  */
+import type { CorrectPmocReportInput } from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
 import { queryKeys } from "@/api/query-keys";
 import { CACHE } from "@/hooks/api/cache-policy";
 import { useApiMutation } from "@/hooks/api/use-api-mutation";
@@ -606,6 +607,80 @@ export function useRevokePmocActivityFrequency(planId: string) {
       invalidate: activityFrequencyKeys(planId),
       notify:
         "Periodicidade revogada: a atividade volta a valer em todo ciclo.",
+    },
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Devolução do relatório para correção                                */
+/* ------------------------------------------------------------------ */
+
+export function usePmocReportRevisions(executionId: string, enabled = true) {
+  return useApiQuery(
+    pmocService.keys.reportRevisions(executionId),
+    ({ signal }) => pmocService.reportRevisions(executionId, { signal }),
+    { ...CACHE.fresh, enabled },
+  );
+}
+
+/**
+ * Devolver, corrigir e reenviar mudam a linha da execução no ciclo, o
+ * histórico de revisões e a fila de revisões do RT.
+ */
+function reportReturnKeys(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return [
+    pmocService.keys.equipmentExecutions(planId, cycleId),
+    pmocService.keys.reportRevisions(executionId),
+    queryKeys.query("pmoc", "execution-preparation", { planId }),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useReturnPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (reason: string) =>
+      pmocService.returnExecutionArtifact(executionId, reason),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Relatório devolvido para correção.",
+    },
+  );
+}
+
+export function useCorrectPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (input: CorrectPmocReportInput) =>
+      pmocService.correctReturnedReport(executionId, input),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Correção registrada.",
+    },
+  );
+}
+
+export function useResubmitPmocReport(
+  planId: string,
+  cycleId: string,
+  executionId: string,
+) {
+  return useApiMutation(
+    (response: string) =>
+      pmocService.resubmitExecutionArtifact(executionId, response),
+    {
+      invalidate: reportReturnKeys(planId, cycleId, executionId),
+      notify: "Relatório reenviado ao responsável técnico.",
     },
   );
 }

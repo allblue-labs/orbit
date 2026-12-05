@@ -15,6 +15,11 @@
  *     └── timeline (cursor)
  * ```
  */
+import type {
+  CorrectPmocReportInput,
+  PmocCorrectionChange,
+  PmocReportRevisionsReadModel,
+} from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
 import { apiClient } from "@/api/client";
 import { httpRequest, readEnvelope } from "@/api/http";
 import {
@@ -338,6 +343,53 @@ export const pmocService = {
       { confirmed: true },
     ),
 
+  /** O RT devolve o relatório em revisão, com o motivo. */
+  returnExecutionArtifact: (executionId: string, reason: string) =>
+    apiClient.post<{
+      revision: number;
+      returnedAt: string;
+      status: "RETURNED";
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/return`,
+      { reason },
+    ),
+
+  /** Corrige resultados do roteiro e observação do relatório devolvido. */
+  correctReturnedReport: (executionId: string, input: CorrectPmocReportInput) =>
+    apiClient.patch<{ returnId: string; changes: PmocCorrectionChange[] }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/correction`,
+      input,
+    ),
+
+  /** Reenvia o relatório corrigido: nova revisão, de volta ao RT. */
+  resubmitExecutionArtifact: (executionId: string, response: string) =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      revision: number;
+      status: string;
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/resubmit`,
+      { response },
+    ),
+
+  reportRevisions: (executionId: string, options?: RequestOptions) =>
+    apiClient.get<PmocReportRevisionsReadModel>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/revisions`,
+      options,
+    ),
+
+  reportRevisionPreview: async (
+    executionId: string,
+    artifactExecutionId: string,
+  ): Promise<Blob> => {
+    const response = await httpRequest({
+      method: "GET",
+      path: `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/revisions/${encodeURIComponent(artifactExecutionId)}/preview`,
+    });
+    if (!response.ok) await readEnvelope<never>(response);
+    return response.blob();
+  },
+
   /* ---------------------------------------------------------------- */
   /* Linha do tempo                                                    */
   /* ---------------------------------------------------------------- */
@@ -503,6 +555,8 @@ export const pmocService = {
       }),
     compliance: (): QueryKey => queryKeys.query(PMOC, "compliance"),
     upcoming: (): QueryKey => queryKeys.query(PMOC, "upcoming"),
+    reportRevisions: (executionId: string): QueryKey =>
+      queryKeys.query(PMOC, "report-revisions", { executionId }),
     activityFrequencies: (planId: string): QueryKey =>
       queryKeys.query(PMOC, "activity-frequencies", { planId }),
     airQuality: (planId: string): QueryKey =>

@@ -314,6 +314,8 @@ async function provision(): Promise<void> {
       'pmoc_air_quality_attachments',
       'pmoc_air_quality_corrective_actions',
       'pmoc_activity_frequencies',
+      /* Devoluções do relatório ao técnico: o histórico de revisões. */
+      'pmoc_report_returns',
     ]) {
       await admin.query(
         `DO $$

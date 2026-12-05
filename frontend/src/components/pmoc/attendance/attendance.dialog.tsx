@@ -232,6 +232,14 @@ function Attendance({
     ATTENDANCE_STEPS.indexOf(step as (typeof ATTENDANCE_STEPS)[number]) - 1;
   const issueAndClose = async () => {
     const document = await artifact.mutateAsync(undefined);
+    if (document.status === "RETURNED") {
+      notifySuccess(
+        "Relatório devolvido",
+        "O responsável técnico pediu correção. Corrija e reenvie pela linha do equipamento.",
+      );
+      onOpenChange(false);
+      return;
+    }
     if (document.status === "UNDER_REVIEW") {
       notifySuccess(
         "Atendimento registrado",
@@ -312,6 +320,11 @@ function Attendance({
             {execution?.artifactExecution?.status === "UNDER_REVIEW" ? (
               <p role="status" className="text-sm text-muted-foreground">
                 Aguardando aprovação técnica para emitir o relatório.
+              </p>
+            ) : execution?.artifactExecution?.status === "RETURNED" ? (
+              <p role="status" className="text-sm text-amber-400">
+                O responsável técnico devolveu o relatório para correção.
+                Corrija e reenvie pela linha do equipamento no ciclo.
               </p>
             ) : (
               <AttendanceReport

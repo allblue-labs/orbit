@@ -225,6 +225,52 @@ class PmocRepository {
     );
   }
 
+  /// O RT devolve o relatório em revisão para correção, com motivo.
+  Future<void> returnTechnicalReview(String executionId, String reason) async {
+    await _client.post<Map<String, dynamic>>(
+      '/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/return',
+      body: {'reason': reason.trim()},
+    );
+  }
+
+  /// Relatórios devolvidos nas execuções escaladas para quem está logado.
+  Future<List<PmocOpenReportReturnContract>> openReportReturns() async {
+    final rows = await _client.get<List<dynamic>>('/pmoc/report-returns/mine');
+    return rows
+        .whereType<PmocJson>()
+        .map(PmocOpenReportReturnContract.fromJson)
+        .toList(growable: false);
+  }
+
+  /// Corrige resultados do roteiro e/ou observação do relatório devolvido.
+  ///
+  /// Só manda o que mudou; o servidor recusa correção vazia.
+  Future<void> correctReturnedReport(
+    String executionId, {
+    Map<String, PmocProcedureResult>? results,
+    String? notes,
+    bool clearNotes = false,
+  }) async {
+    await _client.patch<Object?>(
+      '/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/correction',
+      body: {
+        if (results != null)
+          'procedureResults': results.map(
+            (key, result) => MapEntry(key, result.toJson()),
+          ),
+        if (clearNotes) 'notes': null else if (notes != null) 'notes': notes,
+      },
+    );
+  }
+
+  /// Reenvia o relatório corrigido: nova revisão, de volta ao RT.
+  Future<void> resubmitReport(String executionId, String response) async {
+    await _client.post<Map<String, dynamic>>(
+      '/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/resubmit',
+      body: {'response': response.trim()},
+    );
+  }
+
   Future<List<PmocDocumentRevisionContract>> documentRevisions(
     String artifactExecutionId,
   ) async {

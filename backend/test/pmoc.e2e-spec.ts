@@ -4669,4 +4669,406 @@ describe('PMOC (e2e)', () => {
       });
     });
   });
+
+  describe('devolução do relatório para correção', () => {
+    const corpo = <T>(resposta: { body: unknown }) =>
+      (resposta.body as Envelope<T>).data;
+    const codigo = (resposta: { body: unknown }) =>
+      (resposta.body as ErrorEnvelope).error.code;
+    const FILTRO = 'Limpar filtros';
+    const DRENO = 'Verificar dreno';
+    type Revisoes = {
+      current: {
+        artifactExecutionId: string;
+        status: string;
+        revision: number;
+      } | null;
+      returns: {
+        revision: number;
+        artifactExecutionId: string;
+        reason: string;
+        corrections: { changes: { field: string; after: unknown }[] }[];
+        response: string | null;
+        resubmittedAt: string | null;
+        nextArtifactExecutionId: string | null;
+      }[];
+      canReturn: boolean;
+      canCorrect: boolean;
+    };
+
+    it('o RT devolve, o técnico corrige e reenvia, e a revisão 2 é aprovada sem apagar a 1', async () => {
+      await ensureOwnerSignature();
+      const asset = await createAsset(unitA, 'Split devolução');
+      const plan = await createPlan({
+        assetIds: [asset],
+        procedure: { Evaporadora: [FILTRO, DRENO] },
+        responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-99' },
+      });
+      await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+        201,
+      );
+      const cycleId = (await detail(plan.id)).currentExecution!.id;
+      const cyclePath = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+      const started = await auth(
+        http().post(`${cyclePath}/equipment/${asset}/executions`),
+      )
+        .send({ responsibleFieldTechnicianId: ownerUserId })
+        .expect(201);
+      const { id: executionId, version } = corpo<{
+        execution: { id: string; version: string };
+      }>(started).execution;
+      await auth(
+        http().post(
+          `${cyclePath}/equipment-executions/${executionId}/complete`,
+        ),
+      )
+        .send({
+          performedAt: new Date().toISOString(),
+          expectedVersion: version,
+          notes: 'Tudo certo',
+          procedureResults: {
+            '0:0': { status: 'PERFORMED' },
+            '0:1': { status: 'PERFORMED' },
+          },
+        })
+        .expect(201);
+      const artifactPath = `/api/v1/pmoc/equipment-executions/${executionId}/artifact`;
+      const correctionPath = `/api/v1/pmoc/equipment-executions/${executionId}/correction`;
+      const r1 = corpo<{ artifactExecutionId: string; status: string }>(
+        await auth(http().post(`${artifactPath}/generate`))
+          .send({})
+          .expect(201),
+      );
+      expect(r1.status).toBe('UNDER_REVIEW');
+      const antes = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: r1.artifactExecutionId },
+        include: { snapshot: true },
+      });
+      const planoAntes = await prisma.pmocPlan.findUniqueOrThrow({
+        where: { id: plan.id },
+        select: { nextDueOn: true, lastExecutedAt: true },
+      });
+
+      /* Antes da devolução não há o que corrigir nem reenviar. */
+      expect(
+        codigo(
+          await auth(http().patch(correctionPath))
+            .send({ notes: 'x' })
+            .expect(409),
+        ),
+      ).toBe('PMOC_REPORT_NOT_RETURNED');
+      expect(
+        codigo(
+          await auth(http().post(`${artifactPath}/resubmit`))
+            .send({ response: 'nada' })
+            .expect(409),
+        ),
+      ).toBe('PMOC_REPORT_NOT_RETURNED');
+
+      /* Só o RT da execução devolve, com motivo. */
+      const gerente = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: ['pmoc.read', 'pmoc.manage', 'organization.read'],
+        password: PASSWORD,
+      });
+      const gerenteToken = await login(gerente.email);
+      const motivo = 'Dreno marcado como realizado sem evidência fotográfica';
+      expect(
+        codigo(
+          await auth(http().post(`${artifactPath}/return`), gerenteToken)
+            .send({ reason: motivo })
+            .expect(403),
+        ),
+      ).toBe('PMOC_TECHNICAL_REVIEW_FORBIDDEN');
+      await auth(http().post(`${artifactPath}/return`), neighbourToken)
+        .send({ reason: motivo })
+        .expect(404);
+      await auth(http().post(`${artifactPath}/return`))
+        .send({ reason: 'curto' })
+        .expect(400);
+      const devolvido = corpo<{ revision: number; status: string }>(
+        await auth(http().post(`${artifactPath}/return`))
+          .send({ reason: motivo })
+          .expect(201),
+      );
+      expect(devolvido).toMatchObject({ revision: 1, status: 'RETURNED' });
+      expect(
+        codigo(
+          await auth(http().post(`${artifactPath}/return`))
+            .send({ reason: motivo })
+            .expect(409),
+        ),
+      ).toBe('PMOC_REPORT_NOT_UNDER_REVIEW');
+      await auth(http().post(`${artifactPath}/approve`))
+        .send({ confirmed: true })
+        .expect(409);
+      expect(
+        codigo(
+          await auth(
+            http().post(
+              `/api/v1/artifact-executions/${r1.artifactExecutionId}/render`,
+            ),
+          )
+            .send({})
+            .expect(409),
+        ),
+      ).toBe('PMOC_REPORT_RETURNED');
+      expect(
+        corpo<{ status: string; created: boolean }>(
+          await auth(http().post(`${artifactPath}/generate`))
+            .send({})
+            .expect(201),
+        ),
+      ).toMatchObject({ status: 'RETURNED', created: false });
+
+      /* A execução mostra a devolução; a fila do técnico também. */
+      const lista = corpo<
+        {
+          execution: {
+            id: string;
+            reportReturn: { revision: number; reason: string } | null;
+          } | null;
+        }[]
+      >(
+        await auth(http().get(`${cyclePath}/equipment-executions`)).expect(200),
+      );
+      expect(
+        lista.find((item) => item.execution?.id === executionId)?.execution
+          ?.reportReturn,
+      ).toMatchObject({ revision: 1, reason: motivo });
+      const minhas = corpo<{ executionId: string; reason: string }[]>(
+        await auth(http().get('/api/v1/pmoc/report-returns/mine')).expect(200),
+      );
+      expect(minhas).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ executionId, reason: motivo }),
+        ]),
+      );
+      expect(
+        corpo<{ executionId: string }[]>(
+          await auth(
+            http().get('/api/v1/pmoc/report-returns/mine'),
+            neighbourToken,
+          ).expect(200),
+        ).some((item) => item.executionId === executionId),
+      ).toBe(false);
+
+      /* Corrigir: só quem atende ou o proprietário; só o que mudou. */
+      expect(
+        codigo(
+          await auth(http().patch(correctionPath), gerenteToken)
+            .send({ notes: 'outra' })
+            .expect(403),
+        ),
+      ).toBe('PMOC_REPORT_CORRECTION_FORBIDDEN');
+      expect(
+        codigo(
+          await auth(http().patch(correctionPath))
+            .send({ notes: 'Tudo certo' })
+            .expect(400),
+        ),
+      ).toBe('PMOC_REPORT_CORRECTION_EMPTY');
+      /* Roteiro incompleto: recusado pela mesma validação da conclusão. */
+      await auth(http().patch(correctionPath))
+        .send({ procedureResults: { '0:0': { status: 'PERFORMED' } } })
+        .expect(400);
+      const correcao = corpo<{ changes: { field: string }[] }>(
+        await auth(http().patch(correctionPath))
+          .send({
+            procedureResults: {
+              '0:0': { status: 'PERFORMED' },
+              '0:1': { status: 'NOT_PERFORMED', reason: 'Peça em falta' },
+            },
+          })
+          .expect(200),
+      );
+      expect(correcao.changes).toEqual([
+        expect.objectContaining({
+          field: 'procedureResult',
+          item: DRENO,
+          before: 'Realizado',
+          after: 'Não realizado · Peça em falta',
+        }),
+      ]);
+      await auth(http().patch(correctionPath))
+        .send({ notes: 'Dreno pendente de peça' })
+        .expect(200);
+
+      /* Reenviar: resposta obrigatória, nova revisão em revisão técnica. */
+      await auth(http().post(`${artifactPath}/resubmit`))
+        .send({ response: '' })
+        .expect(400);
+      expect(
+        codigo(
+          await auth(http().post(`${artifactPath}/resubmit`), gerenteToken)
+            .send({ response: 'Corrigido' })
+            .expect(403),
+        ),
+      ).toBe('PMOC_REPORT_CORRECTION_FORBIDDEN');
+      const r2 = corpo<{
+        artifactExecutionId: string;
+        revision: number;
+        status: string;
+      }>(
+        await auth(http().post(`${artifactPath}/resubmit`))
+          .send({ response: 'Resultado do dreno corrigido' })
+          .expect(201),
+      );
+      expect(r2).toMatchObject({ revision: 2, status: 'UNDER_REVIEW' });
+      expect(r2.artifactExecutionId).not.toBe(r1.artifactExecutionId);
+      await auth(http().patch(correctionPath))
+        .send({ notes: 'depois do reenvio' })
+        .expect(409);
+
+      /* A revisão 1 continua como o RT a leu; a execução e o ciclo não mudaram. */
+      const velho = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: r1.artifactExecutionId },
+        include: { snapshot: true },
+      });
+      expect(velho.status).toBe('RETURNED');
+      expect(velho.snapshot.structureHash).toBe(antes.snapshot.structureHash);
+      expect(velho.context).toMatchObject({
+        procedureResults: { '0:1': { status: 'PERFORMED' } },
+      });
+      const novo = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: r2.artifactExecutionId },
+      });
+      expect(novo.code).toBe(`${antes.code}-R2`);
+      expect(novo.title).toContain('Revisão 2');
+      expect(novo.context).toMatchObject({
+        executionNotes: 'Dreno pendente de peça',
+        procedureResults: {
+          '0:1': { status: 'NOT_PERFORMED', reason: 'Peça em falta' },
+        },
+        reportRevision: {
+          number: 2,
+          history: [
+            expect.objectContaining({
+              revision: 1,
+              reason: motivo,
+              response: 'Resultado do dreno corrigido',
+            }),
+          ],
+        },
+      });
+      const execucao = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+        where: { id: executionId },
+      });
+      expect(execucao.status).toBe('COMPLETED');
+      expect(execucao.artifactExecutionId).toBe(r2.artifactExecutionId);
+      expect(
+        await prisma.pmocPlan.findUniqueOrThrow({
+          where: { id: plan.id },
+          select: { nextDueOn: true, lastExecutedAt: true },
+        }),
+      ).toEqual(planoAntes);
+
+      /* Histórico, leitura de cada revisão e isolamento. */
+      const historico = corpo<Revisoes>(
+        await auth(http().get(`${artifactPath}/revisions`)).expect(200),
+      );
+      expect(historico.current).toMatchObject({
+        artifactExecutionId: r2.artifactExecutionId,
+        status: 'UNDER_REVIEW',
+        revision: 2,
+      });
+      expect(historico.canReturn).toBe(true);
+      expect(historico.canCorrect).toBe(false);
+      expect(historico.returns).toHaveLength(1);
+      expect(historico.returns[0]).toMatchObject({
+        revision: 1,
+        artifactExecutionId: r1.artifactExecutionId,
+        reason: motivo,
+        response: 'Resultado do dreno corrigido',
+        nextArtifactExecutionId: r2.artifactExecutionId,
+      });
+      expect(historico.returns[0]?.corrections).toHaveLength(2);
+      await auth(
+        http().get(`${artifactPath}/revisions`),
+        neighbourToken,
+      ).expect(404);
+      const pdf = await auth(
+        http().get(
+          `${artifactPath}/revisions/${r1.artifactExecutionId}/preview`,
+        ),
+      ).expect(200);
+      expect(pdf.headers['content-type']).toContain('application/pdf');
+      await auth(
+        http().get(`${artifactPath}/revisions/${generateUuidV7()}/preview`),
+      ).expect(404);
+
+      /* A revisão 2 volta para a fila do RT e é aprovada normalmente. */
+      expect(
+        corpo<{ executionId: string }[]>(
+          await auth(http().get('/api/v1/pmoc/technical-reviews/mine')).expect(
+            200,
+          ),
+        ).some((item) => item.executionId === executionId),
+      ).toBe(true);
+      await auth(http().post(`${artifactPath}/approve`))
+        .send({ confirmed: true })
+        .expect(201);
+      const aprovado = await drainUntil(() =>
+        prisma.artifactExecution.findFirst({
+          where: { id: r2.artifactExecutionId, renderStatus: 'READY' },
+        }),
+      );
+      expect(aprovado.status).toBe('APPROVED');
+      expect(
+        (
+          await prisma.artifactExecution.findUniqueOrThrow({
+            where: { id: r1.artifactExecutionId },
+          })
+        ).status,
+      ).toBe('RETURNED');
+
+      /* Trilha, imutabilidade e RLS. */
+      const acoes = await prisma.auditLog.groupBy({
+        by: ['action'],
+        where: {
+          organizationId,
+          entityId: plan.id,
+          action: { startsWith: 'PMOC_REPORT_' },
+        },
+        _count: true,
+      });
+      expect(
+        Object.fromEntries(acoes.map((item) => [item.action, item._count])),
+      ).toEqual({
+        PMOC_REPORT_RETURNED: 1,
+        PMOC_REPORT_CORRECTED: 2,
+        PMOC_REPORT_RESUBMITTED: 1,
+      });
+      const devolucao = await prisma.pmocReportReturn.findFirstOrThrow({
+        where: { equipmentExecutionId: executionId },
+      });
+      await expect(
+        prisma.pmocReportReturn.update({
+          where: { id: devolucao.id },
+          data: { reason: 'Motivo reescrito depois do fato' },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.pmocReportReturn.update({
+          where: { id: devolucao.id },
+          data: { corrections: [] },
+        }),
+      ).rejects.toThrow();
+      const forced = await prisma.$queryRaw<
+        { relforcerowsecurity: boolean }[]
+      >`SELECT relforcerowsecurity FROM pg_class WHERE relname = 'pmoc_report_returns'`;
+      expect(forced).toEqual([{ relforcerowsecurity: true }]);
+      /* Histórico do PMOC (L2, L3, L4): o runtime não apaga. */
+      const deletaveis = await prisma.$queryRaw<{ table_name: string }[]>`
+        SELECT table_name FROM information_schema.role_table_grants
+         WHERE grantee = 'orbit_app' AND privilege_type = 'DELETE'
+           AND table_name IN (
+             'pmoc_air_quality_assessments', 'pmoc_air_quality_measurements',
+             'pmoc_air_quality_attachments', 'pmoc_air_quality_corrective_actions',
+             'pmoc_activity_frequencies', 'pmoc_report_returns')
+      `;
+      expect(deletaveis).toEqual([]);
+    }, 120_000);
+  });
 });

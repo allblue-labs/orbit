@@ -12,6 +12,8 @@ const transitions: Readonly<
   APPROVED: ['COMPLETED', 'IN_PROGRESS'],
   COMPLETED: ['ARCHIVED'],
   ARCHIVED: [],
+  /* Devolução do RT (PMOC): a correção gera outra execução, esta não muda. */
+  RETURNED: [],
 };
 
 @Injectable()

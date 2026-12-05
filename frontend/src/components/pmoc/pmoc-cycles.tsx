@@ -40,6 +40,10 @@ import {
   usePmocEquipmentExecutions,
 } from "@/hooks/pmoc/use-pmoc";
 import { PmocTechnicalReview } from "./pmoc-technical-review";
+import {
+  PmocReportHistory,
+  PmocReturnedReport,
+} from "./report-return/pmoc-report-return";
 import { AttendanceReport } from "./attendance/attendance-report";
 import { PmocAttendanceDialog } from "./attendance/attendance.dialog";
 import { PmocEquipmentActions } from "./pmoc-equipment-actions";
@@ -420,10 +424,21 @@ function EquipmentRow({
                 row.execution.technicalReviewerId === session.user.id,
               )}
             />
+          ) : row.execution.artifactExecution?.status === "RETURNED" ? (
+            <PmocReturnedReport
+              planId={planId}
+              cycleId={cycleId}
+              execution={row.execution}
+            />
           ) : row.execution.artifactExecution &&
-          session.hasPermission("artifact_executions.read") &&
-          session.hasPermission("artifact_manifests.read") ? (
+            session.hasPermission("artifact_executions.read") &&
+            session.hasPermission("artifact_manifests.read") ? (
             <AttendanceReport artifactId={row.execution.artifactExecution.id} />
+          ) : null}
+          {/* O código ganha "-R2", "-R3"… a cada reenvio após devolução. */}
+          {row.execution.artifactExecution?.status === "RETURNED" ||
+          /-R\d+$/.test(row.execution.artifactExecution?.code ?? "") ? (
+            <PmocReportHistory executionId={row.execution.id} />
           ) : null}
         </>
       ) : (

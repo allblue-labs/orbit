@@ -281,6 +281,31 @@ const entries = [
     HttpStatus.CONFLICT,
     'Esta periodicidade já foi revogada. Atualize a página para ver a vigente.',
   ],
+  [
+    'PMOC_REPORT_NOT_UNDER_REVIEW',
+    HttpStatus.CONFLICT,
+    'Este relatório não está aguardando aprovação técnica. Atualize a tela.',
+  ],
+  [
+    'PMOC_REPORT_NOT_RETURNED',
+    HttpStatus.CONFLICT,
+    'Este relatório não está devolvido para correção. Atualize a tela.',
+  ],
+  [
+    'PMOC_REPORT_CORRECTION_EMPTY',
+    HttpStatus.BAD_REQUEST,
+    'Nada mudou em relação ao relatório devolvido.',
+  ],
+  [
+    'PMOC_REPORT_CORRECTION_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o técnico escalado ou o proprietário corrige o relatório devolvido.',
+  ],
+  [
+    'PMOC_REPORT_RETURNED',
+    HttpStatus.CONFLICT,
+    'Este relatório foi devolvido para correção e não pode ser emitido.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

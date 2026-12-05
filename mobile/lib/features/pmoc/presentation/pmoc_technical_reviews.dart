@@ -188,6 +188,24 @@ class _TechnicalReviewState extends ConsumerState<_TechnicalReview> {
     });
   }
 
+  /// Devolver em vez de aprovar: o motivo vai para quem atendeu corrigir.
+  Future<void> _return() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ReturnReasonDialog(),
+    );
+    if (!mounted || reason == null) return;
+    await _run(() async {
+      await ref.read(pmocRepositoryProvider).returnTechnicalReview(_id, reason);
+      if (!mounted) return;
+      ref.invalidate(pmocTechnicalReviewsProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Relatório devolvido para correção.')),
+      );
+      Navigator.pop(context, true);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(OrbitSpacing.gutter),
@@ -214,7 +232,58 @@ class _TechnicalReviewState extends ConsumerState<_TechnicalReview> {
           child: const Text('Aprovar relatório'),
         ),
         const SizedBox(height: OrbitSpacing.sm),
+        OutlinedButton.icon(
+          onPressed: _busy || !_draftOpened ? null : _return,
+          icon: const Icon(Icons.undo_outlined),
+          label: const Text('Devolver para correção'),
+        ),
+        const SizedBox(height: OrbitSpacing.sm),
       ],
     ),
+  );
+}
+
+/// Pede o motivo da devolução; volta `null` se a pessoa desistir.
+class _ReturnReasonDialog extends StatefulWidget {
+  const _ReturnReasonDialog();
+
+  @override
+  State<_ReturnReasonDialog> createState() => _ReturnReasonDialogState();
+}
+
+class _ReturnReasonDialogState extends State<_ReturnReasonDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Devolver para correção'),
+    content: TextField(
+      controller: _reason,
+      maxLines: 4,
+      maxLength: 1000,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(
+        labelText: 'O que precisa ser corrigido',
+        helperText: 'Ao menos 10 caracteres.',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Voltar'),
+      ),
+      TextButton(
+        onPressed: _reason.text.trim().length < 10
+            ? null
+            : () => Navigator.pop(context, _reason.text.trim()),
+        child: const Text('Devolver'),
+      ),
+    ],
   );
 }

@@ -106,40 +106,44 @@ class PmocEquipmentExecutionContract {
     this.responsibleFieldTechnician,
     this.operation,
     this.artifactExecution,
+    this.reportReturn,
   });
-  factory PmocEquipmentExecutionContract.fromJson(PmocJson json) =>
-      PmocEquipmentExecutionContract(
-        id: json['id'] as String? ?? '',
-        status: json['status'] as String? ?? '',
-        version: json['version'] as String? ?? '',
-        procedureAnswers:
-            (json['procedureAnswers'] as Map<String, dynamic>? ?? const {}).map(
-              (key, value) => MapEntry(key, value == true),
-            ),
-        procedureResults: {
-          for (final entry
-              in (json['procedureResults'] as PmocJson? ?? const {}).entries)
-            if (PmocProcedureResult.fromJson(entry.value) case final result?)
-              entry.key: result,
-        },
-        sequenceNumber: json['sequenceNumber'] as int?,
-        asset: json['asset'] as PmocJson? ?? const {},
-        evidence: (json['evidence'] as List<dynamic>? ?? const [])
+  factory PmocEquipmentExecutionContract.fromJson(
+    PmocJson json,
+  ) => PmocEquipmentExecutionContract(
+    id: json['id'] as String? ?? '',
+    status: json['status'] as String? ?? '',
+    version: json['version'] as String? ?? '',
+    procedureAnswers:
+        (json['procedureAnswers'] as Map<String, dynamic>? ?? const {}).map(
+          (key, value) => MapEntry(key, value == true),
+        ),
+    procedureResults: {
+      for (final entry
+          in (json['procedureResults'] as PmocJson? ?? const {}).entries)
+        if (PmocProcedureResult.fromJson(entry.value) case final result?)
+          entry.key: result,
+    },
+    sequenceNumber: json['sequenceNumber'] as int?,
+    asset: json['asset'] as PmocJson? ?? const {},
+    evidence: (json['evidence'] as List<dynamic>? ?? const [])
+        .whereType<PmocJson>()
+        .toList(growable: false),
+    auxiliaryTechnicians:
+        (json['auxiliaryTechnicians'] as List<dynamic>? ?? const [])
             .whereType<PmocJson>()
             .toList(growable: false),
-        auxiliaryTechnicians:
-            (json['auxiliaryTechnicians'] as List<dynamic>? ?? const [])
-                .whereType<PmocJson>()
-                .toList(growable: false),
-        performedAt: DateTime.tryParse(json['performedAt'] as String? ?? ''),
-        startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
-        completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
-        notes: json['notes'] as String?,
-        responsibleFieldTechnician:
-            json['responsibleFieldTechnician'] as PmocJson?,
-        operation: json['operation'] as PmocJson?,
-        artifactExecution: json['artifactExecution'] as PmocJson?,
-      );
+    performedAt: DateTime.tryParse(json['performedAt'] as String? ?? ''),
+    startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
+    completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
+    notes: json['notes'] as String?,
+    responsibleFieldTechnician: json['responsibleFieldTechnician'] as PmocJson?,
+    operation: json['operation'] as PmocJson?,
+    artifactExecution: json['artifactExecution'] as PmocJson?,
+    reportReturn: json['reportReturn'] is PmocJson
+        ? PmocReportReturnContract.fromJson(json['reportReturn'] as PmocJson)
+        : null,
+  );
   final String id;
   final String status;
   final String version;
@@ -173,6 +177,9 @@ class PmocEquipmentExecutionContract {
 
   final PmocJson? operation;
   final PmocJson? artifactExecution;
+
+  /// O RT devolveu o relatório para correção; nulo sem devolução pendente.
+  final PmocReportReturnContract? reportReturn;
 
   String? get responsibleFieldTechnicianId =>
       responsibleFieldTechnician?['id'] as String?;
@@ -681,4 +688,71 @@ class PmocGeneratedArtifactContract {
   final bool created;
   final String sourceType;
   final String sourceEntityId;
+}
+
+/// Relatório devolvido pelo RT: a revisão que voltou e o motivo.
+class PmocReportReturnContract {
+  const PmocReportReturnContract({
+    required this.revision,
+    required this.reason,
+    this.returnedAt,
+    this.returnedByName,
+  });
+
+  factory PmocReportReturnContract.fromJson(PmocJson json) =>
+      PmocReportReturnContract(
+        revision: json['revision'] as int? ?? 1,
+        reason: json['reason'] as String? ?? '',
+        returnedAt: DateTime.tryParse(json['returnedAt'] as String? ?? ''),
+        returnedByName:
+            (json['returnedBy'] as PmocJson?)?['displayName'] as String?,
+      );
+
+  final int revision;
+  final String reason;
+  final DateTime? returnedAt;
+  final String? returnedByName;
+}
+
+/// Um relatório devolvido nas execuções escaladas para o técnico.
+///
+/// Espelha `PmocOpenReportReturnItemReadModel` (`GET /pmoc/report-returns/mine`).
+class PmocOpenReportReturnContract {
+  const PmocOpenReportReturnContract({
+    required this.executionId,
+    required this.planId,
+    required this.cycleId,
+    required this.assetId,
+    required this.assetName,
+    required this.planName,
+    required this.revision,
+    required this.reason,
+    this.returnedByName,
+  });
+
+  factory PmocOpenReportReturnContract.fromJson(PmocJson json) {
+    final asset = json['asset'] as PmocJson? ?? const {};
+    return PmocOpenReportReturnContract(
+      executionId: json['executionId'] as String? ?? '',
+      planId: json['planId'] as String? ?? '',
+      cycleId: json['cycleId'] as String? ?? '',
+      assetId: asset['id'] as String? ?? '',
+      assetName: asset['name'] as String? ?? 'Equipamento',
+      planName: json['planName'] as String? ?? 'PMOC',
+      revision: json['revision'] as int? ?? 1,
+      reason: json['reason'] as String? ?? '',
+      returnedByName:
+          (json['returnedBy'] as PmocJson?)?['displayName'] as String?,
+    );
+  }
+
+  final String executionId;
+  final String planId;
+  final String cycleId;
+  final String assetId;
+  final String assetName;
+  final String planName;
+  final int revision;
+  final String reason;
+  final String? returnedByName;
 }

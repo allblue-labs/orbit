@@ -39,7 +39,7 @@ confiável (auditoria, responsabilidade do RT).
 | R8 | Atividades e periodicidade (Portaria, art. 6º, a) | Roteiro (`procedure`) por grupo + periodicidade única do plano (`frequencyAmount/Unit`) | Toda atividade e todo equipamento seguem a mesma cadência; não há como registrar "filtro mensal, limpeza de bandeja trimestral" | Periodicidade por atividade e, quando necessário, por equipamento, definida pelo RT; ciclos e vencimentos refletem a menor cadência devida; planos legados mantêm a periodicidade única | **Atendido** (L3, ver "Situação da L3") |
 | R9 | Recomendações para falhas e emergências (Portaria, art. 6º, a) | `technicalDocumentation.emergencyProcedures`, impresso no plano | — | — | Atende |
 | R10 | Execução contínua e registro da execução (Portaria, art. 6º, b e c) | `PmocEquipmentExecution`, `performedAt`, resultado do roteiro (`07a94c77`), evidências | — | — | Atende |
-| R11 | Aprovação técnica com correção (Controle; Portaria, art. 9º, responsabilidade do RT) | Só `artifact/approve`; estado `UNDER_REVIEW` → `APPROVED` | O RT não consegue devolver o relatório para correção; não há histórico de revisões | O RT devolve com motivo; o técnico corrige; cada rodada fica registrada (autor, data, motivo, hash); PDFs já emitidos não mudam | **Lacuna** (L4) |
+| R11 | Aprovação técnica com correção (Controle; Portaria, art. 9º, responsabilidade do RT) | Só `artifact/approve`; estado `UNDER_REVIEW` → `APPROVED` | O RT não consegue devolver o relatório para correção; não há histórico de revisões | O RT devolve com motivo; o técnico corrige; cada rodada fica registrada (autor, data, motivo, hash); PDFs já emitidos não mudam | **Atendido** (L4, ver "Situação da L4") |
 | R12 | PMOC disponível para fiscalização (Portaria, art. 6º, a) | Exportação `PMOC_PLAN` (documento do plano) | Não existe dossiê por instalação e período (plano + execuções + relatórios aprovados + qualidade do ar + ações corretivas) | Exportação assíncrona por plano/instalação e intervalo de datas, com índice e hashes, respeitando unidade e organização | **Lacuna** (L5) |
 | R13 | Divulgação dos resultados aos ocupantes (Portaria, art. 6º, d) | Documentos PMOC no portal do cliente (contratante) | Não há peça de divulgação aos ocupantes (aviso afixável) | — | Parcial (melhoria M1) |
 | R14 | Anexar o projeto de instalação (Anexo I, nota do item 4) | `installationProjectReference` (texto) | Projeto não é anexado como arquivo | — | Parcial (melhoria M2) |
@@ -111,6 +111,34 @@ de atividades adiadas; o PDF do plano não lista as periodicidades; o app do
 proprietário não lê a aba de periodicidade; a geração de ciclos continua
 usando só a cadência do plano (o RT deve configurar o plano na menor
 cadência).
+
+### Situação da L4 (2026-12-05)
+
+Modelo: a devolução só existe **antes** da aprovação (relatório em
+`UNDER_REVIEW`). A execução do equipamento continua `COMPLETED` durante a
+correção — o ciclo e o vencimento já foram decididos e não mudam.
+
+| Critério | Onde está |
+| --- | --- |
+| Devolução pelo RT | `POST /pmoc/equipment-executions/:id/artifact/return` (motivo ≥ 10 caracteres); só o RT do snapshot da execução, ainda habilitado (`PMOC_TECHNICAL_REVIEW_FORBIDDEN`); só em `UNDER_REVIEW` (`PMOC_REPORT_NOT_UNDER_REVIEW`). O artefato vira `RETURNED`, estado terminal que nunca emite PDF (`PMOC_REPORT_RETURNED`) |
+| Correção | `PATCH /pmoc/equipment-executions/:id/correction`: resultados do roteiro congelado e observação; só o técnico escalado ou o proprietário (`PMOC_REPORT_CORRECTION_FORBIDDEN`); só com devolução aberta (`PMOC_REPORT_NOT_RETURNED`); correção sem mudança é recusada (`PMOC_REPORT_CORRECTION_EMPTY`). Cada correção grava antes → depois, autor e data |
+| Reenvio | `POST .../artifact/resubmit` com resposta ao RT: novo artefato (código `-R2`, `-R3`…), novo snapshot, de novo em `UNDER_REVIEW` e na fila do RT |
+| Histórico | tabela `pmoc_report_returns` (RLS forçado; FKs para plano, execução e as duas revisões; gatilho: devolução não muda, correções só se acumulam enquanto aberta); sem DELETE para o runtime; `AuditLog` `PMOC_REPORT_RETURNED/CORRECTED/RESUBMITTED`. A revisão devolvida mantém o snapshot e o hash que o RT leu |
+| Leitura | `GET .../artifact/revisions` (histórico) e `.../revisions/:artifactId/preview` (PDF de cada revisão, marcado "sem validade" quando devolvida); `GET /pmoc/report-returns/mine` (fila do técnico); a execução traz `reportReturn` |
+| Documento | o PDF da revisão reenviada imprime "Histórico de revisões — esta é a revisão N": motivo, correções (antes → depois) e resposta |
+
+Web: "Devolver para correção" ao lado de "Aprovar relatório"; aviso, correção
+e reenvio na linha do equipamento; histórico com download de cada revisão.
+Flutter (app de campo): devolução na revisão técnica do RT; lista
+"Relatórios devolvidos para correção" com formulário de correção e reenvio.
+
+Pendências: relatório já **aprovado** não pode ser devolvido (exigiria nova
+emissão com cancelamento do PDF anterior); data real da manutenção e
+evidências não são corrigíveis (mudar a data recalcularia o vencimento do
+plano); o aceite do cliente continua anexado à revisão corrigida, que declara
+no histórico o que mudou depois dele; não há notificação push/e-mail da
+devolução (o técnico vê a fila no app e na Web); renderizadores HTML/DOCX não
+mostram o histórico.
 
 ## Melhorias de produto (fora da conformidade estrita)
 

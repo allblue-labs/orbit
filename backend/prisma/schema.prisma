@@ -98,6 +98,8 @@ model User {
   pmocAirQualityActionsResolved      PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResolvedBy")
   pmocActivityFrequenciesDefined     PmocActivityFrequency[]        @relation("PmocActivityFrequencyDefinedBy")
   pmocActivityFrequenciesRevoked     PmocActivityFrequency[]        @relation("PmocActivityFrequencyRevokedBy")
+  pmocReportReturnsReturned          PmocReportReturn[]             @relation("PmocReportReturnReturnedBy")
+  pmocReportReturnsResubmitted       PmocReportReturn[]             @relation("PmocReportReturnResubmittedBy")
   schedulingHistory                  SchedulingEventHistory[]
   notificationPreferences            NotificationPreference[]
   notificationDeliveries             NotificationDelivery[]
@@ -462,6 +464,7 @@ model Organization {
   pmocAirQualityAttachments     PmocAirQualityAttachment[]
   pmocAirQualityActions         PmocAirQualityCorrectiveAction[]
   pmocActivityFrequencies       PmocActivityFrequency[]
+  pmocReportReturns             PmocReportReturn[]
   reportTemplates               ReportTemplate[]
   artifactTemplates             ArtifactTemplate[]
   artifactTemplateVersions      ArtifactTemplateVersion[]
@@ -635,6 +638,7 @@ model BusinessUnit {
   managementReports             ManagementReport[]
   pmocPlans                     PmocPlan[]
   pmocActivityFrequencies       PmocActivityFrequency[]
+  pmocReportReturns             PmocReportReturn[]
   pmocAirQualityAssessments     PmocAirQualityAssessment[]
   fieldEvidenceUploads          FieldEvidenceUpload[]
   fieldEvidence                 FieldEvidence[]
@@ -2282,6 +2286,8 @@ model ArtifactExecution {
   fieldArtifact          FieldArtifact?
   pmocExecution          PmocExecution?
   pmocEquipmentExecution PmocEquipmentExecution?
+  pmocReportReturned     PmocReportReturn?             @relation("PmocReportReturnArtifact")
+  pmocReportResubmitted  PmocReportReturn?             @relation("PmocReportReturnNextArtifact")
 
   productSale ProductSale?
 
@@ -4548,6 +4554,7 @@ model PmocPlan {
   signatureLinks      PmocPlanSignatureLink[]
   airQualityAssessments PmocAirQualityAssessment[]
   activityFrequencies   PmocActivityFrequency[]
+  reportReturns         PmocReportReturn[]
 
   @@index([organizationId, status, nextDueOn])
   @@index([organizationId, businessUnitId, status])
@@ -4872,6 +4879,7 @@ model PmocEquipmentExecution {
   evidence                   PmocEquipmentEvidence[]
   fieldEvidenceUploads       FieldEvidenceUpload[]
   fieldEvidence              FieldEvidence[]
+  reportReturns              PmocReportReturn[]
 
   @@unique([cycleId, coverageId])
   /// A autoridade contra duas execuções com o mesmo número para o mesmo
@@ -4913,6 +4921,43 @@ model PmocActivityFrequency {
 
   @@index([organizationId, planId, revokedAt], map: "pmoc_activity_frequencies_plan_idx")
   @@map("pmoc_activity_frequencies")
+}
+
+/// Devolução de um relatório de PMOC para correção pelo RT.
+///
+/// `artifactExecution` é a revisão devolvida (fica RETURNED, intacta);
+/// `nextArtifactExecution` é a revisão gerada no reenvio. A execução do
+/// equipamento continua concluída: só resultados do roteiro e observação são
+/// corrigidos, e cada correção fica em `corrections` com antes e depois.
+model PmocReportReturn {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  organizationId          String    @map("organization_id") @db.Uuid
+  businessUnitId          String    @map("business_unit_id") @db.Uuid
+  planId                  String    @map("plan_id") @db.Uuid
+  equipmentExecutionId    String    @map("equipment_execution_id") @db.Uuid
+  revisionNumber          Int       @map("revision_number")
+  artifactExecutionId     String    @unique(map: "pmoc_report_returns_artifact_key") @map("artifact_execution_id") @db.Uuid
+  reason                  String    @db.VarChar(1000)
+  returnedById            String?   @map("returned_by_id") @db.Uuid
+  returnedAt              DateTime  @default(now()) @map("returned_at") @db.Timestamptz(3)
+  corrections             Json      @default("[]") @db.JsonB
+  response                String?   @db.VarChar(1000)
+  resubmittedAt           DateTime? @map("resubmitted_at") @db.Timestamptz(3)
+  resubmittedById         String?   @map("resubmitted_by_id") @db.Uuid
+  nextArtifactExecutionId String?   @unique(map: "pmoc_report_returns_next_artifact_key") @map("next_artifact_execution_id") @db.Uuid
+
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit          BusinessUnit           @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  plan                  PmocPlan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  equipmentExecution    PmocEquipmentExecution @relation(fields: [equipmentExecutionId], references: [id], onDelete: Restrict)
+  artifactExecution     ArtifactExecution      @relation("PmocReportReturnArtifact", fields: [artifactExecutionId], references: [id], onDelete: Restrict)
+  nextArtifactExecution ArtifactExecution?     @relation("PmocReportReturnNextArtifact", fields: [nextArtifactExecutionId], references: [id], onDelete: Restrict)
+  returnedBy            User?                  @relation("PmocReportReturnReturnedBy", fields: [returnedById], references: [id], onDelete: SetNull)
+  resubmittedBy         User?                  @relation("PmocReportReturnResubmittedBy", fields: [resubmittedById], references: [id], onDelete: SetNull)
+
+  @@unique([equipmentExecutionId, revisionNumber], map: "pmoc_report_returns_revision_key")
+  @@index([organizationId, planId, returnedAt], map: "pmoc_report_returns_plan_idx")
+  @@map("pmoc_report_returns")
 }
 
 model PmocEquipmentEvidence {
