@@ -487,4 +487,54 @@ void main() {
       expect(rascunho.blockedReason, contains('serviços da OS'));
     });
   });
+
+  group('checklists por serviço', () {
+    const primario = WalkInChecklistDraft(
+      slot: 'PRIMARY',
+      templateId: 't-1',
+      name: 'Limpeza',
+      extras: [(key: 'EXTRA_1', label: 'Conferir dreno')],
+    );
+    const secundario = WalkInChecklistDraft(
+      slot: 'SECONDARY',
+      templateId: 't-2',
+      name: 'Instalação',
+    );
+
+    test('cada checklist leva o serviço e os itens extras', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        secondaryService: WalkInSecondaryServiceDraft(kind: 'INSTALLATION'),
+        checklists: [primario, secundario],
+      );
+      expect(rascunho.toJson()['checklists'], [
+        {
+          'templateId': 't-1',
+          'serviceSlot': 'PRIMARY',
+          'additionalItems': [
+            {'key': 'EXTRA_1', 'label': 'Conferir dreno', 'type': 'BOOLEAN'},
+          ],
+        },
+        {'templateId': 't-2', 'serviceSlot': 'SECONDARY'},
+      ]);
+    });
+
+    test('sem secundário, os checklists dele não vão', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        checklists: [primario, secundario],
+      );
+      expect(rascunho.activeChecklists, [primario]);
+    });
+
+    test('sem checklist, o corpo não leva a chave', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+      );
+      expect(rascunho.toJson().containsKey('checklists'), isFalse);
+    });
+  });
 }

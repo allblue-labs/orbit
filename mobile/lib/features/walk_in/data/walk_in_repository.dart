@@ -1,8 +1,8 @@
 /// O transporte do atendimento avulso.
 ///
-/// Quatro chamadas e nenhuma decisão: a carteira, os equipamentos de um
-/// cliente, as duas consultas públicas que poupam digitação, e o comando que
-/// abre a ordem.
+/// Chamadas e nenhuma decisão: a carteira, os equipamentos de um cliente, o
+/// catálogo de serviços, os modelos de checklist, as duas consultas públicas
+/// que poupam digitação, e o comando que abre a ordem.
 library;
 
 import '../../../core/contracts/walk_in_contracts.dart';
@@ -58,6 +58,17 @@ class WalkInRepository {
         .toList(growable: false);
   }
 
+  /// Os modelos de checklist ativos, na versão mais recente de cada um.
+  Future<List<WalkInChecklistTemplateContract>> checklistTemplates() async {
+    final data = await _client.get<Map<String, dynamic>>(
+      '/mobile/field/operations/walk-in/checklist-templates',
+    );
+    return (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(WalkInChecklistTemplateContract.fromJson)
+        .toList(growable: false);
+  }
+
   /// O endereço de um CEP.
   ///
   /// Pela API, e não pelo serviço externo: o aplicativo fala com o Orbit, e é
@@ -100,6 +111,7 @@ class WalkInRepository {
     String? customerAddressId,
     Map<String, dynamic>? secondaryService,
     List<Map<String, dynamic>> serviceItems = const [],
+    List<Map<String, dynamic>> checklists = const [],
   }) async {
     final data = await _client.post<Map<String, dynamic>>(
       '/mobile/field/operations/walk-in',
@@ -119,6 +131,7 @@ class WalkInRepository {
         if (customerAddressId != null) 'customerAddressId': customerAddressId,
         if (secondaryService != null) 'secondaryService': secondaryService,
         if (serviceItems.isNotEmpty) 'serviceItems': serviceItems,
+        if (checklists.isNotEmpty) 'checklists': checklists,
       },
     );
     return WalkInResultContract.fromJson(data);

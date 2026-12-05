@@ -184,6 +184,38 @@ class WalkInCatalogServiceContract {
   final double? salePrice;
 }
 
+/// Um modelo de checklist que pode acompanhar um serviço do atendimento.
+class WalkInChecklistTemplateContract {
+  const WalkInChecklistTemplateContract({
+    required this.id,
+    required this.name,
+    this.operationKind,
+    this.isGeneral = false,
+    this.itemCount = 0,
+  });
+
+  factory WalkInChecklistTemplateContract.fromJson(Map<String, dynamic> json) =>
+      WalkInChecklistTemplateContract(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        operationKind: json['operationKind'] as String?,
+        isGeneral: json['isGeneral'] as bool? ?? false,
+        itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String name;
+
+  /// O tipo de serviço a que o modelo se destina; nulo serve para qualquer.
+  final String? operationKind;
+  final bool isGeneral;
+  final int itemCount;
+
+  /// Serve para um serviço deste tipo?
+  bool servesKind(String kind) =>
+      isGeneral || operationKind == null || operationKind == kind;
+}
+
 /// O endereço que a consulta de CEP devolveu.
 class PostalAddressContract {
   const PostalAddressContract({

@@ -47,6 +47,7 @@ import '../data/walk_in_draft.dart';
 import 'widgets/walk_in_equipment_sheet.dart';
 import 'widgets/walk_in_fields.dart';
 import 'widgets/walk_in_secondary_service.dart';
+import 'widgets/walk_in_service_checklists.dart';
 import 'widgets/walk_in_service_items.dart';
 
 class WalkInScreen extends ConsumerStatefulWidget {
@@ -130,6 +131,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
 
   /// Os itens de cada serviço da OS — catálogo ou avulsos.
   List<WalkInServiceItemDraft> _servicos = const [];
+
+  /// Os checklists de cada serviço — opcionais.
+  List<WalkInChecklistDraft> _checklists = const [];
   String? _enderecoSecundario;
 
   /* O secundário no endereço do primário: o padrão, formulário escondido. */
@@ -275,6 +279,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
           )
         : null,
     serviceItems: _servicos,
+    checklists: _checklists,
   );
 
   /// O endereço do serviço primário numa linha: o escolhido, o principal do
@@ -525,6 +530,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
             secondaryService:
                 corpo['secondaryService'] as Map<String, dynamic>?,
             serviceItems: (corpo['serviceItems'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>()
+                .toList(growable: false),
+            checklists: (corpo['checklists'] as List<dynamic>? ?? const [])
                 .cast<Map<String, dynamic>>()
                 .toList(growable: false),
           );
@@ -953,6 +961,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
                   _servicos = _servicos
                       .where((item) => item.slot == 'PRIMARY')
                       .toList(growable: false);
+                  _checklists = _checklists
+                      .where((item) => item.slot == 'PRIMARY')
+                      .toList(growable: false);
                 }
               }),
               onNatureza: (valor) =>
@@ -971,6 +982,18 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
                         _naturezaSecundaria
                   : null,
               onChanged: (itens) => setState(() => _servicos = itens),
+            ),
+            WalkInServiceChecklists(
+              checklists: _checklists,
+              primaryKind: _natureza,
+              primaryLabel:
+                  _FormularioDoAtendimento._naturezas[_natureza] ?? _natureza,
+              secondaryKind: _comSecundario ? _naturezaSecundaria : null,
+              secondaryLabel: _comSecundario
+                  ? _FormularioDoAtendimento._naturezas[_naturezaSecundaria] ??
+                        _naturezaSecundaria
+                  : null,
+              onChanged: (itens) => setState(() => _checklists = itens),
             ),
           ],
         ),

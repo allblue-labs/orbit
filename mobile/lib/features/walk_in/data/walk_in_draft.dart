@@ -268,6 +268,45 @@ class WalkInServiceItemDraft {
   };
 }
 
+/// Um checklist escolhido para um serviço da OS.
+///
+/// O modelo é do dono da organização; os itens extras valem só para este
+/// atendimento e entram no checklist como itens de marcar.
+class WalkInChecklistDraft {
+  const WalkInChecklistDraft({
+    required this.slot,
+    required this.templateId,
+    required this.name,
+    this.extras = const [],
+  });
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String templateId;
+  final String name;
+
+  /// Os itens extras: (chave estável, rótulo).
+  final List<({String key, String label})> extras;
+
+  WalkInChecklistDraft withExtras(List<({String key, String label})> extras) =>
+      WalkInChecklistDraft(
+        slot: slot,
+        templateId: templateId,
+        name: name,
+        extras: extras,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'templateId': templateId,
+    'serviceSlot': slot,
+    if (extras.isNotEmpty)
+      'additionalItems': [
+        for (final extra in extras)
+          {'key': extra.key, 'label': extra.label, 'type': 'BOOLEAN'},
+      ],
+  };
+}
+
 /// O rascunho inteiro.
 class WalkInDraft {
   const WalkInDraft({
@@ -284,6 +323,7 @@ class WalkInDraft {
     this.customerAddressId,
     this.secondaryService,
     this.serviceItems = const [],
+    this.checklists = const [],
   });
 
   final WalkInOrigin origin;
@@ -324,6 +364,14 @@ class WalkInDraft {
               100)
           .round() /
       100;
+
+  /// Os checklists de cada serviço. Os do secundário só valem com ele; sem
+  /// nenhum, o atendimento segue sem checklist, como sempre.
+  final List<WalkInChecklistDraft> checklists;
+
+  List<WalkInChecklistDraft> get activeChecklists => checklists
+      .where((item) => secondaryService != null || item.slot == 'PRIMARY')
+      .toList(growable: false);
 
   bool get _itensInvalidos => activeServiceItems.any((item) => !item.isValid);
 
@@ -395,6 +443,10 @@ class WalkInDraft {
       'secondaryService': secondaryService!.toJson(),
     if (activeServiceItems.isNotEmpty)
       'serviceItems': activeServiceItems
+          .map((item) => item.toJson())
+          .toList(growable: false),
+    if (activeChecklists.isNotEmpty)
+      'checklists': activeChecklists
           .map((item) => item.toJson())
           .toList(growable: false),
   };

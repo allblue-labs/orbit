@@ -44,3 +44,9 @@ final walkInServicesProvider =
           .watch(walkInRepositoryProvider)
           .services(businessUnitId: ref.watch(walkInBusinessUnitIdProvider)),
     );
+
+/// Os modelos de checklist que podem acompanhar cada serviço da OS.
+final walkInChecklistTemplatesProvider =
+    FutureProvider.autoDispose<List<WalkInChecklistTemplateContract>>(
+      (ref) => ref.watch(walkInRepositoryProvider).checklistTemplates(),
+    );
