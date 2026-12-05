@@ -65,6 +65,27 @@ confiável (auditoria, responsabilidade do RT).
 - **C7 — Preservação.** Avaliações não são apagadas (anulação com motivo);
   trilha em `AuditLog`; planos legados e PDFs emitidos não mudam.
 
+### Situação da L2 (2026-12-05)
+
+Implementada em quatro tabelas sob RLS forçado
+(`pmoc_air_quality_assessments`, `_measurements`, `_attachments`,
+`_corrective_actions`), com o resultado como coluna gerada a partir do limite
+do RT e gatilhos de imutabilidade para valores medidos e avaliações anuladas.
+
+| Critério | Onde está |
+| --- | --- |
+| C1 | `plan_id` com FK composta (organização, unidade); `environment_id` validado contra `technicalDocumentation.environments[].id`, nome congelado em `environment_name` |
+| C2 | `collected_at` (não aceita futuro), `collector_user_id` (membro da organização) ou `collector_name`, laboratório, acreditação, nº do laudo |
+| C3 | parâmetro, valor `DECIMAL(14,4)`, unidade e método obrigatórios; limite só com valor + referência, `limit_defined_by_id/at`; só o RT atual do plano declara (`PMOC_AIR_QUALITY_LIMIT_FORBIDDEN`) |
+| C4 | `outcome` gerado no banco: `WITHIN` / `OUTSIDE` / `NO_REFERENCE`; a tela diz "dentro/fora da referência", nunca "conforme" |
+| C5 | storage privado (namespace `attachment`), tipo detectado pelos bytes, URL assinada; RLS por organização e unidade |
+| C6 | ação com descrição, responsável (membro), prazo e `overdue`; encerramento exige resolução e aceita só comprovação posterior do mesmo plano |
+| C7 | sem DELETE para `orbit_app`; anulação com motivo, final; `AuditLog` `PMOC_AIR_QUALITY_*` no plano; nenhuma alteração em planos ou PDFs existentes |
+
+Web: aba "Qualidade do ar" no plano (registro, limites do RT, ações,
+anulação, anexos). Flutter (app do proprietário): leitura das coletas e
+medições a partir das ações do plano.
+
 ## Melhorias de produto (fora da conformidade estrita)
 
 - **M1** — aviso de divulgação aos ocupantes gerado a partir do último ciclo

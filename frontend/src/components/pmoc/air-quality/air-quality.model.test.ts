@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  assessmentPayload,
+  emptyMeasurement,
+  formatLimit,
+  limitFromDraft,
+  parseDecimal,
+  type AssessmentDraft,
+} from "./air-quality.model";
+
+const base = (): AssessmentDraft => ({
+  collectedAt: "2026-11-30T09:30",
+  collector: "ME",
+  collectorName: "",
+  laboratoryName: "  Lab Ar Limpo ",
+  laboratoryAccreditation: "",
+  reportNumber: "LAU-1",
+  referenceStandard: "",
+  notes: "",
+  measurements: [
+    {
+      ...emptyMeasurement("m0", "env-1"),
+      value: "1.180",
+      method: "Sensor NDIR",
+    },
+  ],
+});
+
+describe("qualidade do ar · modelo da tela", () => {
+  it("lê números em português, com até quatro casas", () => {
+    expect(parseDecimal("52,5")).toBe(52.5);
+    expect(parseDecimal("1.180,25")).toBe(1180.25);
+    expect(parseDecimal("1180.5")).toBe(1180.5);
+    expect(parseDecimal("1.180")).toBe(1180);
+    expect(parseDecimal("12.345.678")).toBe(12345678);
+    expect(parseDecimal("0.125")).toBe(0.125);
+    expect(parseDecimal("52.5")).toBe(52.5);
+    expect(parseDecimal("1,2,3")).toBeNull();
+    expect(parseDecimal("-3")).toBe(-3);
+    expect(parseDecimal("0,12345")).toBeNull();
+    expect(parseDecimal("abc")).toBeNull();
+    expect(parseDecimal("  ")).toBeNull();
+  });
+
+  it("limite: vazio é ausência; incompleto vira mensagem", () => {
+    expect(limitFromDraft({ min: "", max: "", reference: "" })).toBeUndefined();
+    expect(limitFromDraft({ min: "", max: "", reference: "NBR" })).toMatch(
+      /mínimo, o máximo/,
+    );
+    expect(limitFromDraft({ min: "70", max: "40", reference: "NBR" })).toMatch(
+      /maior que o máximo/,
+    );
+    expect(limitFromDraft({ min: "", max: "1000", reference: "" })).toMatch(
+      /referência técnica/,
+    );
+    expect(
+      limitFromDraft({ min: "40", max: "65", reference: " Critério do RT " }),
+    ).toEqual({ min: 40, max: 65, reference: "Critério do RT" });
+  });
+
+  it("monta o registro com o usuário da sessão como coletor", () => {
+    const resultado = assessmentPayload(base(), {
+      userId: "u-1",
+      canDefineLimits: false,
+    });
+    expect(resultado).toEqual({
+      payload: expect.objectContaining({
+        collectorUserId: "u-1",
+        laboratoryName: "Lab Ar Limpo",
+        reportNumber: "LAU-1",
+        measurements: [
+          expect.objectContaining({
+            environmentId: "env-1",
+            parameter: "CO2",
+            value: 1180,
+            unit: "ppm",
+            method: "Sensor NDIR",
+          }),
+        ],
+      }),
+    });
+    if ("payload" in resultado) {
+      expect(resultado.payload).not.toHaveProperty("collectorName");
+      expect(new Date(resultado.payload.collectedAt).toISOString()).toBe(
+        resultado.payload.collectedAt,
+      );
+    }
+  });
+
+  it("quem não é RT não envia limite, mesmo preenchido", () => {
+    const draft = base();
+    draft.measurements[0]!.limit = { min: "", max: "1000", reference: "NBR" };
+    const comum = assessmentPayload(draft, {
+      userId: "u-1",
+      canDefineLimits: false,
+    });
+    const rt = assessmentPayload(draft, {
+      userId: "u-1",
+      canDefineLimits: true,
+    });
+    expect(
+      "payload" in comum && comum.payload.measurements[0],
+    ).not.toHaveProperty("limit");
+    expect("payload" in rt && rt.payload.measurements[0]?.limit).toEqual({
+      max: 1000,
+      reference: "NBR",
+    });
+  });
+
+  it("lista o que falta, por medição", () => {
+    const draft = base();
+    draft.collector = "THIRD_PARTY";
+    draft.collectedAt = "2999-01-01T00:00";
+    draft.measurements = [
+      { ...emptyMeasurement("m0"), parameter: "OTHER", unit: "" },
+    ];
+    const resultado = assessmentPayload(draft, {
+      userId: null,
+      canDefineLimits: false,
+    });
+    expect(resultado).toEqual({
+      problems: [
+        "A data da coleta não pode estar no futuro.",
+        "Informe quem fez a coleta.",
+        "Medição 1: escolha o ambiente.",
+        "Medição 1: informe o valor com até quatro casas decimais.",
+        "Medição 1: informe a unidade.",
+        "Medição 1: descreva o método de coleta ou análise.",
+        "Medição 1: informe o nome do parâmetro.",
+      ],
+    });
+  });
+
+  it("descreve o limite como o RT o declarou", () => {
+    expect(formatLimit({ min: 40, max: 65 }, "%")).toBe("40 – 65 %");
+    expect(formatLimit({ min: null, max: 1000 }, "ppm")).toBe("≤ 1.000 ppm");
+    expect(formatLimit({ min: 10, max: null }, "")).toBe("≥ 10");
+  });
+});

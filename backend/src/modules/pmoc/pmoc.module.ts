@@ -24,6 +24,8 @@ import { PmocMapper } from './pmoc.mapper';
 import { PmocRepository } from './pmoc.repository';
 import { PmocService } from './pmoc.service';
 import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
+import { PmocAirQualityController } from './pmoc-air-quality.controller';
+import { PmocAirQualityService } from './pmoc-air-quality.service';
 
 @Module({
   imports: [
@@ -37,6 +39,7 @@ import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
     PmocController,
     PmocPublicContractController,
     PmocWebEvidenceController,
+    PmocAirQualityController,
   ],
   providers: [
     PmocRepository,
@@ -44,6 +47,7 @@ import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
     PmocService,
     PmocDueProcessor,
     PmocDocumentExports,
+    PmocAirQualityService,
   ],
   exports: [PmocService, PmocRepository],
 })

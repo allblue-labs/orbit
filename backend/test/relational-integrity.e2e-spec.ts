@@ -223,6 +223,30 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         'corporate_support_interaction_administrative_ticket_id_org_fkey',
         'corporate_support_interaction_billing_ticket_id_organizati_fkey',
         'corporate_support_tickets_organization_id_fkey',
+        // Feedback de produto: some com a organização; o autor removido vira NULL.
+        'product_feedback_organization_id_fkey',
+        'product_feedback_user_id_fkey',
+        // Qualidade do ar do PMOC: escopo composto (organização, unidade) até o plano
+        // e o arquivo; referências a pessoas caem para NULL e preservam o registro.
+        'pmoc_air_quality_assessments_organization_fkey',
+        'pmoc_air_quality_assessments_business_unit_fkey',
+        'pmoc_air_quality_assessments_plan_scope_fk',
+        'pmoc_air_quality_assessments_collector_fkey',
+        'pmoc_air_quality_assessments_created_by_fkey',
+        'pmoc_air_quality_assessments_voided_by_fkey',
+        'pmoc_air_quality_measurements_organization_fkey',
+        'pmoc_air_quality_measurements_assessment_scope_fk',
+        'pmoc_air_quality_measurements_limit_defined_by_fkey',
+        'pmoc_air_quality_attachments_organization_fkey',
+        'pmoc_air_quality_attachments_assessment_scope_fk',
+        'pmoc_air_quality_attachments_file_scope_fk',
+        'pmoc_air_quality_attachments_uploaded_by_fkey',
+        'pmoc_air_quality_corrective_actions_organization_fkey',
+        'pmoc_air_quality_corrective_actions_measurement_scope_fk',
+        'pmoc_air_quality_corrective_actions_responsible_fkey',
+        'pmoc_air_quality_corrective_actions_created_by_fkey',
+        'pmoc_air_quality_corrective_actions_resolved_by_fkey',
+        'pmoc_air_quality_corrective_actions_verification_scope_fk',
       ].sort(),
     );
     const contactLink = await db.query<{

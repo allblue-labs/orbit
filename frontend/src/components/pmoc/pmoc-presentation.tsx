@@ -29,7 +29,7 @@ const TONE: Readonly<Record<PmocTone, string>> = {
   success: "bg-emerald-500/15 text-emerald-400",
 };
 
-function Chip({
+export function PmocChip({
   presentation,
   className,
 }: {
@@ -48,27 +48,27 @@ function Chip({
 }
 
 export const PlanStatusBadge = ({ status }: { status: string }) => (
-  <Chip presentation={planStatus(status)} />
+  <PmocChip presentation={planStatus(status)} />
 );
 
 /** Conformidade do plano — calculada pelo servidor, nunca pelo relógio local. */
 export const ComplianceBadge = ({ status }: { status: string }) => (
-  <Chip presentation={complianceStatus(status)} />
+  <PmocChip presentation={complianceStatus(status)} />
 );
 
 export const CycleStatusBadge = ({ status }: { status: string }) => (
-  <Chip presentation={cycleStatus(status)} />
+  <PmocChip presentation={cycleStatus(status)} />
 );
 
 export const ExecutionStatusBadge = ({ status }: { status: string }) => (
-  <Chip presentation={equipmentExecutionStatus(status)} />
+  <PmocChip presentation={equipmentExecutionStatus(status)} />
 );
 
 /** O selo do equipamento no ciclo — com "A executar" no mesmo desenho dos outros. */
 export const CycleEquipmentStatusBadge = ({ status }: { status: string }) => (
-  <Chip presentation={cycleEquipmentStatus(status)} />
+  <PmocChip presentation={cycleEquipmentStatus(status)} />
 );
 
 export const DocumentStatusBadge = ({ status }: { status: string }) => (
-  <Chip presentation={documentStatus(status)} />
+  <PmocChip presentation={documentStatus(status)} />
 );

@@ -1,6 +1,7 @@
 import { paidSubscriptionFixture } from './support/paid-subscription-fixture';
 import { registerVerifiedOwner } from './support/verified-owner-fixture';
-import { replaceFixtureOwner } from './support/member-fixture';
+import { memberFixture, replaceFixtureOwner } from './support/member-fixture';
+import { outcomeOf } from './../src/modules/pmoc/pmoc-air-quality.domain';
 import { REGISTRATION_LEGAL_ACCEPTANCE } from './helpers/legal-acceptance';
 /**
  * E2E do domínio PMOC.
@@ -3862,5 +3863,512 @@ describe('PMOC (e2e)', () => {
         JSON.stringify(snapshot.snapshot.sections).toLowerCase(),
       ).not.toContain('ciclo');
     }, 240000);
+  });
+
+  /* ================================================================ */
+  /* Qualidade do ar interior                                          */
+  /* ================================================================ */
+  describe('qualidade do ar interior', () => {
+    type Medicao = {
+      id: string;
+      environmentId: string;
+      environmentName: string;
+      parameter: string;
+      value: number;
+      unit: string;
+      method: string;
+      outcome: 'WITHIN' | 'OUTSIDE' | 'NO_REFERENCE';
+      requiresAction: boolean;
+      limit: {
+        min: number | null;
+        max: number | null;
+        reference: string;
+        definedBy: { id: string } | null;
+      } | null;
+      correctiveActions: {
+        id: string;
+        status: string;
+        overdue: boolean;
+        verificationAssessmentId: string | null;
+      }[];
+    };
+    type Avaliacao = {
+      id: string;
+      planId: string;
+      collectedAt: string;
+      collector: { userId: string | null; name: string };
+      status: 'RECORDED' | 'VOIDED';
+      voided: { reason: string } | null;
+      measurements: Medicao[];
+      attachments: { id: string; kind: string; mimeType: string }[];
+    };
+    type Visao = {
+      canDefineLimits: boolean;
+      environments: { id: string; name: string }[];
+      summary: Record<string, number | string | null>;
+      assessments: Avaliacao[];
+    };
+    const corpo = <T>(resposta: { body: unknown }) =>
+      (resposta.body as Envelope<T>).data;
+    const codigo = (resposta: { body: unknown }) =>
+      (resposta.body as ErrorEnvelope).error.code;
+    const horasAtras = (horas: number) =>
+      new Date(Date.now() - horas * 3_600_000).toISOString();
+
+    let planId: string;
+    let recepcao: { id: string; name: string };
+    let gerenteToken: string;
+    let gerenteId: string;
+    let filialToken: string;
+
+    beforeAll(async () => {
+      const plan = await createPlan({
+        technicalDocumentation: {
+          establishmentName: 'Sede',
+          environments: [{ name: 'Recepção', areaM2: 30 }, { name: 'Copa' }],
+        },
+      });
+      planId = plan.id;
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      recepcao = visao.environments.find((e) => e.name === 'Recepção')!;
+
+      /* Gestor com PMOC na unidade do plano, mas que não é o RT. */
+      const gerente = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: ['pmoc.read', 'pmoc.manage', 'organization.read'],
+        password: PASSWORD,
+      });
+      gerenteId = gerente.userId;
+      gerenteToken = await login(gerente.email);
+
+      /* Mesmo papel, só na filial: não enxerga o plano da sede. */
+      const filial = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitB],
+        permissions: ['pmoc.read', 'pmoc.manage', 'organization.read'],
+        password: PASSWORD,
+      });
+      filialToken = await login(filial.email);
+    }, 240000);
+
+    it('registra a coleta por ambiente, com data, responsável, método e unidade', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      expect(visao.canDefineLimits).toBe(true);
+      expect(visao.environments.map((e) => e.name).sort()).toEqual([
+        'Copa',
+        'Recepção',
+      ]);
+      expect(visao.assessments).toEqual([]);
+
+      const coletadaEm = horasAtras(48);
+      const criada = corpo<Avaliacao>(
+        await auth(
+          http().post(`/api/v1/pmoc/plans/${planId}/air-quality/assessments`),
+          gerenteToken,
+        )
+          .send({
+            collectedAt: coletadaEm,
+            collectorName: 'Laboratório Ar Limpo — técnica Ana',
+            laboratoryName: 'Laboratório Ar Limpo',
+            reportNumber: 'LAU-2026-118',
+            measurements: [
+              {
+                environmentId: recepcao.id,
+                parameter: 'CO2',
+                value: 1180,
+                unit: 'ppm',
+                method: 'Sensor NDIR, leitura contínua de 10 min',
+              },
+            ],
+          })
+          .expect(201),
+      );
+      expect(criada).toMatchObject({
+        planId,
+        collectedAt: coletadaEm,
+        collector: { userId: null, name: 'Laboratório Ar Limpo — técnica Ana' },
+        status: 'RECORDED',
+      });
+      expect(criada.measurements).toEqual([
+        expect.objectContaining({
+          environmentId: recepcao.id,
+          environmentName: 'Recepção',
+          parameter: 'CO2',
+          value: 1180,
+          unit: 'ppm',
+          method: 'Sensor NDIR, leitura contínua de 10 min',
+          limit: null,
+          /* O Orbit não traz limite: sem o RT, não há juízo. */
+          outcome: 'NO_REFERENCE',
+          requiresAction: false,
+        }),
+      ]);
+
+      const auditoria = await prisma.auditLog.findFirst({
+        where: {
+          organizationId,
+          action: 'PMOC_AIR_QUALITY_RECORDED',
+          entityId: planId,
+        },
+      });
+      expect(auditoria).not.toBeNull();
+    });
+
+    it('recusa ambiente fora do plano, coleta no futuro e coletor ausente', async () => {
+      const base = {
+        collectedAt: horasAtras(1),
+        collectorName: 'Equipe interna',
+        measurements: [
+          {
+            environmentId: recepcao.id,
+            parameter: 'TEMPERATURE',
+            value: 24,
+            unit: '°C',
+            method: 'Termo-higrômetro',
+          },
+        ],
+      };
+      const rota = `/api/v1/pmoc/plans/${planId}/air-quality/assessments`;
+      const ambiente = await auth(http().post(rota))
+        .send({
+          ...base,
+          measurements: [
+            { ...base.measurements[0], environmentId: randomUUID() },
+          ],
+        })
+        .expect(400);
+      expect(codigo(ambiente)).toBe('PMOC_AIR_QUALITY_ENVIRONMENT_UNKNOWN');
+      const futuro = await auth(http().post(rota))
+        .send({
+          ...base,
+          collectedAt: new Date(Date.now() + 3_600_000).toISOString(),
+        })
+        .expect(400);
+      expect(codigo(futuro)).toBe('PMOC_AIR_QUALITY_COLLECTED_AT_INVALID');
+      const semColetor = await auth(http().post(rota))
+        .send({ ...base, collectorName: undefined })
+        .expect(400);
+      expect(codigo(semColetor)).toBe('PMOC_AIR_QUALITY_COLLECTOR_REQUIRED');
+    });
+
+    it('só o RT define limite; o resultado sai do banco e bate com a regra', async () => {
+      const rota = `/api/v1/pmoc/plans/${planId}/air-quality/assessments`;
+      const medicoes = [39.9999, 40, 52.5, 65, 65.0001].map((value) => ({
+        environmentId: recepcao.id,
+        parameter: 'RELATIVE_HUMIDITY',
+        value,
+        unit: '%',
+        method: 'Termo-higrômetro calibrado',
+        limit: { min: 40, max: 65, reference: 'Critério do RT — projeto' },
+      }));
+
+      /* Gestor sem ser RT não declara limite, nem no registro nem depois. */
+      const negado = await auth(http().post(rota), gerenteToken)
+        .send({
+          collectedAt: horasAtras(24),
+          collectorUserId: gerenteId,
+          measurements: medicoes,
+        })
+        .expect(403);
+      expect(codigo(negado)).toBe('PMOC_AIR_QUALITY_LIMIT_FORBIDDEN');
+
+      const criada = corpo<Avaliacao>(
+        await auth(http().post(rota))
+          .send({
+            collectedAt: horasAtras(24),
+            collectorUserId: ownerUserId,
+            measurements: medicoes,
+          })
+          .expect(201),
+      );
+      expect(criada.collector.userId).toBe(ownerUserId);
+      const porValor = new Map(
+        criada.measurements.map((m) => [m.value, m.outcome]),
+      );
+      for (const m of medicoes)
+        expect(porValor.get(m.value)).toBe(
+          outcomeOf(m.value, { min: 40, max: 65 }),
+        );
+      expect([...porValor.values()]).toEqual(
+        expect.arrayContaining(['OUTSIDE', 'WITHIN']),
+      );
+      expect(criada.measurements[0]?.limit).toMatchObject({
+        reference: 'Critério do RT — projeto',
+        definedBy: { id: ownerUserId },
+      });
+
+      /* Limite posterior, numa medição que nasceu sem referência. */
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      const co2 = visao.assessments
+        .flatMap((a) => a.measurements)
+        .find((m) => m.parameter === 'CO2')!;
+      const limiteRota = `/api/v1/pmoc/air-quality/measurements/${co2.id}/limit`;
+      const recusado = await auth(http().put(limiteRota), gerenteToken)
+        .send({ max: 1000, reference: 'Critério do RT' })
+        .expect(403);
+      expect(codigo(recusado)).toBe('PMOC_AIR_QUALITY_LIMIT_FORBIDDEN');
+      const semReferencia = await auth(http().put(limiteRota))
+        .send({ max: 1000 })
+        .expect(400);
+      expect(codigo(semReferencia)).toBe('VALIDATION_ERROR');
+      const comLimite = corpo<Avaliacao>(
+        await auth(http().put(limiteRota))
+          .send({ max: 1000, reference: 'Critério do RT — projeto' })
+          .expect(200),
+      );
+      expect(comLimite.measurements.find((m) => m.id === co2.id)).toMatchObject(
+        { outcome: 'OUTSIDE', requiresAction: true },
+      );
+    });
+
+    it('acompanha a ação corretiva até a comprovação por coleta posterior', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      expect(visao.summary.outsideWithoutAction).toBeGreaterThanOrEqual(1);
+      const origem = visao.assessments.find((a) =>
+        a.measurements.some((m) => m.parameter === 'CO2'),
+      )!;
+      const co2 = origem.measurements.find((m) => m.parameter === 'CO2')!;
+
+      const aberta = corpo<Avaliacao>(
+        await auth(
+          http().post(
+            `/api/v1/pmoc/air-quality/measurements/${co2.id}/corrective-actions`,
+          ),
+          gerenteToken,
+        )
+          .send({
+            description: 'Aumentar a vazão de ar externo da recepção.',
+            responsibleUserId: gerenteId,
+            dueOn: '2020-01-01',
+          })
+          .expect(201),
+      );
+      const acao = aberta.measurements.find((m) => m.id === co2.id)!
+        .correctiveActions[0]!;
+      expect(acao).toMatchObject({ status: 'OPEN', overdue: true });
+
+      const estranho = await auth(
+        http().post(
+          `/api/v1/pmoc/air-quality/measurements/${co2.id}/corrective-actions`,
+        ),
+      )
+        .send({
+          description: 'Outra ação',
+          responsibleUserId: generateUuidV7(),
+        })
+        .expect(400);
+      expect(codigo(estranho)).toBe('PMOC_AIR_QUALITY_MEMBER_UNKNOWN');
+
+      /* A comprovação precisa ser posterior à coleta de origem. */
+      const resolver = `/api/v1/pmoc/air-quality/corrective-actions/${acao.id}/resolve`;
+      const anterior = await auth(http().post(resolver))
+        .send({
+          resolution: 'Vazão ajustada.',
+          verificationAssessmentId: origem.id,
+        })
+        .expect(400);
+      expect(codigo(anterior)).toBe('PMOC_AIR_QUALITY_VERIFICATION_INVALID');
+
+      const nova = corpo<Avaliacao>(
+        await auth(
+          http().post(`/api/v1/pmoc/plans/${planId}/air-quality/assessments`),
+        )
+          .send({
+            collectedAt: horasAtras(1),
+            collectorUserId: ownerUserId,
+            measurements: [
+              {
+                environmentId: recepcao.id,
+                parameter: 'CO2',
+                value: 760,
+                unit: 'ppm',
+                method: 'Sensor NDIR, leitura contínua de 10 min',
+                limit: { max: 1000, reference: 'Critério do RT — projeto' },
+              },
+            ],
+          })
+          .expect(201),
+      );
+      expect(nova.measurements[0]?.outcome).toBe('WITHIN');
+      const resolvida = corpo<Avaliacao>(
+        await auth(http().post(resolver))
+          .send({
+            resolution: 'Vazão ajustada; nova coleta dentro do limite.',
+            verificationAssessmentId: nova.id,
+          })
+          .expect(201),
+      );
+      expect(
+        resolvida.measurements.find((m) => m.id === co2.id)!
+          .correctiveActions[0],
+      ).toMatchObject({
+        status: 'RESOLVED',
+        overdue: false,
+        verificationAssessmentId: nova.id,
+      });
+      const duasVezes = await auth(http().post(resolver))
+        .send({ resolution: 'De novo.' })
+        .expect(409);
+      expect(codigo(duasVezes)).toBe('PMOC_AIR_QUALITY_ACTION_RESOLVED');
+    });
+
+    it('guarda o laudo privado e entrega só por URL assinada', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      const alvo = visao.assessments[0]!;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${alvo.id}/attachments`;
+      const pdf = Buffer.from(
+        '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+        'latin1',
+      );
+      const falso = await auth(http().post(rota))
+        .attach('file', Buffer.from('não sou um PDF'), {
+          filename: 'laudo.pdf',
+          contentType: 'application/pdf',
+        })
+        .expect(400);
+      expect(codigo(falso)).toBe('FILE_INVALID');
+
+      const anexada = corpo<Avaliacao>(
+        await auth(http().post(rota))
+          .field('caption', 'Laudo LAU-2026-118')
+          .attach('file', pdf, {
+            filename: 'laudo.pdf',
+            contentType: 'application/pdf',
+          })
+          .expect(201),
+      );
+      const anexo = anexada.attachments[0]!;
+      expect(anexo).toMatchObject({
+        kind: 'REPORT',
+        mimeType: 'application/pdf',
+      });
+
+      const url = corpo<{ url: string; expiresAt: string }>(
+        await auth(
+          http().get(`/api/v1/pmoc/air-quality/attachments/${anexo.id}/url`),
+        ).expect(200),
+      );
+      expect(url.url).toBeTruthy();
+      expect(new Date(url.expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+      /* Outra organização e outra unidade não alcançam o anexo. */
+      await auth(
+        http().get(`/api/v1/pmoc/air-quality/attachments/${anexo.id}/url`),
+        neighbourToken,
+      ).expect(404);
+      await auth(
+        http().get(`/api/v1/pmoc/air-quality/attachments/${anexo.id}/url`),
+        filialToken,
+      ).expect(404);
+    });
+
+    it('isola organizações, unidades e quem não tem PMOC', async () => {
+      const rota = `/api/v1/pmoc/plans/${planId}/air-quality`;
+      await auth(http().get(rota), neighbourToken).expect(404);
+      await auth(http().get(rota), filialToken).expect(404);
+      await auth(http().get(rota), restrictedToken).expect(403);
+      const visao = corpo<Visao>(
+        await auth(http().get(rota), gerenteToken).expect(200),
+      );
+      expect(visao.canDefineLimits).toBe(false);
+      const medicao = visao.assessments[0]!.measurements[0]!;
+      await auth(
+        http().post(
+          `/api/v1/pmoc/air-quality/measurements/${medicao.id}/corrective-actions`,
+        ),
+        neighbourToken,
+      )
+        .send({ description: 'Tentativa de fora' })
+        .expect(404);
+
+      /* A política de RLS existe e é forçada nas quatro tabelas. */
+      const tabelas = await prisma.$queryRaw<
+        { relname: string; forced: boolean }[]
+      >`SELECT relname, relforcerowsecurity AS forced FROM pg_class
+        WHERE relname LIKE 'pmoc_air_quality_%' AND relkind = 'r'
+        ORDER BY relname`;
+      expect(tabelas).toEqual([
+        { relname: 'pmoc_air_quality_assessments', forced: true },
+        { relname: 'pmoc_air_quality_attachments', forced: true },
+        { relname: 'pmoc_air_quality_corrective_actions', forced: true },
+        { relname: 'pmoc_air_quality_measurements', forced: true },
+      ]);
+    });
+
+    it('anula com motivo, sem apagar, e a avaliação anulada fica imutável', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      const antes = visao.summary.assessments as number;
+      const alvo = visao.assessments.at(-1)!;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${alvo.id}/void`;
+      await auth(http().post(rota)).send({ reason: 'x' }).expect(400);
+      const anulada = corpo<Avaliacao>(
+        await auth(http().post(rota))
+          .send({ reason: 'Laudo emitido para outro cliente.' })
+          .expect(201),
+      );
+      expect(anulada).toMatchObject({
+        status: 'VOIDED',
+        voided: { reason: 'Laudo emitido para outro cliente.' },
+      });
+      const depois = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      expect(depois.summary.assessments).toBe(antes - 1);
+      expect(depois.assessments.map((a) => a.id)).toContain(alvo.id);
+
+      const denovo = await auth(http().post(rota))
+        .send({ reason: 'Segunda tentativa.' })
+        .expect(409);
+      expect(codigo(denovo)).toBe('PMOC_AIR_QUALITY_ASSESSMENT_VOIDED');
+      const medicao = alvo.measurements[0]!;
+      await auth(
+        http().post(
+          `/api/v1/pmoc/air-quality/measurements/${medicao.id}/corrective-actions`,
+        ),
+      )
+        .send({ description: 'Ação em avaliação anulada' })
+        .expect(409);
+
+      /* Nem o banco aceita reescrever o valor medido ou a anulação. */
+      await expect(
+        prisma.pmocAirQualityMeasurement.update({
+          where: { id: medicao.id },
+          data: { value: 1 },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.pmocAirQualityAssessment.update({
+          where: { id: alvo.id },
+          data: { status: 'RECORDED' },
+        }),
+      ).rejects.toThrow();
+    });
   });
 });

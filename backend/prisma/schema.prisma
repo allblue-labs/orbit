@@ -88,6 +88,14 @@ model User {
   pmocEquipmentExecutionsResponsible PmocEquipmentExecution[]       @relation("PmocEquipmentExecutionResponsible")
   pmocEquipmentSchedules             PmocEquipmentSchedule[]
   pmocEquipmentEvidenceUploaded      PmocEquipmentEvidence[]        @relation("PmocEquipmentEvidenceUploadedBy")
+  pmocAirQualityCollected            PmocAirQualityAssessment[]     @relation("PmocAirQualityCollector")
+  pmocAirQualityCreated              PmocAirQualityAssessment[]     @relation("PmocAirQualityCreatedBy")
+  pmocAirQualityVoided               PmocAirQualityAssessment[]     @relation("PmocAirQualityVoidedBy")
+  pmocAirQualityLimitsDefined        PmocAirQualityMeasurement[]    @relation("PmocAirQualityLimitDefinedBy")
+  pmocAirQualityAttachmentsUploaded  PmocAirQualityAttachment[]     @relation("PmocAirQualityAttachmentUploadedBy")
+  pmocAirQualityActionsResponsible   PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResponsible")
+  pmocAirQualityActionsCreated       PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionCreatedBy")
+  pmocAirQualityActionsResolved      PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResolvedBy")
   schedulingHistory                  SchedulingEventHistory[]
   notificationPreferences            NotificationPreference[]
   notificationDeliveries             NotificationDelivery[]
@@ -447,6 +455,10 @@ model Organization {
   pmocEquipmentExecutions       PmocEquipmentExecution[]
   pmocEquipmentSchedules        PmocEquipmentSchedule[]
   pmocEquipmentEvidence         PmocEquipmentEvidence[]
+  pmocAirQualityAssessments     PmocAirQualityAssessment[]
+  pmocAirQualityMeasurements    PmocAirQualityMeasurement[]
+  pmocAirQualityAttachments     PmocAirQualityAttachment[]
+  pmocAirQualityActions         PmocAirQualityCorrectiveAction[]
   reportTemplates               ReportTemplate[]
   artifactTemplates             ArtifactTemplate[]
   artifactTemplateVersions      ArtifactTemplateVersion[]
@@ -619,6 +631,7 @@ model BusinessUnit {
 
   managementReports             ManagementReport[]
   pmocPlans                     PmocPlan[]
+  pmocAirQualityAssessments     PmocAirQualityAssessment[]
   fieldEvidenceUploads          FieldEvidenceUpload[]
   fieldEvidence                 FieldEvidence[]
   customerServiceRequests       CustomerServiceRequest[]
@@ -2455,6 +2468,7 @@ model StorageFile {
   managementReports     ManagementReport[]
   attachments           ArtifactExecutionAttachment[]
   pmocEquipmentEvidence PmocEquipmentEvidence[]
+  pmocAirQualityAttachments PmocAirQualityAttachment[]
 
   memberCertifications   MemberCertification[]
   professionalSignatures UserSignature[]
@@ -4528,6 +4542,7 @@ model PmocPlan {
   equipmentExecutions PmocEquipmentExecution[]
   units               PmocPlanUnit[]
   signatureLinks      PmocPlanSignatureLink[]
+  airQualityAssessments PmocAirQualityAssessment[]
 
   @@index([organizationId, status, nextDueOn])
   @@index([organizationId, businessUnitId, status])
@@ -4875,6 +4890,135 @@ model PmocEquipmentEvidence {
   @@unique([equipmentExecutionId, storageFileId])
   @@index([organizationId, equipmentExecutionId, createdAt])
   @@map("pmoc_equipment_evidence")
+}
+
+/// Avaliação de qualidade do ar interior de uma instalação PMOC (Lei nº
+/// 13.589/2018, art. 3º). Uma coleta: data, quem coletou, laboratório e laudo.
+/// Nunca é apagada; uma avaliação registrada por engano é anulada com motivo.
+model PmocAirQualityAssessment {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  organizationId          String    @map("organization_id") @db.Uuid
+  businessUnitId          String    @map("business_unit_id") @db.Uuid
+  planId                  String    @map("plan_id") @db.Uuid
+  collectedAt             DateTime  @map("collected_at") @db.Timestamptz(3)
+  /// Quem coletou: usuário do Orbit ou terceiro (laboratório), sempre com nome.
+  collectorUserId         String?   @map("collector_user_id") @db.Uuid
+  collectorName           String    @map("collector_name") @db.VarChar(160)
+  laboratoryName          String?   @map("laboratory_name") @db.VarChar(220)
+  laboratoryAccreditation String?   @map("laboratory_accreditation") @db.VarChar(220)
+  reportNumber            String?   @map("report_number") @db.VarChar(120)
+  /// Referência técnica geral adotada pelo RT (norma, edição, item).
+  referenceStandard       String?   @map("reference_standard") @db.VarChar(300)
+  notes                   String?   @db.VarChar(4000)
+  status                  String    @default("RECORDED") @db.VarChar(20)
+  voidedAt                DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById              String?   @map("voided_by_id") @db.Uuid
+  voidReason              String?   @map("void_reason") @db.VarChar(1000)
+  createdById             String    @map("created_by_id") @db.Uuid
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization       Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit       BusinessUnit                     @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  plan               PmocPlan                         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  collector          User?                            @relation("PmocAirQualityCollector", fields: [collectorUserId], references: [id], onDelete: SetNull)
+  createdBy          User                             @relation("PmocAirQualityCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy           User?                            @relation("PmocAirQualityVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  measurements       PmocAirQualityMeasurement[]
+  attachments        PmocAirQualityAttachment[]
+  verifiedActions    PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionVerification")
+
+  @@index([organizationId, planId, collectedAt])
+  @@index([organizationId, businessUnitId, status])
+  @@map("pmoc_air_quality_assessments")
+}
+
+/// Uma medição de um parâmetro num ambiente. Parâmetro, valor, unidade e
+/// método são imutáveis (trigger). O limite só existe quando o responsável
+/// técnico do plano o define, com a referência que o sustenta; `outcome` é
+/// calculado pelo banco a partir dele.
+model PmocAirQualityMeasurement {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  assessmentId     String    @map("assessment_id") @db.Uuid
+  /// `technicalDocumentation.environments[].id` do plano + nome congelado.
+  environmentId    String    @map("environment_id") @db.VarChar(64)
+  environmentName  String    @map("environment_name") @db.VarChar(160)
+  samplingPoint    String?   @map("sampling_point") @db.VarChar(160)
+  parameter        String    @db.VarChar(40)
+  parameterLabel   String    @map("parameter_label") @db.VarChar(120)
+  value            Decimal   @db.Decimal(14, 4)
+  unit             String    @db.VarChar(30)
+  method           String    @db.VarChar(300)
+  limitMin         Decimal?  @map("limit_min") @db.Decimal(14, 4)
+  limitMax         Decimal?  @map("limit_max") @db.Decimal(14, 4)
+  limitReference   String?   @map("limit_reference") @db.VarChar(300)
+  limitDefinedById String?   @map("limit_defined_by_id") @db.Uuid
+  limitDefinedAt   DateTime? @map("limit_defined_at") @db.Timestamptz(3)
+  /// Coluna gerada: WITHIN | OUTSIDE | NO_REFERENCE. Só leitura.
+  outcome          String    @default(dbgenerated()) @db.VarChar(20)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization      Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assessment        PmocAirQualityAssessment         @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  limitDefinedBy    User?                            @relation("PmocAirQualityLimitDefinedBy", fields: [limitDefinedById], references: [id], onDelete: SetNull)
+  correctiveActions PmocAirQualityCorrectiveAction[]
+
+  @@index([organizationId, assessmentId])
+  @@index([organizationId, outcome])
+  @@map("pmoc_air_quality_measurements")
+}
+
+/// Laudo do laboratório e fotos da coleta, no storage privado do tenant.
+model PmocAirQualityAttachment {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  assessmentId   String   @map("assessment_id") @db.Uuid
+  storageFileId  String   @map("storage_file_id") @db.Uuid
+  kind           String   @default("REPORT") @db.VarChar(20)
+  caption        String?  @db.VarChar(300)
+  uploadedById   String   @map("uploaded_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assessment   PmocAirQualityAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  storageFile  StorageFile              @relation(fields: [storageFileId], references: [id], onDelete: Restrict)
+  uploadedBy   User                     @relation("PmocAirQualityAttachmentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, storageFileId])
+  @@index([organizationId, assessmentId, createdAt])
+  @@map("pmoc_air_quality_attachments")
+}
+
+/// Ação corretiva de uma medição fora da referência. Só é encerrada com o
+/// registro da resolução; pode apontar a avaliação que comprovou a correção.
+model PmocAirQualityCorrectiveAction {
+  id                       String    @id @default(uuid(7)) @db.Uuid
+  organizationId           String    @map("organization_id") @db.Uuid
+  measurementId            String    @map("measurement_id") @db.Uuid
+  description              String    @db.VarChar(2000)
+  responsibleUserId        String?   @map("responsible_user_id") @db.Uuid
+  dueOn                    DateTime? @map("due_on") @db.Date
+  status                   String    @default("OPEN") @db.VarChar(20)
+  resolution               String?   @db.VarChar(2000)
+  resolvedAt               DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedById             String?   @map("resolved_by_id") @db.Uuid
+  verificationAssessmentId String?   @map("verification_assessment_id") @db.Uuid
+  createdById              String    @map("created_by_id") @db.Uuid
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization           Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  measurement            PmocAirQualityMeasurement @relation(fields: [measurementId], references: [id], onDelete: Cascade)
+  responsible            User?                     @relation("PmocAirQualityActionResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  createdBy              User                      @relation("PmocAirQualityActionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  resolvedBy             User?                     @relation("PmocAirQualityActionResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  verificationAssessment PmocAirQualityAssessment? @relation("PmocAirQualityActionVerification", fields: [verificationAssessmentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, measurementId])
+  @@index([organizationId, status, dueOn])
+  @@map("pmoc_air_quality_corrective_actions")
 }
 
 // -----------------------------------------------------------------------------

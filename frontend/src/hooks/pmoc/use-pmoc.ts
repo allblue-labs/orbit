@@ -26,6 +26,12 @@ import type {
   UpdatePmocUnitInput,
   UpdatePmocEquipmentScheduleInput,
 } from "@/types/pmoc";
+import type {
+  CreatePmocAirQualityActionInput,
+  CreatePmocAirQualityAssessmentInput,
+  PmocAirQualityLimitInput,
+  ResolvePmocAirQualityActionInput,
+} from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -476,4 +482,83 @@ export function useRemovePmocUnit() {
   return useApiMutation((id: string) => pmocService.removeUnit(id), {
     invalidate: [pmocService.keys.units()],
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Qualidade do ar interior                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * As avaliações do plano. Toda escrita devolve a avaliação alterada, mas o
+ * resumo é do plano inteiro — por isso a invalidação é da visão toda, e a
+ * linha do tempo entra porque cada escrita é auditada no plano.
+ */
+export function usePmocAirQuality(planId: string) {
+  return useApiQuery(
+    pmocService.keys.airQuality(planId),
+    ({ signal }) => pmocService.airQuality(planId, { signal }),
+    CACHE.fresh,
+  );
+}
+
+function airQualityKeys(planId: string) {
+  return [
+    pmocService.keys.airQuality(planId),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useRecordPmocAirQuality(planId: string) {
+  return useApiMutation(
+    (input: CreatePmocAirQualityAssessmentInput) =>
+      pmocService.recordAirQuality(planId, input),
+    { invalidate: airQualityKeys(planId), notify: "Avaliação registrada." },
+  );
+}
+
+export function useDefinePmocAirQualityLimit(planId: string) {
+  return useApiMutation(
+    ({
+      measurementId,
+      limit,
+    }: {
+      measurementId: string;
+      limit: PmocAirQualityLimitInput;
+    }) => pmocService.defineAirQualityLimit(measurementId, limit),
+    { invalidate: airQualityKeys(planId), notify: "Limite registrado." },
+  );
+}
+
+export function useVoidPmocAirQuality(planId: string) {
+  return useApiMutation(
+    ({ assessmentId, reason }: { assessmentId: string; reason: string }) =>
+      pmocService.voidAirQuality(assessmentId, reason),
+    { invalidate: airQualityKeys(planId), notify: "Avaliação anulada." },
+  );
+}
+
+export function useOpenPmocAirQualityAction(planId: string) {
+  return useApiMutation(
+    ({
+      measurementId,
+      input,
+    }: {
+      measurementId: string;
+      input: CreatePmocAirQualityActionInput;
+    }) => pmocService.openAirQualityAction(measurementId, input),
+    { invalidate: airQualityKeys(planId), notify: "Ação corretiva aberta." },
+  );
+}
+
+export function useResolvePmocAirQualityAction(planId: string) {
+  return useApiMutation(
+    ({
+      actionId,
+      input,
+    }: {
+      actionId: string;
+      input: ResolvePmocAirQualityActionInput;
+    }) => pmocService.resolveAirQualityAction(actionId, input),
+    { invalidate: airQualityKeys(planId), notify: "Ação corretiva encerrada." },
+  );
 }
