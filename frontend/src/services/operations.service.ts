@@ -280,6 +280,14 @@ export const operationChecklistsService = {
       options,
     ),
 
+  /** Cancela uma execução ainda em andamento — sai do atendimento. */
+  cancel: (id: string, options?: RequestOptions): Promise<ChecklistExecution> =>
+    apiClient.post<ChecklistExecution>(
+      `/checklist-executions/${encodeURIComponent(id)}/cancel`,
+      undefined,
+      options,
+    ),
+
   keys: {
     module: (): QueryKey => queryKeys.module(CHECKLISTS_RESOURCE),
     byOperation: (operationId: string): QueryKey =>

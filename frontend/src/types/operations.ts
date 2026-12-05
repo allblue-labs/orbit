@@ -218,6 +218,8 @@ export interface ChecklistTemplateQuery {
 /** `POST /operations/:id/checklists`. */
 export interface StartChecklistInput {
   templateId: string;
+  /** De qual serviço da OS. Omitido, o primário. */
+  serviceSlot?: "PRIMARY" | "SECONDARY";
   notes?: string;
   /** Itens só desta execução; o modelo não muda. */
   additionalItems?: readonly ChecklistItem[];
@@ -242,6 +244,8 @@ export interface ChecklistExecution {
   createdById: string;
   status: string;
   templateVersion: number;
+  /** Serviço a que o checklist pertence; `null` vale como o primário. */
+  serviceSlot?: "PRIMARY" | "SECONDARY" | null;
   templateSnapshot: { items?: readonly ChecklistItem[] } | null;
   answers: Readonly<Record<string, unknown>>;
   progress: number;

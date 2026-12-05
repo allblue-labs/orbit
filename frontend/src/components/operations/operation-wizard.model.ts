@@ -61,6 +61,8 @@ export interface OperationFormState extends OperationWizardFields {
   responsibleId: string;
   auxiliaryIds: string[];
   checklistExtras: ChecklistItem[];
+  /** Itens só desta OS no checklist do serviço secundário. */
+  secondaryChecklistExtras: ChecklistItem[];
   /** Os itens de cada serviço — catálogo ou avulsos. */
   serviceItems: ServiceItemDraft[];
 }

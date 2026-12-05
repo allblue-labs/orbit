@@ -56,6 +56,7 @@ import { ReferencePicker } from "@/components/scheduling/reference-picker";
 import { schedulingReferencesService } from "@/services/scheduling-references.service";
 import {
   useAddOperationAuxiliary,
+  useApplyOperationChecklists,
   useCreateOperation,
   useChecklistTemplateSelection,
   useRemoveOperationAuxiliary,
@@ -172,6 +173,8 @@ function OperationForm({
   const replaceResponsible = useReplaceOperationResponsible(editing?.id ?? "");
   const addAuxiliary = useAddOperationAuxiliary(editing?.id ?? "");
   const removeAuxiliary = useRemoveOperationAuxiliary(editing?.id ?? "");
+  /* Os checklists da edição: começar os novos e retirar os escolhidos. */
+  const applyChecklists = useApplyOperationChecklists(editing?.id ?? "");
   const mutation = editing ? update : create;
 
   /*
@@ -187,7 +190,10 @@ function OperationForm({
     addAuxiliary.isPending ||
     removeAuxiliary.isPending;
   const erroDeEquipe =
-    replaceResponsible.error ?? addAuxiliary.error ?? removeAuxiliary.error;
+    replaceResponsible.error ??
+    addAuxiliary.error ??
+    removeAuxiliary.error ??
+    applyChecklists.error;
 
   const [form, setForm] = useState<FormState>(() =>
     initialState(
@@ -255,34 +261,81 @@ function OperationForm({
   const canSelectChecklists =
     session.hasPermission("checklists.read") &&
     session.hasPermission("checklists.execute");
-  const templateQuery = useChecklistTemplateSelection(
-    !editing && canSelectChecklists,
-  );
+  const templateQuery = useChecklistTemplateSelection(canSelectChecklists);
   const templates = templateQuery.data ?? [];
+  /*
+   * Um checklist por serviço. Os modelos gerais vêm marcados no primário ao
+   * criar; na edição, a seleção é só do que entra agora — o que a OS já tem
+   * aparece à parte, com a opção de retirar.
+   */
   const [checklistSelection, setChecklistSelection] = useState<string[] | null>(
     null,
   );
+  const [secondaryChecklistIds, setSecondaryChecklistIds] = useState<string[]>(
+    [],
+  );
+  const [removedChecklistIds, setRemovedChecklistIds] = useState<string[]>([]);
   const selectedChecklistIds = !canSelectChecklists
     ? []
     : (checklistSelection ??
-      templates
-        .filter((template) => template.isGeneral)
-        .map((template) => template.id));
+      (editing
+        ? []
+        : templates
+            .filter((template) => template.isGeneral)
+            .map((template) => template.id)));
+  const selectedSecondaryIds =
+    canSelectChecklists && form.secondaryEnabled ? secondaryChecklistIds : [];
   const selectChecklists = (ids: string[]) => {
     setChecklistSelection(ids);
     if (!ids.length) edit({ checklistExtras: [] });
   };
-  const checklistIssues = editing
-    ? []
-    : selectedChecklistIds.length > 20
+  const selectSecondaryChecklists = (ids: string[]) => {
+    setSecondaryChecklistIds(ids);
+    if (!ids.length) edit({ secondaryChecklistExtras: [] });
+  };
+  const existingChecklists = (slot: "PRIMARY" | "SECONDARY") =>
+    (editing?.checklistExecutions ?? [])
+      .filter(
+        (checklist) =>
+          checklist.status !== "CANCELLED" &&
+          (checklist.serviceSlot ?? "PRIMARY") === slot &&
+          !removedChecklistIds.includes(checklist.id),
+      )
+      .map((checklist) => ({
+        id: checklist.id,
+        name:
+          checklist.templateName ??
+          templates.find((template) => template.id === checklist.templateId)
+            ?.name ??
+          "Checklist",
+        status: checklist.status,
+        progress: checklist.progress,
+      }));
+  const todosSelecionados = [...selectedChecklistIds, ...selectedSecondaryIds];
+  const checklistIssues =
+    todosSelecionados.length > 20
       ? ["Selecione até 20 checklists para este atendimento."]
-      : selectedChecklistIds.some(
+      : !templateQuery.isPending &&
+          todosSelecionados.some(
             (id) => !templates.some((template) => template.id === id),
           )
         ? [
             "Remova os checklists indisponíveis e escolha os modelos atuais do catálogo.",
           ]
         : [];
+  /** O corpo de cada checklist novo: extras no primeiro de cada serviço. */
+  const novosChecklists = () => [
+    ...selectedChecklistIds.map((templateId, index) => ({
+      templateId,
+      serviceSlot: "PRIMARY" as const,
+      additionalItems: index === 0 ? form.checklistExtras : [],
+    })),
+    ...selectedSecondaryIds.map((templateId, index) => ({
+      templateId,
+      serviceSlot: "SECONDARY" as const,
+      additionalItems: index === 0 ? form.secondaryChecklistExtras : [],
+    })),
+  ];
   const needsTechnician =
     !form.responsibleId &&
     form.auxiliaryIds.some(
@@ -312,7 +365,11 @@ function OperationForm({
     itemIssues.length === 0 &&
     checklistIssues.length === 0;
   const schedule = useScheduleConfirmation();
-  const pending = mutation.isPending || equipePendente || schedule.checking;
+  const pending =
+    mutation.isPending ||
+    equipePendente ||
+    applyChecklists.isPending ||
+    schedule.checking;
   const checklistLoading =
     !editing &&
     canSelectChecklists &&
@@ -332,7 +389,22 @@ function OperationForm({
        */
       update.mutate(buildPayload(form, timeZone, "editar", itensAtivos), {
         onSuccess: (current) => {
+          const checklists = novosChecklists();
+          const retirar = removedChecklistIds.filter((id) =>
+            current.checklistExecutions?.some(
+              (checklist) =>
+                checklist.id === id && checklist.status === "IN_PROGRESS",
+            ),
+          );
           void aplicarEquipe(current)
+            .then(() =>
+              checklists.length || retirar.length
+                ? applyChecklists.mutateAsync({
+                    start: checklists,
+                    cancel: retirar,
+                  })
+                : undefined,
+            )
             .then(onClose)
             .catch(() => {
               /* O erro aparece em erroDeEquipe. */
@@ -345,10 +417,7 @@ function OperationForm({
     create.mutate(
       {
         ...buildPayload(form, timeZone, "criar", itensAtivos),
-        checklists: selectedChecklistIds.map((templateId, index) => ({
-          templateId,
-          additionalItems: index === 0 ? form.checklistExtras : [],
-        })),
+        checklists: novosChecklists(),
       },
       { onSuccess: onClose },
     );
@@ -629,18 +698,54 @@ function OperationForm({
         </div>
       </div>
 
-      {!editing && canSelectChecklists ? (
-        <div className="sm:col-span-2">
+      {canSelectChecklists ? (
+        <div className="space-y-4 sm:col-span-2">
           <OperationChecklistField
+            title={
+              form.secondaryEnabled
+                ? `Checklist do serviço primário — ${operationKindLabel(form.kind)}`
+                : "Checklists do atendimento"
+            }
+            hint={
+              form.secondaryEnabled
+                ? "Opcional. O que o técnico confere no serviço primário."
+                : undefined
+            }
+            idPrefix="operation-checklist"
             templates={templates}
             selectedIds={selectedChecklistIds}
             onChangeSelected={selectChecklists}
+            existing={existingChecklists("PRIMARY")}
+            onRemoveExisting={(id) =>
+              setRemovedChecklistIds((atual) => [...atual, id])
+            }
             isPending={templateQuery.isPending}
             error={templateQuery.error}
             onRetry={() => void templateQuery.refetch()}
             extras={form.checklistExtras}
             onChangeExtras={(items) => edit({ checklistExtras: [...items] })}
           />
+          {form.secondaryEnabled ? (
+            <OperationChecklistField
+              title={`Checklist do serviço secundário — ${operationKindLabel(form.secondaryKind)}`}
+              hint="Opcional. Sem checklist, o serviço secundário segue sem roteiro de conferência."
+              idPrefix="operation-secondary-checklist"
+              templates={templates}
+              selectedIds={selectedSecondaryIds}
+              onChangeSelected={selectSecondaryChecklists}
+              existing={existingChecklists("SECONDARY")}
+              onRemoveExisting={(id) =>
+                setRemovedChecklistIds((atual) => [...atual, id])
+              }
+              isPending={templateQuery.isPending}
+              error={templateQuery.error}
+              onRetry={() => void templateQuery.refetch()}
+              extras={form.secondaryChecklistExtras}
+              onChangeExtras={(items) =>
+                edit({ secondaryChecklistExtras: [...items] })
+              }
+            />
+          ) : null}
         </div>
       ) : null}
     </div>,
@@ -739,11 +844,14 @@ function OperationForm({
                   )?.legalName ??
                   "Unidade selecionada"
                 }
-                checklistNames={selectedChecklistIds.map(
-                  (id) =>
+                checklistNames={todosSelecionados.map((id, index) => {
+                  const nome =
                     templates.find((template) => template.id === id)?.name ??
-                    "Checklist indisponível",
-                )}
+                    "Checklist indisponível";
+                  return form.secondaryEnabled
+                    ? `${nome} (${index < selectedChecklistIds.length ? "primário" : "secundário"})`
+                    : nome;
+                })}
               />
             )}
           </motion.div>
@@ -857,6 +965,7 @@ function initialState(
         unitPrice: amountToInput(item.unitPrice),
       })),
       checklistExtras: [],
+      secondaryChecklistExtras: [],
       responsibleId: editing.responsibleFieldTechnicianId ?? "",
       /// A atribuição carrega `userId`; o `user` aninhado é só para exibir.
       auxiliaryIds: (editing.auxiliaryTechnicians ?? []).map(
@@ -905,6 +1014,7 @@ function initialState(
     responsibleId: "",
     auxiliaryIds: [],
     checklistExtras: [],
+    secondaryChecklistExtras: [],
     customerId: prefill?.customerId ?? "",
     assetIds: prefill?.assetId ? [prefill.assetId] : [],
     customerAddressId: "",

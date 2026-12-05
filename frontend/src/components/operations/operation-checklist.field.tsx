@@ -18,6 +18,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ChecklistItem, ChecklistTemplate } from "@/types/operations";
 import { operationKindLabel } from "./operation-badges";
 
+/** Um checklist que a OS já tem — na edição. */
+export interface ExistingOperationChecklist {
+  id: string;
+  name: string;
+  status: string;
+  progress: number;
+}
+
 export function OperationChecklistField({
   templates,
   selectedIds,
@@ -27,7 +35,20 @@ export function OperationChecklistField({
   isPending,
   error,
   onRetry,
+  title = "Checklists do atendimento",
+  hint = "Os modelos gerais vêm selecionados inicialmente. Você pode removê-los, substituir a seleção ou adicionar outros checklists.",
+  idPrefix = "operation-checklist",
+  existing = [],
+  onRemoveExisting,
 }: {
+  /** Com dois serviços, um campo por serviço — o título diz de qual. */
+  title?: string;
+  hint?: string;
+  idPrefix?: string;
+  /** Os checklists que a OS já tem neste serviço (edição). */
+  existing?: readonly ExistingOperationChecklist[];
+  /** Tira um checklist ainda em andamento; os concluídos ficam. */
+  onRemoveExisting?: (id: string) => void;
   templates: readonly ChecklistTemplate[];
   selectedIds: readonly string[];
   onChangeSelected: (ids: string[]) => void;
@@ -54,18 +75,15 @@ export function OperationChecklistField({
   return (
     <section
       className="space-y-4 rounded-xl border border-border p-4"
-      aria-label="Checklists do atendimento"
+      aria-label={title}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-medium">
             <ClipboardList className="size-4 text-primary" aria-hidden />
-            Checklists do atendimento
+            {title}
           </h3>
-          <p className="max-w-lg text-xs text-muted-foreground">
-            Os modelos gerais vêm selecionados inicialmente. Você pode
-            removê-los, substituir a seleção ou adicionar outros checklists.
-          </p>
+          <p className="max-w-lg text-xs text-muted-foreground">{hint}</p>
         </div>
         {selectedIds.length > 0 ? (
           <Button
@@ -86,18 +104,49 @@ export function OperationChecklistField({
           </Button>
         </div>
       ) : null}
+      {existing.length ? (
+        <ul className="space-y-2" aria-label="Checklists já na OS">
+          {existing.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-strong/40 px-3 py-2"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium break-words">{item.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {item.status === "COMPLETED"
+                    ? "Concluído"
+                    : `Em andamento · ${item.progress}%`}
+                </p>
+              </div>
+              {onRemoveExisting && item.status === "IN_PROGRESS" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  aria-label={`Retirar checklist ${item.name}`}
+                  onClick={() => onRemoveExisting(item.id)}
+                >
+                  <X className="size-4" />
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {isPending ? (
         <Skeleton className="h-20 rounded-lg" />
       ) : (
         <>
           <div className="space-y-2">
-            <Label htmlFor="operation-checklist-add">Adicionar checklist</Label>
+            <Label htmlFor={`${idPrefix}-add`}>Adicionar checklist</Label>
             <Select
               value=""
               onValueChange={(id) => onChangeSelected([...selectedIds, id])}
               disabled={!available.length || selectedIds.length >= 20}
             >
-              <SelectTrigger id="operation-checklist-add">
+              <SelectTrigger id={`${idPrefix}-add`}>
                 <SelectValue
                   placeholder={
                     available.length
@@ -121,10 +170,12 @@ export function OperationChecklistField({
             </Select>
           </div>
           {!selectedIds.length ? (
-            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              Nenhum checklist selecionado. Adicione um modelo acima ou prossiga
-              sem checklist.
-            </p>
+            existing.length ? null : (
+              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                Nenhum checklist selecionado. Adicione um modelo acima ou
+                prossiga sem checklist.
+              </p>
+            )
           ) : (
             <ul className="space-y-3" aria-label="Checklists selecionados">
               {selectedIds.map((id) => {
@@ -234,7 +285,7 @@ export function OperationChecklistField({
         </ul>
       ) : null}
       <div className="space-y-2 border-t border-border pt-3">
-        <Label htmlFor="operation-checklist-extra" className="text-xs">
+        <Label htmlFor={`${idPrefix}-extra`} className="text-xs">
           Acrescentar item só para este atendimento
         </Label>
         {first ? (
@@ -245,7 +296,7 @@ export function OperationChecklistField({
         ) : null}
         <div className="flex gap-2">
           <Input
-            id="operation-checklist-extra"
+            id={`${idPrefix}-extra`}
             value={draft}
             maxLength={220}
             placeholder="Ex.: conferir vazamento no duto novo"
