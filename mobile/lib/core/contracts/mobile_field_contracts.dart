@@ -95,6 +95,31 @@ MobileFieldAction? mobileFieldActionFrom(String? value) => switch (value) {
 /// Estruturado porque `complement` e `reference` precisam de destaque: quem está
 /// com o celular na mão procurando a portaria lê "fundos, portão azul" antes de
 /// ler o CEP.
+/// O segundo serviço da OS — "Instalação" no endereço novo depois da
+/// "Desinstalação" no antigo, por exemplo.
+class MobileSecondaryServiceContract {
+  const MobileSecondaryServiceContract({
+    required this.serviceType,
+    this.serviceAddress,
+  });
+
+  static MobileSecondaryServiceContract? fromJson(Map<String, dynamic>? json) {
+    final tipo = json?['serviceType'];
+    if (json == null || tipo is! String || tipo.isEmpty) return null;
+    final endereco = json['serviceAddress'];
+    return MobileSecondaryServiceContract(
+      serviceType: tipo,
+      serviceAddress: endereco is Map<String, dynamic>
+          ? MobileServiceAddressContract.fromJson(endereco)
+          : null,
+    );
+  }
+
+  /// Já em português, resolvido no servidor.
+  final String serviceType;
+  final MobileServiceAddressContract? serviceAddress;
+}
+
 class MobileServiceAddressContract {
   const MobileServiceAddressContract({
     required this.street,
@@ -373,6 +398,7 @@ class MobileWorkItemContract {
     this.primaryAction,
     this.serviceAddress,
     this.serviceType,
+    this.secondaryService,
     this.pendingCancellation,
     this.unavailabilityReason,
     this.pmocCycleNumber,
@@ -423,6 +449,10 @@ class MobileWorkItemContract {
 
   /// "Manutenção", "Instalação" — já em português, resolvido no servidor.
   final String? serviceType;
+
+  /// O segundo serviço da mesma OS, com o endereço dele. Nulo quando a OS tem
+  /// um serviço só — e aí a tela fica exatamente como sempre foi.
+  final MobileSecondaryServiceContract? secondaryService;
 
   /// O pedido de cancelamento em aberto, quando existe.
   ///
@@ -504,6 +534,9 @@ class MobileWorkItemContract {
               json['serviceAddress'] as Map<String, dynamic>,
             ),
       serviceType: json['serviceType'] as String?,
+      secondaryService: MobileSecondaryServiceContract.fromJson(
+        json['secondaryService'] as Map<String, dynamic>?,
+      ),
       pendingCancellation: MobilePendingCancellationContract.fromJson(
         json['pendingCancellation'] as Map<String, dynamic>?,
       ),

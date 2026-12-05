@@ -211,6 +211,7 @@ const agendaEventTypeLabels = <String, String>{
   'RVT': 'Visita técnica',
   'INSPECTION': 'Inspeção',
   'INSTALLATION': 'Instalação',
+  'UNINSTALLATION': 'Desinstalação',
   'MEETING': 'Reunião',
   'BLOCK': 'Bloqueio de agenda',
   'UNAVAILABILITY': 'Indisponibilidade',

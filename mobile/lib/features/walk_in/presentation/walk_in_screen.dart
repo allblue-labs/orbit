@@ -46,6 +46,7 @@ import '../application/walk_in_providers.dart';
 import '../data/walk_in_draft.dart';
 import 'widgets/walk_in_equipment_sheet.dart';
 import 'widgets/walk_in_fields.dart';
+import 'widgets/walk_in_secondary_service.dart';
 
 class WalkInScreen extends ConsumerStatefulWidget {
   const WalkInScreen({super.key, this.customerId, this.customerName});
@@ -117,6 +118,24 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
   bool _setorEditado = false;
   bool _aguardandoAutorizacao = false;
 
+  /* Endereço do serviço primário, entre os do cliente existente. Nulo, o
+     servidor usa o principal do cadastro. */
+  String? _enderecoPrimario;
+
+  /* Serviço secundário — opcional. Endereço: um cadastrado do cliente
+     (`_enderecoSecundario`) ou, nulo, um novo digitado nos campos abaixo. */
+  bool _comSecundario = false;
+  String _naturezaSecundaria = 'INSTALLATION';
+  String? _enderecoSecundario;
+  final _setorSec = TextEditingController();
+  final _secRua = TextEditingController();
+  final _secNumero = TextEditingController();
+  final _secComplemento = TextEditingController();
+  final _secBairro = TextEditingController();
+  final _secCidade = TextEditingController();
+  final _secUf = TextEditingController();
+  final _secReferencia = TextEditingController();
+
   bool _abrindo = false;
   OrbitException? _erro;
 
@@ -152,6 +171,14 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
       _titulo,
       _descricao,
       _setor,
+      _setorSec,
+      _secRua,
+      _secNumero,
+      _secComplemento,
+      _secBairro,
+      _secCidade,
+      _secUf,
+      _secReferencia,
     ]) {
       controller.dispose();
     }
@@ -212,7 +239,37 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
     description: _descricao.text,
     priority: _prioridade,
     sector: _setor.text,
+    customerAddressId: _origem == WalkInOrigin.existing
+        ? _enderecoPrimario
+        : null,
+    secondaryService: _comSecundario
+        ? WalkInSecondaryServiceDraft(
+            kind: _naturezaSecundaria,
+            customerAddressId: _origem == WalkInOrigin.existing
+                ? _enderecoSecundario
+                : null,
+            address:
+                _origem == WalkInOrigin.existing && _enderecoSecundario != null
+                ? null
+                : WalkInAddressDraft(
+                    street: _secRua.text,
+                    number: _secNumero.text,
+                    complement: _secComplemento.text,
+                    district: _secBairro.text,
+                    city: _secCidade.text,
+                    stateCode: _secUf.text,
+                    reference: _secReferencia.text,
+                  ),
+            sector: _setorSec.text,
+          )
+        : null,
   );
+
+  /// Os endereços cadastrados do cliente escolhido — vazio no cliente novo.
+  List<WalkInAddressContract> get _enderecosDoCliente =>
+      _origem == WalkInOrigin.existing
+      ? (_escolhido?.addresses ?? const <WalkInAddressContract>[])
+      : const <WalkInAddressContract>[];
 
   void _buscar(String value) {
     _debounce?.cancel();
@@ -425,6 +482,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
             description: corpo['description'] as String?,
             priority: corpo['priority'] as String?,
             sector: corpo['sector'] as String?,
+            customerAddressId: corpo['customerAddressId'] as String?,
+            secondaryService:
+                corpo['secondaryService'] as Map<String, dynamic>?,
           );
       if (!mounted) return;
       ref.invalidate(fieldCustomersProvider);
@@ -682,6 +742,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
             _selecionados.clear();
             _setorEditado = false;
             _setor.clear();
+            /* Endereços são do cliente: trocar de cliente zera a escolha. */
+            _enderecoPrimario = null;
+            _enderecoSecundario = null;
           }),
         ),
       ),
@@ -810,6 +873,41 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
         onNatureza: (valor) => setState(() => _natureza = valor),
         onPrioridade: (valor) => setState(() => _prioridade = valor),
         bloqueio: rascunho.blockedReason,
+        rotuloNatureza: _comSecundario ? 'Serviço primário' : 'Natureza',
+        extra: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_enderecosDoCliente.length > 1)
+              WalkInAddressChoice(
+                titulo: _comSecundario
+                    ? 'Endereço do serviço primário'
+                    : 'Endereço do atendimento',
+                enderecos: _enderecosDoCliente,
+                escolhido: _enderecoPrimario,
+                rotuloPadrao: 'Principal do cadastro',
+                onEscolher: (id) => setState(() => _enderecoPrimario = id),
+              ),
+            WalkInSecondaryService(
+              ativo: _comSecundario,
+              natureza: _naturezaSecundaria,
+              naturezas: _FormularioDoAtendimento._naturezas,
+              enderecos: _enderecosDoCliente,
+              enderecoEscolhido: _enderecoSecundario,
+              setor: _setorSec,
+              rua: _secRua,
+              numero: _secNumero,
+              complemento: _secComplemento,
+              bairro: _secBairro,
+              cidade: _secCidade,
+              uf: _secUf,
+              referencia: _secReferencia,
+              onAtivo: (valor) => setState(() => _comSecundario = valor),
+              onNatureza: (valor) =>
+                  setState(() => _naturezaSecundaria = valor),
+              onEndereco: (id) => setState(() => _enderecoSecundario = id),
+            ),
+          ],
+        ),
       ),
       forward: OrbitWizardForward(
         label: 'Abrir atendimento',
@@ -1304,7 +1402,14 @@ class _FormularioDoAtendimento extends StatelessWidget {
     required this.onNatureza,
     required this.onPrioridade,
     required this.bloqueio,
+    this.rotuloNatureza = 'Natureza',
+    this.extra,
   });
+
+  final String rotuloNatureza;
+
+  /// O que vem depois do setor: endereço escolhido e serviço secundário.
+  final Widget? extra;
 
   final String natureza;
   final String prioridade;
@@ -1319,6 +1424,7 @@ class _FormularioDoAtendimento extends StatelessWidget {
   static const _naturezas = <String, String>{
     'MAINTENANCE': 'Manutenção',
     'INSTALLATION': 'Instalação',
+    'UNINSTALLATION': 'Desinstalação',
     'INSPECTION': 'Inspeção',
     'DELIVERY': 'Entrega',
     'OTHER': 'Outro',
@@ -1338,7 +1444,7 @@ class _FormularioDoAtendimento extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Natureza',
+          rotuloNatureza,
           style: OrbitType.caption.copyWith(color: palette.inkSubtle),
         ),
         const SizedBox(height: 6),
@@ -1395,6 +1501,7 @@ class _FormularioDoAtendimento extends StatelessWidget {
               'Preenchido a partir da localização do equipamento quando há um único setor. Você pode alterar ou complementar.',
           hint: 'Recepção, sala 2, cobertura',
         ),
+        ?extra,
 
         if (bloqueio case final String motivo)
           Padding(

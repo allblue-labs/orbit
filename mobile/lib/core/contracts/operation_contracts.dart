@@ -92,6 +92,7 @@ abstract final class OperationStatus {
 abstract final class OperationKind {
   static const labels = <String, String>{
     'INSTALLATION': 'Instalação',
+    'UNINSTALLATION': 'Desinstalação',
     'MAINTENANCE': 'Manutenção',
     'INSPECTION': 'Inspeção',
     'DELIVERY': 'Entrega',
