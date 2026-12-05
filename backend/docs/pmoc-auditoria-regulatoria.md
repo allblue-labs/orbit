@@ -1,0 +1,87 @@
+# PMOC — auditoria regulatória (revisão sobre `staging` 229bbd58)
+
+Diagnóstico refeito a partir do código, do schema e dos testes em 05/12/2026,
+depois de três correções já integradas:
+
+- `07a94c77`: resultado do roteiro e data real da manutenção;
+- `90f425b0`: documentação da instalação e dos ambientes;
+- `af2dd08b`: responsabilidade e aprovação técnica explícita do relatório.
+
+## Fontes e situação de cada uma
+
+| Fonte | Situação verificada | Como o Orbit deve tratar |
+|---|---|---|
+| Lei nº 13.589/2018 (Planalto) | Vigente. Art. 1º obriga o PMOC; art. 3º exige parâmetros de qualidade do ar; o parágrafo único remete à RE nº 9/2003 "e posteriores alterações" e às normas da ABNT. A lei não define a figura do responsável técnico. | Base legal do módulo. |
+| Portaria GM/MS nº 3.523/1998 (Saúde Legis) | Publicada sem nota de revogação. Art. 6º: RT habilitado acima de 60.000 BTU/h (5 TR); PMOC disponível no imóvel, com atividades, periodicidade, recomendações de falha/emergência (a), execução contínua (b), registro da execução (c) e divulgação dos resultados aos ocupantes (d). O Anexo I oficial (PDF) traz identificação do ambiente, do proprietário/locatário/preposto, do RT com registro e ART, e a relação dos ambientes (atividade, ocupantes fixos e flutuantes, área, carga térmica), com nota para anexar o projeto de instalação. | Requisitos de conteúdo do plano e da execução. |
+| Resolução Anvisa RE nº 9/2003 | **Revogada** pelo art. 3º, XI, da RDC nº 886, de 10/07/2024 (DOU 12/07/2024, retificada em 25/07/2024). A RDC não indica norma substituta. Confirmado em espelho da legislação (Datalegis); a página do DOU não respondeu no momento da consulta. | **Referência histórica.** Nenhum limite dela pode ser apresentado como vigente. |
+| ABNT NBR 17037 (QAI em ambientes não residenciais climatizados — padrões referenciais) | Citada pelo setor como referência técnica atual após a revogação da RE 9. Edição, emendas e valores **não confirmados** em fonte oficial (catálogo da ABNT inacessível na consulta). | Pode ser indicada pelo RT como referência de uma medição, com edição informada por ele. O Orbit não codifica valores dela. |
+
+Consequência para o produto: o Orbit **não embute limites nem periodicidades
+de qualidade do ar**. Todo limite usado numa comparação é informado pelo
+responsável técnico, com a referência técnica (norma, edição, item) que o
+sustenta, e fica registrado com autor e data.
+
+## Matriz de conformidade
+
+Legenda: **Atende**, **Parcial**, **Lacuna**. "Controle" marca o que não é
+texto literal da norma, mas é necessário para que o registro exigido seja
+confiável (auditoria, responsabilidade do RT).
+
+| # | Requisito (fonte) | Evidência no Orbit | Lacuna | Critério de aceite | Situação |
+|---|---|---|---|---|---|
+| R1 | PMOC para ambientes de uso público e coletivo climatizados (Lei, art. 1º) | `PmocPlan`, ciclos e execuções por equipamento | — | — | Atende |
+| R2 | Identificação do ambiente/estabelecimento (Anexo I, item 1) | `technicalDocumentation.establishmentName`, `serviceLocation`; impresso em `pmoc-plan.document.ts` | — | — | Atende |
+| R3 | Proprietário, locatário ou preposto (Anexo I, item 2) | `technicalDocumentation.customerRole` + cliente do plano | — | — | Atende |
+| R4 | RT habilitado, registro no conselho e ART (Portaria, art. 6º; Anexo I, item 3) | `responsibilityRecord` (ART/TRT, CREA/CRT/CFT), `technicalResponsibleUserId`, aprovação explícita com hash do snapshot (`af2dd08b`) | — | — | Atende |
+| R5 | Relação dos ambientes com atividade, ocupantes, área e carga térmica (Anexo I, item 4) | `technicalDocumentation.environments` (`90f425b0`) | Ambientes sem identificador estável: nenhum outro registro consegue apontar para um ambiente de forma rastreável | Cada ambiente tem `id` estável, preservado em edições Web e Flutter; planos legados recebem ids sem perder dados | **Lacuna** (L1) |
+| R6 | Parâmetros de qualidade do ar, com poluentes, tolerâncias e métodos de controle (Lei, art. 3º) | Template genérico `ORBIT_QUALIDADE_AR` (um valor por parâmetro, local em texto livre) | Medição sem vínculo com plano, instalação ou ambiente; sem método, laboratório, ponto de coleta ou responsável pela coleta; sem anexo do laudo; sem acompanhamento de ação corretiva | Ver critérios C1–C7 abaixo | **Lacuna** (L2) |
+| R7 | Referência técnica dos limites (Lei, art. 3º, parágrafo único) | `air-quality-limits.ts` aplica limites fixos da RE 9/2003 e imprime "Dentro/Acima do VMR" | Norma revogada apresentada como referência vigente; limites não definidos pelo RT | O relatório só compara com limite informado pelo RT, com referência registrada; a RE 9/2003 aparece apenas como referência histórica | **Lacuna** (L2a) |
+| R8 | Atividades e periodicidade (Portaria, art. 6º, a) | Roteiro (`procedure`) por grupo + periodicidade única do plano (`frequencyAmount/Unit`) | Toda atividade e todo equipamento seguem a mesma cadência; não há como registrar "filtro mensal, limpeza de bandeja trimestral" | Periodicidade por atividade e, quando necessário, por equipamento, definida pelo RT; ciclos e vencimentos refletem a menor cadência devida; planos legados mantêm a periodicidade única | **Lacuna** (L3) |
+| R9 | Recomendações para falhas e emergências (Portaria, art. 6º, a) | `technicalDocumentation.emergencyProcedures`, impresso no plano | — | — | Atende |
+| R10 | Execução contínua e registro da execução (Portaria, art. 6º, b e c) | `PmocEquipmentExecution`, `performedAt`, resultado do roteiro (`07a94c77`), evidências | — | — | Atende |
+| R11 | Aprovação técnica com correção (Controle; Portaria, art. 9º, responsabilidade do RT) | Só `artifact/approve`; estado `UNDER_REVIEW` → `APPROVED` | O RT não consegue devolver o relatório para correção; não há histórico de revisões | O RT devolve com motivo; o técnico corrige; cada rodada fica registrada (autor, data, motivo, hash); PDFs já emitidos não mudam | **Lacuna** (L4) |
+| R12 | PMOC disponível para fiscalização (Portaria, art. 6º, a) | Exportação `PMOC_PLAN` (documento do plano) | Não existe dossiê por instalação e período (plano + execuções + relatórios aprovados + qualidade do ar + ações corretivas) | Exportação assíncrona por plano/instalação e intervalo de datas, com índice e hashes, respeitando unidade e organização | **Lacuna** (L5) |
+| R13 | Divulgação dos resultados aos ocupantes (Portaria, art. 6º, d) | Documentos PMOC no portal do cliente (contratante) | Não há peça de divulgação aos ocupantes (aviso afixável) | — | Parcial (melhoria M1) |
+| R14 | Anexar o projeto de instalação (Anexo I, nota do item 4) | `installationProjectReference` (texto) | Projeto não é anexado como arquivo | — | Parcial (melhoria M2) |
+| R15 | Limiar de 60.000 BTU/h para exigir RT (Portaria, art. 6º) | Capacidade em JSON livre do equipamento (`capacidadeDeclarada`) | Sem soma da capacidade nem alerta | — | Parcial (melhoria M3) |
+| R16 | Isolamento entre organizações e unidades (Controle) | RLS forçado por `organization_id` e `business_unit_id` nas tabelas PMOC | — | Toda tabela nova repete o padrão e tem prova E2E entre tenants | Atende |
+
+## Critérios de aceite — qualidade do ar interior (L1, L2, L2a)
+
+- **C1 — Vínculo.** Cada avaliação pertence a um plano PMOC (instalação) e
+  cada medição a um ambiente cadastrado (id estável + nome congelado).
+- **C2 — Coleta.** Data e hora da coleta, responsável pela coleta (usuário do
+  Orbit ou terceiro identificado), laboratório e número do laudo quando houver.
+- **C3 — Rastreabilidade técnica.** Toda medição tem parâmetro, valor, unidade
+  e método. Limite só existe se o RT informar valor e referência técnica; o
+  registro guarda quem definiu e quando.
+- **C4 — Resultado.** Comparação aritmética apenas quando há limite informado:
+  "dentro", "fora" ou "sem referência". Nunca "conforme": o parecer é do RT.
+- **C5 — Anexos privados.** Laudo e fotos no storage privado do tenant, servidos
+  só por URL assinada, sob RLS de organização e unidade.
+- **C6 — Ação corretiva.** Resultado fora da referência abre ação corretiva com
+  descrição, responsável e prazo; a ação só é encerrada com registro de
+  resolução, e pode apontar a nova avaliação que comprovou a correção.
+- **C7 — Preservação.** Avaliações não são apagadas (anulação com motivo);
+  trilha em `AuditLog`; planos legados e PDFs emitidos não mudam.
+
+## Melhorias de produto (fora da conformidade estrita)
+
+- **M1** — aviso de divulgação aos ocupantes gerado a partir do último ciclo
+  e da última avaliação de QAI.
+- **M2** — anexo do projeto de instalação ao plano (arquivo privado).
+- **M3** — soma da capacidade instalada e alerta quando passar de 60.000 BTU/h
+  sem RT definido.
+- **M4** — itens sugeridos de roteiro para o art. 5º da Portaria (filtros G1
+  na tomada de ar externo, renovação mínima, produtos registrados), sempre
+  editáveis pelo RT.
+- **M5** — painel de ações corretivas de QAI vencidas por unidade.
+
+## Ordem de correção
+
+1. L2a — parar de apresentar a RE 9/2003 como referência vigente.
+2. L1 — id estável dos ambientes (pré-requisito do vínculo das medições).
+3. L2 — avaliações de qualidade do ar: API, Web e Flutter.
+4. L3 — periodicidade por atividade/equipamento.
+5. L4 — devolução para correção com histórico de revisões.
+6. L5 — dossiê por instalação e período.
