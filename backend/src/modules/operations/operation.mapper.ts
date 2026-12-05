@@ -67,6 +67,9 @@ interface OperationSource {
   customerId: string | null;
   customerAddressId: string | null;
   sector: string | null;
+  secondaryKind?: string | null;
+  secondaryCustomerAddressId?: string | null;
+  secondarySector?: string | null;
   amountVisibleInField: boolean;
   manualAmount?: { toString(): string } | null;
   code: string;
@@ -122,6 +125,7 @@ interface OperationSource {
     stateCode: string | null;
     postalCode: string | null;
   } | null;
+  secondaryCustomerAddress?: OperationSource['customerAddress'];
   users: readonly AssignmentSource[];
   attachments: readonly AttachmentSource[];
   checklistExecutions: ReadonlyArray<{
@@ -258,6 +262,16 @@ export class OperationReadModelMapper {
       assets: source.assets.map((link) => ({ ...link.asset })),
       customerAddress: source.customerAddress
         ? { ...source.customerAddress }
+        : null,
+      secondaryService: source.secondaryKind
+        ? {
+            kind: source.secondaryKind,
+            customerAddressId: source.secondaryCustomerAddressId ?? null,
+            customerAddress: source.secondaryCustomerAddress
+              ? { ...source.secondaryCustomerAddress }
+              : null,
+            sector: source.secondarySector ?? null,
+          }
         : null,
       users: source.users.map((assignment) => this.assignment(assignment)),
       attachments: source.attachments.map((attachment) =>

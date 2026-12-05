@@ -264,6 +264,12 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         'pmoc_report_returns_next_artifact_execution_fkey',
         'pmoc_report_returns_returned_by_fkey',
         'pmoc_report_returns_resubmitted_by_fkey',
+        // Laudo de qualidade do ar: a execução do documento emitido; apagada,
+        // a avaliação continua e só perde o vínculo.
+        'pmoc_air_quality_assessments_report_fkey',
+        // Serviço secundário da OS: endereço do mesmo escopo do primário.
+        'operations_secondary_customer_address_id_fkey',
+        'operations_secondary_address_scope_fk',
       ].sort(),
     );
     const contactLink = await db.query<{

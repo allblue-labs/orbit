@@ -115,6 +115,36 @@ export class WalkInAddressDto {
  * telefone entram se a pessoa tiver — e é por isso que existe a consulta de
  * CNPJ, que preenche quase tudo de uma vez.
  */
+/**
+ * O segundo serviço da OS aberta em campo — "Desinstalação" aqui,
+ * "Instalação" ali. O endereço vem de um dos dois jeitos, nunca dos dois:
+ * um já cadastrado do cliente (`customerAddressId`) ou um novo (`address`),
+ * que vira endereço do cliente.
+ */
+export class WalkInSecondaryServiceDto {
+  @ApiProperty({ enum: Object.values(OperationKind) })
+  @IsIn(Object.values(OperationKind))
+  kind!: OperationKind;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  customerAddressId?: string;
+
+  @ApiPropertyOptional({ type: () => WalkInAddressDto })
+  @IsOptional()
+  @Type(() => WalkInAddressDto)
+  @ValidateNested()
+  address?: WalkInAddressDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  sector?: string;
+}
+
 export class WalkInCustomerDto {
   @ApiPropertyOptional({ enum: ['COMPANY', 'INDIVIDUAL'], default: 'COMPANY' })
   @IsOptional()
@@ -339,4 +369,20 @@ export class CreateWalkInOperationDto {
   @IsString()
   @MaxLength(120)
   sector?: string;
+
+  /**
+   * O endereço do serviço primário, entre os do cliente existente. Omitido,
+   * o principal do cadastro — como sempre foi.
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  customerAddressId?: string;
+
+  /** O segundo serviço da OS, opcional. */
+  @ApiPropertyOptional({ type: () => WalkInSecondaryServiceDto })
+  @IsOptional()
+  @Type(() => WalkInSecondaryServiceDto)
+  @ValidateNested()
+  secondaryService?: WalkInSecondaryServiceDto;
 }

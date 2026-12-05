@@ -201,6 +201,30 @@ export class CreateOperationDto {
   @IsIn(Object.values(OperationKind))
   kind!: OperationKind;
 
+  /**
+   * O serviço secundário da mesma OS — "Desinstalação" aqui, "Instalação"
+   * ali. Opcional e no máximo um. `null` numa edição remove o secundário
+   * inteiro (tipo, endereço e setor).
+   */
+  @ApiPropertyOptional({ enum: Object.values(OperationKind), nullable: true })
+  @IsOptional()
+  @IsIn(Object.values(OperationKind))
+  secondaryKind?: OperationKind | null;
+
+  /** O endereço do serviço secundário — do mesmo cliente da OS. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUUIDv7()
+  secondaryCustomerAddressId?: string | null;
+
+  /** O ponto exato dentro do endereço do serviço secundário. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  secondarySector?: string | null;
+
   @ApiProperty()
   @Transform(trim)
   @IsString()

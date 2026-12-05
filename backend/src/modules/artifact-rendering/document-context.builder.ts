@@ -77,6 +77,15 @@ export class DocumentContextBuilder {
             title: this.texto(source.operation.title),
             sector: this.texto(source.operation.sector),
             kind: this.texto(source.operation.kind),
+            secondaryService: this.texto(source.operation.secondaryKind)
+              ? {
+                  kind: this.texto(source.operation.secondaryKind)!,
+                  address: this.enderecoDoAtendimento({
+                    customerAddress: source.operation.secondaryCustomerAddress,
+                  }),
+                  sector: this.texto(source.operation.secondarySector),
+                }
+              : undefined,
             priority: this.texto(source.operation.priority),
             description: this.texto(source.operation.description),
             status: this.texto(source.operation.status),

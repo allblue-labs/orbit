@@ -72,6 +72,12 @@ export interface MobileServiceAddressReadModel {
   sector: string | null;
 }
 
+export interface MobileSecondaryServiceReadModel {
+  /** Já em português, como `serviceType`. */
+  serviceType: string;
+  serviceAddress: MobileServiceAddressReadModel | null;
+}
+
 export interface MobileEquipmentSummaryReadModel {
   id: string;
   code: string | null;
@@ -131,6 +137,11 @@ export interface MobileWorkItemReadModel {
   serviceAddress: MobileServiceAddressReadModel | null;
   /** O tipo do atendimento, já em português. A tela não traduz enum. */
   serviceType: string | null;
+  /**
+   * O segundo serviço da mesma OS, com o endereço dele — "Desinstalação" num
+   * lugar, "Instalação" em outro. Nulo quando a OS tem um serviço só.
+   */
+  secondaryService: MobileSecondaryServiceReadModel | null;
   /**
    * O pedido de cancelamento em aberto, quando existe.
    *

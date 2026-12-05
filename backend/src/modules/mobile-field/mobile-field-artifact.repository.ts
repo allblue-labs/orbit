@@ -191,6 +191,18 @@ export class MobileFieldArtifactRepository {
                 postalCode: true,
               },
             },
+            secondaryCustomerAddress: {
+              select: {
+                label: true,
+                street: true,
+                number: true,
+                complement: true,
+                district: true,
+                city: true,
+                stateCode: true,
+                postalCode: true,
+              },
+            },
             responsibleFieldTechnician: {
               select: { id: true, displayName: true },
             },

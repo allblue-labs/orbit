@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-base-to-string -- Prisma infere um union discriminado profundo para as três autoridades; o TypeScript valida o contrato, mas o parser type-aware do ESLint não o resolve. */
+import { operationKindLabel } from '../operations/operation-kind-labels';
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
@@ -382,6 +383,39 @@ export class MobileFieldArtifactService {
                 .join(' — ')
             : undefined,
           Setor: operation.sector ?? undefined,
+          /* O segundo serviço da OS, só quando existe: com um serviço, o
+             documento sai como sempre saiu. */
+          ...(operation.secondaryKind
+            ? {
+                'Serviço primário': operationKindLabel(operation.kind),
+                'Serviço secundário': operationKindLabel(
+                  operation.secondaryKind,
+                ),
+                'Endereço do serviço secundário':
+                  operation.secondaryCustomerAddress
+                    ? [
+                        operation.secondaryCustomerAddress.label,
+                        [
+                          operation.secondaryCustomerAddress.street,
+                          operation.secondaryCustomerAddress.number,
+                        ]
+                          .filter(Boolean)
+                          .join(', '),
+                        operation.secondaryCustomerAddress.district,
+                        [
+                          operation.secondaryCustomerAddress.city,
+                          operation.secondaryCustomerAddress.stateCode,
+                        ]
+                          .filter(Boolean)
+                          .join('/'),
+                      ]
+                        .filter(Boolean)
+                        .join(' — ')
+                    : undefined,
+                'Setor do serviço secundário':
+                  operation.secondarySector ?? undefined,
+              }
+            : {}),
         }),
         this.section('cliente', 'Cliente e unidade', 2, {
           Cliente:

@@ -440,11 +440,25 @@ export class ConvertQuoteDto {
   @MaxLength(120)
   sector?: string;
   @ApiPropertyOptional({
-    enum: ['INSTALLATION', 'MAINTENANCE', 'INSPECTION', 'DELIVERY', 'OTHER'],
+    enum: [
+      'INSTALLATION',
+      'UNINSTALLATION',
+      'MAINTENANCE',
+      'INSPECTION',
+      'DELIVERY',
+      'OTHER',
+    ],
     default: 'MAINTENANCE',
   })
   @IsOptional()
-  @IsIn(['INSTALLATION', 'MAINTENANCE', 'INSPECTION', 'DELIVERY', 'OTHER'])
+  @IsIn([
+    'INSTALLATION',
+    'UNINSTALLATION',
+    'MAINTENANCE',
+    'INSPECTION',
+    'DELIVERY',
+    'OTHER',
+  ])
   kind?: string;
 
   @ApiPropertyOptional({
