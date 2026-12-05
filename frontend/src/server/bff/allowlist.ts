@@ -28,6 +28,8 @@ export const ALLOWED_API_ROOTS: readonly string[] = [
   "dashboard",
   /** Situação das exportações assíncronas de documento (202 + URL assinada). */
   "document-exports",
+  /** Feedback da operação para o time do Orbit (`/feedback`, `/feedback/mine`). */
+  "feedback",
   "financial",
   "identity",
   "integrations",

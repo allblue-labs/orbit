@@ -17,6 +17,7 @@
  *   folha do sistema (arquivo + texto, escolhendo o contato no WhatsApp).
  */
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, Paperclip, Share2 } from "lucide-react";
 
 import { useAction } from "@/actions";
@@ -162,7 +163,7 @@ function WhatsappConfirmation({
     kind === "completed" && document && isDocumentIssued(document.renderStatus);
   const [withDocument, setWithDocument] = useState(Boolean(documentReady));
   const [typedNumber, setTypedNumber] = useState("");
-  const [busy, setBusy] = useState<"open" | "share" | null>(null);
+  const [busy, setBusy] = useState<"share" | null>(null);
 
   const customerName =
     customer.data?.tradeName ||
@@ -194,58 +195,74 @@ function WhatsappConfirmation({
       ? "Enviar a conclusão pelo WhatsApp"
       : "Avisar o cliente pelo WhatsApp";
 
-  const fetchDocument = () =>
-    fetchIssuedDocumentFile(
-      { executionId: document!.executionId },
-      { code: document!.code, title: document!.title },
-    );
+  /*
+   * O PDF é buscado assim que a confirmação abre, e não no clique: tanto abrir
+   * a conversa quanto a folha de compartilhamento só funcionam dentro do
+   * gesto, e um `await` antes deles (URL assinada + download) faz o navegador
+   * recusar — no Safari, a folha pede "toque de novo" para sempre e a aba do
+   * WhatsApp não abre.
+   */
+  const wantsDocument = Boolean(documentReady && withDocument);
+  const pdf = useQuery({
+    queryKey: ["whatsapp-os-pdf", document?.executionId],
+    queryFn: () =>
+      fetchIssuedDocumentFile(
+        { executionId: document!.executionId },
+        { code: document!.code, title: document!.title },
+      ),
+    enabled: wantsDocument,
+    /* A URL assinada vence em minutos; o arquivo já baixado, não. Ao fechar
+       a confirmação ele é descartado — uma reemissão da OS nunca reaproveita
+       o PDF antigo. */
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
 
-  /** Cadastra o número digitado, quando é o caso, antes de abrir a conversa. */
-  const persistNumber = async () => {
+  /** Cadastra o número digitado, quando é o caso. */
+  const persistNumber = () => {
     if (saved || !typed) return;
-    await update.mutateAsync({ phone: typedNumber.trim() });
+    update.mutate(
+      { phone: typedNumber.trim() },
+      {
+        onError: (error) =>
+          notifyError(
+            "Não foi possível salvar o número no cadastro do cliente.",
+            errorCopy(error),
+          ),
+      },
+    );
   };
 
-  const openConversation = async () => {
+  const notifyPdfFailure = () =>
+    notifyError(
+      "Não foi possível baixar o PDF da OS.",
+      pdf.error instanceof FetchBlocked
+        ? "Baixe o documento pela operação e anexe na conversa."
+        : errorCopy(pdf.error),
+    );
+
+  /** Tudo síncrono: a conversa abre no próprio gesto do clique. */
+  const openConversation = () => {
     if (!number) return;
-    /* Abre a aba no gesto: depois de um `await`, o navegador bloquearia. */
-    const tab = window.open("", "_blank");
-    setBusy("open");
-    try {
-      await persistNumber();
-      if (documentReady && withDocument) {
-        try {
-          saveFile(await fetchDocument());
-          notifyInfo(
-            "PDF da OS baixado.",
-            "Anexe o arquivo na conversa pelo clipe do WhatsApp.",
-          );
-        } catch (error) {
-          notifyError(
-            "Não foi possível baixar o PDF da OS.",
-            error instanceof FetchBlocked
-              ? "Baixe o documento pela operação e anexe na conversa."
-              : errorCopy(error),
-          );
-        }
+    const url = whatsappUrl(number, text);
+    /* Aberta antes de qualquer outra coisa: no gesto, nenhum navegador
+       bloqueia. (Com `noopener` o retorno é sempre nulo — não há o que
+       conferir.) */
+    window.open(url, "_blank", "noopener,noreferrer");
+    if (wantsDocument) {
+      if (pdf.data) {
+        saveFile(pdf.data);
+        notifyInfo(
+          "PDF da OS baixado.",
+          "Anexe o arquivo na conversa pelo clipe do WhatsApp.",
+        );
+      } else if (pdf.isError) {
+        notifyPdfFailure();
       }
-      const url = whatsappUrl(number, text);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = url;
-      } else {
-        window.location.assign(url);
-      }
-      onDone();
-    } catch (error) {
-      tab?.close();
-      notifyError(
-        "Não foi possível salvar o número do cliente.",
-        errorCopy(error),
-      );
-    } finally {
-      setBusy(null);
     }
+    persistNumber();
+    onDone();
   };
 
   const canShareFiles =
@@ -253,32 +270,36 @@ function WhatsappConfirmation({
     typeof navigator.share === "function" &&
     typeof navigator.canShare === "function";
 
-  const shareWithDocument = async () => {
-    setBusy("share");
-    try {
-      await persistNumber();
-      const file = await fetchDocument();
-      if (!navigator.canShare({ files: [file], text })) {
-        saveFile(file);
-        notifyInfo(
-          "PDF da OS baixado.",
-          "Este navegador não compartilha arquivos. Use Abrir conversa e anexe o arquivo.",
-        );
-        return;
-      }
-      await navigator.share({ files: [file], text });
-      onDone();
-    } catch (error) {
-      const outcome = shareOutcomeOf(error);
-      if (outcome === "cancelled") return;
-      if (outcome === "activation") {
-        notifyInfo("Toque de novo para compartilhar.");
-        return;
-      }
-      notifyError("Não foi possível compartilhar o PDF.", errorCopy(error));
-    } finally {
-      setBusy(null);
+  /** Também síncrono até o `share`: nada de `await` antes da folha abrir. */
+  const shareWithDocument = () => {
+    const file = pdf.data;
+    if (!file) return;
+    if (!navigator.canShare({ files: [file], text })) {
+      saveFile(file);
+      notifyInfo(
+        "PDF da OS baixado.",
+        "Este navegador não compartilha arquivos. Use Abrir conversa e anexe o arquivo.",
+      );
+      return;
     }
+    persistNumber();
+    setBusy("share");
+    navigator
+      .share({ files: [file], text })
+      .then(onDone)
+      .catch((error: unknown) => {
+        const outcome = shareOutcomeOf(error);
+        if (outcome === "cancelled") return;
+        if (outcome === "activation") {
+          notifyInfo(
+            "O navegador recusou o compartilhamento.",
+            "Toque de novo em Compartilhar.",
+          );
+          return;
+        }
+        notifyError("Não foi possível compartilhar o PDF.", errorCopy(error));
+      })
+      .finally(() => setBusy(null));
   };
 
   return (
@@ -380,13 +401,35 @@ function WhatsappConfirmation({
                   </span>
                 </span>
               </label>
-              {withDocument && canShareFiles ? (
+              {withDocument && pdf.isPending ? (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 text-xs text-muted-foreground"
+                >
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Preparando o PDF da OS…
+                </p>
+              ) : null}
+              {withDocument && pdf.isError ? (
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-destructive">
+                  Não foi possível preparar o PDF; a conversa abre só com o
+                  texto.
+                  <button
+                    type="button"
+                    className="underline underline-offset-2"
+                    onClick={() => void pdf.refetch()}
+                  >
+                    Tentar de novo
+                  </button>
+                </p>
+              ) : null}
+              {withDocument && canShareFiles && pdf.data ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy !== null || !number}
-                  onClick={() => void shareWithDocument()}
+                  disabled={busy !== null}
+                  onClick={shareWithDocument}
                 >
                   {busy === "share" ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -407,12 +450,17 @@ function WhatsappConfirmation({
         </Button>
         <Button
           type="button"
-          disabled={!number || busy !== null || customer.isPending}
-          onClick={() => void openConversation()}
+          disabled={
+            !number ||
+            busy !== null ||
+            customer.isPending ||
+            (wantsDocument && pdf.isPending)
+          }
+          onClick={openConversation}
         >
-          {busy === "open" ? (
+          {wantsDocument && pdf.isPending ? (
             <Loader2 className="size-4 animate-spin" />
-          ) : documentReady && withDocument ? (
+          ) : wantsDocument && pdf.data ? (
             <Paperclip className="size-4" />
           ) : (
             <WhatsappGlyph className="size-4" />
