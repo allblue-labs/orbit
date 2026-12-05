@@ -664,6 +664,14 @@ class _ReportState extends State<_Report> {
     final state = widget.state;
     final execution = state.execution;
     final preparation = state.preparation;
+    if (execution?.artifactExecution?['status'] == 'UNDER_REVIEW') {
+      return const SectionBlock(
+        title: 'Aguardando aprovação técnica',
+        child: Text(
+          'A manutenção foi registrada. O relatório fica disponível após a aprovação do responsável técnico em Revisões técnicas de PMOC, na tela Documentos.',
+        ),
+      );
+    }
     if (execution?.artifactExecution?['id'] case final String documentId) {
       return PmocDocumentSection(
         artifactExecutionId: documentId,

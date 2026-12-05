@@ -16,6 +16,7 @@
  * ```
  */
 import { apiClient } from "@/api/client";
+import { httpRequest, readEnvelope } from "@/api/http";
 import { exportAndSave, type ExportedFile } from "@/services/document-export.service";
 import { queryKeys, type QueryKey } from "@/api/query-keys";
 import type { PaginatedResult, QueryParams, RequestOptions } from "@/types/api";
@@ -288,10 +289,37 @@ export const pmocService = {
    */
   generateExecutionArtifact: (
     executionId: string,
-  ): Promise<{ artifactExecutionId: string; created: boolean }> =>
-    apiClient.post<{ artifactExecutionId: string; created: boolean }>(
+  ): Promise<{
+    artifactExecutionId: string;
+    created: boolean;
+    status?: string;
+  }> =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      created: boolean;
+      status?: string;
+    }>(
       `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/generate`,
       {},
+    ),
+
+  technicalReviewPreview: async (executionId: string): Promise<Blob> => {
+    const response = await httpRequest({
+      method: "GET",
+      path: `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/review`,
+    });
+    if (!response.ok) await readEnvelope<never>(response);
+    return response.blob();
+  },
+
+  approveExecutionArtifact: (executionId: string) =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      approvedAt: string;
+      status: "APPROVED";
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/approve`,
+      { confirmed: true },
     ),
 
   /* ---------------------------------------------------------------- */

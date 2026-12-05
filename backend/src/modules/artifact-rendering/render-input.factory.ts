@@ -1,3 +1,4 @@
+import { pmocRecord } from '../pmoc/pmoc-responsibility';
 import { pdfImage } from '../storage/pdf-image';
 import { BrandImageService } from '../storage/brand-image.service';
 /**
@@ -146,6 +147,11 @@ export class RenderInputFactory {
   }
 
   private async evidencia(source: RenderSource) {
+    const snapshot = pmocRecord(source.snapshot.metadata);
+    const frozen =
+      source.pmocEquipmentExecution && Array.isArray(snapshot.evidence)
+        ? new Set(snapshot.evidence.map((item: unknown) => pmocRecord(item).id))
+        : null;
     const itens = [
       ...(source.pmocEquipmentExecution?.evidence ?? []).map((item) => ({
         id: item.id,
@@ -186,52 +192,63 @@ export class RenderInputFactory {
     ];
 
     return Promise.all(
-      itens.map(async (item) => {
-        const image =
-          item.storageFile.status === 'AVAILABLE'
-            ? await pdfImage(
-                await this.storage.get({
-                  bucket: item.storageFile.bucket,
-                  objectKey: item.storageFile.objectKey,
-                }),
-                item.storageFile.mimeType,
-              )
-            : undefined;
-        return {
-          id: item.id,
-          kind: item.kind,
-          caption: item.caption,
-          fileName: item.fileName,
-          sha256: item.sha256,
-          mimeType: image?.mimeType ?? item.mimeType,
-          bytes: image?.bytes,
-        };
-      }),
+      itens
+        .filter((item) => !frozen || frozen.has(item.id))
+        .map(async (item) => {
+          const image =
+            item.storageFile.status === 'AVAILABLE'
+              ? await pdfImage(
+                  await this.storage.get({
+                    bucket: item.storageFile.bucket,
+                    objectKey: item.storageFile.objectKey,
+                  }),
+                  item.storageFile.mimeType,
+                )
+              : undefined;
+          return {
+            id: item.id,
+            kind: item.kind,
+            caption: item.caption,
+            fileName: item.fileName,
+            sha256: item.sha256,
+            mimeType: image?.mimeType ?? item.mimeType,
+            bytes: image?.bytes,
+          };
+        }),
     );
   }
 
   private async assinaturas(source: RenderSource) {
+    const signatures =
+      source.pmocEquipmentExecution && source.status === 'UNDER_REVIEW'
+        ? source.signatures.filter(
+            (signature) => signature.signerRole !== 'TECHNICAL_RESPONSIBLE',
+          )
+        : source.signatures;
+    const assetIds = new Set(
+      signatures.map((signature) => signature.signatureAssetId),
+    );
     const imagens = new Map(
       await Promise.all(
-        source.signatureAssets.map(
-          async (asset) =>
-            [
-              asset.id,
-              {
-                ...(await pdfImage(
+        source.signatureAssets
+          .filter((asset) => assetIds.has(asset.id))
+          .map(
+            async (asset) =>
+              [
+                asset.id,
+                await pdfImage(
                   await this.storage.get({
                     bucket: asset.bucket,
                     objectKey: asset.objectKey,
                   }),
                   asset.mimeType,
-                )),
-              },
-            ] as const,
-        ),
+                ),
+              ] as const,
+          ),
       ),
     );
 
-    return source.signatures.map((signature) => {
+    return signatures.map((signature) => {
       const imagem = signature.signatureAssetId
         ? imagens.get(signature.signatureAssetId)
         : undefined;

@@ -201,6 +201,30 @@ class PmocRepository {
   /// A emissão é assíncrona: o `POST` de gerar pede a renderização e volta na
   /// hora, com o arquivo ainda por vir. A lista vazia — ou sem revisão emitida —
   /// é o estado normal dos primeiros segundos, não uma falha.
+  Future<List<PmocJson>> pendingTechnicalReviews() async {
+    final rows = await _client.get<List<dynamic>>(
+      '/pmoc/technical-reviews/mine',
+    );
+    return rows.whereType<PmocJson>().toList(growable: false);
+  }
+
+  Future<List<int>> technicalReviewDraft(String executionId) async {
+    final response = await _client.getBytes(
+      url: Uri.parse(
+        '/api/v1/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/review',
+      ),
+      isPublic: false,
+    );
+    return response.bytes;
+  }
+
+  Future<void> approveTechnicalReview(String executionId) async {
+    await _client.post<Map<String, dynamic>>(
+      '/pmoc/equipment-executions/${Uri.encodeComponent(executionId)}/artifact/approve',
+      body: {'confirmed': true},
+    );
+  }
+
   Future<List<PmocDocumentRevisionContract>> documentRevisions(
     String artifactExecutionId,
   ) async {

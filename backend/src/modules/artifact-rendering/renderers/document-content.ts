@@ -166,6 +166,8 @@ export function documentContent(input: RenderInput): RenderInput {
     ]),
   );
   const technical = record(context.technicalResponsible);
+  const responsibility = record(technical.responsibilityRecord);
+  const credential = record(technical.credential);
   const omit = new Set([
     'procedure',
     'procedureAnswers',
@@ -189,7 +191,8 @@ export function documentContent(input: RenderInput): RenderInput {
         case 'serviceLocation':
         case 'scope':
         case 'serviceTypes':
-          value = pmocDetailText(field.id, field.value) ?? details.get(field.id);
+          value =
+            pmocDetailText(field.id, field.value) ?? details.get(field.id);
           break;
         case 'plan': {
           if (!value || typeof value !== 'object') break;
@@ -236,7 +239,17 @@ export function documentContent(input: RenderInput): RenderInput {
           value = [
             technical.displayName,
             technical.name,
-            documentValue(technical.credential),
+            [
+              credential.type ?? credential.credentialType,
+              credential.region ?? credential.credentialRegion,
+              credential.registrationNumber ?? credential.credentialNumber,
+            ]
+              .filter((item) => typeof item === 'string' && item.trim())
+              .join(' '),
+            typeof responsibility.number === 'string' &&
+            (responsibility.type === 'ART' || responsibility.type === 'TRT')
+              ? `${responsibility.type} ${responsibility.number}`
+              : undefined,
           ]
             .filter((item) => item && item !== '—')
             .join(' · ');
@@ -244,6 +257,20 @@ export function documentContent(input: RenderInput): RenderInput {
       }
       return { ...field, label: documentLabel(field.id), value };
     });
+  if (
+    context.reviewRequired === true &&
+    input.execution.status === 'UNDER_REVIEW'
+  ) {
+    fields.unshift({
+      id: 'technicalReview',
+      label: 'Situação do relatório',
+      type: 'TEXT',
+      order: -1,
+      required: false,
+      hidden: false,
+      value: 'Rascunho — aguardando aprovação técnica',
+    });
+  }
   for (const [id, value] of details) {
     if (generated.fields.some((field) => field.id === id)) continue;
     fields.push({

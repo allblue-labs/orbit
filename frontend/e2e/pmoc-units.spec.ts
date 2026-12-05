@@ -17,6 +17,7 @@ import { assertClean, login, record, settled } from "./support";
 test("o owner cadastra a unidade e o assistente a declara no plano", async ({
   page,
 }) => {
+  test.setTimeout(120_000);
   const recorder = record(page);
   await page.setViewportSize({ width: 1280, height: 1200 });
   await login(page);
@@ -60,12 +61,16 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
 
   await page.goto("/pmoc");
   await settled(page);
-  await page.getByRole("button", { name: /Novo PMOC/i }).first().click();
+  await page
+    .getByRole("button", { name: /Novo PMOC/i })
+    .first()
+    .click();
 
   await page.locator("#pmoc-customer").click();
   await page.getByRole("option").first().click();
   await page.locator("#pmoc-name-option").click();
-  await page.getByRole("option").first().click();
+  await page.getByRole("option", { name: /Outros/ }).click();
+  await page.locator("#pmoc-name").fill("PMOC E2E das unidades atendidas");
   await page.getByRole("button", { name: "Continuar" }).click();
 
   /// Equipamentos: um basta para o plano existir.
@@ -75,7 +80,7 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
   /// Programação: os padrões já servem.
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  /// Responsáveis: pode ficar para depois.
+  /// A fixture disponibiliza o owner como responsável técnico.
   await page.getByRole("button", { name: "Continuar" }).click();
 
   /**

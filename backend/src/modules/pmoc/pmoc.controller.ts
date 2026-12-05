@@ -52,6 +52,7 @@ import {
   CompletePmocEquipmentExecutionDto,
   SavePmocEquipmentWorkDto,
   GeneratePmocEquipmentArtifactDto,
+  ApprovePmocArtifactDto,
   CompletePmocExecutionDto,
   CreatePmocOperationDto,
   CreatePmocPlanDto,
@@ -763,6 +764,48 @@ export class PmocController {
       this.actor(request),
       input,
     );
+  }
+
+  @Get('technical-reviews/mine')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  pendingTechnicalReviews(@Req() request: IdentityRequest) {
+    return this.pmoc.pendingTechnicalReviews(this.actor(request));
+  }
+
+  @Get('equipment-executions/:executionId/artifact/review')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  async technicalReviewPreview(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const document = await this.pmoc.technicalReviewPreview(
+      executionId,
+      this.actor(request),
+    );
+    response.set({
+      'Content-Type': document.mimeType,
+      'Content-Disposition': `inline; filename="${document.fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+    return new StreamableFile(document.bytes);
+  }
+
+  @Post('equipment-executions/:executionId/artifact/approve')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  approveEquipmentArtifact(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Body() confirmation: ApprovePmocArtifactDto,
+  ) {
+    if (!confirmation.confirmed)
+      throw new ForbiddenException(
+        'Confirme a revisão antes de aprovar o relatório.',
+      );
+    return this.pmoc.approveEquipmentArtifact(executionId, this.actor(request));
   }
 
   @Post('plans/:id/executions/:executionId/complete')

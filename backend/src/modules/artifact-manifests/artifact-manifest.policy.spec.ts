@@ -74,6 +74,20 @@ describe('ArtifactManifestPolicy', () => {
   });
 
   describe('download', () => {
+    it('bloqueia a emissão e o acesso a uma revisão antiga de PMOC ainda em análise', () => {
+      const execution = {
+        status: 'UNDER_REVIEW',
+        organizationId: 'org',
+        pmocEquipmentExecution: { id: 'pmoc-equipment-execution' },
+      };
+      expect(() => policy.assertExecutionCanIssue(execution)).toThrow(
+        /Aguarde a aprovação/,
+      );
+      expect(() =>
+        policy.assertCanDownload({ ...manifest('ISSUED', 'file', true), execution }),
+      ).toThrow(/Aguarde a aprovação/);
+    });
+
     it('permite baixar uma revisão emitida', () => {
       expect(() =>
         policy.assertCanDownload(manifest('ISSUED', 'file', true)),

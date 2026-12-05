@@ -1815,7 +1815,7 @@ describe('PMOC (e2e)', () => {
       where: { organizationId, userId: carlos },
       select: { id: true },
     });
-    await prisma.professionalCredential.create({
+    const carlosCredential = await prisma.professionalCredential.create({
       data: {
         organizationId,
         professionalProfileId: carlosProfile.id,
@@ -1862,6 +1862,7 @@ describe('PMOC (e2e)', () => {
     });
     const plan = await createPlan({
       technicalResponsibleUserId: carlos,
+      reviewRequired: false,
       serviceLocation: { address: 'Sala técnica', sector: 'Administrativo' },
       scope: {
         description: 'Inspeção dos equipamentos do setor administrativo.',
@@ -2363,6 +2364,13 @@ describe('PMOC (e2e)', () => {
         where: { pmocEquipmentExecution: { id: firstExecutionId } },
       }),
     ).toBe(1);
+    await auth(
+      http().post(
+        `/api/v1/pmoc/equipment-executions/${firstExecutionId}/artifact/approve`,
+      ),
+    )
+      .send({ confirmed: true })
+      .expect(403);
     const rendered = await drainUntil(() =>
       prisma.artifactExecution.findFirst({
         where: { id: artifactId, renderStatus: 'READY' },
@@ -2386,15 +2394,9 @@ describe('PMOC (e2e)', () => {
       },
       serviceTypes: ['Manutenção preventiva', 'Limpeza de filtros'],
     });
-    expect(rendered.signatures).toHaveLength(2);
+    expect(rendered.signatures).toHaveLength(1);
     expect(rendered.signatures).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          signedAs: 'TECHNICAL_RESPONSIBLE',
-          userId: carlos,
-          credentialType: 'CREA',
-          credentialRegion: 'PE',
-        }),
         expect.objectContaining({
           signedAs: 'FIELD_TECHNICIAN',
           userId: ownerUserId,
@@ -2419,7 +2421,7 @@ describe('PMOC (e2e)', () => {
     expect(html).toContain('Manutenção preventiva, Limpeza de filtros');
     expect(html).toContain('Equipamento sem dreno.');
     expect(html).toContain('Carlos PMOC V2');
-    expect(html).toContain('CREA-PE-');
+    expect(html).toContain(`CREA PE ${carlosCredential.registrationNumber}`);
     expect(html).toContain('round-4-');
     expect(html).toContain('data:image/png;base64,');
 
@@ -2656,6 +2658,114 @@ describe('PMOC (e2e)', () => {
     ).expect(404);
   }, 300_000);
 
+  it('emite o PMOC somente após o aceite explícito do responsável técnico', async () => {
+    await ensureOwnerSignature();
+    const plan = await createPlan({
+      assetIds: [assetA],
+      responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+    });
+    await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+      201,
+    );
+    const cycleId = (await detail(plan.id)).currentExecution!.id;
+    const cyclePath = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+    const started = await auth(
+      http().post(`${cyclePath}/equipment/${assetA}/executions`),
+    )
+      .send({ responsibleFieldTechnicianId: ownerUserId })
+      .expect(201);
+    const executionId = (
+      started.body as Envelope<{ execution: { id: string } }>
+    ).data.execution.id;
+    await auth(
+      http().post(`${cyclePath}/equipment-executions/${executionId}/complete`),
+    )
+      .send({ performedAt: new Date().toISOString() })
+      .expect(201);
+
+    const artifactPath = `/api/v1/pmoc/equipment-executions/${executionId}/artifact`;
+    const generated = await auth(http().post(`${artifactPath}/generate`))
+      .send({})
+      .expect(201);
+    const pending = (
+      generated.body as Envelope<{
+        artifactExecutionId: string;
+        status: string;
+      }>
+    ).data;
+    expect(pending.status).toBe('UNDER_REVIEW');
+    const reviews = await auth(
+      http().get('/api/v1/pmoc/technical-reviews/mine'),
+    ).expect(200);
+    expect(reviews.body.data).toEqual(
+      expect.arrayContaining([expect.objectContaining({ executionId })]),
+    );
+    const neighbour = await auth(
+      http().get('/api/v1/pmoc/technical-reviews/mine'),
+      neighbourToken,
+    ).expect(200);
+    expect(neighbour.body.data).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ executionId })]),
+    );
+    const artifactId = pending.artifactExecutionId;
+    const genericPath = `/api/v1/artifact-executions/${artifactId}`;
+    expect(
+      await prisma.artifactExecutionSignature.count({
+        where: { executionId: artifactId, signedAs: 'TECHNICAL_RESPONSIBLE' },
+      }),
+    ).toBe(0);
+    await auth(http().post(`${genericPath}/render`))
+      .send({})
+      .expect(409);
+    await auth(http().patch(`${genericPath}/status`))
+      .send({ status: 'APPROVED' })
+      .expect(409);
+    await auth(http().get(`${artifactPath}/review`)).expect(200);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: false })
+      .expect(400);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: true })
+      .expect(201);
+    await auth(http().post(`${artifactPath}/approve`))
+      .send({ confirmed: true })
+      .expect(201);
+
+    const rendered = await drainUntil(() =>
+      prisma.artifactExecution.findFirst({
+        where: { id: artifactId, renderStatus: 'READY' },
+        include: { signatures: true, snapshot: true },
+      }),
+    );
+    expect(rendered.status).toBe('APPROVED');
+    expect(
+      rendered.signatures.filter(
+        (item) => item.signedAs === 'TECHNICAL_RESPONSIBLE',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        userId: ownerUserId,
+        signedAt: rendered.approvedAt,
+        credentialType: 'CREA',
+        signatureData: expect.objectContaining({
+          purpose: 'PMOC_TECHNICAL_APPROVAL',
+          sourceSnapshotHash: rendered.snapshot.structureHash,
+        }),
+      }),
+    ]);
+    expect(rendered.context).toMatchObject({
+      technicalResponsible: {
+        responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+      },
+    });
+    const manifest = await prisma.artifactManifest.findFirstOrThrow({
+      where: { executionId: artifactId, isActive: true, format: 'PDF' },
+    });
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${manifest.id}/download`),
+    ).expect(200);
+  });
+
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
     await ensureOwnerSignature();
     const makeProfessional = async (
@@ -2773,8 +2883,11 @@ describe('PMOC (e2e)', () => {
           .send({ responsibleFieldTechnicianId: field.id })
           .expect(201);
         physicalExecutions.push(
-          (started.body as Envelope<{ execution: { id: string; version: string } }>)
-            .data.execution,
+          (
+            started.body as Envelope<{
+              execution: { id: string; version: string };
+            }>
+          ).data.execution,
         );
       }
       const completePath = (executionId: string) =>

@@ -111,6 +111,11 @@ export class ArtifactExecutionService {
     input: ChangeArtifactExecutionStatusDto,
   ): Promise<ArtifactExecutionReadModel> {
     const current = await this.source(id, organizationId);
+    if (current.pmocEquipmentExecution)
+      throw new ConflictException(
+        'O estado deste relatório é controlado pelo atendimento e pela revisão técnica no PMOC.',
+        'PMOC_REPORT_MANAGED',
+      );
     this.stateMachine.assertTransition(current.status, input.status);
     const progress = this.calculate(current);
     if (

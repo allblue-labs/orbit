@@ -21,11 +21,13 @@ export interface ManifestPolicySource {
   status: string;
   isActive: boolean;
   fileId: string | null;
+  execution?: ExecutionPolicySource;
 }
 
 export interface ExecutionPolicySource {
   status: string;
   organizationId: string;
+  pmocEquipmentExecution?: { id: string } | null;
 }
 
 /**
@@ -45,6 +47,11 @@ const ISSUABLE_EXECUTION_STATUSES: readonly string[] = [
 @Injectable()
 export class ArtifactManifestPolicy {
   assertExecutionCanIssue(execution: ExecutionPolicySource): void {
+    if (execution.pmocEquipmentExecution && execution.status === 'UNDER_REVIEW')
+      throw new ConflictException(
+        'Aguarde a aprovação do Responsável Técnico para emitir o relatório de PMOC.',
+        'PMOC_TECHNICAL_REVIEW_PENDING',
+      );
     if (!ISSUABLE_EXECUTION_STATUSES.includes(execution.status)) {
       throw new ConflictException(
         `An execution in ${execution.status} cannot issue a document; submit it for review first`,
@@ -53,6 +60,8 @@ export class ArtifactManifestPolicy {
   }
 
   assertCanAttachFile(manifest: ManifestPolicySource): void {
+    if (manifest.execution?.pmocEquipmentExecution)
+      this.assertExecutionCanIssue(manifest.execution);
     if (manifest.status !== 'DRAFT') {
       throw new ConflictException(
         'Only a draft revision accepts content; open a new revision instead',
@@ -73,6 +82,8 @@ export class ArtifactManifestPolicy {
   }
 
   assertCanDownload(manifest: ManifestPolicySource): void {
+    if (manifest.execution?.pmocEquipmentExecution)
+      this.assertExecutionCanIssue(manifest.execution);
     if (!manifest.fileId) {
       throw new ConflictException(
         'This revision has no issued document to download',

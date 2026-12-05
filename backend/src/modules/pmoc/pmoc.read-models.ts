@@ -119,6 +119,7 @@ export interface PmocEquipmentExecutionReadModel {
     serialNumber: string | null;
   };
   responsibleFieldTechnician: { id: string; displayName: string };
+  technicalReviewerId?: string | null;
   auxiliaryTechnicians: readonly { id: string; displayName: string }[];
   operation: { id: string; code: string; status: string } | null;
   artifactExecution: { id: string; code: string; status: string } | null;
@@ -204,6 +205,11 @@ export interface PmocUnitReadModel extends PmocPlanUnitReadModel {
   isActive: boolean;
 }
 
+export type PmocResponsibilityRecord = {
+  type: 'ART' | 'TRT';
+  number: string;
+};
+
 export type PmocCustomerRole = 'OWNER' | 'TENANT' | 'REPRESENTATIVE';
 
 export type PmocEnvironment = {
@@ -233,6 +239,7 @@ export interface PmocPlanReadModel extends PmocPlanSummaryReadModel {
     procedure: unknown;
     schedulingPaused: boolean;
     reviewRequired: boolean;
+    responsibilityRecord?: PmocResponsibilityRecord | null;
   };
   activatedAt: string | null;
   createdBy: { id: string; displayName: string };

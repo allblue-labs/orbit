@@ -9,6 +9,7 @@ import {
   isISO8601,
   IsInt,
   IsDefined,
+  Equals,
   IsOptional,
   IsObject,
   IsString,
@@ -33,6 +34,7 @@ import type {
   PmocCustomerRole,
   PmocEnvironment,
   PmocProcedureResults,
+  PmocResponsibilityRecord,
   PmocTechnicalDocumentation,
 } from './pmoc.read-models';
 
@@ -175,18 +177,24 @@ class PmocEnvironmentDto implements PmocEnvironment {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(technicalMeasurement)
-  @IsNumber({
-    message: 'Informe um valor numérico com até duas casas decimais.',
-  })
+  @IsNumber(
+    {},
+    {
+      message: 'Informe um valor numérico com até duas casas decimais.',
+    },
+  )
   @Min(0.01)
   areaM2?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(technicalMeasurement)
-  @IsNumber({
-    message: 'Informe um valor numérico com até duas casas decimais.',
-  })
+  @IsNumber(
+    {},
+    {
+      message: 'Informe um valor numérico com até duas casas decimais.',
+    },
+  )
   @Min(0.01)
   thermalLoadBtuH?: number;
 }
@@ -225,6 +233,19 @@ class PmocTechnicalDocumentationDto implements PmocTechnicalDocumentation {
   @IsString()
   @MaxLength(500)
   installationProjectReference?: string;
+}
+
+class PmocResponsibilityRecordDto implements PmocResponsibilityRecord {
+  @ApiProperty({ enum: ['ART', 'TRT'] })
+  @IsIn(['ART', 'TRT'])
+  type!: PmocResponsibilityRecord['type'];
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  number!: string;
 }
 
 export class CreatePmocPlanDto {
@@ -375,10 +396,17 @@ export class CreatePmocPlanDto {
   @IsBoolean()
   schedulingPaused?: boolean;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()
   reviewRequired?: boolean;
+
+  @ApiPropertyOptional({ type: PmocResponsibilityRecordDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PmocResponsibilityRecordDto)
+  responsibilityRecord?: PmocResponsibilityRecord | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -834,4 +862,13 @@ export class SignPmocContractDto {
   @MinLength(64)
   @MaxLength(700_000)
   signatureBase64!: string;
+}
+
+export class ApprovePmocArtifactDto {
+  @ApiProperty({ enum: [true] })
+  @IsDefined()
+  @Equals(true, {
+    message: 'Confirme que revisou o relatório antes de aprovar.',
+  })
+  confirmed!: true;
 }

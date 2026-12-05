@@ -29,6 +29,7 @@ import type {
   PmocCursorPageReadModel,
   PmocEquipmentExecutionReadModel,
   PmocProcedureResults,
+  PmocResponsibilityRecord,
   PmocExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
@@ -187,6 +188,7 @@ export interface CreatePmocPlanInput {
   procedure?: Record<string, unknown>;
   schedulingPaused?: boolean;
   reviewRequired?: boolean;
+  responsibilityRecord?: PmocResponsibilityRecord | null;
   notes?: string;
   /** Equipamentos que participam; plano e coberturas nascem juntos. */
   assetIds?: string[];

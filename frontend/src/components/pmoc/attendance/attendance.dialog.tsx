@@ -231,7 +231,15 @@ function Attendance({
   const previous =
     ATTENDANCE_STEPS.indexOf(step as (typeof ATTENDANCE_STEPS)[number]) - 1;
   const issueAndClose = async () => {
-    await artifact.mutateAsync(undefined);
+    const document = await artifact.mutateAsync(undefined);
+    if (document.status === "UNDER_REVIEW") {
+      notifySuccess(
+        "Atendimento registrado",
+        "O relatório aguarda aprovação técnica antes da emissão.",
+      );
+      onOpenChange(false);
+      return;
+    }
     notifySuccess(
       "Atendimento de PMOC finalizado",
       "O relatório de execução fica disponível no equipamento atendido.",
@@ -301,9 +309,15 @@ function Attendance({
         ) : (
           <>
             <IssueStep preparation={preparation} finished={finished} />
-            <AttendanceReport
-              artifactId={execution?.artifactExecution?.id ?? null}
-            />
+            {execution?.artifactExecution?.status === "UNDER_REVIEW" ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Aguardando aprovação técnica para emitir o relatório.
+              </p>
+            ) : (
+              <AttendanceReport
+                artifactId={execution?.artifactExecution?.id ?? null}
+              />
+            )}
           </>
         )}
       </div>
@@ -397,7 +411,9 @@ function Attendance({
               ) : (
                 <Check className="size-4" />
               )}
-              Confirmar e gerar relatório
+              {preparation.plan.reviewRequired
+                ? "Confirmar e enviar para revisão"
+                : "Confirmar e gerar relatório"}
             </Button>
           ) : finished || execution?.status !== "COMPLETED" ? null : (
             <Button

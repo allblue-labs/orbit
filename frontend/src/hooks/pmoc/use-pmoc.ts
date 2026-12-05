@@ -27,6 +27,7 @@ import type {
   UpdatePmocEquipmentScheduleInput,
 } from "@/types/pmoc";
 import { useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 export const PMOC_REFRESH = {
   plans: CACHE.stable,
@@ -346,11 +347,15 @@ export function useGeneratePmocExecutionArtifact(
   assetId: string,
   executionId: string,
 ) {
+  const queryClient = useQueryClient();
   return useApiMutation(
     () => pmocService.generateExecutionArtifact(executionId),
     {
       scope: { id: `pmoc-artifact-${executionId}` },
-      invalidate: executionKeys(planId, cycleId, assetId),
+      onSuccess: () => {
+        for (const queryKey of executionKeys(planId, cycleId, assetId))
+          void queryClient.invalidateQueries({ queryKey });
+      },
     },
   );
 }

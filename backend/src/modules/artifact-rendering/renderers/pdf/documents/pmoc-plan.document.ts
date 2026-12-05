@@ -32,6 +32,7 @@ import { signatureBlock } from '../kit/media-blocks';
 import { FONTS, type DocumentTheme } from '../kit/theme';
 import type {
   PmocCustomerRole,
+  PmocResponsibilityRecord,
   PmocTechnicalDocumentation,
 } from '../../../../pmoc/pmoc.read-models';
 
@@ -51,6 +52,7 @@ export interface PmocPlanDocumentInput {
     readonly notes?: string;
     readonly technicalResponsible?: string;
     readonly technicalResponsibleCredential?: string;
+    readonly responsibilityRecord?: PmocResponsibilityRecord | null;
     /**
      * A assinatura do Responsável Técnico, em bytes.
      *
@@ -415,7 +417,16 @@ function responsabilidade(
     document,
     [
       { label: 'Responsável técnico', value: input.plan.technicalResponsible },
-      { label: 'Registro', value: input.plan.technicalResponsibleCredential },
+      {
+        label: 'Registro profissional',
+        value: input.plan.technicalResponsibleCredential,
+      },
+      {
+        label: 'Registro de responsabilidade',
+        value: input.plan.responsibilityRecord
+          ? `${input.plan.responsibilityRecord.type} ${input.plan.responsibilityRecord.number}`
+          : undefined,
+      },
       { label: 'Técnico designado', value: input.plan.fieldTechnician },
     ],
     theme,

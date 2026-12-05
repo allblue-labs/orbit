@@ -84,6 +84,7 @@ class Backend {
 
   Map<String, Object?> preparation;
 
+  final approvalBodies = <Object?>[];
   final preparations = <String>[];
   final starts = <String>[];
   final workBodies = <Map<String, dynamic>>[];
@@ -99,6 +100,27 @@ class Backend {
 
   Future<ResponseBody> call(RequestOptions options) async {
     final path = options.uri.path;
+
+    if (path.endsWith('/technical-reviews/mine')) {
+      return jsonResponse({
+        'success': true,
+        'data': [
+          {'executionId': execucaoId, 'title': 'PMOC teste'},
+        ],
+      });
+    }
+    if (path.endsWith('/artifact/review')) {
+      expect(path, endsWith('/pmoc/equipment-executions/$execucaoId/artifact/review'));
+      return ResponseBody.fromBytes(
+        [37, 80, 68, 70], 200,
+        headers: {'content-type': ['application/pdf']},
+      );
+    }
+    if (path.endsWith('/artifact/approve')) {
+      final body = options.data;
+      approvalBodies.add(body is String ? jsonDecode(body) : body);
+      return jsonResponse({'success': true, 'data': {'status': 'APPROVED'}});
+    }
 
     if (path.endsWith('/execution-preparation')) {
       preparations.add(path);
@@ -246,6 +268,17 @@ PmocRepository buildRepository(Backend backend) {
 }
 
 void main() {
+  test('carrega as revisões próprias e confirma o aceite técnico pelo app', () async {
+    final backend = Backend();
+    final repository = buildRepository(backend);
+    final reviews = await repository.pendingTechnicalReviews();
+
+    expect(reviews.single['executionId'], execucaoId);
+    expect(await repository.technicalReviewDraft(execucaoId), [37, 80, 68, 70]);
+    await repository.approveTechnicalReview(execucaoId);
+    expect(backend.approvalBodies, [{'confirmed': true}]);
+  });
+
   test('lê o local do atendimento informado no plano de PMOC', () {
     final web = PmocExecutionPreparationContract.fromJson({
       'serviceLocation': {'address': 'Unidade Norte, sala 12'},

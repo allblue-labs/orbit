@@ -39,6 +39,7 @@ import {
   usePmocCycles,
   usePmocEquipmentExecutions,
 } from "@/hooks/pmoc/use-pmoc";
+import { PmocTechnicalReview } from "./pmoc-technical-review";
 import { AttendanceReport } from "./attendance/attendance-report";
 import { PmocAttendanceDialog } from "./attendance/attendance.dialog";
 import { PmocEquipmentActions } from "./pmoc-equipment-actions";
@@ -409,7 +410,17 @@ function EquipmentRow({
               </Button>
             ) : null}
           </div>
-          {row.execution.artifactExecution &&
+          {row.execution.artifactExecution?.status === "UNDER_REVIEW" ? (
+            <PmocTechnicalReview
+              executionId={row.execution.id}
+              planId={planId}
+              cycleId={cycleId}
+              canApprove={Boolean(
+                session.user?.id &&
+                row.execution.technicalReviewerId === session.user.id,
+              )}
+            />
+          ) : row.execution.artifactExecution &&
           session.hasPermission("artifact_executions.read") &&
           session.hasPermission("artifact_manifests.read") ? (
             <AttendanceReport artifactId={row.execution.artifactExecution.id} />

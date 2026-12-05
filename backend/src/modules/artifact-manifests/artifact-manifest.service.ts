@@ -20,7 +20,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { EntityNotFoundException } from '../../exceptions';
+import { ConflictException, EntityNotFoundException } from '../../exceptions';
 import { ArtifactExecutionRepository } from '../artifact-executions/artifact-execution.repository';
 import {
   FileObjectService,
@@ -79,9 +79,15 @@ export class ArtifactManifestService {
     executionId: string,
     { organizationId, actorId }: ManifestActor,
     input: OpenArtifactManifestRevisionDto,
+    origin: 'UPLOAD' | 'RENDERER' = 'UPLOAD',
   ): Promise<ArtifactManifestReadModel> {
     const execution = await this.execution(executionId, organizationId);
     this.policy.assertExecutionCanIssue(execution);
+    if (execution.pmocEquipmentExecution && origin !== 'RENDERER')
+      throw new ConflictException(
+        'Emita este relatório a partir dos registros do PMOC.',
+        'PMOC_REPORT_MANAGED',
+      );
 
     return this.mapper.details(
       await this.repository.openRevision({
@@ -114,6 +120,11 @@ export class ArtifactManifestService {
   ): Promise<{ fileId: string; upload: SignedUrlReadModel }> {
     const manifest = await this.manifest(id, organizationId);
     this.policy.assertCanAttachFile(manifest);
+    if (manifest.execution?.pmocEquipmentExecution)
+      throw new ConflictException(
+        'O arquivo deste relatório é gerado pelo PMOC.',
+        'PMOC_REPORT_MANAGED',
+      );
 
     const { file, signed } = await this.files.reserve({
       organizationId,
@@ -143,6 +154,11 @@ export class ArtifactManifestService {
   ): Promise<ArtifactManifestReadModel> {
     const manifest = await this.manifest(id, organizationId);
     this.policy.assertCanAttachFile(manifest);
+    if (manifest.execution?.pmocEquipmentExecution)
+      throw new ConflictException(
+        'O arquivo deste relatório é gerado pelo PMOC.',
+        'PMOC_REPORT_MANAGED',
+      );
 
     const file = await this.files.confirm(input.fileId, organizationId);
 

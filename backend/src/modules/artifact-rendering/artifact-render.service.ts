@@ -217,10 +217,7 @@ export class ArtifactRenderService {
      * Reaproveitar a política do manifest evita duas verdades sobre quando um
      * documento pode existir.
      */
-    this.manifestPolicy.assertExecutionCanIssue({
-      status: execution.status,
-      organizationId: execution.organizationId,
-    });
+    this.manifestPolicy.assertExecutionCanIssue(execution);
 
     if (execution.renderStatus === 'RENDERING') {
       throw new ConflictException(

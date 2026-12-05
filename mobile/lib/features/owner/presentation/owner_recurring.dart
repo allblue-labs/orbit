@@ -50,6 +50,8 @@ Future<bool> _pmocForm(
   final validity = ownerRow(row['validity']);
   final frequency = ownerRow(row['frequency']);
   final config = ownerRow(row['configuration']);
+  final responsibilityRecord = ownerRow(config['responsibilityRecord']);
+  final reviewRequired = config['reviewRequired'] as bool? ?? true;
   final documentation = Map.of(ownerRow(config['technicalDocumentation']))
     ..removeWhere((key, value) =>
       value == null || (key == 'environments' && ownerRows(value).isEmpty),
@@ -103,6 +105,24 @@ Future<bool> _pmocForm(
         required: true,
         initial: rowOrNull(row['technicalResponsible']),
         pick: (search) => tools.technicians(search, responsible: true),
+      ),
+      OwnerFormField(
+        'responsibilityType',
+        'Registro de responsabilidade',
+        initial: responsibilityRecord['type'] ?? 'UNSPECIFIED',
+        choices: const {'UNSPECIFIED': 'Não informado', 'ART': 'ART', 'TRT': 'TRT'},
+      ),
+      OwnerFormField(
+        'responsibilityNumber',
+        'Número da ART ou do TRT',
+        initial: responsibilityRecord['number'],
+        maxLength: 100,
+      ),
+      OwnerFormField(
+        'reviewRequired',
+        'Exigir aprovação técnica dos relatórios',
+        initial: reviewRequired,
+        toggle: true,
       ),
       OwnerFormField(
         'technician',
@@ -279,9 +299,22 @@ Future<bool> _pmocForm(
           technicalDocumentation.entries.any(
             (entry) => jsonEncode(documentation[entry.key]) != jsonEncode(entry.value),
           );
+      final recordType = ownerString(values, 'responsibilityType');
+      final recordNumber = ownerString(values, 'responsibilityNumber');
+      final recordChanged = recordType != (responsibilityRecord['type'] ?? 'UNSPECIFIED') ||
+          recordNumber != responsibilityRecord['number'];
+      if (recordChanged && (recordType == 'ART' || recordType == 'TRT') && recordNumber == null) {
+        throw const OwnerInputError('Informe o número da ART ou do TRT.');
+      }
       final input = {
         'name': values['name'],
         'technicalResponsibleUserId': pickId(values['responsible']),
+        if (recordChanged)
+          'responsibilityRecord': recordType == 'ART' || recordType == 'TRT'
+              ? {'type': recordType, 'number': recordNumber}
+              : null,
+        if (current == null || (values['reviewRequired'] == true) != reviewRequired)
+          'reviewRequired': values['reviewRequired'] == true,
         if (pickId(values['technician']) case final id?) 'technicianUserId': id,
         'unitIds': pickIds(values['units']),
         if (documentationChanged) 'technicalDocumentation': technicalDocumentation,
