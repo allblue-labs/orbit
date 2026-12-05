@@ -9,6 +9,7 @@
  * Visão geral → o contrato: cliente, periodicidade, RT, conformidade
  * Cobertura   → quais equipamentos
  * Execuções   → as competências do plano, e os equipamentos de cada uma
+ * Periodicidade → a cada quantos ciclos cada atividade do roteiro vale
  * Qualidade do ar → coletas, medições por ambiente, limites do RT e ações
  * Histórico   → o que aconteceu
  * ```
@@ -39,6 +40,7 @@ import { PmocPlanActions } from "./pmoc-plan-actions";
 import { PmocCyclesPanel } from "./pmoc-cycles";
 import { PmocTimelinePanel } from "./pmoc-timeline";
 import { PmocAirQualityPanel } from "./air-quality/pmoc-air-quality";
+import { PmocActivityFrequenciesPanel } from "./activity-frequency/pmoc-activity-frequencies";
 
 export function PmocWorkspace({ planId }: { planId: string }) {
   const plan = usePmocPlan(planId);
@@ -69,6 +71,7 @@ export function PmocWorkspace({ planId }: { planId: string }) {
           <TabsTrigger value="visao-geral">Visão geral</TabsTrigger>
           <TabsTrigger value="cobertura">Cobertura</TabsTrigger>
           <TabsTrigger value="execucoes">Execuções</TabsTrigger>
+          <TabsTrigger value="periodicidade">Periodicidade</TabsTrigger>
           <TabsTrigger value="qualidade-ar">Qualidade do ar</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
@@ -90,6 +93,12 @@ export function PmocWorkspace({ planId }: { planId: string }) {
         <TabsContent value="execucoes">
           <TabBoundary id="pmoc-cycles" label="as execuções">
             <PmocCyclesPanel plan={plan.data} />
+          </TabBoundary>
+        </TabsContent>
+
+        <TabsContent value="periodicidade">
+          <TabBoundary id="pmoc-activity-frequencies" label="a periodicidade">
+            <PmocActivityFrequenciesPanel planId={planId} />
           </TabBoundary>
         </TabsContent>
 

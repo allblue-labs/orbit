@@ -197,4 +197,40 @@ describe('PMOC de execução — contagem de manutenção', () => {
     expect(text).toContain('Não realizado');
     expect(text).not.toContain('Previsto no plano');
   });
+
+  it('explica as atividades que a periodicidade do RT não exigiu', async () => {
+    const base = entrada({ sequence: 2, total: 12 });
+    const texto = pdfText(
+      (
+        await renderer.render({
+          ...base,
+          metadata: {
+            ...base.metadata,
+            procedureDeferred: [
+              {
+                group: 'Evaporadora',
+                label: 'Limpar bandeja de condensado',
+                everyCycles: 3,
+                lastPerformedCycle: 1,
+                dueAtCycle: 4,
+                technicalBasis: 'Manual do fabricante, seção 7.2',
+              },
+            ],
+          },
+        })
+      ).bytes,
+    );
+
+    expect(texto).toContain('Atividades não exigidas nesta execução');
+    expect(texto).toContain('Limpar bandeja de condensado');
+    expect(texto).toContain('A cada 3 ciclos');
+    expect(texto).toContain('Manual do fabricante');
+    expect(texto).toContain('Ciclo 4');
+  });
+
+  it('sem periodicidade, a seção de adiadas não aparece', async () => {
+    const texto = await render({ sequence: 1, total: 12 });
+
+    expect(texto).not.toContain('Atividades não exigidas');
+  });
 });

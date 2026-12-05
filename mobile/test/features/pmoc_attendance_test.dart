@@ -289,6 +289,33 @@ void main() {
     expect(web.serviceLocation, 'Unidade Norte, sala 12');
     expect(mobile.serviceLocation, 'Rua das Acácias, 150');
   });
+  test('lê as atividades que a periodicidade deixou fora do ciclo', () {
+    final sem = PmocExecutionPreparationContract.fromJson(preparacaoJson());
+    expect(sem.deferredActivities, isEmpty);
+
+    final com = PmocExecutionPreparationContract.fromJson({
+      ...preparacaoJson(),
+      'procedureGroups': <Object?>[],
+      'deferredActivities': [
+        {
+          'group': 'Evaporadora',
+          'label': 'Limpar filtros de ar',
+          'everyCycles': 3,
+          'lastPerformedCycle': 6,
+          'technicalBasis': 'Manual do fabricante',
+          'dueAtCycle': 9,
+        },
+      ],
+    });
+    expect(com.procedureGroups, isEmpty);
+    final adiada = com.deferredActivities.single;
+    expect(adiada.label, 'Limpar filtros de ar');
+    expect(adiada.everyCycles, 3);
+    expect(adiada.lastPerformedCycle, 6);
+    expect(adiada.dueAtCycle, 9);
+    expect(adiada.technicalBasis, 'Manual do fabricante');
+  });
+
   group('abrir a tela', () {
     test('lê a preparação e não abre nada', () async {
       final backend = Backend();

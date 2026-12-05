@@ -247,6 +247,14 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         'pmoc_air_quality_corrective_actions_created_by_fkey',
         'pmoc_air_quality_corrective_actions_resolved_by_fkey',
         'pmoc_air_quality_corrective_actions_verification_scope_fk',
+        // Periodicidade por atividade: escopo do plano; o equipamento só pode ser
+        // cobertura do mesmo plano (coverage_id, plan_id).
+        'pmoc_activity_frequencies_organization_fkey',
+        'pmoc_activity_frequencies_business_unit_fkey',
+        'pmoc_activity_frequencies_plan_scope_fk',
+        'pmoc_activity_frequencies_coverage_plan_fk',
+        'pmoc_activity_frequencies_defined_by_fkey',
+        'pmoc_activity_frequencies_revoked_by_fkey',
       ].sort(),
     );
     const contactLink = await db.query<{

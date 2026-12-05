@@ -96,6 +96,8 @@ model User {
   pmocAirQualityActionsResponsible   PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResponsible")
   pmocAirQualityActionsCreated       PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionCreatedBy")
   pmocAirQualityActionsResolved      PmocAirQualityCorrectiveAction[] @relation("PmocAirQualityActionResolvedBy")
+  pmocActivityFrequenciesDefined     PmocActivityFrequency[]        @relation("PmocActivityFrequencyDefinedBy")
+  pmocActivityFrequenciesRevoked     PmocActivityFrequency[]        @relation("PmocActivityFrequencyRevokedBy")
   schedulingHistory                  SchedulingEventHistory[]
   notificationPreferences            NotificationPreference[]
   notificationDeliveries             NotificationDelivery[]
@@ -459,6 +461,7 @@ model Organization {
   pmocAirQualityMeasurements    PmocAirQualityMeasurement[]
   pmocAirQualityAttachments     PmocAirQualityAttachment[]
   pmocAirQualityActions         PmocAirQualityCorrectiveAction[]
+  pmocActivityFrequencies       PmocActivityFrequency[]
   reportTemplates               ReportTemplate[]
   artifactTemplates             ArtifactTemplate[]
   artifactTemplateVersions      ArtifactTemplateVersion[]
@@ -631,6 +634,7 @@ model BusinessUnit {
 
   managementReports             ManagementReport[]
   pmocPlans                     PmocPlan[]
+  pmocActivityFrequencies       PmocActivityFrequency[]
   pmocAirQualityAssessments     PmocAirQualityAssessment[]
   fieldEvidenceUploads          FieldEvidenceUpload[]
   fieldEvidence                 FieldEvidence[]
@@ -4543,6 +4547,7 @@ model PmocPlan {
   units               PmocPlanUnit[]
   signatureLinks      PmocPlanSignatureLink[]
   airQualityAssessments PmocAirQualityAssessment[]
+  activityFrequencies   PmocActivityFrequency[]
 
   @@index([organizationId, status, nextDueOn])
   @@index([organizationId, businessUnitId, status])
@@ -4592,6 +4597,9 @@ model PmocEquipmentCoverage {
   asset               Asset                    @relation(fields: [assetId], references: [id], onDelete: Restrict)
   equipmentExecutions PmocEquipmentExecution[]
   schedules           PmocEquipmentSchedule[]
+  activityFrequencies PmocActivityFrequency[]
+
+  @@unique([id, planId], map: "pmoc_equipment_coverages_plan_key")
 
   @@index([organizationId, planId])
   @@index([organizationId, assetId])
@@ -4839,6 +4847,9 @@ model PmocEquipmentExecution {
   performedAt                  DateTime? @map("performed_at") @db.Timestamptz(3)
   procedureSnapshot            Json      @map("procedure_snapshot") @db.JsonB
   technicalResponsibleSnapshot Json      @map("technical_responsible_snapshot") @db.JsonB
+  /// O que a periodicidade decidiu neste atendimento (atividades exigidas e
+  /// adiadas). Nulo nas execuções anteriores à periodicidade por atividade.
+  procedureSchedule            Json?     @map("procedure_schedule") @db.JsonB
   notes                        String?   @db.VarChar(1000)
   startedById                  String    @map("started_by_id") @db.Uuid
   completedById                String?   @map("completed_by_id") @db.Uuid
@@ -4870,6 +4881,38 @@ model PmocEquipmentExecution {
   @@index([organizationId, cycleId, status])
   @@index([organizationId, responsibleFieldTechnicianId, status])
   @@map("pmoc_equipment_executions")
+}
+
+/// Periodicidade de uma atividade do roteiro, em ciclos do plano.
+///
+/// Sem `coverageId`, é o padrão do plano; com ele, vale só para aquele
+/// equipamento. Definida pelo responsável técnico do plano, com fundamento
+/// técnico. Nunca editada: mudar é revogar a vigente e criar outra.
+model PmocActivityFrequency {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  businessUnitId String    @map("business_unit_id") @db.Uuid
+  planId         String    @map("plan_id") @db.Uuid
+  coverageId     String?   @map("coverage_id") @db.Uuid
+  groupName      String    @map("group_name") @db.VarChar(160)
+  activityLabel  String    @map("activity_label") @db.VarChar(300)
+  activityKey    String    @map("activity_key") @db.VarChar(500)
+  everyCycles    Int       @map("every_cycles")
+  technicalBasis String    @map("technical_basis") @db.VarChar(500)
+  definedById    String?   @map("defined_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedById    String?   @map("revoked_by_id") @db.Uuid
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit BusinessUnit           @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  plan         PmocPlan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  coverage     PmocEquipmentCoverage? @relation(fields: [coverageId, planId], references: [id, planId], onDelete: Restrict, map: "pmoc_activity_frequencies_coverage_plan_fk")
+  definedBy    User?                  @relation("PmocActivityFrequencyDefinedBy", fields: [definedById], references: [id], onDelete: SetNull)
+  revokedBy    User?                  @relation("PmocActivityFrequencyRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, planId, revokedAt], map: "pmoc_activity_frequencies_plan_idx")
+  @@map("pmoc_activity_frequencies")
 }
 
 model PmocEquipmentEvidence {

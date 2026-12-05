@@ -36,7 +36,7 @@ confiável (auditoria, responsabilidade do RT).
 | R5 | Relação dos ambientes com atividade, ocupantes, área e carga térmica (Anexo I, item 4) | `technicalDocumentation.environments` (`90f425b0`) | Ambientes sem identificador estável: nenhum outro registro consegue apontar para um ambiente de forma rastreável | Cada ambiente tem `id` estável, preservado em edições Web e Flutter; planos legados recebem ids sem perder dados | **Lacuna** (L1) |
 | R6 | Parâmetros de qualidade do ar, com poluentes, tolerâncias e métodos de controle (Lei, art. 3º) | Template genérico `ORBIT_QUALIDADE_AR` (um valor por parâmetro, local em texto livre) | Medição sem vínculo com plano, instalação ou ambiente; sem método, laboratório, ponto de coleta ou responsável pela coleta; sem anexo do laudo; sem acompanhamento de ação corretiva | Ver critérios C1–C7 abaixo | **Lacuna** (L2) |
 | R7 | Referência técnica dos limites (Lei, art. 3º, parágrafo único) | `air-quality-limits.ts` aplica limites fixos da RE 9/2003 e imprime "Dentro/Acima do VMR" | Norma revogada apresentada como referência vigente; limites não definidos pelo RT | O relatório só compara com limite informado pelo RT, com referência registrada; a RE 9/2003 aparece apenas como referência histórica | **Lacuna** (L2a) |
-| R8 | Atividades e periodicidade (Portaria, art. 6º, a) | Roteiro (`procedure`) por grupo + periodicidade única do plano (`frequencyAmount/Unit`) | Toda atividade e todo equipamento seguem a mesma cadência; não há como registrar "filtro mensal, limpeza de bandeja trimestral" | Periodicidade por atividade e, quando necessário, por equipamento, definida pelo RT; ciclos e vencimentos refletem a menor cadência devida; planos legados mantêm a periodicidade única | **Lacuna** (L3) |
+| R8 | Atividades e periodicidade (Portaria, art. 6º, a) | Roteiro (`procedure`) por grupo + periodicidade única do plano (`frequencyAmount/Unit`) | Toda atividade e todo equipamento seguem a mesma cadência; não há como registrar "filtro mensal, limpeza de bandeja trimestral" | Periodicidade por atividade e, quando necessário, por equipamento, definida pelo RT; ciclos e vencimentos refletem a menor cadência devida; planos legados mantêm a periodicidade única | **Atendido** (L3, ver "Situação da L3") |
 | R9 | Recomendações para falhas e emergências (Portaria, art. 6º, a) | `technicalDocumentation.emergencyProcedures`, impresso no plano | — | — | Atende |
 | R10 | Execução contínua e registro da execução (Portaria, art. 6º, b e c) | `PmocEquipmentExecution`, `performedAt`, resultado do roteiro (`07a94c77`), evidências | — | — | Atende |
 | R11 | Aprovação técnica com correção (Controle; Portaria, art. 9º, responsabilidade do RT) | Só `artifact/approve`; estado `UNDER_REVIEW` → `APPROVED` | O RT não consegue devolver o relatório para correção; não há histórico de revisões | O RT devolve com motivo; o técnico corrige; cada rodada fica registrada (autor, data, motivo, hash); PDFs já emitidos não mudam | **Lacuna** (L4) |
@@ -85,6 +85,32 @@ do RT e gatilhos de imutabilidade para valores medidos e avaliações anuladas.
 Web: aba "Qualidade do ar" no plano (registro, limites do RT, ações,
 anulação, anexos). Flutter (app do proprietário): leitura das coletas e
 medições a partir das ações do plano.
+
+### Situação da L3 (2026-12-05)
+
+Modelo: a periodicidade do plano é o **ciclo** (a menor cadência). O RT diz
+que uma atividade do roteiro vale "a cada N ciclos" (1–60), no plano todo ou
+num equipamento (o equipamento prevalece), sempre com fundamento técnico.
+O Orbit não sugere N nem impõe valores: sem definição, a atividade vale em
+todo ciclo, como antes.
+
+| Critério | Onde está |
+| --- | --- |
+| Definição rastreável | tabela `pmoc_activity_frequencies` (RLS forçado por organização e unidade; FK composta com o plano e com a cobertura do mesmo plano); `technical_basis` obrigatório; `defined_by_id`; só o RT atual do plano (`PMOC_ACTIVITY_FREQUENCY_FORBIDDEN`); atividade e equipamento validados contra o roteiro e a cobertura atuais |
+| Histórico | redefinir revoga a vigente e grava outra; revogar volta ao padrão; gatilho impede alterar uma regra além da revogação; sem DELETE para `orbit_app`; `AuditLog` `PMOC_ACTIVITY_FREQUENCY_DEFINED/REVOKED` no plano |
+| Decisão por atendimento | ao iniciar a execução do equipamento, a atividade é exigida se nunca foi realizada (`PERFORMED`, ou resposta legada `true`) em execução concluída do mesmo equipamento no plano, ou se a distância em ciclos ≥ N; a decisão fica congelada em `pmoc_equipment_executions.procedure_schedule` e o snapshot do roteiro contém só as exigidas |
+| Legado | sem regras, `procedure_schedule` fica nulo e o snapshot é o roteiro completo; execuções e PDFs já emitidos não mudam; mudar regras não altera atendimentos em andamento |
+| Relatório | PDF da execução ganha a seção "Atividades não exigidas nesta execução" (periodicidade, fundamento, último ciclo, ciclo de retorno) |
+
+Web: aba "Periodicidade" no plano (definição e revogação pelo RT, histórico,
+regras de atividades que saíram do roteiro) e, no atendimento, a lista
+"Não exigidas neste ciclo". Flutter (app de campo): mesma lista no roteiro.
+
+Pendências: os renderizadores HTML/DOCX da execução ainda não mostram a seção
+de atividades adiadas; o PDF do plano não lista as periodicidades; o app do
+proprietário não lê a aba de periodicidade; a geração de ciclos continua
+usando só a cadência do plano (o RT deve configurar o plano na menor
+cadência).
 
 ## Melhorias de produto (fora da conformidade estrita)
 

@@ -212,6 +212,7 @@ class PmocExecutionPreparationContract {
     required this.customer,
     required this.procedure,
     required this.procedureGroups,
+    this.deferredActivities = const [],
     required this.eligibility,
     required this.allowedActions,
     this.serviceLocation,
@@ -231,6 +232,11 @@ class PmocExecutionPreparationContract {
             .whereType<PmocJson>()
             .map(PmocProcedureGroupContract.fromJson)
             .toList(growable: false),
+        deferredActivities:
+            (json['deferredActivities'] as List<dynamic>? ?? const [])
+                .whereType<PmocJson>()
+                .map(PmocDeferredActivityContract.fromJson)
+                .toList(growable: false),
         eligibility: PmocExecutionEligibilityContract.fromJson(
           json['eligibility'] as PmocJson? ?? const {},
         ),
@@ -264,6 +270,10 @@ class PmocExecutionPreparationContract {
   /// confere em campo exatamente os itens que o relatório vai imprimir.
   final List<PmocProcedureGroupContract> procedureGroups;
 
+  /// Atividades que o responsável técnico pôs "a cada N ciclos" e que não
+  /// vencem neste ciclo. Ficam fora de [procedureGroups]; a tela só informa.
+  final List<PmocDeferredActivityContract> deferredActivities;
+
   final PmocExecutionEligibilityContract eligibility;
   final List<String> allowedActions;
   final PmocEquipmentExecutionContract? existingExecution;
@@ -276,6 +286,35 @@ class PmocExecutionPreparationContract {
   int? get cycleSequenceNumber => cycle['sequenceNumber'] as int?;
   String? get technicalResponsibleName =>
       technicalResponsible?['displayName'] as String?;
+}
+
+/// Uma atividade fora deste ciclo pela periodicidade definida pelo RT.
+class PmocDeferredActivityContract {
+  const PmocDeferredActivityContract({
+    required this.group,
+    required this.label,
+    required this.everyCycles,
+    required this.dueAtCycle,
+    this.lastPerformedCycle,
+    this.technicalBasis,
+  });
+
+  factory PmocDeferredActivityContract.fromJson(PmocJson json) =>
+      PmocDeferredActivityContract(
+        group: json['group'] as String? ?? '',
+        label: json['label'] as String? ?? '',
+        everyCycles: json['everyCycles'] as int? ?? 1,
+        dueAtCycle: json['dueAtCycle'] as int? ?? 0,
+        lastPerformedCycle: json['lastPerformedCycle'] as int?,
+        technicalBasis: json['technicalBasis'] as String?,
+      );
+
+  final String group;
+  final String label;
+  final int everyCycles;
+  final int dueAtCycle;
+  final int? lastPerformedCycle;
+  final String? technicalBasis;
 }
 
 /// Um grupo do roteiro — "Evaporadora", "Condensadora", "Dutos".

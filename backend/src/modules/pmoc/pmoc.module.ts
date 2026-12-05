@@ -26,6 +26,8 @@ import { PmocService } from './pmoc.service';
 import { PmocWebEvidenceController } from './pmoc-web-evidence.controller';
 import { PmocAirQualityController } from './pmoc-air-quality.controller';
 import { PmocAirQualityService } from './pmoc-air-quality.service';
+import { PmocActivityFrequencyController } from './pmoc-activity-frequency.controller';
+import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service';
 
 @Module({
   imports: [
@@ -40,6 +42,7 @@ import { PmocAirQualityService } from './pmoc-air-quality.service';
     PmocPublicContractController,
     PmocWebEvidenceController,
     PmocAirQualityController,
+    PmocActivityFrequencyController,
   ],
   providers: [
     PmocRepository,
@@ -48,6 +51,7 @@ import { PmocAirQualityService } from './pmoc-air-quality.service';
     PmocDueProcessor,
     PmocDocumentExports,
     PmocAirQualityService,
+    PmocActivityFrequencyService,
   ],
   exports: [PmocService, PmocRepository],
 })

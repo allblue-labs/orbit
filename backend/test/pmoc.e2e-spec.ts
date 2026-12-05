@@ -4371,4 +4371,302 @@ describe('PMOC (e2e)', () => {
       ).rejects.toThrow();
     });
   });
+
+  /* ================================================================ */
+  /* Periodicidade por atividade e por equipamento                     */
+  /* ================================================================ */
+  describe('periodicidade por atividade', () => {
+    type Regra = {
+      id: string;
+      coverageId: string | null;
+      everyCycles: number;
+      technicalBasis: string;
+      revokedAt: string | null;
+      revokedBy: { id: string } | null;
+    };
+    type Visao = {
+      canDefine: boolean;
+      planFrequency: { amount: number; unit: string };
+      activities: {
+        group: string;
+        label: string;
+        rule: Regra | null;
+        equipmentRules: Regra[];
+      }[];
+      coverages: { coverageId: string; asset: { id: string } }[];
+      history: Regra[];
+    };
+    type Preparacao = {
+      procedureGroups: { group: string; items: string[] }[];
+      deferredActivities: {
+        label: string;
+        everyCycles: number;
+        lastPerformedCycle: number | null;
+        dueAtCycle: number;
+      }[];
+    };
+    const corpo = <T>(resposta: { body: unknown }) =>
+      (resposta.body as Envelope<T>).data;
+    const codigo = (resposta: { body: unknown }) =>
+      (resposta.body as ErrorEnvelope).error.code;
+    const FILTRO = 'Limpar filtros';
+    const BANDEJA = 'Limpar bandeja de condensado';
+
+    it('o RT define, o atendimento obedece ciclo a ciclo e o histórico fica', async () => {
+      await ensureOwnerSignature();
+      const a1 = await createAsset(unitA, 'Split periodicidade 1');
+      const a2 = await createAsset(unitA, 'Split periodicidade 2');
+      const plan = await createPlan({
+        assetIds: [a1, a2],
+        frequencyAmount: 1,
+        frequencyUnit: 'MONTHS',
+        procedure: { Evaporadora: [FILTRO, BANDEJA] },
+      });
+      const base = `/api/v1/pmoc/plans/${plan.id}/activity-frequencies`;
+
+      const inicial = corpo<Visao>(await auth(http().get(base)).expect(200));
+      expect(inicial.canDefine).toBe(true);
+      expect(inicial.planFrequency).toEqual({ amount: 1, unit: 'MONTHS' });
+      expect(inicial.activities.map((a) => [a.label, a.rule])).toEqual([
+        [FILTRO, null],
+        [BANDEJA, null],
+      ]);
+      const cobertura2 = inicial.coverages.find((c) => c.asset.id === a2)!;
+
+      /* Só o RT; só atividades do roteiro; só equipamentos do plano. */
+      const gerente = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: ['pmoc.read', 'pmoc.manage', 'organization.read'],
+        password: PASSWORD,
+      });
+      const gerenteToken = await login(gerente.email);
+      expect(
+        corpo<Visao>(await auth(http().get(base), gerenteToken).expect(200))
+          .canDefine,
+      ).toBe(false);
+      const regra = {
+        group: 'Evaporadora',
+        label: BANDEJA,
+        everyCycles: 3,
+        technicalBasis: 'Manual do fabricante, seção 7.2',
+      };
+      expect(
+        codigo(
+          await auth(http().put(base), gerenteToken).send(regra).expect(403),
+        ),
+      ).toBe('PMOC_ACTIVITY_FREQUENCY_FORBIDDEN');
+      expect(
+        codigo(
+          await auth(http().put(base))
+            .send({ ...regra, label: 'Atividade inventada' })
+            .expect(400),
+        ),
+      ).toBe('PMOC_ACTIVITY_UNKNOWN');
+      expect(
+        codigo(
+          await auth(http().put(base))
+            .send({ ...regra, coverageId: generateUuidV7() })
+            .expect(400),
+        ),
+      ).toBe('PMOC_ACTIVITY_COVERAGE_UNKNOWN');
+      await auth(http().put(base))
+        .send({ ...regra, everyCycles: 0 })
+        .expect(400);
+      await auth(http().put(base))
+        .send({ ...regra, technicalBasis: '' })
+        .expect(400);
+      await auth(http().get(base), neighbourToken).expect(404);
+
+      /* Bandeja a cada 3 ciclos no plano; no equipamento 2, todo ciclo. */
+      await auth(http().put(base)).send(regra).expect(200);
+      const definida = corpo<Visao>(
+        await auth(http().put(base))
+          .send({
+            ...regra,
+            coverageId: cobertura2.coverageId,
+            everyCycles: 1,
+            technicalBasis: 'Ambiente com alta carga de umidade (RT)',
+          })
+          .expect(200),
+      );
+      const bandeja = definida.activities.find((a) => a.label === BANDEJA)!;
+      expect(bandeja.rule).toMatchObject({ everyCycles: 3, coverageId: null });
+      expect(bandeja.equipmentRules).toEqual([
+        expect.objectContaining({
+          everyCycles: 1,
+          coverageId: cobertura2.coverageId,
+        }),
+      ]);
+
+      await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+        201,
+      );
+
+      const preparacao = async (cycleId: string, assetId: string) =>
+        corpo<Preparacao>(
+          await auth(
+            http().get(
+              `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}/equipment/${assetId}/execution-preparation`,
+            ),
+          ).expect(200),
+        );
+      const atender = async (
+        cycleId: string,
+        assetId: string,
+        resultados: Record<string, { status: string }>,
+      ) => {
+        const iniciado = await auth(
+          http().post(
+            `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}/equipment/${assetId}/executions`,
+          ),
+        )
+          .send({ responsibleFieldTechnicianId: ownerUserId })
+          .expect(201);
+        const execucao = corpo<{ execution: { id: string; version: string } }>(
+          iniciado,
+        ).execution;
+        await auth(
+          http().post(
+            `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}/equipment-executions/${execucao.id}/complete`,
+          ),
+        )
+          .send({
+            performedAt: new Date().toISOString(),
+            expectedVersion: execucao.version,
+            procedureResults: resultados,
+          })
+          .expect(201);
+        return execucao.id;
+      };
+      const tudo = {
+        '0:0': { status: 'PERFORMED' },
+        '0:1': { status: 'PERFORMED' },
+      };
+
+      /* Ciclo 1: nada foi feito ainda, tudo é devido. */
+      const ciclo1 = (await detail(plan.id)).currentExecution!.id;
+      expect(await preparacao(ciclo1, a1)).toMatchObject({
+        procedureGroups: [{ group: 'Evaporadora', items: [FILTRO, BANDEJA] }],
+        deferredActivities: [],
+      });
+      await atender(ciclo1, a1, tudo);
+      await atender(ciclo1, a2, tudo);
+
+      /* Ciclo 2: no equipamento 1 a bandeja fica para o ciclo 4. */
+      const ciclo2 = (await detail(plan.id)).currentExecution!.id;
+      expect(ciclo2).not.toBe(ciclo1);
+      expect(await preparacao(ciclo2, a1)).toEqual(
+        expect.objectContaining({
+          procedureGroups: [{ group: 'Evaporadora', items: [FILTRO] }],
+          deferredActivities: [
+            expect.objectContaining({
+              label: BANDEJA,
+              everyCycles: 3,
+              lastPerformedCycle: 1,
+              dueAtCycle: 4,
+            }),
+          ],
+        }),
+      );
+      /* No equipamento 2, o valor próprio manda: todo ciclo. */
+      expect(await preparacao(ciclo2, a2)).toMatchObject({
+        procedureGroups: [{ group: 'Evaporadora', items: [FILTRO, BANDEJA] }],
+        deferredActivities: [],
+      });
+      /* O roteiro do atendimento tem só a atividade exigida. */
+      const exec1 = await atender(ciclo2, a1, {
+        '0:0': { status: 'PERFORMED' },
+      });
+      await atender(ciclo2, a2, tudo);
+      const gravada = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+        where: { id: exec1 },
+        select: { procedureSnapshot: true, procedureSchedule: true },
+      });
+      expect(gravada.procedureSnapshot).toEqual({ Evaporadora: [FILTRO] });
+      expect(gravada.procedureSchedule).toMatchObject({
+        version: 1,
+        cycleSequence: 2,
+        deferred: [{ label: BANDEJA, dueAtCycle: 4 }],
+      });
+
+      /* Revogar volta ao padrão (todo ciclo) e preserva o histórico. */
+      const ciclo3 = (await detail(plan.id)).currentExecution!.id;
+      expect((await preparacao(ciclo3, a1)).deferredActivities).toHaveLength(1);
+      const regraPlano = corpo<Visao>(
+        await auth(http().get(base)).expect(200),
+      ).activities.find((a) => a.label === BANDEJA)!.rule!;
+      const revogar = `/api/v1/pmoc/activity-frequencies/${regraPlano.id}/revoke`;
+      await auth(http().post(revogar), gerenteToken).expect(403);
+      const revogada = corpo<Visao>(
+        await auth(http().post(revogar)).expect(201),
+      );
+      expect(
+        revogada.activities.find((a) => a.label === BANDEJA)!.rule,
+      ).toBeNull();
+      expect(
+        revogada.history.find((r) => r.id === regraPlano.id),
+      ).toMatchObject({ revokedBy: { id: ownerUserId } });
+      expect(codigo(await auth(http().post(revogar)).expect(409))).toBe(
+        'PMOC_ACTIVITY_FREQUENCY_REVOKED',
+      );
+      expect((await preparacao(ciclo3, a1)).deferredActivities).toEqual([]);
+
+      /* Trilha, imutabilidade e RLS. */
+      expect(
+        await prisma.auditLog.count({
+          where: {
+            organizationId,
+            entityId: plan.id,
+            action: {
+              in: [
+                'PMOC_ACTIVITY_FREQUENCY_DEFINED',
+                'PMOC_ACTIVITY_FREQUENCY_REVOKED',
+              ],
+            },
+          },
+        }),
+      ).toBe(3);
+      await expect(
+        prisma.pmocActivityFrequency.update({
+          where: { id: regraPlano.id },
+          data: { everyCycles: 12 },
+        }),
+      ).rejects.toThrow();
+      const rls = await prisma.$queryRaw<{ forced: boolean }[]>`
+        SELECT relforcerowsecurity AS forced FROM pg_class
+         WHERE relname = 'pmoc_activity_frequencies'`;
+      expect(rls).toEqual([{ forced: true }]);
+    }, 240000);
+
+    it('plano sem periodicidade segue o roteiro completo, sem agenda gravada', async () => {
+      await ensureOwnerSignature();
+      const asset = await createAsset(unitA, 'Split sem periodicidade');
+      const plan = await createPlan({
+        assetIds: [asset],
+        procedure: { Evaporadora: [FILTRO, BANDEJA] },
+      });
+      await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+        201,
+      );
+      const ciclo = (await detail(plan.id)).currentExecution!.id;
+      const iniciado = await auth(
+        http().post(
+          `/api/v1/pmoc/plans/${plan.id}/cycles/${ciclo}/equipment/${asset}/executions`,
+        ),
+      )
+        .send({ responsibleFieldTechnicianId: ownerUserId })
+        .expect(201);
+      const id = corpo<{ execution: { id: string } }>(iniciado).execution.id;
+      expect(
+        await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+          where: { id },
+          select: { procedureSnapshot: true, procedureSchedule: true },
+        }),
+      ).toEqual({
+        procedureSnapshot: { Evaporadora: [FILTRO, BANDEJA] },
+        procedureSchedule: null,
+      });
+    });
+  });
 });

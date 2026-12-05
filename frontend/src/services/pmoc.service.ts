@@ -61,6 +61,10 @@ import type {
   ResolvePmocAirQualityActionInput,
 } from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
 import type { SignedUrlReadModel } from "@/types/contracts/modules/storage/file-object.read-models";
+import type {
+  DefinePmocActivityFrequencyInput,
+  PmocActivityFrequencyOverviewReadModel,
+} from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 
 const PMOC = "pmoc";
 const plan = (id: string) => `/pmoc/plans/${encodeURIComponent(id)}`;
@@ -371,6 +375,36 @@ export const pmocService = {
     apiClient.post<PmocSignatureLink>(`${plan(id)}/signature-link`, {}),
 
   /* ---------------------------------------------------------------- */
+  /* Periodicidade por atividade                                       */
+  /* ---------------------------------------------------------------- */
+
+  activityFrequencies: (
+    planId: string,
+    options?: RequestOptions,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.get<PmocActivityFrequencyOverviewReadModel>(
+      `${plan(planId)}/activity-frequencies`,
+      options,
+    ),
+
+  defineActivityFrequency: (
+    planId: string,
+    input: DefinePmocActivityFrequencyInput,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.put<PmocActivityFrequencyOverviewReadModel>(
+      `${plan(planId)}/activity-frequencies`,
+      input,
+    ),
+
+  revokeActivityFrequency: (
+    ruleId: string,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.post<PmocActivityFrequencyOverviewReadModel>(
+      `/pmoc/activity-frequencies/${encodeURIComponent(ruleId)}/revoke`,
+      {},
+    ),
+
+  /* ---------------------------------------------------------------- */
   /* Qualidade do ar interior                                          */
   /* ---------------------------------------------------------------- */
 
@@ -469,6 +503,8 @@ export const pmocService = {
       }),
     compliance: (): QueryKey => queryKeys.query(PMOC, "compliance"),
     upcoming: (): QueryKey => queryKeys.query(PMOC, "upcoming"),
+    activityFrequencies: (planId: string): QueryKey =>
+      queryKeys.query(PMOC, "activity-frequencies", { planId }),
     airQuality: (planId: string): QueryKey =>
       queryKeys.query(PMOC, "air-quality", { planId }),
   },

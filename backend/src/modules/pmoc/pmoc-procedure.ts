@@ -45,13 +45,22 @@ function labels(value: unknown): string[] {
     .filter(Boolean);
 }
 
-/** Execuções anteriores sem snapshot aproveitam o roteiro configurado do plano. */
+/**
+ * O roteiro de um atendimento.
+ *
+ * Execuções anteriores sem snapshot aproveitam o roteiro configurado do plano.
+ * Com agenda de periodicidade (`procedure_schedule`), o snapshot é a decisão
+ * congelada — mesmo vazio, quando todas as atividades foram adiadas — e nunca
+ * volta ao roteiro completo.
+ */
 export function executionPmocProcedure(
   snapshot: unknown,
   procedure: unknown,
   units: Parameters<typeof pmocProcedure>[1] = [],
+  schedule: unknown = null,
 ) {
   const existing = pmocProcedure(snapshot);
+  if (schedule && typeof schedule === 'object') return existing;
   return Object.keys(existing).length
     ? existing
     : pmocProcedure(procedure, units);

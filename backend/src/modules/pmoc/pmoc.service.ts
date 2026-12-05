@@ -28,6 +28,13 @@ import { pdfImage } from '../storage/pdf-image';
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
+import {
+  readProcedureSchedule,
+  scheduleProcedure,
+  type ActivityHistoryEntry,
+  type FrequencyRule,
+  type ProcedureSchedule,
+} from './pmoc-activity-frequency';
 import { createHash, randomBytes } from 'node:crypto';
 import { HashHelper } from '../../helpers';
 import {
@@ -1863,6 +1870,7 @@ export class PmocService {
       technicalResponsible: technicalResponsibleEligibility,
     });
     const blockedReasons = eligibility.blockedReasons;
+    const roteiro = this.attendanceProcedure(data);
     return {
       plan: {
         id: data.plan.id,
@@ -1881,11 +1889,7 @@ export class PmocService {
       serviceLocation: data.plan.serviceLocation,
       scope: data.plan.scope,
       serviceTypes: data.plan.serviceTypes,
-      procedure: executionPmocProcedure(
-        data.existing?.procedureSnapshot,
-        data.plan.procedure,
-        data.plan.units,
-      ),
+      procedure: roteiro.procedure,
       /*
        * O roteiro já lido, em grupos.
        *
@@ -1894,13 +1898,13 @@ export class PmocService {
        * leitor no navegador — e garante que a tela mostre exatamente os itens que
        * o PDF vai imprimir, que é o que o técnico confere em campo.
        */
-      procedureGroups: roteiroDoPlano(
-        executionPmocProcedure(
-          data.existing?.procedureSnapshot,
-          data.plan.procedure,
-          data.plan.units,
-        ),
-      ),
+      procedureGroups: roteiroDoPlano(roteiro.procedure),
+      /*
+       * Atividades que a periodicidade definida pelo RT não exige neste ciclo,
+       * com o ciclo em que voltam. Vazio quando o plano não tem periodicidade
+       * por atividade — e então o roteiro é o de sempre.
+       */
+      deferredActivities: roteiro.schedule?.deferred ?? [],
       technicalResponsible: data.plan.technicalResponsible,
       technicalResponsibleEligibility,
       fieldTechnicians,
@@ -2281,6 +2285,51 @@ export class PmocService {
     );
   }
 
+  /**
+   * O roteiro de um atendimento, com a periodicidade aplicada.
+   *
+   * Atendimento já iniciado: o que foi congelado nele. Ainda não iniciado: o
+   * roteiro do plano separado em exigidas e adiadas pelas definições do RT e
+   * pelo histórico do equipamento. Sem nenhuma definição, `schedule` é nulo e
+   * o roteiro é o completo — exatamente o comportamento anterior.
+   */
+  private attendanceProcedure(data: {
+    plan: { procedure: unknown; units: Parameters<typeof pmocProcedure>[1] };
+    cycle: { sequenceNumber: number };
+    coverage: { id: string };
+    existing?: {
+      procedureSnapshot: unknown;
+      procedureSchedule?: unknown;
+    } | null;
+    activityFrequencies?: readonly FrequencyRule[];
+    activityHistory?: readonly ActivityHistoryEntry[];
+  }): {
+    procedure: Record<string, string[]>;
+    schedule: ProcedureSchedule | null;
+  } {
+    if (data.existing)
+      return {
+        procedure: executionPmocProcedure(
+          data.existing.procedureSnapshot,
+          data.plan.procedure,
+          data.plan.units,
+          data.existing.procedureSchedule ?? null,
+        ),
+        schedule: readProcedureSchedule(data.existing.procedureSchedule),
+      };
+    const procedure = pmocProcedure(data.plan.procedure, data.plan.units);
+    const rules = data.activityFrequencies ?? [];
+    if (!rules.length) return { procedure, schedule: null };
+    const planejado = scheduleProcedure({
+      procedure,
+      rules,
+      coverageId: data.coverage.id,
+      cycleSequence: data.cycle.sequenceNumber,
+      history: data.activityHistory ?? [],
+    });
+    return { procedure: planejado.snapshot, schedule: planejado.schedule };
+  }
+
   async startEquipmentExecution(
     planId: string,
     cycleId: string,
@@ -2369,10 +2418,13 @@ export class PmocService {
       responsibleFieldTechnicianId: input.responsibleFieldTechnicianId,
       auxiliaryTechnicianIds: auxiliaries,
       actorId: actor.actorId,
-      procedureSnapshot: pmocProcedure(
-        preparation.plan.procedure,
-        preparation.plan.units,
-      ),
+      ...(() => {
+        const roteiro = this.attendanceProcedure(preparation);
+        return {
+          procedureSnapshot: roteiro.procedure,
+          procedureSchedule: roteiro.schedule,
+        };
+      })(),
       technicalResponsibleSnapshot: {
         userId: preparation.plan.technicalResponsible!.id,
         displayName: preparation.plan.technicalResponsible!.displayName,

@@ -91,6 +91,7 @@ export function composePmocExecution(
   dadosOperacionais(document, input, context, theme);
   equipamentos(document, input, context, theme);
   roteiro(document, input, theme);
+  atividadesAdiadas(document, input, theme);
   respostasLivres(document, input, theme);
   observacoes(document, input, theme);
   evidencias(document, input, theme);
@@ -302,6 +303,55 @@ function roteiro(
       { continuationLabel: '(continuação)' },
     );
   }
+}
+
+/**
+ * Atividades que a periodicidade do RT não exigiu nesta execução.
+ *
+ * Sem esta seção, quem fiscaliza veria um roteiro menor que o do plano e não
+ * saberia por quê. Ela diz a periodicidade, o fundamento e quando a
+ * atividade volta. Execuções anteriores à periodicidade não têm a lista.
+ */
+function atividadesAdiadas(
+  document: Doc,
+  input: RenderInput,
+  theme: DocumentTheme,
+): void {
+  const lista = input.metadata?.procedureDeferred;
+  if (!Array.isArray(lista) || !lista.length) return;
+  const linhas = lista.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return [];
+    const a = item as Record<string, unknown>;
+    const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+    const numero = (v: unknown) => (typeof v === 'number' ? v : null);
+    const every = numero(a.everyCycles);
+    const ultimo = numero(a.lastPerformedCycle);
+    const volta = numero(a.dueAtCycle);
+    return [
+      [
+        [texto(a.group), texto(a.label)].filter(Boolean).join(' — '),
+        every ? `A cada ${every} ciclos` : '—',
+        texto(a.technicalBasis) || '—',
+        ultimo === null ? '—' : `Ciclo ${ultimo}`,
+        volta === null ? '—' : `Ciclo ${volta}`,
+      ],
+    ];
+  });
+  if (!linhas.length) return;
+  sectionTitle(document, 'Atividades não exigidas nesta execução', theme);
+  table(
+    document,
+    [
+      { header: 'Atividade', weight: 4 },
+      { header: 'Periodicidade', weight: 2 },
+      { header: 'Fundamento (RT)', weight: 3 },
+      { header: 'Última realização', weight: 2 },
+      { header: 'Volta no', weight: 2 },
+    ],
+    linhas,
+    theme,
+    { continuationLabel: '(continuação)' },
+  );
 }
 
 /**

@@ -600,13 +600,15 @@ function ProcedureStep({
    * diálogo inteiro.
    */
   const grupos = preparation.procedureGroups ?? [];
+  const adiadas = preparation.deferredActivities ?? [];
 
   return (
     <div className="space-y-4">
       {grupos.length === 0 ? (
         <p className="rounded-lg border border-border px-3 py-4 text-sm text-muted-foreground">
-          Este plano não declara roteiro. O relatório sai com o que for
-          registrado nas observações.
+          {adiadas.length
+            ? "Nenhuma atividade do roteiro é exigida neste ciclo pela periodicidade definida pelo responsável técnico. Registre o que for observado."
+            : "Este plano não declara roteiro. O relatório sai com o que for registrado nas observações."}
         </p>
       ) : (
         <div className="space-y-3">
@@ -675,6 +677,28 @@ function ProcedureStep({
           ))}
         </div>
       )}
+
+      {adiadas.length ? (
+        <section className="space-y-1.5 rounded-lg border border-dashed p-3">
+          <h4 className="text-xs font-medium text-muted-foreground uppercase">
+            Não exigidas neste ciclo
+          </h4>
+          <ul className="space-y-1 text-sm">
+            {adiadas.map((a) => (
+              <li key={`${a.group}:${a.label}`}>
+                {a.label}{" "}
+                <span className="text-muted-foreground">
+                  — a cada {a.everyCycles} ciclos; volta no ciclo {a.dueAtCycle}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">
+            Definido pelo responsável técnico do plano. O relatório registra
+            estas atividades e o motivo.
+          </p>
+        </section>
+      ) : null}
 
       {evidence}
     </div>

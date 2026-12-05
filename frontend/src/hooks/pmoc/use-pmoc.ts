@@ -32,6 +32,7 @@ import type {
   PmocAirQualityLimitInput,
   ResolvePmocAirQualityActionInput,
 } from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
+import type { DefinePmocActivityFrequencyInput } from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -560,5 +561,51 @@ export function useResolvePmocAirQualityAction(planId: string) {
       input: ResolvePmocAirQualityActionInput;
     }) => pmocService.resolveAirQualityAction(actionId, input),
     { invalidate: airQualityKeys(planId), notify: "Ação corretiva encerrada." },
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Periodicidade por atividade                                         */
+/* ------------------------------------------------------------------ */
+
+export function usePmocActivityFrequencies(planId: string) {
+  return useApiQuery(
+    pmocService.keys.activityFrequencies(planId),
+    ({ signal }) => pmocService.activityFrequencies(planId, { signal }),
+    CACHE.fresh,
+  );
+}
+
+/**
+ * Mudar a periodicidade muda o que o próximo atendimento exige: a preparação
+ * de execução e a linha do tempo (auditoria) entram na invalidação.
+ */
+function activityFrequencyKeys(planId: string) {
+  return [
+    pmocService.keys.activityFrequencies(planId),
+    queryKeys.query("pmoc", "execution-preparation", { planId }),
+    queryKeys.query("pmoc", "timeline", { id: planId }),
+  ];
+}
+
+export function useDefinePmocActivityFrequency(planId: string) {
+  return useApiMutation(
+    (input: DefinePmocActivityFrequencyInput) =>
+      pmocService.defineActivityFrequency(planId, input),
+    {
+      invalidate: activityFrequencyKeys(planId),
+      notify: "Periodicidade registrada.",
+    },
+  );
+}
+
+export function useRevokePmocActivityFrequency(planId: string) {
+  return useApiMutation(
+    (ruleId: string) => pmocService.revokeActivityFrequency(ruleId),
+    {
+      invalidate: activityFrequencyKeys(planId),
+      notify:
+        "Periodicidade revogada: a atividade volta a valer em todo ciclo.",
+    },
   );
 }

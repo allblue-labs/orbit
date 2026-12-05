@@ -261,6 +261,26 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'A pessoa informada não faz parte da equipe desta organização.',
   ],
+  [
+    'PMOC_ACTIVITY_FREQUENCY_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o responsável técnico do PMOC pode definir a periodicidade das atividades.',
+  ],
+  [
+    'PMOC_ACTIVITY_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'Esta atividade não está no roteiro atual do plano. Atualize a página e escolha uma atividade da lista.',
+  ],
+  [
+    'PMOC_ACTIVITY_COVERAGE_UNKNOWN',
+    HttpStatus.BAD_REQUEST,
+    'O equipamento informado não está coberto por este plano.',
+  ],
+  [
+    'PMOC_ACTIVITY_FREQUENCY_REVOKED',
+    HttpStatus.CONFLICT,
+    'Esta periodicidade já foi revogada. Atualize a página para ver a vigente.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

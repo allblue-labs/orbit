@@ -37,6 +37,7 @@ describe('PMOC V2 public mapping', () => {
       completedAt: null,
       notes: null,
       procedureSnapshot: {},
+      procedureSchedule: null,
       technicalResponsibleSnapshot: {},
       asset: {
         id: 'asset',

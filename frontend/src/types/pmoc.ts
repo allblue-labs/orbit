@@ -16,6 +16,7 @@
  * manutenção física de um equipamento, e manter os dois com o mesmo nome
  * garantiria a confusão que este domínio existe para evitar.
  */
+import type { PmocDeferredActivityReadModel } from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 import type {
   PmocCodeSuggestionReadModel,
   PmocContractSignatureResultReadModel,
@@ -251,6 +252,11 @@ export interface PmocExecutionPreparation {
    * o PDF imprimiria outro.
    */
   procedureGroups: readonly { group: string; items: readonly string[] }[];
+  /**
+   * Atividades do roteiro que a periodicidade definida pelo RT não exige neste
+   * ciclo. Ausente em servidores anteriores à periodicidade por atividade.
+   */
+  deferredActivities?: readonly PmocDeferredActivityReadModel[];
   technicalResponsible: { id: string; displayName: string } | null;
   technicalResponsibleEligibility: {
     eligible: boolean;

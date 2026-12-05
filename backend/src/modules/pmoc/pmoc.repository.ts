@@ -40,6 +40,7 @@ import {
   ForbiddenException,
   ValidationException,
 } from '../../exceptions';
+import { readProcedureSchedule } from './pmoc-activity-frequency';
 import {
   executionPmocProcedure,
   pmocProcedure,
@@ -186,6 +187,7 @@ const equipmentExecutionView = {
   completedAt: true,
   notes: true,
   procedureSnapshot: true,
+  procedureSchedule: true,
   updatedAt: true,
   technicalResponsibleSnapshot: true,
   asset: {
@@ -1521,11 +1523,53 @@ export class PmocRepository {
             },
           })
         : null;
+      /*
+       * Periodicidade por atividade: as definições vigentes (do plano e deste
+       * equipamento) e as execuções concluídas do equipamento neste plano,
+       * com o ciclo de cada uma. É daqui que sai o que é devido agora.
+       */
+      const activityFrequencies = await tx.pmocActivityFrequency.findMany({
+        where: {
+          organizationId,
+          planId,
+          revokedAt: null,
+          OR: [{ coverageId: null }, { coverageId: coverage.id }],
+        },
+        select: {
+          id: true,
+          coverageId: true,
+          activityKey: true,
+          everyCycles: true,
+          technicalBasis: true,
+        },
+      });
+      const activityHistory = (
+        await tx.pmocEquipmentExecution.findMany({
+          where: {
+            organizationId,
+            planId,
+            assetId,
+            status: 'COMPLETED',
+            cycle: { sequenceNumber: { lt: cycle.sequenceNumber } },
+          },
+          select: {
+            procedureSnapshot: true,
+            cycle: { select: { sequenceNumber: true } },
+            operation: { select: { data: true } },
+          },
+        })
+      ).map((row) => ({
+        cycleSequence: row.cycle.sequenceNumber,
+        procedureSnapshot: row.procedureSnapshot,
+        operationData: row.operation?.data ?? null,
+      }));
       return {
         plan,
         cycle,
         coverage,
         existing,
+        activityFrequencies,
+        activityHistory,
         schedule: coverage.schedules[0] ?? null,
         technicalResponsibleSignature: signature,
         technicalResponsibleCredential: credential,
@@ -1822,6 +1866,8 @@ export class PmocRepository {
     auxiliaryTechnicianIds: string[];
     actorId: string;
     procedureSnapshot: Prisma.InputJsonValue;
+    /** A decisão da periodicidade; nulo mantém o comportamento anterior. */
+    procedureSchedule?: Prisma.InputJsonValue | null;
     technicalResponsibleSnapshot: Prisma.InputJsonValue;
     code: string;
     title: string;
@@ -1968,7 +2014,7 @@ export class PmocRepository {
           id, organization_id, business_unit_id, cycle_id, plan_id,
           coverage_id, asset_id, operation_id,
           responsible_field_technician_id, status,
-          procedure_snapshot, technical_responsible_snapshot,
+          procedure_snapshot, procedure_schedule, technical_responsible_snapshot,
           started_by_id, sequence_number, started_at, created_at, updated_at
         ) VALUES (
           ${generateUuidV7()}::uuid,
@@ -1982,6 +2028,7 @@ export class PmocRepository {
           ${input.responsibleFieldTechnicianId}::uuid,
           'IN_PROGRESS',
           ${JSON.stringify(input.procedureSnapshot ?? {})}::jsonb,
+          ${input.procedureSchedule == null ? null : JSON.stringify(input.procedureSchedule)}::jsonb,
           ${JSON.stringify(input.technicalResponsibleSnapshot ?? {})}::jsonb,
           ${input.actorId}::uuid,
           COALESCE((
@@ -2413,7 +2460,11 @@ export class PmocRepository {
           physical.procedureSnapshot,
           physical.cycle.plan.procedure,
           physical.cycle.plan.units,
+          physical.procedureSchedule,
         ),
+        /* Atividades que a periodicidade do RT não exigiu nesta execução. */
+        procedureDeferred:
+          readProcedureSchedule(physical.procedureSchedule)?.deferred ?? [],
         fieldTechnician,
         auxiliaries:
           physical.operation?.auxiliaryTechnicians.map((item) => item.user) ??
@@ -2953,6 +3004,7 @@ export class PmocRepository {
         execution.procedureSnapshot,
         execution.plan.procedure,
         execution.plan.units,
+        execution.procedureSchedule,
       );
       const results =
         input.procedureResults === undefined
@@ -3200,6 +3252,7 @@ export class PmocRepository {
           assetId: true,
           technicalResponsibleSnapshot: true,
           procedureSnapshot: true,
+          procedureSchedule: true,
           operation: { select: { data: true } },
           plan: {
             select: {
@@ -3235,6 +3288,7 @@ export class PmocRepository {
         row.procedureSnapshot,
         row.plan.procedure,
         row.plan.units,
+        row.procedureSchedule,
       );
       const results = validatePmocProcedureResults(
         procedure,
