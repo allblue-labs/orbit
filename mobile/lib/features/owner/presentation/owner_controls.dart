@@ -160,6 +160,7 @@ class OwnerFormField {
     this.toggle = false,
     this.suffixText,
     this.suggestion,
+    this.help,
   });
 
   final String key;
@@ -179,6 +180,9 @@ class OwnerFormField {
   final bool toggle;
   final String? suffixText;
   final String Function(OwnerRow values)? suggestion;
+
+  /// Explicação curta embaixo do campo: o que é e para que serve.
+  final String? help;
 }
 
 Future<bool> ownerForm(
@@ -413,7 +417,11 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
   Widget _input(OwnerFormField field) {
     final label = field.required ? '${field.label} *' : field.label;
     final value = _values[field.key];
-    final decoration = InputDecoration(labelText: label);
+    final decoration = InputDecoration(
+      labelText: label,
+      helperText: field.help,
+      helperMaxLines: 4,
+    );
     if (field.toggle) {
       final palette = context.orbit;
       return DecoratedBox(
@@ -431,6 +439,12 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
             label,
             style: OrbitType.body.copyWith(color: palette.ink),
           ),
+          subtitle: field.help == null
+              ? null
+              : Text(
+                  field.help!,
+                  style: OrbitType.caption.copyWith(color: palette.inkMuted),
+                ),
           value: value == true,
           onChanged: _saving
               ? null
@@ -983,9 +997,8 @@ Future<bool> ownerActions(
     return await selected.run();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(ownerError(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(ownerError(error))));
     }
     return false;
   }

@@ -126,7 +126,7 @@ describe("qualidade do ar · modelo da tela", () => {
         "Medição 1: escolha o ambiente.",
         "Medição 1: informe o valor com até quatro casas decimais.",
         "Medição 1: informe a unidade.",
-        "Medição 1: descreva o método de coleta ou análise.",
+        "Medição 1: escolha o método de coleta ou análise.",
         "Medição 1: informe o nome do parâmetro.",
       ],
     });

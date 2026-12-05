@@ -13,31 +13,113 @@ import type {
 } from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
 import type { PmocTone } from "@/registry";
 
-/** Rótulo e unidade sugerida. A unidade efetiva é a do laudo. */
+/**
+ * Parâmetros que a tela oferece, com as unidades e os métodos mais comuns em
+ * laudos. A primeira unidade é a sugerida; o método escolhido vai como texto
+ * para o servidor, e "Outro método" abre o campo livre.
+ */
 export const PARAMETERS: readonly {
   value: PmocAirQualityParameter;
   label: string;
   unit: string;
+  units: readonly string[];
+  methods: readonly string[];
 }[] = [
-  { value: "CO2", label: "Dióxido de carbono (CO₂)", unit: "ppm" },
-  { value: "TEMPERATURE", label: "Temperatura de bulbo seco", unit: "°C" },
-  { value: "RELATIVE_HUMIDITY", label: "Umidade relativa", unit: "%" },
-  { value: "AIR_VELOCITY", label: "Velocidade do ar", unit: "m/s" },
-  { value: "FUNGI", label: "Fungos", unit: "UFC/m³" },
+  {
+    value: "CO2",
+    label: "Dióxido de carbono (CO₂)",
+    unit: "ppm",
+    units: ["ppm", "mg/m³"],
+    methods: ["Leitura direta com sensor infravermelho (NDIR)"],
+  },
+  {
+    value: "TEMPERATURE",
+    label: "Temperatura de bulbo seco",
+    unit: "°C",
+    units: ["°C"],
+    methods: ["Leitura direta com termo-higrômetro"],
+  },
+  {
+    value: "RELATIVE_HUMIDITY",
+    label: "Umidade relativa",
+    unit: "%",
+    units: ["%"],
+    methods: ["Leitura direta com termo-higrômetro"],
+  },
+  {
+    value: "AIR_VELOCITY",
+    label: "Velocidade do ar",
+    unit: "m/s",
+    units: ["m/s"],
+    methods: [
+      "Leitura direta com anemômetro de fio quente",
+      "Leitura direta com anemômetro de hélice",
+    ],
+  },
+  {
+    value: "FUNGI",
+    label: "Fungos",
+    unit: "UFC/m³",
+    units: ["UFC/m³"],
+    methods: [
+      "Amostrador de ar por impactação em placa, análise em laboratório",
+    ],
+  },
   {
     value: "FUNGI_INDOOR_OUTDOOR_RATIO",
     label: "Relação interior/exterior de fungos",
     unit: "I/E",
+    units: ["I/E"],
+    methods: ["Calculada a partir das coletas interna e externa de fungos"],
   },
   {
     value: "TOTAL_PARTICULATE",
     label: "Aerodispersoides totais",
     unit: "µg/m³",
+    units: ["µg/m³", "mg/m³"],
+    methods: [
+      "Gravimetria: coleta em filtro, pesagem em laboratório",
+      "Leitura direta com contador óptico de partículas",
+    ],
   },
-  { value: "PM10", label: "Material particulado MP10", unit: "µg/m³" },
-  { value: "PM2_5", label: "Material particulado MP2,5", unit: "µg/m³" },
-  { value: "OTHER", label: "Outro parâmetro", unit: "" },
+  {
+    value: "PM10",
+    label: "Material particulado MP10",
+    unit: "µg/m³",
+    units: ["µg/m³", "mg/m³"],
+    methods: [
+      "Gravimetria: coleta em filtro, pesagem em laboratório",
+      "Leitura direta com contador óptico de partículas",
+    ],
+  },
+  {
+    value: "PM2_5",
+    label: "Material particulado MP2,5",
+    unit: "µg/m³",
+    units: ["µg/m³", "mg/m³"],
+    methods: [
+      "Gravimetria: coleta em filtro, pesagem em laboratório",
+      "Leitura direta com contador óptico de partículas",
+    ],
+  },
+  {
+    value: "OTHER",
+    label: "Outro parâmetro",
+    unit: "",
+    units: [],
+    methods: [],
+  },
 ];
+
+/** Os métodos prontos de um parâmetro (vazio para "Outro parâmetro"). */
+export const methodsOf = (parameter: PmocAirQualityParameter) =>
+  PARAMETERS.find((p) => p.value === parameter)?.methods ?? [];
+
+/** As unidades de um parâmetro, incluindo a já gravada se for diferente. */
+export function unitsOf(parameter: PmocAirQualityParameter, current: string) {
+  const units = PARAMETERS.find((p) => p.value === parameter)?.units ?? [];
+  return current && !units.includes(current) ? [...units, current] : units;
+}
 
 export const OUTCOME: Readonly<
   Record<
@@ -132,6 +214,8 @@ export interface MeasurementDraft {
   value: string;
   unit: string;
   method: string;
+  /** A pessoa escolheu "Outro método" e descreve no campo livre. */
+  methodOther?: boolean;
   limit: LimitDraft;
 }
 
@@ -161,6 +245,11 @@ export interface AssessmentDraft {
   laboratoryAccreditation: string;
   reportNumber: string;
   referenceStandard: string;
+  /**
+   * Há laudo de laboratório. Desligado, laboratório, acreditação, número e
+   * referência do laudo não seguem (mesmo se digitados antes).
+   */
+  hasLabReport?: boolean;
   notes: string;
   measurements: MeasurementDraft[];
 }
@@ -196,7 +285,11 @@ export function assessmentPayload(
       erros.push(`${linha}: informe o valor com até quatro casas decimais.`);
     if (!m.unit.trim()) erros.push(`${linha}: informe a unidade.`);
     if (m.method.trim().length < 3)
-      erros.push(`${linha}: descreva o método de coleta ou análise.`);
+      erros.push(
+        m.methodOther
+          ? `${linha}: descreva o método de coleta ou análise.`
+          : `${linha}: escolha o método de coleta ou análise.`,
+      );
     if (m.parameter === "OTHER" && !m.parameterLabel.trim())
       erros.push(`${linha}: informe o nome do parâmetro.`);
     const limit = context.canDefineLimits ? limitFromDraft(m.limit) : undefined;
@@ -224,10 +317,14 @@ export function assessmentPayload(
       ...(draft.collector === "ME" && context.userId
         ? { collectorUserId: context.userId }
         : { collectorName: draft.collectorName.trim() }),
-      laboratoryName: opcional(draft.laboratoryName),
-      laboratoryAccreditation: opcional(draft.laboratoryAccreditation),
-      reportNumber: opcional(draft.reportNumber),
-      referenceStandard: opcional(draft.referenceStandard),
+      ...(draft.hasLabReport !== false
+        ? {
+            laboratoryName: opcional(draft.laboratoryName),
+            laboratoryAccreditation: opcional(draft.laboratoryAccreditation),
+            reportNumber: opcional(draft.reportNumber),
+            referenceStandard: opcional(draft.referenceStandard),
+          }
+        : {}),
       notes: opcional(draft.notes),
       measurements,
     },

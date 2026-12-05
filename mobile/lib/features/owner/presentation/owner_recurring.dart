@@ -7,6 +7,7 @@ import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_pmoc_air_quality.dart';
 import 'owner_pmoc_environments.dart';
+import 'owner_pmoc_options.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
@@ -76,12 +77,15 @@ Future<bool> _pmocForm(
       ) ??
       '';
   final serviceTypes = config['serviceTypes'];
-  final initialTypes = serviceTypes is String
-      ? serviceTypes.trim()
-      : ownerValues(serviceTypes)
-            .map((value) => value.trim())
-            .where((value) => value.isNotEmpty)
-            .join('\n');
+  final savedTypes = serviceTypes is String
+      ? pmocLines(serviceTypes)
+      : ownerValues(serviceTypes).map((value) => value.trim()).toList();
+  final types = pmocSplitKnown(pmocServiceTypes, savedTypes);
+  final initialTypes = pmocMerge(types.known, types.other.join('\n'));
+  final guidance = pmocSplitKnown(
+    pmocEmergencyGuidance,
+    pmocLines(ownerString(documentation, 'emergencyProcedures')),
+  );
   final editableSchedule = current == null || row['status'] == 'DRAFT';
   final customerId = ownerId(customer ?? ownerRow(row['customer']));
   return ownerForm(
@@ -93,7 +97,7 @@ Future<bool> _pmocForm(
     sections: const {
       'name': 'Plano e equipe',
       'units': 'Roteiros e local',
-      'establishmentName': 'Instalação e segurança',
+      'establishmentName': 'Local e ambientes',
       'startsOn': 'Vigência',
     },
     fields: [
@@ -112,25 +116,32 @@ Future<bool> _pmocForm(
       ),
       OwnerFormField(
         'responsibilityType',
-        'Registro de responsabilidade',
+        'Documento de responsabilidade',
         initial: responsibilityRecord['type'] ?? 'UNSPECIFIED',
         choices: const {
           'UNSPECIFIED': 'Não informado',
-          'ART': 'ART',
-          'TRT': 'TRT',
+          'ART': 'ART — engenheiro (CREA)',
+          'TRT': 'TRT — técnico (CFT)',
         },
+        help:
+            'O documento que o responsável técnico emitiu no conselho dele '
+            'para este PMOC. Se ainda não tiver, deixe «Não informado».',
       ),
       OwnerFormField(
         'responsibilityNumber',
         'Número da ART ou do TRT',
         initial: responsibilityRecord['number'],
         maxLength: 100,
+        help: 'Como está impresso no documento.',
       ),
       OwnerFormField(
         'reviewRequired',
         'Exigir aprovação técnica dos relatórios',
         initial: reviewRequired,
         toggle: true,
+        help:
+            'O PDF final fica disponível após a aprovação do responsável '
+            'técnico.',
       ),
       OwnerFormField(
         'technician',
@@ -151,49 +162,71 @@ Future<bool> _pmocForm(
         'Unidades e roteiros do PMOC',
         many: true,
         initial: ownerRows(row['units']),
-        pick: (search) async => (await tools.repo.options(
-          '/pmoc/units',
-        )).where((row) => matches(row, search)).toList(),
+        pick: (search) async =>
+            (await tools.repo.options('/pmoc/units'))
+                .where((row) => matches(row, search))
+                .toList(),
       ),
       OwnerFormField(
         'address',
         'Endereço da instalação',
         initial: initialAddress,
         pick: (search) => tools.addresses(customerId, search),
+        help:
+            'Onde ficam os equipamentos. Em branco, vale o endereço do '
+            'cliente.',
       ),
       const OwnerFormField(
         'installationAddressText',
-        'Outro endereço da instalação',
+        'Outro endereço (se não estiver na lista)',
         maxLength: 500,
       ),
       OwnerFormField(
-        'scope',
-        'Escopo',
-        initial: initialScope,
-        lines: 3,
-        maxLength: 4000,
+        'serviceTypeOptions',
+        'Serviços incluídos no plano',
+        many: true,
+        initial: pmocOptionRows(types.known),
+        pick: (search) async => pmocOptionRows(
+          pmocServiceTypes.where(
+            (item) => item.toLowerCase().contains(search.toLowerCase()),
+          ),
+        ),
+        help: 'Toque para marcar os serviços que o plano cobre.',
       ),
       OwnerFormField(
         'serviceTypes',
-        'Tipos de serviço (um por linha)',
-        initial: initialTypes,
-        lines: 3,
+        'Outros serviços (opcional, um por linha)',
+        initial: types.other.join('\n'),
+        lines: 2,
         maxLength: 2000,
       ),
       OwnerFormField(
+        'scope',
+        'Observações sobre o escopo (opcional)',
+        initial: initialScope,
+        lines: 2,
+        maxLength: 4000,
+        help:
+            'Só o que os serviços marcados não explicam, como exclusões ou '
+            'combinados com o cliente.',
+      ),
+      OwnerFormField(
         'establishmentName',
-        'Estabelecimento climatizado',
+        'Nome do local (opcional)',
         initial: documentation['establishmentName'],
+        help:
+            'Como o local é conhecido, se for diferente do nome do cliente. '
+            'Ex.: Clínica Boa Saúde — unidade Centro.',
       ),
       OwnerFormField(
         'customerRole',
-        'Vínculo do contratante',
+        'O cliente é, em relação ao imóvel',
         initial: documentation['customerRole'] ?? 'UNSPECIFIED',
         choices: const {
           'UNSPECIFIED': 'Não informado',
-          'OWNER': 'Proprietário',
-          'TENANT': 'Locatário',
-          'REPRESENTATIVE': 'Preposto',
+          'OWNER': 'Proprietário (dono do imóvel)',
+          'TENANT': 'Locatário (aluga o imóvel)',
+          'REPRESENTATIVE': 'Preposto (síndico, administradora)',
         },
       ),
       OwnerFormField(
@@ -205,19 +238,39 @@ Future<bool> _pmocForm(
           if (result?.value case final selected?) environments = selected;
           return result;
         },
+        help:
+            'Cada sala ou área atendida pelo ar-condicionado, como '
+            '«Recepção» ou «Sala de reunião 2». As medições de qualidade do '
+            'ar são registradas por ambiente.',
+      ),
+      OwnerFormField(
+        'emergencyOptions',
+        'O que fazer em caso de falha ou emergência',
+        many: true,
+        initial: pmocOptionRows(guidance.known),
+        pick: (search) async => pmocOptionRows(
+          pmocEmergencyGuidance.where(
+            (item) => item.toLowerCase().contains(search.toLowerCase()),
+          ),
+        ),
+        help:
+            'Toque para marcar as orientações que valem para este local. '
+            'Elas aparecem no documento do plano.',
       ),
       OwnerFormField(
         'emergencyProcedures',
-        'Orientações para falhas e emergências',
-        initial: documentation['emergencyProcedures'],
-        lines: 4,
-        maxLength: 4000,
+        'Outras orientações (opcional)',
+        initial: guidance.other.join('\n'),
+        lines: 2,
+        maxLength: 3000,
       ),
       OwnerFormField(
         'installationProjectReference',
-        'Referência do projeto de instalação',
+        'Projeto de instalação (opcional)',
         initial: documentation['installationProjectReference'],
         maxLength: 500,
+        help:
+            'Código ou revisão do projeto, se houver. Ex.: PRJ-AC-012 rev. 3.',
       ),
       if (editableSchedule) ...[
         OwnerFormField(
@@ -270,7 +323,14 @@ Future<bool> _pmocForm(
           ? _serviceLocation(values['address'])
           : {'address': manualAddress};
       final scope = ownerString(values, 'scope')?.trim() ?? '';
-      final serviceTypes = ownerString(values, 'serviceTypes')?.trim() ?? '';
+      final serviceTypes = pmocMerge(
+        pmocChosen(pmocServiceTypes, values['serviceTypeOptions']),
+        ownerString(values, 'serviceTypes'),
+      );
+      final emergency = pmocMerge(
+        pmocChosen(pmocEmergencyGuidance, values['emergencyOptions']),
+        ownerString(values, 'emergencyProcedures'),
+      ).join('\n');
       final frequencyAmount = int.tryParse(
         ownerString(values, 'frequencyAmount') ?? '',
       );
@@ -293,12 +353,12 @@ Future<bool> _pmocForm(
         for (final key in [
           'establishmentName',
           'customerRole',
-          'emergencyProcedures',
           'installationProjectReference',
         ])
           if (ownerString(values, key) case final value?
               when key != 'customerRole' || value != 'UNSPECIFIED')
             key: value,
+        if (emergency.isNotEmpty) 'emergencyProcedures': emergency,
         if (ownerRows(environments['items']).isNotEmpty)
           'environments': environments['items'],
       };
@@ -341,13 +401,8 @@ Future<bool> _pmocForm(
             ...scopeDetails,
             if (scope.isNotEmpty) 'description': scope,
           },
-        if (serviceTypes != initialTypes)
-          'serviceTypes': serviceTypes
-              .split(RegExp(r'\r?\n'))
-              .map((value) => value.trim())
-              .where((value) => value.isNotEmpty)
-              .toSet()
-              .toList(),
+        if (jsonEncode(serviceTypes) != jsonEncode(initialTypes))
+          'serviceTypes': serviceTypes,
         if (editableSchedule) ...{
           'startsOn': startsOn,
           if (endsOn != null) 'endsOn': endsOn,
@@ -825,9 +880,10 @@ Future<bool> _rvtForm(
         'Tipo de manutenção',
         initial: rowOrNull(row['maintenanceType']),
         required: true,
-        pick: (search) async => (await tools.repo.options(
-          '/rvt/maintenance-types',
-        )).where((row) => matches(row, search)).toList(),
+        pick: (search) async =>
+            (await tools.repo.options('/rvt/maintenance-types'))
+                .where((row) => matches(row, search))
+                .toList(),
       ),
       if (current == null)
         const OwnerFormField(
@@ -1138,9 +1194,9 @@ Future<bool> _visitForm(
             ? choices
             : choices
                   .where(
-                    (asset) => ownerValues(
-                      row['equipmentIds'],
-                    ).contains(ownerId(asset)),
+                    (asset) =>
+                        ownerValues(row['equipmentIds'])
+                            .contains(ownerId(asset)),
                   )
                   .toList(),
         pick: (search) async =>

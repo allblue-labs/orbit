@@ -44,8 +44,14 @@ void main() {
     }
 
     await fill('Nome do ambiente *', 'Laboratório Norte');
-    await fill('Ocupantes fixos', '0');
-    await fill('Área climatizada (m²)', '32,5');
+    final uso = find.text('Não informado');
+    await tester.ensureVisible(uso);
+    await tester.tap(uso);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sala de reunião').last);
+    await tester.pumpAndSettle();
+    await fill('Pessoas que trabalham ali', '0');
+    await fill('Área', '32,5');
     final save = find.widgetWithText(FilledButton, 'Salvar');
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -55,7 +61,12 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
     await tester.pumpAndSettle();
     expect(selected?['items'], [
-      {'name': 'Laboratório Norte', 'fixedOccupants': 0, 'areaM2': 32.5},
+      {
+        'name': 'Laboratório Norte',
+        'activity': 'Sala de reunião',
+        'fixedOccupants': 0,
+        'areaM2': 32.5,
+      },
     ]);
   });
 

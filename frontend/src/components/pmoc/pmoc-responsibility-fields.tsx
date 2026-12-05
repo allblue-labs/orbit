@@ -30,7 +30,7 @@ export function PmocResponsibilityFields({
       </legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={`${id}-kind`}>Registro de responsabilidade</Label>
+          <Label htmlFor={`${id}-kind`}>Documento de responsabilidade</Label>
           <Select
             value={record?.type ?? "none"}
             onValueChange={(type) =>
@@ -39,24 +39,34 @@ export function PmocResponsibilityFields({
               )
             }
           >
-            <SelectTrigger id={`${id}-kind`}>
+            <SelectTrigger
+              id={`${id}-kind`}
+              aria-describedby={`${id}-kind-hint`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Não informado</SelectItem>
-              <SelectItem value="ART">ART</SelectItem>
-              <SelectItem value="TRT">TRT</SelectItem>
+              <SelectItem value="ART">ART — engenheiro (CREA)</SelectItem>
+              <SelectItem value="TRT">TRT — técnico (CFT)</SelectItem>
             </SelectContent>
           </Select>
+          <p id={`${id}-kind-hint`} className="text-xs text-muted-foreground">
+            O documento que o responsável técnico emitiu no conselho dele para
+            este PMOC. Se ainda não tiver, deixe «Não informado».
+          </p>
         </div>
         {record ? (
           <div className="space-y-2">
-            <Label htmlFor={`${id}-number`}>Número da {record.type} *</Label>
+            <Label required htmlFor={`${id}-number`}>
+              Número da {record.type}
+            </Label>
             <Input
               id={`${id}-number`}
               value={record.number}
               required
               maxLength={100}
+              placeholder="Como está impresso no documento"
               onChange={(event) =>
                 onRecordChange({ ...record, number: event.target.value })
               }

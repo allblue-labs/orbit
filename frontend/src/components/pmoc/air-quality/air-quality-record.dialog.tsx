@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useRecordPmocAirQuality } from "@/hooks/pmoc/use-pmoc";
 import { useSession } from "@/providers/session-provider";
@@ -42,10 +43,21 @@ import {
   assessmentPayload,
   emptyMeasurement,
   formatMeasured,
+  methodsOf,
   parseDecimal,
+  unitsOf,
   type AssessmentDraft,
   type MeasurementDraft,
 } from "./air-quality.model";
+
+const OUTRO_METODO = "__other__";
+
+/** Medição nova já com o método, quando o parâmetro só tem um na lista. */
+function novaMedicao(key: string, environmentId: string): MeasurementDraft {
+  const medicao = emptyMeasurement(key, environmentId);
+  const metodos = methodsOf(medicao.parameter);
+  return metodos.length === 1 ? { ...medicao, method: metodos[0]! } : medicao;
+}
 
 /** `datetime-local` de agora, no relógio de quem está na tela. */
 function agoraLocal(): string {
@@ -79,8 +91,9 @@ export function RecordAssessmentDialog({
     laboratoryAccreditation: "",
     reportNumber: "",
     referenceStandard: "",
+    hasLabReport: false,
     notes: "",
-    measurements: [emptyMeasurement("m0", primeiro)],
+    measurements: [novaMedicao("m0", primeiro)],
   });
 
   const set = <K extends keyof AssessmentDraft>(
@@ -117,8 +130,9 @@ export function RecordAssessmentDialog({
           <DialogHeader>
             <DialogTitle>Registrar avaliação da qualidade do ar</DialogTitle>
             <DialogDescription>
-              Transcreva a coleta como está no laudo: valor, unidade e método de
-              cada parâmetro. O laudo em PDF pode ser anexado depois de salvar.
+              Registre o que foi medido em cada ambiente do plano. Se a coleta
+              teve laudo de laboratório, copie os valores do laudo; o PDF pode
+              ser anexado depois de salvar.
             </DialogDescription>
           </DialogHeader>
 
@@ -166,44 +180,76 @@ export function RecordAssessmentDialog({
                 />
               ) : null}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="aq-lab">Laboratório</Label>
-              <Input
-                id="aq-lab"
-                value={draft.laboratoryName}
-                onChange={(e) => set("laboratoryName", e.target.value)}
-                maxLength={220}
+          </div>
+
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex items-start gap-3">
+              <Switch
+                id="aq-has-lab"
+                checked={draft.hasLabReport === true}
+                onCheckedChange={(ligado) => set("hasLabReport", ligado)}
+                aria-describedby="aq-has-lab-hint"
               />
+              <div className="space-y-1">
+                <Label htmlFor="aq-has-lab">Tem laudo de laboratório</Label>
+                <p
+                  id="aq-has-lab-hint"
+                  className="text-xs text-muted-foreground"
+                >
+                  Ligue quando as amostras foram analisadas por um laboratório.
+                  Para leituras feitas na hora com aparelho, deixe desligado.
+                </p>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="aq-accreditation">Acreditação</Label>
-              <Input
-                id="aq-accreditation"
-                value={draft.laboratoryAccreditation}
-                onChange={(e) => set("laboratoryAccreditation", e.target.value)}
-                placeholder="Ex.: CRL nº, escopo"
-                maxLength={220}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="aq-report">Número do laudo</Label>
-              <Input
-                id="aq-report"
-                value={draft.reportNumber}
-                onChange={(e) => set("reportNumber", e.target.value)}
-                maxLength={120}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="aq-standard">Referência técnica do laudo</Label>
-              <Input
-                id="aq-standard"
-                value={draft.referenceStandard}
-                onChange={(e) => set("referenceStandard", e.target.value)}
-                placeholder="Norma e edição usadas na coleta"
-                maxLength={300}
-              />
-            </div>
+            {draft.hasLabReport ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="aq-lab">Laboratório</Label>
+                  <Input
+                    id="aq-lab"
+                    value={draft.laboratoryName}
+                    onChange={(e) => set("laboratoryName", e.target.value)}
+                    placeholder="Nome como está no laudo"
+                    maxLength={220}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="aq-report">Número do laudo</Label>
+                  <Input
+                    id="aq-report"
+                    value={draft.reportNumber}
+                    onChange={(e) => set("reportNumber", e.target.value)}
+                    maxLength={120}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="aq-accreditation">
+                    Acreditação do laboratório (opcional)
+                  </Label>
+                  <Input
+                    id="aq-accreditation"
+                    value={draft.laboratoryAccreditation}
+                    onChange={(e) =>
+                      set("laboratoryAccreditation", e.target.value)
+                    }
+                    placeholder="Ex.: CRL 0123 (Inmetro)"
+                    maxLength={220}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="aq-standard">
+                    Norma usada no laudo (opcional)
+                  </Label>
+                  <Input
+                    id="aq-standard"
+                    value={draft.referenceStandard}
+                    onChange={(e) => set("referenceStandard", e.target.value)}
+                    placeholder="Como está escrita no laudo"
+                    maxLength={300}
+                  />
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div className="space-y-3">
@@ -217,7 +263,7 @@ export function RecordAssessmentDialog({
                   const ultimo = draft.measurements.at(-1);
                   set("measurements", [
                     ...draft.measurements,
-                    emptyMeasurement(
+                    novaMedicao(
                       `m${contador}`,
                       ultimo?.environmentId ?? primeiro,
                     ),
@@ -249,7 +295,7 @@ export function RecordAssessmentDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="aq-notes">Observações</Label>
+            <Label htmlFor="aq-notes">Observações (opcional)</Label>
             <Textarea
               id="aq-notes"
               rows={2}
@@ -301,6 +347,12 @@ function MeasurementFields({
 }) {
   const id = (campo: string) => `aq-${m.key}-${campo}`;
   const lido = parseDecimal(m.value);
+  const metodos = methodsOf(m.parameter);
+  /* Método gravado fora da lista (ou "Outro" escolhido) abre o texto livre. */
+  const metodoEscolhido =
+    m.methodOther || (m.method && !metodos.includes(m.method))
+      ? OUTRO_METODO
+      : m.method;
   return (
     <fieldset className="space-y-3 rounded-xl border p-3">
       <div className="flex items-center justify-between">
@@ -351,6 +403,9 @@ function MeasurementFields({
               onChange({
                 parameter: valor as PmocAirQualityParameter,
                 unit: p?.unit ?? m.unit,
+                /* Método de um parâmetro não serve para outro. */
+                method: p?.methods.length === 1 ? p.methods[0]! : "",
+                methodOther: false,
               });
             }}
           >
@@ -376,7 +431,7 @@ function MeasurementFields({
           ) : null}
         </div>
         <div className="space-y-1">
-          <Label htmlFor={id("point")}>Ponto de coleta</Label>
+          <Label htmlFor={id("point")}>Ponto de coleta (opcional)</Label>
           <Input
             id={id("point")}
             value={m.samplingPoint}
@@ -384,6 +439,9 @@ function MeasurementFields({
             placeholder="Ex.: P1, centro da sala"
             maxLength={160}
           />
+          <p className="text-xs text-muted-foreground">
+            Onde, dentro do ambiente, o aparelho ou o amostrador ficou.
+          </p>
         </div>
         <div className="space-y-1">
           <Label required htmlFor={id("value")}>
@@ -408,24 +466,67 @@ function MeasurementFields({
           <Label required htmlFor={id("unit")}>
             Unidade
           </Label>
-          <Input
-            id={id("unit")}
-            value={m.unit}
-            onChange={(e) => onChange({ unit: e.target.value })}
-            maxLength={30}
-          />
+          {m.parameter === "OTHER" ? (
+            <Input
+              id={id("unit")}
+              value={m.unit}
+              onChange={(e) => onChange({ unit: e.target.value })}
+              placeholder="Ex.: µg/m³"
+              maxLength={30}
+            />
+          ) : (
+            <Select value={m.unit} onValueChange={(unit) => onChange({ unit })}>
+              <SelectTrigger id={id("unit")}>
+                <SelectValue placeholder="Escolha" />
+              </SelectTrigger>
+              <SelectContent>
+                {unitsOf(m.parameter, m.unit).map((unit) => (
+                  <SelectItem key={unit} value={unit}>
+                    {unit}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
         <div className="space-y-1">
           <Label required htmlFor={id("method")}>
-            Método e equipamento
+            Como foi medido
           </Label>
-          <Input
-            id={id("method")}
-            value={m.method}
-            onChange={(e) => onChange({ method: e.target.value })}
-            placeholder="Como está no laudo"
-            maxLength={300}
-          />
+          {metodos.length ? (
+            <Select
+              value={metodoEscolhido}
+              onValueChange={(valor) =>
+                onChange(
+                  valor === OUTRO_METODO
+                    ? { method: "", methodOther: true }
+                    : { method: valor, methodOther: false },
+                )
+              }
+            >
+              <SelectTrigger id={id("method")}>
+                <SelectValue placeholder="Escolha o método" />
+              </SelectTrigger>
+              <SelectContent>
+                {metodos.map((metodo) => (
+                  <SelectItem key={metodo} value={metodo}>
+                    {metodo}
+                  </SelectItem>
+                ))}
+                <SelectItem value={OUTRO_METODO}>Outro método</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : null}
+          {!metodos.length || metodoEscolhido === OUTRO_METODO ? (
+            <Input
+              id={metodos.length ? undefined : id("method")}
+              aria-label={metodos.length ? "Descreva o método" : undefined}
+              value={m.method}
+              onChange={(e) => onChange({ method: e.target.value })}
+              placeholder="Método e equipamento, como no laudo"
+              maxLength={300}
+            />
+          ) : null}
         </div>
       </div>
       {canDefineLimits ? (
