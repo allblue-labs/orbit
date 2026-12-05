@@ -120,6 +120,36 @@ class MobileSecondaryServiceContract {
   final MobileServiceAddressContract? serviceAddress;
 }
 
+/// Um item de um serviço da OS — o que foi combinado, sem valor: quanto o
+/// atendimento vale segue a liberação de `financialSummary`.
+class MobileServiceItemContract {
+  const MobileServiceItemContract({
+    required this.slot,
+    required this.description,
+    required this.quantity,
+    this.unit = 'UN',
+  });
+
+  static List<MobileServiceItemContract> listFromJson(Object? json) => [
+    if (json is List)
+      for (final item in json.whereType<Map<String, dynamic>>())
+        MobileServiceItemContract(
+          slot: item['slot'] == 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+          description: item['description'] as String? ?? 'Serviço',
+          quantity: item['quantity']?.toString() ?? '1',
+          unit: item['unit'] as String? ?? 'UN',
+        ),
+  ];
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String description;
+
+  /// Decimal em texto, como o servidor manda: "2", "1.5".
+  final String quantity;
+  final String unit;
+}
+
 class MobileServiceAddressContract {
   const MobileServiceAddressContract({
     required this.street,
@@ -399,6 +429,7 @@ class MobileWorkItemContract {
     this.serviceAddress,
     this.serviceType,
     this.secondaryService,
+    this.serviceItems = const [],
     this.pendingCancellation,
     this.unavailabilityReason,
     this.pmocCycleNumber,
@@ -453,6 +484,9 @@ class MobileWorkItemContract {
   /// O segundo serviço da mesma OS, com o endereço dele. Nulo quando a OS tem
   /// um serviço só — e aí a tela fica exatamente como sempre foi.
   final MobileSecondaryServiceContract? secondaryService;
+
+  /// Os itens de cada serviço da OS; vazio quando não há.
+  final List<MobileServiceItemContract> serviceItems;
 
   /// O pedido de cancelamento em aberto, quando existe.
   ///
@@ -536,6 +570,9 @@ class MobileWorkItemContract {
       serviceType: json['serviceType'] as String?,
       secondaryService: MobileSecondaryServiceContract.fromJson(
         json['secondaryService'] as Map<String, dynamic>?,
+      ),
+      serviceItems: MobileServiceItemContract.listFromJson(
+        json['serviceItems'],
       ),
       pendingCancellation: MobilePendingCancellationContract.fromJson(
         json['pendingCancellation'] as Map<String, dynamic>?,

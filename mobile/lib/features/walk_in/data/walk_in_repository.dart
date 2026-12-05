@@ -44,6 +44,20 @@ class WalkInRepository {
         .toList(growable: false);
   }
 
+  /// Os serviços do catálogo que podem entrar na OS — os ativos da unidade.
+  Future<List<WalkInCatalogServiceContract>> services({
+    String? businessUnitId,
+  }) async {
+    final data = await _client.get<Map<String, dynamic>>(
+      '/mobile/field/operations/walk-in/services',
+      query: {if (businessUnitId != null) 'businessUnitId': businessUnitId},
+    );
+    return (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(WalkInCatalogServiceContract.fromJson)
+        .toList(growable: false);
+  }
+
   /// O endereço de um CEP.
   ///
   /// Pela API, e não pelo serviço externo: o aplicativo fala com o Orbit, e é
@@ -85,6 +99,7 @@ class WalkInRepository {
     String? sector,
     String? customerAddressId,
     Map<String, dynamic>? secondaryService,
+    List<Map<String, dynamic>> serviceItems = const [],
   }) async {
     final data = await _client.post<Map<String, dynamic>>(
       '/mobile/field/operations/walk-in',
@@ -103,6 +118,7 @@ class WalkInRepository {
         if (sector != null && sector.trim().isNotEmpty) 'sector': sector.trim(),
         if (customerAddressId != null) 'customerAddressId': customerAddressId,
         if (secondaryService != null) 'secondaryService': secondaryService,
+        if (serviceItems.isNotEmpty) 'serviceItems': serviceItems,
       },
     );
     return WalkInResultContract.fromJson(data);

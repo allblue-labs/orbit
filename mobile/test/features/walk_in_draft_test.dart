@@ -412,4 +412,79 @@ void main() {
       expect(rascunho.blockedReason, contains('serviço secundário'));
     });
   });
+
+  group('serviços da OS', () {
+    const catalogo = WalkInServiceItemDraft(
+      slot: 'PRIMARY',
+      catalogItemId: 'srv-1',
+      description: 'Limpeza de split',
+      quantity: 2,
+      unitPrice: 150,
+    );
+    const avulso = WalkInServiceItemDraft(
+      slot: 'SECONDARY',
+      description: ' Instalação de suporte ',
+      quantity: 1.5,
+      unitPrice: 33.33,
+    );
+
+    test('vai o id do catálogo ou a descrição, e o total é a soma', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        secondaryService: WalkInSecondaryServiceDraft(kind: 'INSTALLATION'),
+        serviceItems: [catalogo, avulso],
+      );
+      expect(rascunho.isReady, isTrue);
+      expect(rascunho.serviceItemsTotal, 350.0);
+      expect(rascunho.toJson()['serviceItems'], [
+        {
+          'slot': 'PRIMARY',
+          'catalogItemId': 'srv-1',
+          'quantity': 2.0,
+          'unitPrice': 150.0,
+        },
+        {
+          'slot': 'SECONDARY',
+          'description': 'Instalação de suporte',
+          'quantity': 1.5,
+          'unitPrice': 33.33,
+        },
+      ]);
+    });
+
+    test('sem secundário, os itens dele não vão', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        serviceItems: [catalogo, avulso],
+      );
+      expect(rascunho.activeServiceItems, [catalogo]);
+      expect(rascunho.serviceItemsTotal, 300.0);
+    });
+
+    test('sem itens, o corpo não leva a chave', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+      );
+      expect(rascunho.toJson().containsKey('serviceItems'), isFalse);
+    });
+
+    test('avulso sem valor bloqueia, com o motivo', () {
+      const rascunho = WalkInDraft(
+        origin: WalkInOrigin.existing,
+        customerId: 'c-1',
+        serviceItems: [
+          WalkInServiceItemDraft(
+            slot: 'PRIMARY',
+            description: 'Visita',
+            quantity: 1,
+          ),
+        ],
+      );
+      expect(rascunho.isReady, isFalse);
+      expect(rascunho.blockedReason, contains('serviços da OS'));
+    });
+  });
 }

@@ -36,3 +36,11 @@ final walkInEquipmentProvider = FutureProvider.autoDispose
             businessUnitId: ref.watch(walkInBusinessUnitIdProvider),
           ),
     );
+
+/// Os serviços do catálogo para a OS avulsa, da unidade em uso.
+final walkInServicesProvider =
+    FutureProvider.autoDispose<List<WalkInCatalogServiceContract>>(
+      (ref) => ref
+          .watch(walkInRepositoryProvider)
+          .services(businessUnitId: ref.watch(walkInBusinessUnitIdProvider)),
+    );

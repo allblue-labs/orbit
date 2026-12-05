@@ -47,6 +47,7 @@ import '../data/walk_in_draft.dart';
 import 'widgets/walk_in_equipment_sheet.dart';
 import 'widgets/walk_in_fields.dart';
 import 'widgets/walk_in_secondary_service.dart';
+import 'widgets/walk_in_service_items.dart';
 
 class WalkInScreen extends ConsumerStatefulWidget {
   const WalkInScreen({super.key, this.customerId, this.customerName});
@@ -126,6 +127,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
      (`_enderecoSecundario`) ou, nulo, um novo digitado nos campos abaixo. */
   bool _comSecundario = false;
   String _naturezaSecundaria = 'INSTALLATION';
+
+  /// Os itens de cada serviço da OS — catálogo ou avulsos.
+  List<WalkInServiceItemDraft> _servicos = const [];
   String? _enderecoSecundario;
 
   /* O secundário no endereço do primário: o padrão, formulário escondido. */
@@ -270,6 +274,7 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
             sector: _setorSec.text,
           )
         : null,
+    serviceItems: _servicos,
   );
 
   /// O endereço do serviço primário numa linha: o escolhido, o principal do
@@ -519,6 +524,9 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
             customerAddressId: corpo['customerAddressId'] as String?,
             secondaryService:
                 corpo['secondaryService'] as Map<String, dynamic>?,
+            serviceItems: (corpo['serviceItems'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>()
+                .toList(growable: false),
           );
       if (!mounted) return;
       ref.invalidate(fieldCustomersProvider);
@@ -567,7 +575,8 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
                 const OrbitEmptyState(
                   icon: Icons.hourglass_top_rounded,
                   title: 'Aguardando autorização',
-                  description: 'O atendimento foi cadastrado com sucesso. O proprietário precisa autorizá-lo em Operações → Pendências. Após a liberação, ele aparecerá em Atendimentos para você iniciar.',
+                  description:
+                      'O atendimento foi cadastrado com sucesso. O proprietário precisa autorizá-lo em Operações → Pendências. Após a liberação, ele aparecerá em Atendimentos para você iniciar.',
                 ),
                 const SizedBox(height: OrbitSpacing.lg),
                 FilledButton(
@@ -608,7 +617,8 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
         body: OrbitBusyOverlay(
           busy: _abrindo,
           title: 'Abrindo atendimento',
-          message: 'Salvando os dados do cliente e dos equipamentos. Aguarde um instante.',
+          message:
+              'Salvando os dados do cliente e dos equipamentos. Aguarde um instante.',
           child: ListView(
             controller: _scroll,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -936,13 +946,31 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
               cidade: _secCidade,
               uf: _secUf,
               referencia: _secReferencia,
-              onAtivo: (valor) => setState(() => _comSecundario = valor),
+              onAtivo: (valor) => setState(() {
+                _comSecundario = valor;
+                /* Os serviços do secundário saem com ele. */
+                if (!valor) {
+                  _servicos = _servicos
+                      .where((item) => item.slot == 'PRIMARY')
+                      .toList(growable: false);
+                }
+              }),
               onNatureza: (valor) =>
                   setState(() => _naturezaSecundaria = valor),
               onEndereco: (id) => setState(() => _enderecoSecundario = id),
               onMesmoEndereco: (valor) =>
                   setState(() => _secMesmoEndereco = valor),
               onMudou: () => setState(() {}),
+            ),
+            WalkInServiceItems(
+              items: _servicos,
+              primaryLabel:
+                  _FormularioDoAtendimento._naturezas[_natureza] ?? _natureza,
+              secondaryLabel: _comSecundario
+                  ? _FormularioDoAtendimento._naturezas[_naturezaSecundaria] ??
+                        _naturezaSecundaria
+                  : null,
+              onChanged: (itens) => setState(() => _servicos = itens),
             ),
           ],
         ),
@@ -1535,7 +1563,8 @@ class _FormularioDoAtendimento extends StatelessWidget {
           controller: setor,
           maxLength: 120,
           onChanged: onSetor,
-          helper: 'Preenchido a partir da localização do equipamento quando há um único setor. Você pode alterar ou complementar.',
+          helper:
+              'Preenchido a partir da localização do equipamento quando há um único setor. Você pode alterar ou complementar.',
           hint: 'Recepção, sala 2, cobertura',
         ),
         ?extra,

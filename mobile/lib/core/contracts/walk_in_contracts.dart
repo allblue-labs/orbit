@@ -155,6 +155,35 @@ class WalkInEquipmentContract {
   ].where((part) => part?.trim().isNotEmpty ?? false).join(' · ');
 }
 
+/// Um serviço do catálogo ("Produtos e Serviços", tipo Serviço) que pode
+/// entrar na OS.
+class WalkInCatalogServiceContract {
+  const WalkInCatalogServiceContract({
+    required this.id,
+    required this.name,
+    this.sku,
+    this.unit = 'UN',
+    this.salePrice,
+  });
+
+  factory WalkInCatalogServiceContract.fromJson(Map<String, dynamic> json) =>
+      WalkInCatalogServiceContract(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        sku: json['sku'] as String?,
+        unit: json['unit'] as String? ?? 'UN',
+        salePrice: double.tryParse(json['salePrice']?.toString() ?? ''),
+      );
+
+  final String id;
+  final String name;
+  final String? sku;
+  final String unit;
+
+  /// Preço de venda do cadastro; nulo quando o serviço não tem preço.
+  final double? salePrice;
+}
+
 /// O endereço que a consulta de CEP devolveu.
 class PostalAddressContract {
   const PostalAddressContract({

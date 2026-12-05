@@ -214,6 +214,60 @@ class WalkInSecondaryServiceDraft {
   };
 }
 
+/// Um item de um serviço da OS: do catálogo ou avulso.
+///
+/// Do catálogo, o servidor copia nome e unidade do cadastro; o preço vai junto
+/// porque pode ter sido ajustado aqui. Avulso, descrição e preço são
+/// obrigatórios.
+class WalkInServiceItemDraft {
+  const WalkInServiceItemDraft({
+    required this.slot,
+    required this.description,
+    required this.quantity,
+    this.catalogItemId,
+    this.unit = 'UN',
+    this.unitPrice,
+  });
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String? catalogItemId;
+  final String description;
+  final String unit;
+  final double quantity;
+  final double? unitPrice;
+
+  bool get fromCatalog => catalogItemId?.isNotEmpty ?? false;
+
+  bool get isValid =>
+      quantity > 0 &&
+      (unitPrice ?? 0) >= 0 &&
+      (fromCatalog || (description.trim().isNotEmpty && unitPrice != null));
+
+  /// O valor da linha em centavos arredondados, como o servidor soma.
+  double get total => ((quantity * (unitPrice ?? 0)) * 100).round() / 100;
+
+  WalkInServiceItemDraft copyWith({double? quantity, double? unitPrice}) =>
+      WalkInServiceItemDraft(
+        slot: slot,
+        description: description,
+        quantity: quantity ?? this.quantity,
+        catalogItemId: catalogItemId,
+        unit: unit,
+        unitPrice: unitPrice ?? this.unitPrice,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    if (fromCatalog)
+      'catalogItemId': catalogItemId
+    else
+      'description': description.trim(),
+    'quantity': quantity,
+    if (unitPrice != null) 'unitPrice': unitPrice,
+  };
+}
+
 /// O rascunho inteiro.
 class WalkInDraft {
   const WalkInDraft({
@@ -229,6 +283,7 @@ class WalkInDraft {
     this.sector,
     this.customerAddressId,
     this.secondaryService,
+    this.serviceItems = const [],
   });
 
   final WalkInOrigin origin;
@@ -256,6 +311,22 @@ class WalkInDraft {
   /// O segundo serviço da OS, opcional.
   final WalkInSecondaryServiceDraft? secondaryService;
 
+  /// Os itens de cada serviço. Os do secundário só valem com ele.
+  final List<WalkInServiceItemDraft> serviceItems;
+
+  List<WalkInServiceItemDraft> get activeServiceItems => serviceItems
+      .where((item) => secondaryService != null || item.slot == 'PRIMARY')
+      .toList(growable: false);
+
+  /// O valor da OS quando há itens: a soma das linhas.
+  double get serviceItemsTotal =>
+      (activeServiceItems.fold<double>(0, (soma, item) => soma + item.total) *
+              100)
+          .round() /
+      100;
+
+  bool get _itensInvalidos => activeServiceItems.any((item) => !item.isValid);
+
   /// Os equipamentos que vale enviar: nome em branco não vira aparelho.
   List<WalkInEquipmentDraft> get usableEquipment =>
       equipment.where((item) => item.isUsable).toList(growable: false);
@@ -270,7 +341,8 @@ class WalkInDraft {
         WalkInOrigin.fresh =>
           (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
       } &&
-      !(secondaryService?.missingAddress ?? false);
+      !(secondaryService?.missingAddress ?? false) &&
+      !_itensInvalidos;
 
   /// Por que ainda não dá para abrir, na frase de quem está em campo.
   String? get blockedReason {
@@ -282,6 +354,9 @@ class WalkInDraft {
     };
     if (base && (secondaryService?.missingAddress ?? false)) {
       return 'Informe rua e cidade do serviço secundário, ou considere o endereço do primeiro serviço.';
+    }
+    if (base && _itensInvalidos) {
+      return 'Confira os serviços da OS: cada um precisa de quantidade e valor.';
     }
     return switch (origin) {
       WalkInOrigin.existing => 'Escolha o cliente deste atendimento.',
@@ -318,6 +393,10 @@ class WalkInDraft {
       'customerAddressId': customerAddressId,
     if (secondaryService != null)
       'secondaryService': secondaryService!.toJson(),
+    if (activeServiceItems.isNotEmpty)
+      'serviceItems': activeServiceItems
+          .map((item) => item.toJson())
+          .toList(growable: false),
   };
 }
 
