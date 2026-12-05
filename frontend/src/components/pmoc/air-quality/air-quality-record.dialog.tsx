@@ -57,6 +57,23 @@ import {
 
 const OUTRO_METODO = "__other__";
 
+/**
+ * Cor discreta por parâmetro — só um ponto ao lado do título do cartão. Com o
+ * conjunto básico são quatro cartões iguais em sequência; o ponto e o nome do
+ * parâmetro no título bastam para o olho separar um do outro.
+ */
+const COR_DO_PARAMETRO: Partial<Record<PmocAirQualityParameter, string>> = {
+  CO2: "bg-slate-500",
+  TEMPERATURE: "bg-orange-400",
+  RELATIVE_HUMIDITY: "bg-sky-500",
+  AIR_VELOCITY: "bg-teal-500",
+  FUNGI: "bg-lime-600",
+  FUNGI_INDOOR_OUTDOOR_RATIO: "bg-lime-600",
+  TOTAL_PARTICULATE: "bg-amber-600",
+  PM10: "bg-amber-600",
+  PM2_5: "bg-amber-600",
+};
+
 /** Parâmetros de conforto medidos com aparelho na hora. */
 const CONJUNTO_BASICO: readonly PmocAirQualityParameter[] = [
   "CO2",
@@ -535,6 +552,8 @@ function MeasurementFields({
   onRemove: () => void;
 }) {
   const id = (campo: string) => `aq-${m.key}-${campo}`;
+  const parametro = PARAMETERS.find((x) => x.value === m.parameter)?.label;
+  const ambiente = environments.find((e) => e.id === m.environmentId)?.name;
   const lido = parseDecimal(m.value);
   const metodos = methodsOf(m.parameter);
   const pontos: readonly string[] = SAMPLING_POINTS;
@@ -549,10 +568,29 @@ function MeasurementFields({
       ? OUTRO_METODO
       : m.method;
   return (
-    <fieldset className="space-y-3 rounded-xl border p-3">
-      <div className="flex items-center justify-between">
-        <legend className="text-xs font-medium text-muted-foreground">
-          Medição {index + 1}
+    <fieldset
+      className={`space-y-3 rounded-xl border p-3 ${index % 2 ? "bg-muted/30" : ""}`}
+    >
+      <div className="-mx-3 -mt-3 flex items-center justify-between rounded-t-xl border-b bg-muted/40 px-3 py-1.5">
+        <legend className="flex min-w-0 items-center gap-2 text-xs">
+          <span
+            aria-hidden
+            className={`h-2 w-2 shrink-0 rounded-full ${COR_DO_PARAMETRO[m.parameter] ?? "bg-muted-foreground/50"}`}
+          />
+          <span className="font-medium text-muted-foreground">
+            Medição {index + 1}
+          </span>
+          {parametro ? (
+            <span className="truncate font-medium text-foreground">
+              {parametro}
+              {ambiente ? (
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  · {ambiente}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </legend>
         {removable ? (
           <Button

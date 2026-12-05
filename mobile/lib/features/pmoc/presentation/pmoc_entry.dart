@@ -63,9 +63,9 @@ Future<bool> enterPmocAttendance(
          não está atribuído a você" — e é ela que a pessoa precisa ler. Entrar
          na tela mesmo assim mostraria um roteiro que não abriu. */
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(error.publicMessage)),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(error.publicMessage)));
       }
       return false;
     }
