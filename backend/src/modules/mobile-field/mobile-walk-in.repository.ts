@@ -1,6 +1,8 @@
 import { buildServiceItems } from '../operations/operation-service-items';
+import { checklistExecutionSeed } from '../operations/checklist-execution-seed';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { ValidationException } from '../../exceptions';
 import { RlsTransaction } from '../../database';
 import { generateUuidV7 } from '../../utils';
 import { OperationRepository } from '../operations/operation.repository';
@@ -44,6 +46,41 @@ export class MobileWalkInRepository {
   }
 
   /** Os clientes que já estão na carteira, para o primeiro passo escolher. */
+  /**
+   * Os modelos de checklist que podem entrar na OS: a versão mais recente de
+   * cada um, ativa. Desativar a versão atual não faz a antiga reaparecer.
+   */
+  checklistTemplates(organizationId: string) {
+    return this.rls.run(async (tx) => {
+      const ultimas = await tx.checklistTemplate.groupBy({
+        by: ['key'],
+        where: { organizationId },
+        _max: { version: true },
+      });
+      if (!ultimas.length) return [];
+      return tx.checklistTemplate.findMany({
+        where: {
+          organizationId,
+          isActive: true,
+          deletedAt: null,
+          OR: ultimas.map((linha) => ({
+            key: linha.key,
+            version: linha._max.version ?? 1,
+          })),
+        },
+        select: {
+          id: true,
+          name: true,
+          operationKind: true,
+          isGeneral: true,
+          items: true,
+        },
+        orderBy: { name: 'asc' },
+        take: 100,
+      });
+    });
+  }
+
   /** Serviços ativos do catálogo, da unidade ou de todas as unidades. */
   services(
     organizationId: string,
@@ -348,6 +385,52 @@ export class MobileWalkInRepository {
         [],
         assetIds,
       );
+
+      /* Os checklists escolhidos, cada um do seu serviço, na mesma
+         transação: falhar um desfaz a OS inteira. */
+      for (const pedido of input.command.checklists ?? []) {
+        if (pedido.serviceSlot === 'SECONDARY' && !secundario)
+          throw new ValidationException(
+            'Adicione o serviço secundário antes de incluir um checklist nele.',
+          );
+        const modelo = await tx.checklistTemplate.findFirst({
+          where: {
+            id: pedido.templateId,
+            organizationId: input.organizationId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            key: true,
+            name: true,
+            version: true,
+            items: true,
+          },
+        });
+        if (!modelo)
+          throw new ValidationException(
+            'Um dos checklists escolhidos não está mais disponível.',
+          );
+        const execucao = await tx.checklistExecution.create({
+          data: {
+            organizationId: input.organizationId,
+            businessUnitId: input.businessUnitId,
+            operationId: operation.id,
+            createdById: input.actorId,
+            serviceSlot: pedido.serviceSlot ?? 'PRIMARY',
+            ...checklistExecutionSeed(modelo, pedido.additionalItems ?? []),
+          },
+        });
+        await tx.operationHistory.create({
+          data: {
+            operationId: operation.id,
+            userId: input.actorId,
+            action: 'CHECKLIST_STARTED',
+            details: { checklistExecutionId: execucao.id },
+          },
+        });
+      }
 
       await tx.operationWalkInCommand.create({
         data: {

@@ -89,7 +89,11 @@ export interface OperationAssetReadModel {
 export interface OperationChecklistReadModel {
   id: string;
   templateId: string;
+  /** O nome do modelo, para a tela listar sem buscar o catálogo. */
+  templateName: string | null;
   templateVersion: number;
+  /** De qual serviço da OS é o checklist; os antigos valem para o primário. */
+  serviceSlot: 'PRIMARY' | 'SECONDARY';
   status: string;
   progress: number;
   completedAt: string | null;

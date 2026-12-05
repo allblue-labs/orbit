@@ -2751,6 +2751,9 @@ model ChecklistExecution {
   /// pertence a uma ordem. RVT é o segundo dono, e reusar aqui traz de graça o
   /// snapshot do roteiro, as respostas, o progresso e a conclusão.
   rvtExecutionId   String?   @map("rvt_execution_id") @db.Uuid
+  /// De qual serviço da OS é este checklist: `PRIMARY` ou `SECONDARY`. Nulo
+  /// nos anteriores à OS com dois serviços, que valem para o primário.
+  serviceSlot      String?   @map("service_slot") @db.VarChar(20)
   createdById      String    @map("created_by_id") @db.Uuid
   status           String    @default("IN_PROGRESS") @db.VarChar(40)
   templateVersion  Int       @map("template_version")

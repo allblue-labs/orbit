@@ -75,6 +75,13 @@ export class MobileFieldOperationController {
     );
   }
 
+  /** Modelos de checklist que podem entrar na OS avulsa. */
+  @Get('walk-in/checklist-templates')
+  @ApiOperation({ summary: 'Modelos de checklist, para o atendimento avulso' })
+  walkInChecklistTemplates(@Req() request: IdentityRequest) {
+    return this.walkIn.checklistTemplates(this.actor(request));
+  }
+
   /** Serviços do catálogo que podem entrar na OS avulsa. */
   @Get('walk-in/services')
   @ApiOperation({ summary: 'Serviços do catálogo, para o atendimento avulso' })

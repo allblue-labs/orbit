@@ -329,8 +329,18 @@ export class OperationService {
       : itensAtuais.length
         ? undefined
         : input.manualAmount;
+    /* O secundário saindo leva junto os checklists dele que ainda estão
+       abertos; os concluídos ficam, porque já são registro. */
+    const checklistsDoSecundario =
+      !secundario.kind && current.secondaryKind
+        ? (current.checklistExecutions ?? []).filter(
+            (checklist) =>
+              checklist.serviceSlot === 'SECONDARY' &&
+              checklist.status === 'IN_PROGRESS',
+          )
+        : [];
     try {
-      return await this.repository.update(
+      const atualizada = await this.repository.update(
         id,
         {
           businessUnit: input.businessUnitId
@@ -377,6 +387,10 @@ export class OperationService {
             }))
           : undefined,
       );
+      if (!checklistsDoSecundario.length) return atualizada;
+      for (const checklist of checklistsDoSecundario)
+        await this.checklists.cancel(checklist.id, organizationId, actorId);
+      return this.get(id, organizationId);
     } catch (error) {
       if (
         changesSchedule &&

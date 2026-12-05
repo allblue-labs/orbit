@@ -280,6 +280,43 @@ describe('Ordem de Serviço premium', () => {
     expect(texto).toContain('R$ 375,50');
   });
 
+  it('com dois serviços, o checklist sai com o serviço no título, mesmo sendo um só', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000074',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+      },
+    });
+    const sections = [
+      ...input.sections,
+      {
+        id: 'checklist-1',
+        title: 'Serviço secundário · Instalação — Instalação de split',
+        order: 9,
+        type: 'CHECKLIST',
+        fields: [
+          {
+            id: 'vacuo',
+            label: 'Vácuo feito',
+            type: 'BOOLEAN',
+            order: 1,
+            required: false,
+            hidden: false,
+            value: true,
+          },
+        ],
+      },
+    ];
+    const texto = pdfText(
+      (await renderer.render({ ...input, sections })).bytes,
+    );
+    expect(texto).toContain(
+      'Serviço secundário · Instalação — Instalação de split',
+    );
+    expect(texto).toContain('Vácuo feito');
+  });
+
   it('sem itens, a seção de itens não sai', async () => {
     const texto = pdfText((await renderer.render(entrada())).bytes);
     expect(texto).not.toContain('Itens dos serviços');

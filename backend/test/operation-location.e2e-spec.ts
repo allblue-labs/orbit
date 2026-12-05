@@ -709,4 +709,129 @@ describe('Service address, sector and operation equipment (e2e)', () => {
       expect(lida.serviceItems).toHaveLength(1);
     });
   });
+
+  describe('checklist por serviço', () => {
+    interface Checklist {
+      id: string;
+      templateId: string;
+      templateName: string | null;
+      serviceSlot: string;
+      status: string;
+    }
+    const checklistsDe = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{ checklistExecutions: Checklist[] }>
+      ).data.checklistExecutions;
+    let modelo: string;
+    beforeAll(async () => {
+      modelo = (
+        await prisma.checklistTemplate.create({
+          data: {
+            organizationId,
+            key: `servico-${digits(6)}`,
+            name: 'Instalação de split',
+            items: [
+              { key: 'vacuo', label: 'Vácuo feito', type: 'BOOLEAN' },
+              { key: 'pressao', label: 'Pressão', type: 'TEXT' },
+            ],
+          },
+        })
+      ).id;
+    });
+
+    it('cria com um checklist em cada serviço, e o secundário saindo cancela o dele', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({
+        secondaryKind: 'INSTALLATION',
+        checklists: [
+          { templateId: modelo },
+          {
+            templateId: modelo,
+            serviceSlot: 'SECONDARY',
+            additionalItems: [
+              { key: 'suporte', label: 'Suporte fixado', type: 'BOOLEAN' },
+            ],
+          },
+        ],
+      });
+      const criados = await checklistsDe(id);
+      expect(
+        criados.map((c) => [c.serviceSlot, c.templateName, c.status]).sort(),
+      ).toEqual([
+        ['PRIMARY', 'Instalação de split', 'IN_PROGRESS'],
+        ['SECONDARY', 'Instalação de split', 'IN_PROGRESS'],
+      ]);
+      const secundario = await prisma.checklistExecution.findFirstOrThrow({
+        where: { operationId: id, serviceSlot: 'SECONDARY' },
+        select: { templateSnapshot: true },
+      });
+      expect(
+        (secundario.templateSnapshot as { items: { key: string }[] }).items.map(
+          (item) => item.key,
+        ),
+      ).toEqual(['vacuo', 'pressao', 'suporte']);
+
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      const depois = await checklistsDe(id);
+      expect(depois.find((c) => c.serviceSlot === 'SECONDARY')?.status).toBe(
+        'CANCELLED',
+      );
+      expect(depois.find((c) => c.serviceSlot === 'PRIMARY')?.status).toBe(
+        'IN_PROGRESS',
+      );
+
+      /* Na edição, o checklist entra por serviço pela rota de sempre. */
+      await auth(http().post(`/api/v1/operations/${id}/checklists`))
+        .send({ templateId: modelo, serviceSlot: 'SECONDARY' })
+        .expect(400);
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: 'MAINTENANCE' })
+        .expect(200);
+      await auth(http().post(`/api/v1/operations/${id}/checklists`))
+        .send({ templateId: modelo, serviceSlot: 'SECONDARY' })
+        .expect(201);
+    });
+
+    it('o atendimento avulso abre a OS com o checklist de cada serviço', async () => {
+      const lista = await auth(
+        http().get(
+          '/api/v1/mobile/field/operations/walk-in/checklist-templates',
+        ),
+      ).expect(200);
+      expect(
+        (lista.body as Envelope<{ items: { id: string; itemCount: number }[] }>)
+          .data.items,
+      ).toContainEqual(expect.objectContaining({ id: modelo, itemCount: 2 }));
+
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          secondaryService: { kind: 'INSTALLATION' },
+          checklists: [{ templateId: modelo, serviceSlot: 'SECONDARY' }],
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      expect(
+        (await checklistsDe(operationId)).map((c) => c.serviceSlot),
+      ).toEqual(['SECONDARY']);
+
+      /* Sem secundário, checklist nele é recusado — e nada é criado. */
+      await auth(http().post('/api/v1/mobile/field/operations/walk-in'))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          checklists: [{ templateId: modelo, serviceSlot: 'SECONDARY' }],
+        })
+        .expect(400);
+    });
+  });
 });

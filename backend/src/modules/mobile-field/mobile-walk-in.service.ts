@@ -127,6 +127,25 @@ export class MobileWalkInService {
     };
   }
 
+  /**
+   * Os modelos de checklist para a OS avulsa: nome, tipo de atendimento a que
+   * servem e os itens, para a pessoa ver o que vai preencher antes de
+   * escolher.
+   */
+  async checklistTemplates(actor: MobileFieldActor) {
+    this.requireWalkInPermission(actor);
+    const rows = await this.repository.checklistTemplates(actor.organizationId);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        operationKind: row.operationKind,
+        isGeneral: row.isGeneral,
+        itemCount: Array.isArray(row.items) ? row.items.length : 0,
+      })),
+    };
+  }
+
   private requireWalkInPermission(actor: MobileFieldActor) {
     if (
       !actor.isOrganizationOwner &&

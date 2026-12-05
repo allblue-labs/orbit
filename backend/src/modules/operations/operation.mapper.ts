@@ -143,6 +143,8 @@ interface OperationSource {
     id: string;
     templateId: string;
     templateVersion: number;
+    serviceSlot?: string | null;
+    template?: { name: string } | null;
     status: string;
     progress: number;
     completedAt: DateValue | null;
@@ -301,7 +303,10 @@ export class OperationReadModelMapper {
       checklistExecutions: source.checklistExecutions.map((checklist) => ({
         id: checklist.id,
         templateId: checklist.templateId,
+        templateName: checklist.template?.name ?? null,
         templateVersion: checklist.templateVersion,
+        serviceSlot:
+          checklist.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
         status: checklist.status,
         progress: checklist.progress,
         completedAt: this.nullableDate(checklist.completedAt),

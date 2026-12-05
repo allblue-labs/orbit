@@ -177,7 +177,11 @@ export class CreateOperationDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
-  @ArrayUnique((item: StartChecklistExecutionDto) => item.templateId)
+  /* O mesmo modelo pode servir aos dois serviços; no mesmo serviço, uma vez. */
+  @ArrayUnique(
+    (item: StartChecklistExecutionDto) =>
+      `${item.serviceSlot ?? 'PRIMARY'}:${item.templateId}`,
+  )
   @ValidateNested({ each: true })
   @Type(() => StartChecklistExecutionDto)
   checklists?: StartChecklistExecutionDto[];

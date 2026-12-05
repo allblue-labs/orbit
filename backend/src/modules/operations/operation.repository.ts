@@ -135,6 +135,8 @@ const operationInclude = {
       id: true,
       templateId: true,
       templateVersion: true,
+      serviceSlot: true,
+      template: { select: { name: true } },
       status: true,
       progress: true,
       completedAt: true,

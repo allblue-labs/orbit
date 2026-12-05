@@ -170,6 +170,15 @@ export class StartChecklistExecutionDto {
   templateId!: string;
 
   /**
+   * De qual serviço da OS é o checklist. Omitido, o primário — como sempre
+   * foi. `SECONDARY` exige que a OS tenha serviço secundário.
+   */
+  @ApiPropertyOptional({ enum: ['PRIMARY', 'SECONDARY'] })
+  @IsOptional()
+  @IsIn(['PRIMARY', 'SECONDARY'])
+  serviceSlot?: 'PRIMARY' | 'SECONDARY';
+
+  /**
    * Itens além dos do modelo, só para esta execução.
    *
    * O modelo é do **dono da organização** e não muda porque um atendimento

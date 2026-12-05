@@ -96,7 +96,7 @@ export function composeServiceOrder(
   observacoes(document, input, theme);
   equipamentos(document, input, context, theme);
   execucao(document, input, theme);
-  checklist(document, input, theme);
+  checklist(document, input, context, theme);
   evidencias(document, input, theme);
   const garantia = valorDoCampo(input, 'garantia');
   if (garantia) {
@@ -466,6 +466,7 @@ function textoDe(value: unknown): string {
 function checklist(
   document: Doc,
   input: RenderInput,
+  context: DocumentContext,
   theme: DocumentTheme,
 ): void {
   const secoes = secoesDeVerificacao(input);
@@ -475,8 +476,12 @@ function checklist(
     espacoMinimo: 120,
   });
 
+  /* Com dois serviços, o título de cada checklist diz de qual serviço ele é
+     — mesmo quando há um só. */
+  const rotular =
+    secoes.length > 1 || Boolean(context.operation?.secondaryService);
   for (const secao of secoes) {
-    if (secoes.length > 1) groupLabel(document, secao.title, theme);
+    if (rotular) groupLabel(document, secao.title, theme);
 
     const itens: CheckItem[] = [...secao.fields]
       .sort((esquerda, direita) => esquerda.order - direita.order)
