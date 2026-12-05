@@ -38,10 +38,15 @@ export function OperationAddressField({
   customerId,
   value,
   onChange,
+  id = "operation-address",
+  label = "Endereço do atendimento",
 }: {
   customerId: string;
   value: string;
   onChange: (id: string) => void;
+  /** Para dois campos na mesma tela — o do serviço secundário. */
+  id?: string;
+  label?: string;
 }) {
   const addresses = useCustomerAddresses(customerId || null, true);
   const lista = addresses.data ?? [];
@@ -52,7 +57,7 @@ export function OperationAddressField({
 
   return (
     <div className="space-y-3">
-      <Label htmlFor="operation-address">Endereço do atendimento</Label>
+      <Label htmlFor={id}>{label}</Label>
 
       {!customerId ? (
         <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
@@ -78,7 +83,7 @@ export function OperationAddressField({
               onChange(escolhido === SEM_ENDERECO ? "" : escolhido)
             }
           >
-            <SelectTrigger id="operation-address">
+            <SelectTrigger id={id}>
               <SelectValue placeholder="Não informado" />
             </SelectTrigger>
             <SelectContent>

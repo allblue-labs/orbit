@@ -5,6 +5,7 @@ import {
   operationStepIssues,
   parseOperationAmount,
   type OperationWizardFields,
+  secondaryServicePayload,
 } from "./operation-wizard.model";
 
 const valid: OperationWizardFields = {
@@ -95,5 +96,51 @@ describe("operation wizard", () => {
     expect(operationStepIssues(0, draft, zone)).toEqual([]);
     expect(operationStepIssues(1, draft, zone)).toHaveLength(1);
     expect(operationStepIssues(4, draft, zone)).toHaveLength(3);
+  });
+});
+
+describe("serviço secundário no corpo", () => {
+  const desligado = {
+    secondaryEnabled: false,
+    secondaryKind: "INSTALLATION",
+    secondaryCustomerAddressId: "",
+    secondarySector: "",
+  };
+  const ligado = {
+    secondaryEnabled: true,
+    secondaryKind: "INSTALLATION",
+    secondaryCustomerAddressId: "addr-2",
+    secondarySector: " Recepção ",
+  };
+
+  it("criando sem secundário, nada vai", () => {
+    expect(secondaryServicePayload(desligado, "criar")).toEqual({});
+  });
+
+  it("editando sem secundário, pede a remoção", () => {
+    expect(secondaryServicePayload(desligado, "editar")).toEqual({
+      secondaryKind: null,
+    });
+  });
+
+  it("com secundário, vai tipo, endereço e setor aparado", () => {
+    expect(secondaryServicePayload(ligado, "criar")).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: "addr-2",
+      secondarySector: "Recepção",
+    });
+  });
+
+  it("editando, endereço e setor vazios vão nulos para limpar", () => {
+    expect(
+      secondaryServicePayload(
+        { ...ligado, secondaryCustomerAddressId: "", secondarySector: "  " },
+        "editar",
+      ),
+    ).toEqual({
+      secondaryKind: "INSTALLATION",
+      secondaryCustomerAddressId: null,
+      secondarySector: null,
+    });
   });
 });

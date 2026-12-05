@@ -102,6 +102,14 @@ export interface CreateOperationInput {
   /** O ponto exato dentro do endereço. */
   sector?: string;
   /**
+   * O serviço secundário da mesma OS — opcional. `null` numa edição remove
+   * o secundário inteiro (tipo, endereço e setor).
+   */
+  secondaryKind?: OperationKind | null;
+  /** O endereço do serviço secundário — do mesmo cliente da OS. */
+  secondaryCustomerAddressId?: string | null;
+  secondarySector?: string | null;
+  /**
    * O técnico em campo pode ver quanto este atendimento vale?
    *
    * Exibe o valor manual ou o total do orçamento vinculado.
@@ -303,6 +311,7 @@ export const OPERATION_PRIORITY_LABELS: Readonly<Record<string, string>> = {
 
 export const OPERATION_KIND_LABELS: Readonly<Record<string, string>> = {
   INSTALLATION: "Instalação",
+  UNINSTALLATION: "Desinstalação",
   MAINTENANCE: "Manutenção",
   INSPECTION: "Inspeção",
   DELIVERY: "Entrega",

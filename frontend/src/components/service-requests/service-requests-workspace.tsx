@@ -132,6 +132,7 @@ const FILTROS = [
 const TIPOS_DE_ATENDIMENTO = [
   { code: "MAINTENANCE", label: "Manutenção" },
   { code: "INSTALLATION", label: "Instalação" },
+  { code: "UNINSTALLATION", label: "Desinstalação" },
   { code: "INSPECTION", label: "Vistoria" },
   { code: "DELIVERY", label: "Entrega" },
   { code: "OTHER", label: "Outro" },
