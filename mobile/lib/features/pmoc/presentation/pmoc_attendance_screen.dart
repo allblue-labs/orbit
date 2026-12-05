@@ -479,6 +479,7 @@ class _Procedure extends StatelessWidget {
       for (var g = 0; g < grupos.length; g++)
         for (var i = 0; i < grupos[g].items.length; i++) '$g:$i',
     ];
+    final feitas = chaves.where((k) => answers[k]?.isComplete == true).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -502,55 +503,63 @@ class _Procedure extends StatelessWidget {
         else
           SectionBlock(
             title: 'Roteiro do plano',
-            subtitle:
-                'Toque na atividade para marcar como realizada. O roteiro é '
-                'salvo ao avançar.',
+            subtitle: 'Responda cada atividade. O roteiro é salvo ao avançar.',
+            trailing: Text(
+              '$feitas/${chaves.length}',
+              style: OrbitType.label.copyWith(
+                color: feitas == chaves.length
+                    ? palette.success
+                    : palette.inkMuted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PmocChecklistProgress(
-                  done: chaves
-                      .where((k) => answers[k]?.isComplete == true)
-                      .length,
-                  total: chaves.length,
-                  onMarkAll: enabled
-                      ? () {
-                          for (final k in chaves) {
-                            if (answers[k] == null) {
-                              onAnswer(
-                                k,
-                                const PmocProcedureResult(
-                                  PmocProcedureStatus.performed,
-                                ),
-                              );
-                            }
-                          }
-                        }
-                      : null,
-                ),
                 for (var g = 0; g < grupos.length; g++) ...[
                   Padding(
-                    padding: const EdgeInsets.only(
-                      top: OrbitSpacing.lg,
-                      bottom: OrbitSpacing.sm,
+                    padding: EdgeInsets.only(
+                      top: g == 0 ? 0 : OrbitSpacing.lg,
+                      bottom: OrbitSpacing.xs,
                     ),
                     child: Text(
-                      grupos[g].group,
-                      style: OrbitType.label.copyWith(color: palette.inkMuted),
-                    ),
-                  ),
-                  for (var i = 0; i < grupos[g].items.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
-                      child: PmocProcedureChecklistItem(
-                        label: grupos[g].items[i],
-                        result: answers['$g:$i'],
-                        onChange: enabled
-                            ? (value) => onAnswer('$g:$i', value)
-                            : null,
+                      grupos[g].group.toUpperCase(),
+                      style: OrbitType.eyebrow.copyWith(
+                        color: palette.inkSubtle,
                       ),
                     ),
+                  ),
+                  for (var i = 0; i < grupos[g].items.length; i++) ...[
+                    if (i > 0)
+                      Divider(height: 1, thickness: 0.5, color: palette.border),
+                    PmocProcedureChecklistItem(
+                      label: grupos[g].items[i],
+                      result: answers['$g:$i'],
+                      onChange: enabled
+                          ? (value) => onAnswer('$g:$i', value)
+                          : null,
+                    ),
+                  ],
                 ],
+                if (enabled && feitas < chaves.length)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () {
+                        for (final k in chaves) {
+                          if (answers[k] == null) {
+                            onAnswer(
+                              k,
+                              const PmocProcedureResult(
+                                PmocProcedureStatus.performed,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                      child: const Text('Marcar pendentes como realizadas'),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -638,15 +647,17 @@ class _PerformedAt extends StatelessWidget {
             onTap: () => _pick(context),
             borderRadius: OrbitRadius.field,
             child: InputDecorator(
+              /// Sempre flutuando: vazio, o rótulo descia para o lugar do
+              /// texto e os dois se sobrepunham.
               decoration: const InputDecoration(
                 labelText: 'Realizado em',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 prefixIcon: Icon(Icons.event_outlined),
                 suffixIcon: Icon(Icons.edit_calendar_outlined),
               ),
-              isEmpty: value == null,
               child: Text(
                 value == null
-                    ? 'Toque para escolher'
+                    ? 'Escolher data e hora'
                     : format.shortDateTimeOf(value!),
                 style: OrbitType.body.copyWith(
                   color: value == null ? palette.inkSubtle : palette.ink,
