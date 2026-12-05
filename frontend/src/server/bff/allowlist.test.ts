@@ -47,6 +47,15 @@ describe("inspectPath", () => {
       });
     },
   );
+  it.each([
+    ["/feedback", "POST"],
+    ["/feedback/mine", "GET"],
+  ] as const)("encaminha o feedback com sessão %s %s", (path, method) => {
+    expect(inspectPath(path, method)).toEqual({
+      allowed: true,
+      requiresSession: true,
+    });
+  });
   const quoteToken = "Ab3_".repeat(16);
   it.each([
     ["/public/contact", "POST"],
