@@ -7,6 +7,7 @@
  */
 import type {
   CreatePmocAirQualityAssessmentInput,
+  PmocAirQualityAssessmentReadModel,
   PmocAirQualityLimitInput,
   PmocAirQualityOutcome,
   PmocAirQualityParameter,
@@ -209,6 +210,8 @@ export interface MeasurementDraft {
   key: string;
   environmentId: string;
   samplingPoint: string;
+  /** A pessoa escolheu "Outro ponto" e descreve no campo livre. */
+  samplingPointOther?: boolean;
   parameter: PmocAirQualityParameter;
   parameterLabel: string;
   value: string;
@@ -239,7 +242,12 @@ export function emptyMeasurement(
 export interface AssessmentDraft {
   /** `datetime-local`, no fuso da tela. */
   collectedAt: string;
-  collector: "ME" | "THIRD_PARTY";
+  /**
+   * `ME`: quem está na tela; `MEMBER`: outra pessoa da equipe
+   * (`collectorUserId`); `THIRD_PARTY`: alguém de fora, pelo nome.
+   */
+  collector: "ME" | "MEMBER" | "THIRD_PARTY";
+  collectorUserId?: string;
   collectorName: string;
   laboratoryName: string;
   laboratoryAccreditation: string;
@@ -274,6 +282,8 @@ export function assessmentPayload(
     problems.push("Informe quem fez a coleta.");
   if (draft.collector === "ME" && !context.userId)
     problems.push("Sessão sem usuário: informe o nome de quem coletou.");
+  if (draft.collector === "MEMBER" && !draft.collectorUserId)
+    problems.push("Escolha quem da equipe fez a coleta.");
   if (!draft.measurements.length) problems.push("Inclua ao menos uma medição.");
 
   const measurements = draft.measurements.flatMap((m, index) => {
@@ -316,7 +326,9 @@ export function assessmentPayload(
       collectedAt: instante.toISOString(),
       ...(draft.collector === "ME" && context.userId
         ? { collectorUserId: context.userId }
-        : { collectorName: draft.collectorName.trim() }),
+        : draft.collector === "MEMBER" && draft.collectorUserId
+          ? { collectorUserId: draft.collectorUserId }
+          : { collectorName: draft.collectorName.trim() }),
       ...(draft.hasLabReport !== false
         ? {
             laboratoryName: opcional(draft.laboratoryName),
@@ -350,4 +362,75 @@ export function formatLimit(
   if (limit.max !== null) return `≤ ${n(limit.max)}${sufixo}`;
   if (limit.min !== null) return `≥ ${n(limit.min)}${sufixo}`;
   return "—";
+}
+
+/**
+ * Onde, dentro do ambiente, a amostra foi tomada. "Ar externo" é a amostra de
+ * fora que serve de comparação (relação interior/exterior de fungos).
+ */
+export const SAMPLING_POINTS = [
+  "Centro do ambiente",
+  "Perto da saída de ar do aparelho",
+  "Perto do retorno de ar",
+  "Ar externo (amostra de comparação)",
+] as const;
+
+export interface LaboratorySuggestion {
+  name: string;
+  accreditation: string | null;
+  referenceStandard: string | null;
+  /** Número do laudo mais recente desse laboratório no plano. */
+  lastReportNumber: string | null;
+}
+
+/**
+ * Laboratórios já usados neste plano, do mais recente para o mais antigo, com
+ * o que veio no último laudo de cada um. Anuladas não contam: um laudo anulado
+ * pode ter sido justamente o de dados errados.
+ */
+export function laboratorySuggestions(
+  assessments: readonly PmocAirQualityAssessmentReadModel[],
+): LaboratorySuggestion[] {
+  const porNome = new Map<string, LaboratorySuggestion>();
+  const ordenadas = [...assessments]
+    .filter((a) => a.status !== "VOIDED" && a.laboratoryName?.trim())
+    .sort((a, b) => b.collectedAt.localeCompare(a.collectedAt));
+  for (const a of ordenadas) {
+    const name = a.laboratoryName!.trim();
+    const chave = name.toLocaleLowerCase("pt-BR");
+    if (porNome.has(chave)) continue;
+    porNome.set(chave, {
+      name,
+      accreditation: a.laboratoryAccreditation,
+      referenceStandard: a.referenceStandard,
+      lastReportNumber: a.reportNumber,
+    });
+  }
+  return [...porNome.values()];
+}
+
+/** A sugestão cujo nome é o digitado (sem diferença de maiúsculas). */
+export function findLaboratory(
+  suggestions: readonly LaboratorySuggestion[],
+  name: string,
+): LaboratorySuggestion | undefined {
+  const chave = name.trim().toLocaleLowerCase("pt-BR");
+  return chave
+    ? suggestions.find((s) => s.name.toLocaleLowerCase("pt-BR") === chave)
+    : undefined;
+}
+
+/** Referências de limite já declaradas no plano, sem repetição. */
+export function limitReferenceSuggestions(
+  assessments: readonly PmocAirQualityAssessmentReadModel[],
+): string[] {
+  return [
+    ...new Set(
+      assessments.flatMap((a) =>
+        a.measurements.flatMap((m) =>
+          m.limit?.reference ? [m.limit.reference] : [],
+        ),
+      ),
+    ),
+  ];
 }
