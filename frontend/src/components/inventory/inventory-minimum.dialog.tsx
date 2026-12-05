@@ -40,7 +40,7 @@ export function InventoryMinimumDialog({
     <Dialog open={open && balance !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         {balance ? (
-          <Body
+          <InventoryMinimumForm
             key={balance.id}
             balance={balance}
             onDone={() => onOpenChange(false)}
@@ -51,12 +51,14 @@ export function InventoryMinimumDialog({
   );
 }
 
-function Body({
+export function InventoryMinimumForm({
   balance,
   onDone,
+  onSuccess,
 }: {
   balance: InventoryBalance;
   onDone: () => void;
+  onSuccess?: () => void;
 }) {
   const minimum = useInventoryMinimum();
   const [value, setValue] = useState(balance.minimumStock);
@@ -73,7 +75,12 @@ function Body({
             businessUnitId: balance.businessUnit.id,
             minimumStock: amount,
           },
-          { onSuccess: onDone },
+          {
+            onSuccess: () => {
+              onSuccess?.();
+              onDone();
+            },
+          },
         );
       }}
       className="space-y-5"

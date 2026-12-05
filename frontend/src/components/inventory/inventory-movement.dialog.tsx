@@ -61,11 +61,7 @@ import { AdjustmentNotice, Quantity } from "./inventory-presentation";
 
 /** As quatro operações que este diálogo cobre. Transferência tem a sua. */
 export type MovementKind =
-  | "ENTRY"
-  | "CONSUMPTION"
-  | "RETURN"
-  | "ADJUSTMENT_IN"
-  | "ADJUSTMENT_OUT";
+  "ENTRY" | "CONSUMPTION" | "RETURN" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT";
 
 export function InventoryMovementDialog({
   kind,
@@ -90,7 +86,7 @@ export function InventoryMovementDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <Body
+        <InventoryMovementForm
           key={kind}
           kind={kind}
           item={item}
@@ -104,13 +100,14 @@ export function InventoryMovementDialog({
   );
 }
 
-function Body({
+export function InventoryMovementForm({
   kind,
   item,
   businessUnitId,
   currentOnHand,
   operationId,
   onOpenChange,
+  onSuccess,
 }: {
   kind: MovementKind;
   item: InventoryItemRef | { id: string; name: string; unit: string };
@@ -118,6 +115,7 @@ function Body({
   currentOnHand?: string;
   operationId?: string;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
 }) {
   const { businessUnits, businessUnitId: activeUnit } = useActiveScope();
 
@@ -140,13 +138,15 @@ function Body({
   const [notes, setNotes] = useState("");
   const [unit, setUnit] = useState(businessUnitId ?? activeUnit ?? "");
 
-  const isAdjustment =
-    kind === "ADJUSTMENT_IN" || kind === "ADJUSTMENT_OUT";
+  const isAdjustment = kind === "ADJUSTMENT_IN" || kind === "ADJUSTMENT_OUT";
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const amount = toNumber(quantity);
-    const done = () => onOpenChange(false);
+    const done = () => {
+      onSuccess?.();
+      onOpenChange(false);
+    };
     const base = {
       catalogItemId: item.id,
       businessUnitId: unit || undefined,
@@ -190,8 +190,8 @@ function Body({
       <DialogHeader>
         <DialogTitle>{INVENTORY_TYPE_LABELS[kind] ?? "Movimento"}</DialogTitle>
         <DialogDescription>
-          {INVENTORY_TYPE_DESCRIPTIONS[kind]} A quantidade é sempre positiva —
-          a direção é do tipo de movimento.
+          {INVENTORY_TYPE_DESCRIPTIONS[kind]} A quantidade é sempre positiva — a
+          direção é do tipo de movimento.
         </DialogDescription>
       </DialogHeader>
 
