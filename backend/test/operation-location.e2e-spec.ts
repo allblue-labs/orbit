@@ -679,6 +679,17 @@ describe('Service address, sector and operation equipment (e2e)', () => {
     });
 
     it('o atendimento avulso abre a OS com os itens', async () => {
+      const lista = await auth(
+        http().get('/api/v1/mobile/field/operations/walk-in/services'),
+      ).expect(200);
+      const nomes = (
+        lista.body as Envelope<{ items: { id: string; salePrice: string }[] }>
+      ).data.items;
+      expect(nomes).toContainEqual(
+        expect.objectContaining({ id: servico, salePrice: '150.00' }),
+      );
+      expect(nomes.some((item) => item.id === produto)).toBe(false);
+
       const resposta = await auth(
         http().post('/api/v1/mobile/field/operations/walk-in'),
       )

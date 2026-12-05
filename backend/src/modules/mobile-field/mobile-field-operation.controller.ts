@@ -75,6 +75,17 @@ export class MobileFieldOperationController {
     );
   }
 
+  /** Serviços do catálogo que podem entrar na OS avulsa. */
+  @Get('walk-in/services')
+  @ApiOperation({ summary: 'Serviços do catálogo, para o atendimento avulso' })
+  walkInServices(
+    @Req() request: IdentityRequest,
+    @Query('businessUnitId') businessUnitId?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.walkIn.services(this.actor(request), businessUnitId, search);
+  }
+
   /**
    * Abre um atendimento na hora, estando no local.
    *

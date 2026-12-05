@@ -44,6 +44,59 @@ export class MobileWalkInRepository {
   }
 
   /** Os clientes que já estão na carteira, para o primeiro passo escolher. */
+  /** Serviços ativos do catálogo, da unidade ou de todas as unidades. */
+  services(
+    organizationId: string,
+    businessUnitIds: readonly string[],
+    search: string | undefined,
+  ) {
+    const termo = search?.trim().slice(0, 180);
+    return this.rls.run((tx) =>
+      tx.product.findMany({
+        where: {
+          organizationId,
+          kind: 'SERVICE',
+          status: 'ACTIVE',
+          deletedAt: null,
+          AND: [
+            {
+              OR: [
+                { businessUnitId: null },
+                { businessUnitId: { in: [...businessUnitIds] } },
+              ],
+            },
+            ...(termo
+              ? [
+                  {
+                    OR: [
+                      {
+                        name: {
+                          contains: termo,
+                          mode: 'insensitive' as const,
+                        },
+                      },
+                      {
+                        sku: { contains: termo, mode: 'insensitive' as const },
+                      },
+                    ],
+                  },
+                ]
+              : []),
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          unit: true,
+          salePrice: true,
+        },
+        orderBy: { name: 'asc' },
+        take: 100,
+      }),
+    );
+  }
+
   customers(organizationId: string, search: string | undefined, limit: number) {
     const termo = search?.trim();
     return this.rls.run((tx) =>
