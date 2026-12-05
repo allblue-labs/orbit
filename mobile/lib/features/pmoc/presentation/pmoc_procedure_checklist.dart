@@ -94,17 +94,17 @@ class PmocProcedureChecklistItem extends StatelessWidget {
     final excecao = status != null && !realizado;
     final editavel = onChange != null;
 
-    final (Color fundo, Color borda) = switch (status) {
-      PmocProcedureStatus.performed => (palette.successSoft, palette.success),
-      PmocProcedureStatus.notPerformed => (
-        palette.warningSoft,
-        palette.warning,
+    /// O estado está no círculo e num fundo leve; o contorno é só um fio
+    /// neutro. Borda colorida em cada linha pesava a lista inteira.
+    final fundo = switch (status) {
+      PmocProcedureStatus.performed => palette.successSoft.withValues(
+        alpha: 0.55,
       ),
-      PmocProcedureStatus.notApplicable => (
-        palette.surfaceMuted,
-        palette.borderStrong,
+      PmocProcedureStatus.notPerformed => palette.warningSoft.withValues(
+        alpha: 0.55,
       ),
-      null => (palette.surface, palette.border),
+      PmocProcedureStatus.notApplicable => palette.surfaceMuted,
+      null => palette.surface,
     };
 
     return AnimatedContainer(
@@ -112,7 +112,10 @@ class PmocProcedureChecklistItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: fundo,
         borderRadius: OrbitRadius.card,
-        border: Border.all(color: borda.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: palette.border.withValues(alpha: 0.6),
+          width: 0.5,
+        ),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -266,7 +269,7 @@ class _Marca extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: cheio,
-        border: Border.all(color: borda, width: 2),
+        border: Border.all(color: borda, width: 1.5),
       ),
       child: icone == null
           ? null
@@ -301,7 +304,10 @@ class _Excecao extends StatelessWidget {
       ),
       selectedColor: cor,
       backgroundColor: palette.surface,
-      side: BorderSide(color: selected ? cor : palette.border),
+      side: BorderSide(
+        color: selected ? cor : palette.border.withValues(alpha: 0.7),
+        width: 0.5,
+      ),
       shape: const RoundedRectangleBorder(borderRadius: OrbitRadius.pill),
     );
   }
