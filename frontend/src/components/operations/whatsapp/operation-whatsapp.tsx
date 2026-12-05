@@ -18,29 +18,38 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Loader2, Paperclip, Share2 } from "lucide-react";
+import {
+  AlertTriangle,
+  FileText,
+  Loader2,
+  RotateCcw,
+  Send,
+} from "lucide-react";
 
 import { useAction } from "@/actions";
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { isDocumentIssued, shareOutcomeOf } from "@/documents/issued-document";
+import {
+  isDocumentIssued,
+  issuedFileName,
+  shareOutcomeOf,
+} from "@/documents/issued-document";
 import {
   FetchBlocked,
   fetchIssuedDocumentFile,
@@ -131,7 +140,7 @@ export function OperationWhatsappAction(props: Props) {
       </Tooltip>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
           onClick={(event) => event.stopPropagation()}
         >
           {open ? (
@@ -268,23 +277,26 @@ function WhatsappConfirmation({
   const canShareFiles =
     typeof navigator !== "undefined" &&
     typeof navigator.share === "function" &&
-    typeof navigator.canShare === "function";
+    typeof navigator.canShare === "function" &&
+    (!pdf.data || navigator.canShare({ files: [pdf.data] }));
 
-  /** Há como mandar arquivo e texto juntos — o caminho principal. */
-  const sharesFile = wantsDocument && canShareFiles && Boolean(pdf.data);
+  /**
+   * Uma ação só, decidida pelo que dá para fazer:
+   * - sem anexo: abre a conversa com o cliente, texto pronto;
+   * - com anexo e compartilhamento de arquivos: a folha do sistema leva PDF e
+   *   texto juntos (o link do WhatsApp não carrega arquivo);
+   * - com anexo sem esse recurso: abre a conversa e baixa o PDF para anexar.
+   */
+  const mode: "open" | "share" | "open-download" = !wantsDocument
+    ? "open"
+    : canShareFiles
+      ? "share"
+      : "open-download";
 
   /** Também síncrono até o `share`: nada de `await` antes da folha abrir. */
   const shareWithDocument = () => {
     const file = pdf.data;
     if (!file) return;
-    if (!navigator.canShare({ files: [file], text })) {
-      saveFile(file);
-      notifyInfo(
-        "PDF da OS baixado.",
-        "Este navegador não compartilha arquivos. Use Abrir conversa e anexe o arquivo.",
-      );
-      return;
-    }
     persistNumber();
     setBusy("share");
     navigator
@@ -293,188 +305,232 @@ function WhatsappConfirmation({
       .catch((error: unknown) => {
         const outcome = shareOutcomeOf(error);
         if (outcome === "cancelled") return;
-        if (outcome === "activation") {
-          notifyInfo(
-            "O navegador recusou o compartilhamento.",
-            "Toque de novo em Compartilhar.",
-          );
-          return;
-        }
-        notifyError("Não foi possível compartilhar o PDF.", errorCopy(error));
+        notifyError(
+          "O navegador não compartilhou o PDF.",
+          "Desligue o anexo para abrir a conversa só com o texto, ou tente de novo.",
+        );
       })
       .finally(() => setBusy(null));
   };
 
+  const who = customerName ?? "o cliente";
+  const attachmentBlocked = wantsDocument && !pdf.data;
+  const primaryDisabled =
+    busy !== null ||
+    customer.isPending ||
+    attachmentBlocked ||
+    (mode !== "share" && !number);
+
+  const primaryLabel =
+    mode === "share"
+      ? "Enviar com o PDF"
+      : needsNumber && typed
+        ? "Salvar número e abrir o WhatsApp"
+        : mode === "open-download"
+          ? "Abrir o WhatsApp e baixar o PDF"
+          : "Abrir o WhatsApp";
+
+  const hint =
+    mode === "share"
+      ? `Na próxima tela, escolha o WhatsApp e a conversa com ${who}. O PDF e a mensagem vão juntos.`
+      : mode === "open-download"
+        ? "O link do WhatsApp não leva anexo: arraste o PDF baixado para a conversa."
+        : `A conversa com ${who} abre com a mensagem pronta.`;
+
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
+      <DialogHeader className="border-b px-6 pb-4 pt-6 text-left">
+        <DialogTitle className="flex items-center gap-2">
+          <span className="grid size-8 place-items-center rounded-full bg-[#25d366]/12 text-[#1da851]">
+            <WhatsappGlyph className="size-4" />
+          </span>
+          {title}
+        </DialogTitle>
         <DialogDescription>
-          Confira o destino e a mensagem antes de abrir a conversa.
+          Confira o destino e a mensagem antes de enviar.
         </DialogDescription>
       </DialogHeader>
 
-      {customer.isPending ? (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Loader2 className="size-4 animate-spin" />
-          Buscando o contato do cliente…
-        </p>
-      ) : customer.error ? (
-        <MutationError error={customer.error} />
-      ) : (
-        <div className="space-y-4">
-          {saved ? (
-            <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-              <span className="text-muted-foreground">Para </span>
-              <span className="font-medium">{customerName ?? "o cliente"}</span>
-              <span className="text-muted-foreground"> · </span>
-              <span className="font-mono">{formatWhatsappNumber(saved)}</span>
-            </div>
-          ) : (
-            <div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-              <p className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                <span>
-                  {customer.data?.phone
-                    ? `O telefone cadastrado de ${customerName ?? "o cliente"} (${customer.data.phone}) não é um número de WhatsApp válido.`
-                    : `${customerName ?? "Este cliente"} não tem telefone cadastrado.`}
-                </span>
-              </p>
-              {canEditCustomer ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="whatsapp-number">WhatsApp do cliente</Label>
-                  <Input
-                    id="whatsapp-number"
-                    inputMode="tel"
-                    autoComplete="off"
-                    placeholder="(81) 99876-5432"
-                    maxLength={32}
-                    value={typedNumber}
-                    onChange={(event) => setTypedNumber(event.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {typedNumber && !typed
-                      ? "Informe o DDD e o número (com o +DDI se não for do Brasil)."
-                      : "O número fica salvo no cadastro do cliente."}
-                  </p>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        {customer.isPending ? (
+          <p
+            role="status"
+            className="flex items-center gap-2 text-sm text-muted-foreground"
+          >
+            <Loader2 className="size-4 animate-spin" />
+            Buscando o contato do cliente…
+          </p>
+        ) : customer.error ? (
+          <MutationError error={customer.error} />
+        ) : (
+          <>
+            <section className="space-y-2">
+              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Para
+              </h3>
+              {saved ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+                  <span className="truncate text-sm font-medium">{who}</span>
+                  <span className="shrink-0 font-mono text-sm text-muted-foreground">
+                    {formatWhatsappNumber(saved)}
+                  </span>
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">
-                  Peça a quem administra os clientes para cadastrar o número.
-                </p>
+                <div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <p className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                    <span>
+                      {customer.data?.phone
+                        ? `O telefone cadastrado de ${who} (${customer.data.phone}) não é um número de WhatsApp válido.`
+                        : `${customerName ?? "Este cliente"} não tem telefone cadastrado.`}
+                    </span>
+                  </p>
+                  {canEditCustomer ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="whatsapp-number">
+                        WhatsApp do cliente
+                      </Label>
+                      <Input
+                        id="whatsapp-number"
+                        inputMode="tel"
+                        autoComplete="off"
+                        placeholder="(81) 99876-5432"
+                        maxLength={32}
+                        value={typedNumber}
+                        onChange={(event) => setTypedNumber(event.target.value)}
+                        className="bg-background"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {typedNumber && !typed
+                          ? "Informe o DDD e o número (com o +DDI se não for do Brasil)."
+                          : "O número fica salvo no cadastro do cliente."}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Peça a quem administra os clientes para cadastrar o
+                      número.
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
-          )}
+            </section>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="whatsapp-text">Mensagem</Label>
-            <Textarea
-              id="whatsapp-text"
-              rows={11}
-              value={text}
-              onChange={(event) => setEdited(event.target.value)}
-              className="text-sm"
-            />
-            <p className="text-xs text-muted-foreground">
-              Você pode ajustar o texto antes de enviar.
-            </p>
-          </div>
-
-          {documentReady ? (
-            <div className="space-y-2 rounded-lg border p-3 text-sm">
-              <label className="flex items-start gap-2">
-                <Checkbox
-                  checked={withDocument}
-                  onCheckedChange={(value) => {
-                    setWithDocument(value === true);
-                    /* O texto pronto muda com o anexo; uma edição manual é
-                       refeita a partir dele. */
-                    setEdited(null);
-                  }}
-                  className="mt-0.5"
-                />
-                <span>
-                  <span className="font-medium">Enviar o PDF da OS</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {canShareFiles
-                      ? "Enviar com o PDF abre o compartilhamento do sistema: escolha o WhatsApp e o contato, e o arquivo vai junto com a mensagem."
-                      : "O link do WhatsApp não carrega anexo: o PDF é baixado para você arrastar ou anexar na conversa que abre."}
-                  </span>
-                </span>
-              </label>
-              {withDocument && pdf.isPending ? (
-                <p
-                  role="status"
-                  className="flex items-center gap-2 text-xs text-muted-foreground"
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label
+                  htmlFor="whatsapp-text"
+                  className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
                 >
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Preparando o PDF da OS…
-                </p>
-              ) : null}
-              {withDocument && pdf.isError ? (
-                <p className="flex flex-wrap items-center gap-x-2 text-xs text-destructive">
-                  Não foi possível preparar o PDF; a conversa abre só com o
-                  texto.
+                  Mensagem
+                </Label>
+                {edited !== null ? (
                   <button
                     type="button"
-                    className="underline underline-offset-2"
-                    onClick={() => void pdf.refetch()}
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setEdited(null)}
                   >
-                    Tentar de novo
+                    <RotateCcw className="size-3" />
+                    Restaurar texto pronto
                   </button>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      )}
+                ) : null}
+              </div>
+              <Textarea
+                id="whatsapp-text"
+                value={text}
+                onChange={(event) => setEdited(event.target.value)}
+                className="min-h-56 resize-y text-sm leading-relaxed"
+              />
+            </section>
 
-      <DialogFooter className="gap-2 sm:gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancelar
-        </Button>
-        <Button
-          type="button"
-          variant={sharesFile ? "outline" : "default"}
-          disabled={
-            !number ||
-            busy !== null ||
-            customer.isPending ||
-            (wantsDocument && pdf.isPending)
-          }
-          onClick={openConversation}
-        >
-          {wantsDocument && pdf.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : wantsDocument && pdf.data ? (
-            <Paperclip className="size-4" />
-          ) : (
-            <WhatsappGlyph className="size-4" />
-          )}
-          {needsNumber && typed
-            ? "Salvar número e abrir conversa"
-            : wantsDocument && pdf.data
-              ? "Abrir conversa e baixar o PDF"
-              : "Abrir conversa"}
-        </Button>
-        {sharesFile ? (
+            {documentReady ? (
+              <section className="space-y-2">
+                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Anexo
+                </h3>
+                <div
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border px-3 py-2.5",
+                    !withDocument && "opacity-60",
+                  )}
+                >
+                  <FileText className="size-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {pdf.data?.name ??
+                        issuedFileName(document!, "application/pdf")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {!withDocument ? (
+                        "Não vai junto"
+                      ) : pdf.isPending ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Loader2 className="size-3 animate-spin" />
+                          Preparando o PDF…
+                        </span>
+                      ) : pdf.isError ? (
+                        <span className="text-destructive">
+                          {pdf.error instanceof FetchBlocked
+                            ? "O PDF não pôde ser lido pelo navegador."
+                            : "Não foi possível preparar o PDF."}{" "}
+                          <button
+                            type="button"
+                            className="underline underline-offset-2"
+                            onClick={() => void pdf.refetch()}
+                          >
+                            Tentar de novo
+                          </button>
+                        </span>
+                      ) : pdf.data ? (
+                        `PDF · ${fileSize(pdf.data.size)}`
+                      ) : null}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={withDocument}
+                    aria-label="Enviar o PDF da OS"
+                    onCheckedChange={(value) => {
+                      setWithDocument(value);
+                      /* O texto pronto muda com o anexo; uma edição manual é
+                         refeita a partir dele. */
+                      setEdited(null);
+                    }}
+                  />
+                </div>
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3 border-t bg-muted/30 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-muted-foreground sm:max-w-[55%]">{hint}</p>
+        <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row">
+          <Button type="button" variant="ghost" onClick={onDone}>
+            Cancelar
+          </Button>
           <Button
             type="button"
-            disabled={busy !== null}
-            onClick={shareWithDocument}
+            disabled={primaryDisabled}
+            onClick={mode === "share" ? shareWithDocument : openConversation}
+            className="bg-[#1da851] text-white hover:bg-[#178f45]"
           >
-            {busy === "share" ? (
+            {busy !== null || (wantsDocument && pdf.isPending) ? (
               <Loader2 className="size-4 animate-spin" />
+            ) : mode === "share" ? (
+              <Send className="size-4" />
             ) : (
-              <Share2 className="size-4" />
+              <WhatsappGlyph className="size-4" />
             )}
-            Enviar com o PDF
+            {primaryLabel}
           </Button>
-        ) : null}
-      </DialogFooter>
+        </div>
+      </div>
     </>
   );
+}
+
+function fileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
 }
