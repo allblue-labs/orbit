@@ -4060,19 +4060,33 @@ describe('PMOC (e2e)', () => {
       expect(documento.title).toMatch(/^Laudo de qualidade do ar — /);
       const resposta = (campo: string) =>
         documento.responses.find((r) => r.fieldId === campo);
-      expect(resposta('local')?.value).toBe('Recepção');
-      expect(resposta('area')?.value).toBe(30);
-      expect(resposta('co2')).toMatchObject({
-        value: 1180,
-        provenance: 'IMPORT',
-      });
+      expect(resposta('cliente')?.provenance).toBe('IMPORT');
+      /* O laudo é a avaliação: sem o formulário de médias por parâmetro. */
+      expect(resposta('co2')).toBeUndefined();
       expect(
-        (
-          documento.snapshot.metadata as {
-            pmocAirQuality: { reportNumber: string };
-          }
-        ).pmocAirQuality.reportNumber,
-      ).toBe('LAU-2026-118');
+        (documento.snapshot.sections as { id: string }[]).map((x) => x.id),
+      ).not.toEqual(expect.arrayContaining(['parametros']));
+      expect(documento.snapshot.signatureSlots).toEqual([
+        expect.objectContaining({
+          id: 'technical_responsible',
+          signerRole: 'TECHNICAL_RESPONSIBLE',
+          required: true,
+        }),
+      ]);
+      const fatos = (
+        documento.snapshot.metadata as {
+          pmocAirQuality: {
+            version: number;
+            reportNumber: string;
+            environments: { name: string; areaM2: number | null }[];
+          };
+        }
+      ).pmocAirQuality;
+      expect(fatos.version).toBe(2);
+      expect(fatos.reportNumber).toBe('LAU-2026-118');
+      expect(fatos.environments).toEqual([
+        expect.objectContaining({ name: 'Recepção', areaM2: 30 }),
+      ]);
 
       const depois = corpo<Visao>(
         await auth(
@@ -4086,6 +4100,158 @@ describe('PMOC (e2e)', () => {
           }
         ).report,
       ).toMatchObject({ artifactExecutionId: primeiro.artifactExecutionId });
+    });
+
+    it('o RT escreve o parecer, aprova com a assinatura salva e o laudo é emitido', async () => {
+      const visao = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      const avaliacao = visao.assessments.find((a) =>
+        a.measurements.some((m) => m.value === 1180),
+      )!;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao.id}/report`;
+      const { artifactExecutionId: laudoId } = corpo<{
+        artifactExecutionId: string;
+      }>(await auth(http().post(rota)).expect(201));
+
+      /* O estúdio não move o laudo: o andamento é da avaliação. */
+      const noEstudio = corpo<{
+        managedBy: string | null;
+        transitions: string[];
+      }>(
+        await auth(http().get(`/api/v1/artifact-executions/${laudoId}`)).expect(
+          200,
+        ),
+      );
+      expect(noEstudio).toMatchObject({
+        managedBy: 'PMOC_AIR_QUALITY',
+        transitions: [],
+      });
+      expect(
+        codigo(
+          await auth(
+            http().patch(`/api/v1/artifact-executions/${laudoId}/status`),
+          )
+            .send({ status: 'IN_PROGRESS' })
+            .expect(409),
+        ),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_MANAGED');
+
+      /* Só o RT do plano aprova. */
+      expect(
+        codigo(
+          await auth(http().post(`${rota}/approve`), gerenteToken).expect(403),
+        ),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_FORBIDDEN');
+      /* Sem parecer, não há o que aprovar. */
+      expect(
+        codigo(await auth(http().post(`${rota}/approve`)).expect(409)),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_INCOMPLETE');
+
+      await auth(http().put(`/api/v1/artifact-executions/${laudoId}/responses`))
+        .send({
+          sectionId: 'parecer',
+          fieldId: 'parecer',
+          value: 'CO2 acima do adequado para a ocupação da recepção.',
+        })
+        .expect(200);
+
+      /* Atualizar com a avaliação: outro documento, o anterior arquivado, o
+         parecer levado junto. */
+      const atualizado = corpo<{
+        artifactExecutionId: string;
+        created: boolean;
+      }>(await auth(http().post(`${rota}?refresh=true`)).expect(201));
+      expect(atualizado.created).toBe(true);
+      expect(atualizado.artifactExecutionId).not.toBe(laudoId);
+      const anterior = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: laudoId },
+      });
+      expect(anterior.status).toBe('ARCHIVED');
+      expect(anterior.deletedAt).toBeNull();
+      const novoId = atualizado.artifactExecutionId;
+      const parecer = await prisma.artifactExecutionResponse.findFirst({
+        where: { executionId: novoId, fieldId: 'parecer' },
+      });
+      expect(parecer?.value).toBe(
+        'CO2 acima do adequado para a ocupação da recepção.',
+      );
+
+      /* O RT precisa de registro profissional ativo e de assinatura salva. */
+      const perfil = await prisma.professionalProfile.findFirstOrThrow({
+        where: { organizationId, userId: ownerUserId },
+        select: { id: true },
+      });
+      await prisma.professionalCredential.upsert({
+        where: {
+          professionalProfileId_type_registrationNumber: {
+            professionalProfileId: perfil.id,
+            type: 'CREA',
+            registrationNumber: 'PE-QAI01',
+          },
+        },
+        create: {
+          organizationId,
+          professionalProfileId: perfil.id,
+          userId: ownerUserId,
+          type: 'CREA',
+          registrationNumber: 'PE-QAI01',
+          region: 'PE',
+        },
+        update: { active: true, revokedAt: null },
+      });
+      await ensureOwnerSignature();
+      const aprovado = corpo<{
+        artifactExecutionId: string;
+        approvedAt: string;
+      }>(await auth(http().post(`${rota}/approve`)).expect(201));
+      expect(aprovado.artifactExecutionId).toBe(novoId);
+      const laudo = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: novoId },
+        include: { signatures: true },
+      });
+      expect(laudo.status).toBe('APPROVED');
+      expect(laudo.signatures).toEqual([
+        expect.objectContaining({
+          slotId: 'technical_responsible',
+          signerRole: 'TECHNICAL_RESPONSIBLE',
+          credentialType: 'CREA',
+          revokedAt: null,
+        }),
+      ]);
+      /* Aprovar de novo devolve a mesma aprovação; refazer não é mais possível. */
+      expect(
+        corpo<{ approvedAt: string }>(
+          await auth(http().post(`${rota}/approve`)).expect(201),
+        ).approvedAt,
+      ).toBe(aprovado.approvedAt);
+      expect(
+        codigo(await auth(http().post(`${rota}?refresh=true`)).expect(409)),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_APPROVED');
+
+      /* Aprovado, o PDF pode ser pedido. */
+      await auth(http().post(`/api/v1/artifact-executions/${novoId}/render`))
+        .send({})
+        .expect(202);
+
+      const depois = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+        ).expect(200),
+      );
+      expect(
+        (
+          depois.assessments.find((a) => a.id === avaliacao.id) as unknown as {
+            report: unknown;
+          }
+        ).report,
+      ).toMatchObject({
+        artifactExecutionId: novoId,
+        status: 'APPROVED',
+        outdated: false,
+      });
     });
 
     it('recusa ambiente fora do plano, coleta no futuro e coletor ausente', async () => {

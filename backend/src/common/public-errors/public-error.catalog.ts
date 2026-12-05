@@ -262,6 +262,36 @@ const entries = [
     'A pessoa informada não faz parte da equipe desta organização.',
   ],
   [
+    'PMOC_AIR_QUALITY_REPORT_MISSING',
+    HttpStatus.CONFLICT,
+    'Prepare o laudo desta avaliação antes de aprová-lo.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_OUTDATED',
+    HttpStatus.CONFLICT,
+    'Este laudo foi preparado no modelo anterior. Atualize-o com a avaliação antes de aprovar.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_APPROVED',
+    HttpStatus.CONFLICT,
+    'Este laudo já foi aprovado pelo responsável técnico e não pode ser refeito.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Somente o responsável técnico do plano aprova o laudo de qualidade do ar.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_INCOMPLETE',
+    HttpStatus.CONFLICT,
+    'Escreva o parecer técnico (e os demais campos obrigatórios) antes de aprovar o laudo.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_MANAGED',
+    HttpStatus.CONFLICT,
+    'O andamento deste laudo é controlado na avaliação de qualidade do ar do PMOC: o responsável técnico aprova e emite por lá.',
+  ],
+  [
     'PMOC_ACTIVITY_FREQUENCY_FORBIDDEN',
     HttpStatus.FORBIDDEN,
     'Somente o responsável técnico do PMOC pode definir a periodicidade das atividades.',

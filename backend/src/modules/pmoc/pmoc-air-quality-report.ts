@@ -30,6 +30,7 @@ export interface ReportTemplateField {
 export interface ReportTemplateSection {
   id: string;
   fields: ReportTemplateField[];
+  required?: boolean;
 }
 
 export interface ReportEnvironmentFacts {
@@ -59,8 +60,20 @@ export interface ReportResponse {
   notes: string | null;
 }
 
-/** O que o PDF imprime na tabela: cada medição como foi registrada. */
+/**
+ * Versão do laudo nascido da avaliação.
+ *
+ * 1 — o formulário oficial inteiro, com um valor médio por parâmetro e
+ *     temperatura/umidade obrigatórias; o PDF trazia a tabela crua.
+ * 2 — o laudo é a avaliação: sem o formulário de parâmetros, com ambientes,
+ *     pontos, limites do RT, resultado, ações corretivas e anexos. Só o parecer
+ *     e a assinatura do RT são preenchidos à mão.
+ */
+export const AIR_QUALITY_REPORT_VERSION = 2;
+
+/** O que o PDF imprime: a avaliação como foi registrada. */
 export interface PmocAirQualityReportFacts {
+  version: number;
   assessmentId: string;
   plan: { code: string; name: string };
   collectedAt: string;
@@ -70,16 +83,92 @@ export interface PmocAirQualityReportFacts {
   reportNumber: string | null;
   referenceStandard: string | null;
   notes: string | null;
+  environments: {
+    name: string;
+    areaM2: number | null;
+    fixedOccupants: number | null;
+    floatingOccupants: number | null;
+    samplingPoints: string[];
+  }[];
   measurements: {
     environment: string;
     samplingPoint: string | null;
+    /** Amostra do ar externo: comparação, não medição do ambiente. */
+    outdoor: boolean;
     parameter: string;
     value: number;
     unit: string;
     method: string;
-    limit: { min: number | null; max: number | null; reference: string } | null;
+    limit: {
+      min: number | null;
+      max: number | null;
+      reference: string;
+      definedBy: string | null;
+    } | null;
     outcome: string;
+    correctiveActions: {
+      description: string;
+      responsible: string | null;
+      dueOn: string | null;
+      status: string;
+      overdue: boolean;
+      resolution: string | null;
+      resolvedAt: string | null;
+    }[];
   }[];
+  attachments: { kind: string; fileName: string; caption: string | null }[];
+  summary: {
+    measurements: number;
+    within: number;
+    outside: number;
+    noReference: number;
+    openActions: number;
+    outsideWithoutAction: number;
+  };
+}
+
+/** Assinatura do laudo: a do RT do plano, com a assinatura salva dele. */
+export const REPORT_SIGNATURE_SLOT_ID = 'technical_responsible';
+export const REPORT_SIGNATURE_SLOTS = [
+  {
+    id: REPORT_SIGNATURE_SLOT_ID,
+    label: 'Responsável técnico',
+    signerRole: 'TECHNICAL_RESPONSIBLE',
+    order: 1,
+    required: true,
+  },
+] as const;
+
+/**
+ * O formulário que acompanha o laudo da avaliação.
+ *
+ * Os dados vêm da avaliação — as seções de ambiente e de parâmetros do
+ * template (um valor por parâmetro, temperatura e umidade obrigatórias) não
+ * descrevem uma coleta com vários ambientes e pontos, e travariam a emissão
+ * de uma avaliação que não mediu temperatura. Ficam: a identificação, sem
+ * obrigar o que o PMOC pode não ter (endereço), e o parecer, que é do RT.
+ */
+const SECOES_DA_AVALIACAO = new Set(['ambiente', 'parametros']);
+const OBRIGATORIOS_DA_IDENTIFICACAO = new Set(['cliente', 'data']);
+
+export function reportSections<
+  T extends { id: string; required?: boolean; fields: { id: string }[] },
+>(sections: readonly T[]): T[] {
+  return sections
+    .filter((section) => !SECOES_DA_AVALIACAO.has(section.id))
+    .map((section) =>
+      section.id === 'identificacao'
+        ? {
+            ...section,
+            fields: section.fields.map((field) => ({
+              ...field,
+              required: OBRIGATORIOS_DA_IDENTIFICACAO.has(field.id)
+                ? (field as { required?: boolean }).required
+                : false,
+            })),
+          }
+        : section,
+    );
 }
 
 /** Parâmetro da avaliação → campo do template oficial. */
@@ -124,7 +213,28 @@ export function reportFacts(
   source: AirQualityReportSource,
 ): PmocAirQualityReportFacts {
   const a = source.assessment;
+  const ambientes = [
+    ...new Set(a.measurements.map((m) => m.environmentId)),
+  ].map((id) => {
+    const fato = source.environments.find((e) => e.id === id);
+    const daqui = a.measurements.filter((m) => m.environmentId === id);
+    return {
+      name: fato?.name ?? daqui[0]?.environmentName ?? '',
+      areaM2: fato?.areaM2 ?? null,
+      fixedOccupants: fato?.fixedOccupants ?? null,
+      floatingOccupants: fato?.floatingOccupants ?? null,
+      samplingPoints: [
+        ...new Set(
+          daqui
+            .map((m) => m.samplingPoint?.trim())
+            .filter((p): p is string => Boolean(p)),
+        ),
+      ],
+    };
+  });
+  const acoes = a.measurements.flatMap((m) => m.correctiveActions);
   return {
+    version: AIR_QUALITY_REPORT_VERSION,
     assessmentId: a.id,
     plan: source.plan,
     collectedAt: a.collectedAt,
@@ -136,18 +246,51 @@ export function reportFacts(
     reportNumber: a.reportNumber,
     referenceStandard: a.referenceStandard,
     notes: a.notes,
+    environments: ambientes,
     measurements: a.measurements.map((m) => ({
       environment: m.environmentName,
       samplingPoint: m.samplingPoint,
+      outdoor: Boolean(
+        m.samplingPoint && AMOSTRA_EXTERNA.test(m.samplingPoint.trim()),
+      ),
       parameter: m.parameterLabel,
       value: m.value,
       unit: m.unit,
       method: m.method,
       limit: m.limit
-        ? { min: m.limit.min, max: m.limit.max, reference: m.limit.reference }
+        ? {
+            min: m.limit.min,
+            max: m.limit.max,
+            reference: m.limit.reference,
+            definedBy: m.limit.definedBy?.name ?? null,
+          }
         : null,
       outcome: m.outcome,
+      correctiveActions: m.correctiveActions.map((c) => ({
+        description: c.description,
+        responsible: c.responsible?.name ?? null,
+        dueOn: c.dueOn,
+        status: c.status,
+        overdue: c.overdue,
+        resolution: c.resolution,
+        resolvedAt: c.resolvedAt,
+      })),
     })),
+    attachments: a.attachments.map((anexo) => ({
+      kind: anexo.kind,
+      fileName: anexo.fileName,
+      caption: anexo.caption,
+    })),
+    summary: {
+      measurements: a.measurements.length,
+      within: a.measurements.filter((m) => m.outcome === 'WITHIN').length,
+      outside: a.measurements.filter((m) => m.outcome === 'OUTSIDE').length,
+      noReference: a.measurements.filter((m) => m.outcome === 'NO_REFERENCE')
+        .length,
+      openActions: acoes.filter((c) => c.status === 'OPEN').length,
+      outsideWithoutAction: a.measurements.filter((m) => m.requiresAction)
+        .length,
+    },
   };
 }
 
@@ -251,4 +394,25 @@ export function reportResponses(
     );
   }
   return respostas;
+}
+
+/** Campos escritos pelo RT: levados quando o laudo é refeito. */
+export const OPINION_FIELDS = ['parecer', 'recomendacoes'] as const;
+
+/** Aprovado ou emitido: o laudo não é mais refeito nem reaprovado. */
+export const REPORT_LOCKED_STATUSES: ReadonlySet<string> = new Set([
+  'APPROVED',
+  'COMPLETED',
+  'ARCHIVED',
+]);
+
+/** O laudo foi preparado no modelo atual (v2)? */
+export function isCurrentReport(snapshotMetadata: unknown): boolean {
+  if (!snapshotMetadata || typeof snapshotMetadata !== 'object') return false;
+  const fatos = (snapshotMetadata as { pmocAirQuality?: { version?: unknown } })
+    .pmocAirQuality;
+  return (
+    typeof fatos?.version === 'number' &&
+    fatos.version >= AIR_QUALITY_REPORT_VERSION
+  );
 }

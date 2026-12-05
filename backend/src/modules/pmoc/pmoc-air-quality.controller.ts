@@ -122,20 +122,36 @@ export class PmocAirQualityController {
   }
 
   /**
-   * O laudo da avaliação, no estúdio de documentos. Exige também poder criar
-   * documentos: é um documento como qualquer outro, só que já preenchido.
+   * O laudo da avaliação. Exige também poder criar documentos: é um documento
+   * como qualquer outro, só que nascido da avaliação. `?refresh=true` refaz
+   * um laudo ainda não aprovado com a avaliação como está agora.
    */
   @Post('air-quality/assessments/:assessmentId/report')
   @Capabilities('pmoc.manage', 'artifact_executions.manage')
   @Permissions('pmoc.manage', 'artifact_executions.create')
   @ApiOperation({
-    summary: 'Cria (ou reabre) o laudo de qualidade do ar da avaliação',
+    summary: 'Prepara (ou reabre, ou atualiza) o laudo de qualidade do ar',
   })
   issueReport(
     @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
     @Req() request: IdentityRequest,
+    @Query('refresh') refresh?: string,
   ) {
-    return this.airQuality.issueReport(assessmentId, this.actor(request));
+    return this.airQuality.issueReport(assessmentId, this.actor(request), {
+      refresh: refresh === 'true',
+    });
+  }
+
+  /** O RT do plano aprova e assina o laudo; depois disso ele é emitido. */
+  @Post('air-quality/assessments/:assessmentId/report/approve')
+  @Capabilities('pmoc.manage')
+  @Permissions('pmoc.manage')
+  @ApiOperation({ summary: 'O RT aprova e assina o laudo de qualidade do ar' })
+  approveReport(
+    @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.airQuality.approveReport(assessmentId, this.actor(request));
   }
 
   @Post('air-quality/measurements/:measurementId/corrective-actions')
