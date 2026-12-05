@@ -90,12 +90,18 @@ import { useScheduleConfirmation } from "@/hooks/operations/use-schedule-confirm
 import { OperationReviewStep } from "./operation-review.step";
 import {
   OPERATION_STEPS,
+  activeServiceItems,
+  amountToInput,
   operationStepIssues,
   operationInstant as toInstant,
   parseOperationAmount,
+  quantityToInput,
   secondaryServicePayload,
+  serviceItemIssues,
+  serviceItemsPayload,
   type OperationFormState as FormState,
 } from "./operation-wizard.model";
+import { OperationServiceItemsField } from "./operation-service-items.field";
 
 /**
  * Contexto que já se conhece antes de abrir o formulário.
@@ -283,16 +289,27 @@ function OperationForm({
       (id) =>
         !editing?.auxiliaryTechnicians?.some((item) => item.userId === id),
     );
+  /* Os itens do secundário só contam enquanto ele existe; com itens, o valor
+     manual sai de cena e não é validado. */
+  const itensAtivos = activeServiceItems(
+    form.serviceItems,
+    form.secondaryEnabled,
+  );
+  const comItens = itensAtivos.length > 0;
+  const camposValidados = comItens ? { ...form, manualAmount: "" } : form;
+  const itemIssues = serviceItemIssues(itensAtivos);
   const issues = [
     ...(needsTechnician && (editing || step >= 2)
       ? [TECHNICIAN_REQUIRED_FOR_AUXILIARIES]
       : []),
-    ...operationStepIssues(editing ? 4 : step, form, timeZone),
+    ...operationStepIssues(editing ? 4 : step, camposValidados, timeZone),
+    ...(editing || step >= 3 ? itemIssues : []),
     ...(step >= 3 ? checklistIssues : []),
   ];
   const valid =
     !needsTechnician &&
-    operationStepIssues(4, form, timeZone).length === 0 &&
+    operationStepIssues(4, camposValidados, timeZone).length === 0 &&
+    itemIssues.length === 0 &&
     checklistIssues.length === 0;
   const schedule = useScheduleConfirmation();
   const pending = mutation.isPending || equipePendente || schedule.checking;
@@ -313,7 +330,7 @@ function OperationForm({
        * **depois** porque o comando devolve o atendimento já atualizado — e porque um
        * erro nele não deve desfazer o que o `PATCH` gravou, que é informação boa.
        */
-      update.mutate(buildPayload(form, timeZone, "editar"), {
+      update.mutate(buildPayload(form, timeZone, "editar", itensAtivos), {
         onSuccess: (current) => {
           void aplicarEquipe(current)
             .then(onClose)
@@ -327,7 +344,7 @@ function OperationForm({
 
     create.mutate(
       {
-        ...buildPayload(form, timeZone, "criar"),
+        ...buildPayload(form, timeZone, "criar", itensAtivos),
         checklists: selectedChecklistIds.map((templateId, index) => ({
           templateId,
           additionalItems: index === 0 ? form.checklistExtras : [],
@@ -561,21 +578,32 @@ function OperationForm({
       </div>
     </div>,
     <div key="values" className="grid gap-4 sm:grid-cols-2">
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor="operation-amount">Valor manual (R$)</Label>
-        <Input
-          id="operation-amount"
-          inputMode="decimal"
-          value={form.manualAmount}
-          placeholder="0,00"
-          onChange={(event) => edit({ manualAmount: event.target.value })}
+      <div className="sm:col-span-2">
+        <OperationServiceItemsField
+          items={itensAtivos}
+          onChange={(serviceItems) => edit({ serviceItems })}
+          businessUnitId={form.businessUnitId}
+          primaryKind={form.kind}
+          secondaryKind={form.secondaryEnabled ? form.secondaryKind : undefined}
         />
-        <p className="text-xs text-muted-foreground">
-          Opcional. O valor manual tem prioridade sobre o orçamento vinculado.
-          Deixe vazio para usar o orçamento; zero indica atendimento sem
-          cobrança.
-        </p>
       </div>
+      {comItens ? null : (
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="operation-amount">Valor manual (R$)</Label>
+          <Input
+            id="operation-amount"
+            inputMode="decimal"
+            value={form.manualAmount}
+            placeholder="0,00"
+            onChange={(event) => edit({ manualAmount: event.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Opcional, quando a OS não tem serviços listados. O valor manual tem
+            prioridade sobre o orçamento vinculado. Deixe vazio para usar o
+            orçamento; zero indica atendimento sem cobrança.
+          </p>
+        </div>
+      )}
       <div className="sm:col-span-2">
         <div className="flex items-start gap-3 rounded-lg border border-border p-3">
           <Checkbox
@@ -593,8 +621,9 @@ function OperationForm({
               Mostrar o valor ao técnico em campo
             </Label>
             <p className="text-xs text-muted-foreground">
-              Exibe o valor manual ou, se estiver vazio, o total do orçamento
-              vinculado.
+              {comItens
+                ? "Exibe a soma dos serviços da OS."
+                : "Exibe o valor manual ou, se estiver vazio, o total do orçamento vinculado."}
             </p>
           </div>
         </div>
@@ -818,6 +847,15 @@ function initialState(
       startLocal: toLocalInput(editing.scheduledStart, timeZone),
       endLocal: toLocalInput(editing.scheduledEnd, timeZone),
       manualAmount: editing.manualAmount?.replace(".", ",") ?? "",
+      serviceItems: (editing.serviceItems ?? []).map((item) => ({
+        key: item.id,
+        slot: item.slot,
+        catalogItemId: item.catalogItemId ?? undefined,
+        description: item.description,
+        unit: item.unit,
+        quantity: quantityToInput(item.quantity),
+        unitPrice: amountToInput(item.unitPrice),
+      })),
       checklistExtras: [],
       responsibleId: editing.responsibleFieldTechnicianId ?? "",
       /// A atribuição carrega `userId`; o `user` aninhado é só para exibir.
@@ -863,6 +901,7 @@ function initialState(
     startLocal: "",
     endLocal: "",
     manualAmount: "",
+    serviceItems: [],
     responsibleId: "",
     auxiliaryIds: [],
     checklistExtras: [],
@@ -899,8 +938,16 @@ function buildPayload(
   form: FormState,
   timeZone: string,
   modo: "criar" | "editar",
+  itens: FormState["serviceItems"],
 ): CreateOperationInput {
+  /* Com itens, o valor é a soma — o servidor grava; o manual não vai.
+     Editando, a lista vai sempre: ela substitui a atual, e `[]` tira todos. */
+  const servicos =
+    itens.length > 0 || modo === "editar"
+      ? { serviceItems: serviceItemsPayload(itens) }
+      : {};
   return {
+    ...servicos,
     businessUnitId: form.businessUnitId,
     code: form.code.trim(),
     kind: form.kind as CreateOperationInput["kind"],
@@ -913,7 +960,9 @@ function buildPayload(
     scheduledEnd:
       toInstant(form.endLocal, timeZone) ??
       (modo === "editar" ? null : undefined),
-    manualAmount: parseOperationAmount(form.manualAmount),
+    manualAmount: itens.length
+      ? undefined
+      : parseOperationAmount(form.manualAmount),
     ...(modo === "criar"
       ? {
           responsibleFieldTechnicianId: form.responsibleId || undefined,
@@ -973,6 +1022,10 @@ function SecondaryServiceFields({
               secondaryCustomerAddressId: "",
               secondarySameAddress: true,
               secondarySector: "",
+              /* Os serviços do secundário saem com ele. */
+              serviceItems: form.serviceItems.filter(
+                (item) => item.slot === "PRIMARY",
+              ),
             })
           }
         >

@@ -3,6 +3,7 @@ import {
   OPERATION_LIMITS,
   type ChecklistItem,
   type CreateOperationInput,
+  type OperationServiceItemInput,
 } from "@/types/operations";
 
 export const OPERATION_STEPS = [
@@ -60,6 +61,109 @@ export interface OperationFormState extends OperationWizardFields {
   responsibleId: string;
   auxiliaryIds: string[];
   checklistExtras: ChecklistItem[];
+  /** Os itens de cada serviço — catálogo ou avulsos. */
+  serviceItems: ServiceItemDraft[];
+}
+
+/**
+ * Um item de serviço enquanto é editado: quantidade e valor são texto, como
+ * o campo os mostra ("1,5", "150,00").
+ */
+export interface ServiceItemDraft {
+  /** Chave estável da linha na tela. */
+  key: string;
+  slot: "PRIMARY" | "SECONDARY";
+  catalogItemId?: string;
+  /** Do catálogo, o nome do cadastro; avulso, o que foi digitado. */
+  description: string;
+  unit: string;
+  quantity: string;
+  unitPrice: string;
+}
+
+/** Quantidade: positiva, até três casas, vírgula ou ponto. */
+export function parseServiceQuantity(input: string): number {
+  const value = input.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,3})?$/.test(value)) return Number.NaN;
+  const quantity = Number(value);
+  return quantity > 0 ? quantity : Number.NaN;
+}
+
+/** O valor de uma linha, em centavos arredondados como o servidor faz. */
+export function serviceItemLineTotal(item: ServiceItemDraft): number {
+  const quantity = parseServiceQuantity(item.quantity);
+  const price = parseOperationAmount(item.unitPrice);
+  if (!Number.isFinite(quantity) || price === null || !Number.isFinite(price))
+    return 0;
+  return Math.round(quantity * price * 100) / 100;
+}
+
+/** Os itens que valem: os do secundário só enquanto ele existe. */
+export function activeServiceItems(
+  items: readonly ServiceItemDraft[],
+  secondaryEnabled: boolean,
+): ServiceItemDraft[] {
+  return items.filter((item) => secondaryEnabled || item.slot === "PRIMARY");
+}
+
+export function serviceItemsTotal(items: readonly ServiceItemDraft[]): number {
+  return (
+    Math.round(
+      items.reduce((total, item) => total + serviceItemLineTotal(item), 0) *
+        100,
+    ) / 100
+  );
+}
+
+export function serviceItemIssues(
+  items: readonly ServiceItemDraft[],
+): string[] {
+  const issues = new Set<string>();
+  for (const item of items) {
+    if (!item.catalogItemId && !item.description.trim())
+      issues.add("Descreva cada serviço avulso.");
+    if (!Number.isFinite(parseServiceQuantity(item.quantity)))
+      issues.add(
+        "Informe a quantidade de cada serviço, maior que zero e com até três casas decimais.",
+      );
+    const price = parseOperationAmount(item.unitPrice);
+    if (
+      price === null ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      price > MAX_OPERATION_AMOUNT
+    )
+      issues.add(
+        "Informe o valor de cada serviço, a partir de zero, com até duas casas decimais.",
+      );
+  }
+  if (serviceItemsTotal(items) > MAX_OPERATION_AMOUNT)
+    issues.add("O total dos serviços passa do valor máximo de uma OS.");
+  return [...issues];
+}
+
+export function serviceItemsPayload(
+  items: readonly ServiceItemDraft[],
+): OperationServiceItemInput[] {
+  return items.map((item) => ({
+    slot: item.slot,
+    ...(item.catalogItemId
+      ? { catalogItemId: item.catalogItemId }
+      : { description: item.description.trim() }),
+    quantity: parseServiceQuantity(item.quantity),
+    unitPrice: parseOperationAmount(item.unitPrice) ?? 0,
+  }));
+}
+
+/** "150.00" → "150,00", como o campo de valor mostra. */
+export function amountToInput(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  return Number(value).toFixed(2).replace(".", ",");
+}
+
+/** "1.500" → "1,5": a quantidade sem zeros sobrando. */
+export function quantityToInput(value: string): string {
+  return String(Number(value)).replace(".", ",");
 }
 
 export const MAX_OPERATION_AMOUNT = 999999999999.99;

@@ -543,6 +543,7 @@ model Organization {
   commissionCancellations       CommissionCancellation[]
   operationCancellationRequests OperationCancellationRequest[]
   operationMaterials            OperationMaterial[]
+  operationServiceItems         OperationServiceItem[]
 
   quoteAcceptanceLinks QuoteAcceptanceLink[]
 
@@ -1639,6 +1640,7 @@ model Product {
   inventoryMovements InventoryMovement[]
   inventoryBalances  InventoryBalance[]
   operationMaterials OperationMaterial[]
+  operationServiceItems OperationServiceItem[]
 
   @@unique([organizationId, sku])
   @@index([organizationId, kind, status, deletedAt])
@@ -1899,6 +1901,7 @@ model Operation {
   commissionCancellations CommissionCancellation[]
   cancellationRequests    OperationCancellationRequest[]
   materials               OperationMaterial[]
+  serviceItems            OperationServiceItem[]
 
   equipmentServiceHistory EquipmentServiceHistory[]
 
@@ -5432,6 +5435,43 @@ model OperationMaterial {
   @@index([operationId, origin, createdAt])
   @@index([organizationId, businessUnitId, createdAt])
   @@map("operation_materials")
+}
+
+/// Os itens de cada serviço da OS: serviços do catálogo e serviços avulsos.
+///
+/// Cada serviço da ordem (o primário e, quando há, o secundário) tem a sua
+/// lista. Quando a OS tem itens, o valor dela (`operations.manual_amount`) é a
+/// soma das linhas — gravada pelo servidor, nunca digitada.
+model OperationServiceItem {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  businessUnitId String @map("business_unit_id") @db.Uuid
+  operationId    String @map("operation_id") @db.Uuid
+
+  /// `PRIMARY` ou `SECONDARY`: de qual serviço da OS é o item.
+  serviceSlot String @map("service_slot") @db.VarChar(20)
+
+  /// Nulo é serviço avulso, descrito à mão.
+  catalogItemId String? @map("catalog_item_id") @db.Uuid
+
+  /// Copiados do catálogo na hora: a OS é um documento, e mudar o cadastro
+  /// depois não reescreve o que já foi combinado.
+  description String  @db.VarChar(255)
+  unit        String  @default("UN") @db.VarChar(20)
+  quantity    Decimal @db.Decimal(14, 3)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
+  position    Int     @default(0)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  operation    Operation    @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  catalogItem  Product?     @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+
+  @@index([operationId, serviceSlot, position])
+  @@index([catalogItemId, organizationId])
+  @@map("operation_service_items")
 }
 
 /// Registro da manifestação expressa no cadastro; conservado separado da operação.

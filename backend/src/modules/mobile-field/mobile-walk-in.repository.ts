@@ -1,3 +1,4 @@
+import { buildServiceItems } from '../operations/operation-service-items';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { RlsTransaction } from '../../database';
@@ -201,6 +202,38 @@ export class MobileWalkInRepository {
         customerId,
       );
 
+      const pedidos = input.command.serviceItems ?? [];
+      const catalogo = pedidos.some((item) => item.catalogItemId)
+        ? await tx.product.findMany({
+            where: {
+              id: {
+                in: pedidos
+                  .map((item) => item.catalogItemId)
+                  .filter((id): id is string => Boolean(id)),
+              },
+              organizationId: input.organizationId,
+              deletedAt: null,
+            },
+            select: {
+              id: true,
+              name: true,
+              unit: true,
+              salePrice: true,
+              kind: true,
+              status: true,
+              businessUnitId: true,
+            },
+          })
+        : [];
+      const itens = pedidos.length
+        ? buildServiceItems(pedidos, {
+            catalog: new Map(catalogo.map((item) => [item.id, item])),
+            existing: [],
+            hasSecondary: Boolean(secundario),
+            businessUnitId: input.businessUnitId,
+          })
+        : null;
+
       const nome = await tx.customer.findFirst({
         where: { id: customerId },
         select: { legalName: true, tradeName: true },
@@ -220,6 +253,17 @@ export class MobileWalkInRepository {
           secondaryKind: secundario?.kind ?? null,
           secondaryCustomerAddressId: secundario?.addressId ?? null,
           secondarySector: secundario?.sector ?? null,
+          /* Com itens, o valor da OS é a soma deles. */
+          manualAmount: itens?.total ?? null,
+          serviceItems: itens
+            ? {
+                create: itens.rows.map((row) => ({
+                  ...row,
+                  organizationId: input.organizationId,
+                  businessUnitId: input.businessUnitId,
+                })),
+              }
+            : undefined,
           /* O código carrega a origem: quem olha a lista no escritório vê de
              imediato que a ordem nasceu em campo, sem abrir. */
           code: `AVULSO-${generateUuidV7()}`,

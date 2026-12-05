@@ -121,6 +121,23 @@ export interface OperationSecondaryServiceReadModel {
   sector: string | null;
 }
 
+/**
+ * Um item de um serviço da OS — do catálogo ou avulso.
+ *
+ * Quantidade, preço e total são decimais em texto; o total da linha já vem
+ * arredondado a centavos, e a soma das linhas é `manualAmount`.
+ */
+export interface OperationServiceItemReadModel {
+  id: string;
+  slot: 'PRIMARY' | 'SECONDARY';
+  catalogItemId: string | null;
+  description: string;
+  unit: string;
+  quantity: string;
+  unitPrice: string;
+  total: string;
+}
+
 export interface OperationListItemReadModel {
   id: string;
   organizationId: string;
@@ -138,6 +155,11 @@ export interface OperationListItemReadModel {
   amountVisibleInField: boolean;
   /** Manual service value as a decimal string; null uses the linked quote. */
   manualAmount?: string | null;
+  /**
+   * Os itens de cada serviço. Com itens, `manualAmount` é a soma deles e a
+   * tela não oferece o valor manual.
+   */
+  serviceItems: readonly OperationServiceItemReadModel[];
   code: string;
   /**
    * O número da Ordem de Serviço — contagem própria, por organização.

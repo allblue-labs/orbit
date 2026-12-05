@@ -270,6 +270,13 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         // Serviço secundário da OS: endereço do mesmo escopo do primário.
         'operations_secondary_customer_address_id_fkey',
         'operations_secondary_address_scope_fk',
+        // Itens de cada serviço da OS: escopo da OS e serviço do catálogo da
+        // mesma organização.
+        'operation_service_items_organization_id_fkey',
+        'operation_service_items_operation_id_fkey',
+        'operation_service_items_catalog_item_id_fkey',
+        'operation_service_items_operation_scope_fk',
+        'operation_service_items_catalog_scope_fk',
       ].sort(),
     );
     const contactLink = await db.query<{

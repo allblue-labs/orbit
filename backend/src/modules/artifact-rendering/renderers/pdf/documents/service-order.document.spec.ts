@@ -245,6 +245,46 @@ describe('Ordem de Serviço premium', () => {
     expect(texto).not.toContain('UNINSTALLATION');
   });
 
+  it('imprime os itens de cada serviço, com valor e a soma', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000073',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+        serviceItems: [
+          {
+            slot: 'PRIMARY',
+            description: 'Desinstalação de split 12k',
+            quantity: '2',
+            unit: 'UN',
+            unitPrice: 'R$ 150,00',
+            total: 'R$ 300,00',
+          },
+          {
+            slot: 'SECONDARY',
+            description: 'Instalação de suporte',
+            quantity: '1',
+            unit: 'UN',
+            unitPrice: 'R$ 75,50',
+            total: 'R$ 75,50',
+          },
+        ],
+        serviceItemsTotal: 'R$ 375,50',
+      },
+    });
+    const texto = pdfText((await renderer.render(input)).bytes);
+
+    expect(texto).toContain('Itens dos serviços');
+    expect(texto).toContain('Desinstalação de split 12k');
+    expect(texto).toContain('Instalação de suporte');
+    expect(texto).toContain('R$ 375,50');
+  });
+
+  it('sem itens, a seção de itens não sai', async () => {
+    const texto = pdfText((await renderer.render(entrada())).bytes);
+    expect(texto).not.toContain('Itens dos serviços');
+  });
+
   it('sem serviço secundário, o documento não ganha a seção de serviços', async () => {
     const texto = pdfText((await renderer.render(entrada())).bytes);
 

@@ -12,6 +12,7 @@ import type {
   ChangeOperationStatusDto,
   CreateOperationDto,
   OperationQueryDto,
+  OperationServiceItemDto,
   UpdateOperationDto,
 } from './dto/operation.dto';
 import { OperationRepository } from './operation.repository';
@@ -29,6 +30,10 @@ import { FileObjectService } from '../storage/file-object.service';
 import type { OperationFieldRecordReadModel } from './operation.read-models';
 import { ChecklistService } from './checklist.service';
 import { PlanCapability } from '../subscription-plans/catalog/plan-catalog.types';
+import {
+  buildServiceItems,
+  type ExistingServiceItem,
+} from './operation-service-items';
 
 const COMPLETED_RESCHEDULE_MESSAGE =
   'Uma operação concluída não pode ser reagendada. O proprietário pode reabri-la em Alterar status.';
@@ -83,6 +88,15 @@ export class OperationService {
         sector: input.secondarySector?.trim() || null,
       },
     );
+    const itens = input.serviceItems?.length
+      ? await this.resolveServiceItems(
+          organizationId,
+          input.businessUnitId,
+          input.serviceItems,
+          Boolean(secundario.kind),
+          [],
+        )
+      : null;
     await this.validateTechnicianAssignments(
       organizationId,
       input.businessUnitId,
@@ -127,7 +141,18 @@ export class OperationService {
               secondaryKind: secundario.kind,
               secondaryCustomerAddressId: secundario.customerAddressId,
               secondarySector: secundario.sector,
-              manualAmount: input.manualAmount,
+              /* Com itens, o valor da OS é a soma deles: o que veio em
+                 `manualAmount` não vale. */
+              manualAmount: itens ? itens.total : input.manualAmount,
+              serviceItems: itens
+                ? {
+                    create: itens.rows.map((row) => ({
+                      ...row,
+                      organizationId,
+                      businessUnitId: input.businessUnitId,
+                    })),
+                  }
+                : undefined,
               code: input.code.trim().toUpperCase(),
               kind: input.kind,
               title: input.title,
@@ -263,6 +288,47 @@ export class OperationService {
           sector: atual?.sector ?? null,
         };
     await this.validateSecondaryService(organizationId, customerId, secundario);
+    /* Itens: a lista enviada substitui a atual. Sem lista, os itens ficam —
+       a não ser que a unidade mude (o vínculo do item inclui a unidade) ou que
+       o secundário saia (os itens dele saem junto). */
+    const itensAtuais = current.serviceItems ?? [];
+    const mudaUnidade =
+      input.businessUnitId !== undefined &&
+      input.businessUnitId !== current.businessUnitId;
+    const perdeSecundario =
+      !secundario.kind &&
+      itensAtuais.some((item) => item.serviceSlot === 'SECONDARY');
+    const entrada: OperationServiceItemDto[] | undefined =
+      input.serviceItems ??
+      (itensAtuais.length && (mudaUnidade || perdeSecundario)
+        ? itensAtuais
+            .filter((item) => secundario.kind || item.serviceSlot === 'PRIMARY')
+            .map((item) => ({
+              slot: item.serviceSlot as OperationServiceItemDto['slot'],
+              catalogItemId: item.catalogItemId ?? undefined,
+              description: item.description,
+              quantity: Number(item.quantity.toString()),
+              unitPrice: Number(item.unitPrice.toString()),
+            }))
+        : undefined);
+    const itens = entrada
+      ? await this.resolveServiceItems(
+          organizationId,
+          businessUnitId,
+          entrada,
+          Boolean(secundario.kind),
+          itensAtuais,
+        )
+      : null;
+    /* Com itens, o valor é a soma. Itens tirados todos: vale o valor manual
+       enviado, ou nenhum — a soma antiga não fica como se fosse digitada. */
+    const manualAmount = itens
+      ? itens.rows.length
+        ? itens.total
+        : (input.manualAmount ?? null)
+      : itensAtuais.length
+        ? undefined
+        : input.manualAmount;
     try {
       return await this.repository.update(
         id,
@@ -286,7 +352,7 @@ export class OperationService {
                   : { disconnect: true },
               }
             : {}),
-          manualAmount: input.manualAmount,
+          manualAmount,
           code: input.code?.trim().toUpperCase(),
           kind: input.kind,
           title: input.title,
@@ -303,6 +369,13 @@ export class OperationService {
         actorId,
         this.json({ changedFields: Object.keys(input) }),
         changesSchedule,
+        itens
+          ? itens.rows.map((row) => ({
+              ...row,
+              organizationId,
+              businessUnitId,
+            }))
+          : undefined,
       );
     } catch (error) {
       if (
@@ -940,6 +1013,33 @@ export class OperationService {
    * e endereço sempre do cliente da OS — o mesmo cuidado do primário, para o
    * técnico não ir ao endereço de outro cliente.
    */
+  /** Busca o catálogo dos itens e monta as linhas e o total. */
+  private async resolveServiceItems(
+    organizationId: string,
+    businessUnitId: string,
+    input: readonly OperationServiceItemDto[],
+    hasSecondary: boolean,
+    existing: readonly ExistingServiceItem[],
+  ) {
+    const ids = [
+      ...new Set(
+        input
+          .map((item) => item.catalogItemId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const catalogo = await this.repository.findServiceCatalogItems(
+      ids,
+      organizationId,
+    );
+    return buildServiceItems(input, {
+      catalog: new Map(catalogo.map((item) => [item.id, item])),
+      existing,
+      hasSecondary,
+      businessUnitId,
+    });
+  }
+
   private async validateSecondaryService(
     organizationId: string,
     customerId: string | undefined,

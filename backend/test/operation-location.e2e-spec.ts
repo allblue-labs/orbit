@@ -557,4 +557,145 @@ describe('Service address, sector and operation equipment (e2e)', () => {
         .expect(400);
     });
   });
+
+  describe('itens dos serviços da OS', () => {
+    interface Item {
+      slot: string;
+      catalogItemId: string | null;
+      description: string;
+      quantity: string;
+      unitPrice: string;
+      total: string;
+    }
+    const ler = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{
+          manualAmount: string | null;
+          serviceItems: Item[];
+        }>
+      ).data;
+    let servico: string;
+    let produto: string;
+    beforeAll(async () => {
+      servico = (
+        await prisma.product.create({
+          data: {
+            organizationId,
+            kind: 'SERVICE',
+            name: 'Limpeza de split',
+            salePrice: '150.00',
+          },
+        })
+      ).id;
+      produto = (
+        await prisma.product.create({
+          data: {
+            organizationId,
+            kind: 'PRODUCT',
+            name: 'Gás R410',
+            salePrice: '90.00',
+          },
+        })
+      ).id;
+    });
+
+    it('cria com itens do catálogo e avulsos; o valor da OS é a soma', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({
+        manualAmount: 1,
+        secondaryKind: 'INSTALLATION',
+        serviceItems: [
+          { slot: 'PRIMARY', catalogItemId: servico, quantity: 2 },
+          {
+            slot: 'SECONDARY',
+            description: 'Instalação de suporte',
+            quantity: 1,
+            unitPrice: 75.5,
+          },
+        ],
+      });
+      const lida = await ler(id);
+      expect(lida.manualAmount).toBe('375.5');
+      expect(lida.serviceItems).toEqual([
+        expect.objectContaining({
+          slot: 'PRIMARY',
+          catalogItemId: servico,
+          description: 'Limpeza de split',
+          unitPrice: '150.00',
+          total: '300.00',
+        }),
+        expect.objectContaining({
+          slot: 'SECONDARY',
+          catalogItemId: null,
+          description: 'Instalação de suporte',
+          total: '75.50',
+        }),
+      ]);
+
+      /* Editar sem a lista não mexe nos itens nem no valor. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ title: 'Preventiva + instalação', manualAmount: 5 })
+        .expect(200);
+      expect((await ler(id)).manualAmount).toBe('375.5');
+
+      /* Tirar o secundário leva os itens dele. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      const semSecundario = await ler(id);
+      expect(semSecundario.serviceItems.map((item) => item.slot)).toEqual([
+        'PRIMARY',
+      ]);
+      expect(semSecundario.manualAmount).toBe('300');
+
+      /* Lista vazia: sem itens, volta o valor manual enviado. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ serviceItems: [], manualAmount: 42 })
+        .expect(200);
+      const semItens = await ler(id);
+      expect(semItens.serviceItems).toEqual([]);
+      expect(semItens.manualAmount).toBe('42');
+    });
+
+    it('recusa produto como serviço e item no secundário inexistente', async () => {
+      await criarOrdem(
+        {
+          serviceItems: [
+            { slot: 'PRIMARY', catalogItemId: produto, quantity: 1 },
+          ],
+        },
+        400,
+      );
+      await criarOrdem(
+        {
+          serviceItems: [
+            { slot: 'SECONDARY', description: 'X', quantity: 1, unitPrice: 1 },
+          ],
+        },
+        400,
+      );
+    });
+
+    it('o atendimento avulso abre a OS com os itens', async () => {
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          serviceItems: [
+            { slot: 'PRIMARY', catalogItemId: servico, quantity: 1 },
+          ],
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      const lida = await ler(operationId);
+      expect(lida.manualAmount).toBe('150');
+      expect(lida.serviceItems).toHaveLength(1);
+    });
+  });
 });

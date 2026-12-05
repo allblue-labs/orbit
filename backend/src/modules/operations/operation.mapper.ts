@@ -18,6 +18,8 @@ import type {
 } from './operation.read-models';
 import { OperationStateMachine } from './operation-state-machine';
 import { formatServiceOrderNumber } from './service-order-number';
+import { Prisma } from '@prisma/client';
+import { serviceItemTotal } from './operation-service-items';
 
 type DateValue = Date | string;
 
@@ -72,6 +74,15 @@ interface OperationSource {
   secondarySector?: string | null;
   amountVisibleInField: boolean;
   manualAmount?: { toString(): string } | null;
+  serviceItems?: ReadonlyArray<{
+    id: string;
+    serviceSlot: string;
+    catalogItemId: string | null;
+    description: string;
+    unit: string;
+    quantity: { toString(): string };
+    unitPrice: { toString(): string };
+  }>;
   code: string;
   serviceOrderNumber: number | null;
   kind: OperationKind;
@@ -214,6 +225,16 @@ export class OperationReadModelMapper {
       sector: source.sector,
       amountVisibleInField: source.amountVisibleInField,
       manualAmount: source.manualAmount?.toString() ?? null,
+      serviceItems: (source.serviceItems ?? []).map((item) => ({
+        id: item.id,
+        slot: item.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+        catalogItemId: item.catalogItemId,
+        description: item.description,
+        unit: item.unit,
+        quantity: item.quantity.toString(),
+        unitPrice: new Prisma.Decimal(item.unitPrice.toString()).toFixed(2),
+        total: serviceItemTotal(item),
+      })),
       code: source.code,
       serviceOrderNumber: source.serviceOrderNumber,
       /* O formato mora num lugar só: o documento, a web e o aplicativo leem o

@@ -69,6 +69,17 @@ export interface DocumentSecondaryService {
   readonly sector?: string;
 }
 
+/** Um item de um serviço da OS, já em texto como o documento imprime. */
+export interface DocumentServiceItem {
+  readonly slot: 'PRIMARY' | 'SECONDARY';
+  readonly description: string;
+  readonly quantity: string;
+  readonly unit: string;
+  /** "R$ 150,00". */
+  readonly unitPrice: string;
+  readonly total: string;
+}
+
 /** O atendimento que originou o documento. */
 export interface DocumentOperation {
   readonly code?: string;
@@ -81,6 +92,10 @@ export interface DocumentOperation {
    * tem um serviço só — e aí o documento sai exatamente como sempre saiu.
    */
   readonly secondaryService?: DocumentSecondaryService;
+  /** Os itens de cada serviço; ausente ou vazio quando a OS não tem. */
+  readonly serviceItems?: readonly DocumentServiceItem[];
+  /** A soma dos itens, "R$ 1.250,00". */
+  readonly serviceItemsTotal?: string;
   readonly priority?: string;
   /** O que o cliente pediu, como foi registrado na abertura. */
   readonly description?: string;

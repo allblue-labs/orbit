@@ -1,3 +1,4 @@
+import { OperationServiceItemDto } from '../operations/dto/operation.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -385,4 +386,16 @@ export class CreateWalkInOperationDto {
   @Type(() => WalkInSecondaryServiceDto)
   @ValidateNested()
   secondaryService?: WalkInSecondaryServiceDto;
+
+  /**
+   * Os itens de cada serviço — do catálogo ou avulsos. Com itens, o valor da
+   * OS é a soma deles, como na criação pela web.
+   */
+  @ApiPropertyOptional({ type: () => [OperationServiceItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => OperationServiceItemDto)
+  serviceItems?: OperationServiceItemDto[];
 }

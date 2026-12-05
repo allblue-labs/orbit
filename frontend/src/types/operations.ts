@@ -89,8 +89,23 @@ export interface OperationQuery {
  * `OPERATION_LIMITS` para retorno imediato na tela — a recusa continua sendo
  * do servidor.
  */
+/** Um item de um serviço da OS (`OperationServiceItemDto`). */
+export interface OperationServiceItemInput {
+  slot: "PRIMARY" | "SECONDARY";
+  /** Do catálogo; sem ele, é serviço avulso. */
+  catalogItemId?: string;
+  description?: string;
+  quantity: number;
+  unitPrice?: number;
+}
+
 export interface CreateOperationInput {
   checklists?: readonly StartChecklistInput[];
+  /**
+   * Os itens dos serviços. Com itens, o valor da OS é a soma deles e
+   * `manualAmount` é ignorado. Numa edição, a lista substitui a atual.
+   */
+  serviceItems?: readonly OperationServiceItemInput[];
   /** Optional manual service value. Null restores the linked quote value. */
   manualAmount?: number | null;
   businessUnitId: string;

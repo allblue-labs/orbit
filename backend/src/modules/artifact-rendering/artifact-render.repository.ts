@@ -208,6 +208,20 @@ export class ArtifactRenderRepository {
                   postalCode: true,
                 },
               },
+              /* Os itens de cada serviço, na ordem combinada. */
+              serviceItems: {
+                orderBy: [
+                  { serviceSlot: 'asc' as const },
+                  { position: 'asc' as const },
+                ],
+                select: {
+                  serviceSlot: true,
+                  description: true,
+                  unit: true,
+                  quantity: true,
+                  unitPrice: true,
+                },
+              },
               /* O serviço secundário da OS, quando houver. */
               secondaryKind: true,
               secondarySector: true,

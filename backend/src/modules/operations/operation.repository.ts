@@ -116,6 +116,20 @@ const operationInclude = {
     },
     take: 1,
   },
+  /** Os itens de cada serviço da OS, na ordem em que foram combinados. */
+  serviceItems: {
+    select: {
+      id: true,
+      serviceSlot: true,
+      catalogItemId: true,
+      description: true,
+      unit: true,
+      quantity: true,
+      unitPrice: true,
+      position: true,
+    },
+    orderBy: [{ serviceSlot: 'asc' as const }, { position: 'asc' as const }],
+  },
   checklistExecutions: {
     select: {
       id: true,
@@ -849,15 +863,27 @@ export class OperationRepository {
     userId: string,
     details: Prisma.InputJsonValue,
     changesSchedule = false,
+    /**
+     * A lista nova de itens de serviço, quando muda. Os antigos saem **antes**
+     * da OS ser alterada: o vínculo dos itens com a OS inclui a unidade, e
+     * trocar a unidade de uma OS com itens seria recusado pela FK.
+     */
+    replaceServiceItems?: Prisma.OperationServiceItemUncheckedCreateWithoutOperationInput[],
   ) {
     return this.rls.run(async (transaction) => {
+      if (replaceServiceItems)
+        await transaction.operationServiceItem.deleteMany({
+          where: { operationId: id },
+        });
       const operation = await transaction.operation.update({
         where: {
           id,
           deletedAt: null,
           status: changesSchedule ? { not: 'COMPLETED' } : undefined,
         },
-        data,
+        data: replaceServiceItems?.length
+          ? { ...data, serviceItems: { create: replaceServiceItems } }
+          : data,
         include: operationInclude,
       });
       await transaction.operationHistory.create({
@@ -1193,6 +1219,25 @@ export class OperationRepository {
           status: { not: 'RETIRED' },
         },
         select: { id: true, customerId: true },
+      }),
+    );
+  }
+
+  /** Os itens do catálogo com estes ids, para virarem itens de serviço. */
+  findServiceCatalogItems(ids: readonly string[], organizationId: string) {
+    if (!ids.length) return Promise.resolve([]);
+    return this.rls.run((transaction) =>
+      transaction.product.findMany({
+        where: { id: { in: [...ids] }, organizationId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          unit: true,
+          salePrice: true,
+          kind: true,
+          status: true,
+          businessUnitId: true,
+        },
       }),
     );
   }
