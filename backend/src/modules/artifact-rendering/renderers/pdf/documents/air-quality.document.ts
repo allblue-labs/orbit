@@ -1,32 +1,15 @@
 /**
  * Relatório de Análise da Qualidade do Ar.
  *
- * ## O número sozinho não informa
+ * ## Medido, unidade — e a referência de quem assina
  *
- * O template mede seis parâmetros. Impressos como pares rótulo/valor — "Fungos
- * 820 UFC/m³" — eles exigem que quem lê conheça a RE nº 9/2003 para saber se
- * aquilo é bom ou ruim. O síndico que recebe o relatório não conhece, e é ele
- * quem decide se contrata a correção.
+ * A tabela traz o que foi medido e a unidade. Não traz valor de referência nem
+ * "situação": a versão anterior comparava com os limites da Resolução Anvisa
+ * RE nº 9/2003, revogada pela RDC nº 886/2024. A referência técnica aplicável
+ * depende do ambiente e da norma que o responsável técnico adota, e é ele quem
+ * a declara no parecer. Ver `air-quality-parameters.ts`.
  *
- * Por isso a tabela traz **medido, referência e situação** lado a lado, e por
- * isso há um resumo antes dela dizendo quantos parâmetros ficaram acima: quem
- * abre o documento precisa saber em cinco segundos se tem problema.
- *
- * ## Comparar não é emitir parecer
- *
- * A distinção que sustenta este documento inteiro: dizer que 820 é maior que
- * 750 é aritmética; dizer que o ambiente está conforme é juízo técnico. A
- * coluna de situação fala de **referencial** ("Acima do VMR"), nunca de
- * conformidade, e o parecer continua sendo o texto que o responsável técnico
- * escreveu. Um gerador de PDF que concluísse conformidade estaria assinando no
- * lugar de quem assina.
- *
- * ## A ressalva sazonal sai impressa
- *
- * Temperatura e umidade têm faixas diferentes para verão e inverno, e o
- * documento não sabe em que estação a medição foi feita. A avaliação usa a
- * envoltória das duas faixas — fora dela está fora em qualquer estação — e a
- * folha diz isso, em vez de deixar a leitura mais forte que o dado sustenta.
+ * Documentos já emitidos não mudam: o PDF emitido é imutável.
  */
 import {
   definitionCard,
@@ -43,23 +26,18 @@ import type { DocumentTheme } from '../kit/theme';
 import type { RenderFieldInput, RenderInput } from '../../artifact-renderer';
 import { answerText } from './answer-text';
 import {
-  AIR_QUALITY_LIMITS,
-  RE9_SOURCE,
-  evaluateLimit,
-  verdictLabel,
-  type AirQualityLimit,
-  type LimitVerdict,
-} from './air-quality-limits';
+  AIR_QUALITY_PARAMETERS,
+  AIR_QUALITY_REFERENCE_NOTE,
+  type AirQualityParameter,
+} from './air-quality-parameters';
 import { roleLabel } from './labels';
 
 type Doc = PDFKit.PDFDocument;
 
 const COLUNAS_DOS_PARAMETROS: readonly TableColumn[] = [
-  { header: 'Parâmetro', weight: 3.4 },
-  { header: 'Medido', weight: 1.6, align: 'right' },
-  { header: 'Unidade', weight: 1.4 },
-  { header: 'Referência', weight: 1.8, align: 'right' },
-  { header: 'Situação', weight: 2.2 },
+  { header: 'Parâmetro', weight: 4 },
+  { header: 'Medido', weight: 2, align: 'right' },
+  { header: 'Unidade', weight: 2 },
 ];
 
 const CAMPOS_PROPRIOS = new Set([
@@ -74,7 +52,7 @@ const CAMPOS_PROPRIOS = new Set([
   'endereco',
   'contato',
   'data',
-  ...AIR_QUALITY_LIMITS.map((limite) => limite.field),
+  ...AIR_QUALITY_PARAMETERS.map((parametro) => parametro.field),
 ]);
 
 export function composeAirQuality(
@@ -148,32 +126,27 @@ function ambiente(
 }
 
 /**
- * Quantos parâmetros ficaram fora, antes da tabela.
+ * O que foi medido, antes da tabela — e o aviso de que a avaliação é do RT.
  *
- * Quem abre um relatório de qualidade do ar quer saber em cinco segundos se
- * tem problema. Obrigar a varrer seis linhas para descobrir é perder a única
- * pergunta que o documento existe para responder.
+ * O relatório não diz se um valor está bom ou ruim: sem a referência que o
+ * responsável técnico adotou, qualquer veredito seria do gerador de PDF, não
+ * de quem assina.
  */
 function resumo(
   document: Doc,
   leituras: readonly Leitura[],
   theme: DocumentTheme,
 ): void {
-  const medidos = leituras.filter((leitura) => leitura.verdict !== 'UNKNOWN');
-  if (medidos.length === 0) return;
-
-  const fora = medidos.filter((leitura) => leitura.verdict !== 'WITHIN');
+  if (leituras.length === 0) return;
+  const medidos = leituras.filter((leitura) => leitura.medido !== undefined);
   const texto =
-    fora.length === 0
-      ? `Os ${medidos.length} parâmetros medidos ficaram dentro dos valores de referência da RE nº 9/2003.`
-      : `${fora.length} de ${medidos.length} parâmetros medidos ficaram fora dos valores de referência da RE nº 9/2003: ${fora
-          .map((leitura) => leitura.limit.label.toLowerCase())
-          .join(', ')}.`;
+    `${medidos.length} de ${leituras.length} parâmetros do formulário foram ` +
+    'medidos. Este relatório não compara as medições com valores de ' +
+    'referência: a avaliação dos resultados está no parecer do responsável ' +
+    'técnico.';
 
   sectionTitle(document, 'Resultado da medição', theme);
-  statementBlock(document, texto, theme, {
-    title: 'Comparação com os valores de referência',
-  });
+  statementBlock(document, texto, theme);
 }
 
 function parametros(
@@ -188,28 +161,13 @@ function parametros(
     document,
     COLUNAS_DOS_PARAMETROS,
     leituras.map((leitura) => [
-      leitura.limit.label,
-      leitura.medido ?? '—',
-      leitura.limit.unit,
-      leitura.limit.reference,
-      verdictLabel(leitura.verdict),
+      leitura.parameter.label,
+      leitura.medido ?? 'Não medido',
+      leitura.parameter.unit,
     ]),
     theme,
     { continuationLabel: '(continuação)' },
   );
-
-  if (leituras.some((leitura) => leitura.limit.seasonal)) {
-    noteBlock(
-      document,
-      'Temperatura e umidade relativa têm faixas distintas para verão e ' +
-        'inverno. A comparação acima usa a envoltória das duas faixas: um ' +
-        'valor fora dela está fora em qualquer estação, e um valor dentro ' +
-        'dela pode ainda estar fora da faixa da estação em que a medição foi ' +
-        'feita.',
-      theme,
-      { title: 'Ressalva sobre temperatura e umidade' },
-    );
-  }
 }
 
 /** O parecer é de quem assina, e sai como ele escreveu. */
@@ -312,10 +270,11 @@ function responsabilidadeTecnica(
 }
 
 /**
- * De onde vêm os referenciais.
+ * De onde vem a referência — e de onde não vem.
  *
- * Sem a citação, a coluna "Referência" é um número que o sistema afirma sem
- * dizer com que autoridade — e quem quiser conferir não sabe onde procurar.
+ * Sem esta nota, quem lê poderia supor que o Orbit avaliou os valores contra
+ * alguma norma. Ela diz que a referência é a do responsável técnico e que a
+ * RE nº 9/2003, revogada, não é usada.
  */
 function fundamentoLegal(
   document: Doc,
@@ -323,8 +282,8 @@ function fundamentoLegal(
   theme: DocumentTheme,
 ): void {
   if (leituras.length === 0) return;
-  noteBlock(document, RE9_SOURCE, theme, {
-    title: 'Fundamento dos valores de referência',
+  noteBlock(document, AIR_QUALITY_REFERENCE_NOTE, theme, {
+    title: 'Referência técnica',
   });
 }
 
@@ -333,33 +292,30 @@ function fundamentoLegal(
 /* ------------------------------------------------------------------ */
 
 interface Leitura {
-  readonly limit: AirQualityLimit;
+  readonly parameter: AirQualityParameter;
   /** Já formatado em pt-BR; `undefined` quando não houve medição. */
   readonly medido?: string;
-  readonly verdict: LimitVerdict;
 }
 
 /**
- * As medições, na ordem dos referenciais.
+ * As medições, na ordem do catálogo de parâmetros.
  *
- * A ordem é a do arquivo de limites — contaminantes primeiro, conforto depois
- * — e não a do template: é a ordem em que um laudo de qualidade do ar é lido,
- * e ela não deve mudar porque alguém reordenou campos no editor.
+ * Contaminantes primeiro, conforto depois — a ordem em que um laudo é lido, e
+ * que não deve mudar porque alguém reordenou campos no editor.
  */
 function medicoes(input: RenderInput): readonly Leitura[] {
-  return AIR_QUALITY_LIMITS.map((limit) => {
-    const campo = campoPorId(input, limit.field);
+  return AIR_QUALITY_PARAMETERS.map((parameter) => {
+    const campo = campoPorId(input, parameter.field);
     const valor = campo && !campo.hidden ? numero(campo.value) : undefined;
     return {
-      limit,
+      parameter,
       medido: valor === undefined ? undefined : formatarNumero(valor),
-      verdict: evaluateLimit(limit, valor),
     };
   }).filter(
     /* Parâmetro que o template não tem some da tabela; parâmetro que o
        template tem e ninguém mediu fica, marcado como não medido — a
        ausência da medição é informação. */
-    (leitura) => campoPorId(input, leitura.limit.field) !== undefined,
+    (leitura) => campoPorId(input, leitura.parameter.field) !== undefined,
   );
 }
 
