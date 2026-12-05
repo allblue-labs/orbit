@@ -38,6 +38,7 @@ import {
   ArrowRight,
   Briefcase,
   ChevronDown,
+  Menu,
   CalendarClock,
   ClipboardCheck,
   FileText,
@@ -196,6 +197,12 @@ function Header() {
           >
             Planos
           </Link>
+          <Link
+            href={ROUTES.pmocGuidelines}
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
+            Diretrizes de PMOC
+          </Link>
         </nav>
         {/*
           Duas ações, uma por público.
@@ -207,6 +214,7 @@ function Header() {
           Cabe numa linha até em 375.
         */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <MobileNavigation />
           <AccessMenu />
           <Button asChild size="sm">
             <Link href="/cadastro">
@@ -218,6 +226,44 @@ function Header() {
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * A navegação do cabeçalho em telas pequenas.
+ *
+ * Abaixo de `md` os links do cabeçalho não cabem ao lado da marca e das duas
+ * ações; ficam num menu, com os mesmos destinos e a mesma ordem. O menu é o
+ * mesmo `DropdownMenu` do "Entrar": abre e navega pelo teclado.
+ */
+function MobileNavigation() {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label="Abrir navegação"
+        >
+          <Menu className="size-5" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-1.5">
+        <DropdownMenuItem asChild>
+          <a href="#operacao">Como funciona</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href="#modulos">Módulos</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.plans}>Planos</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.pmocGuidelines}>Diretrizes de PMOC</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -250,7 +296,9 @@ function AccessMenu() {
               <Briefcase className="size-4" aria-hidden />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Equipe da empresa</span>
+              <span className="block text-sm font-medium">
+                Equipe da empresa
+              </span>
               <span className="block text-xs text-muted-foreground">
                 Agenda, atendimentos, PMOC, orçamentos e financeiro.
               </span>
@@ -264,7 +312,9 @@ function AccessMenu() {
               <UsersRound className="size-4" aria-hidden />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Portal do cliente</span>
+              <span className="block text-sm font-medium">
+                Portal do cliente
+              </span>
               <span className="block text-xs text-muted-foreground">
                 Acompanhe seus equipamentos e atendimentos, e abra chamados.
               </span>
@@ -375,6 +425,7 @@ const COLUNAS: {
     itens: [
       { rotulo: "Ordens de serviço", href: "#modulos" },
       { rotulo: "PMOC e visitas técnicas", href: "#modulos" },
+      { rotulo: "Diretrizes de PMOC", href: ROUTES.pmocGuidelines },
       { rotulo: "Orçamentos", href: "#modulos" },
       { rotulo: "Documentos e relatórios", href: "#modulos" },
     ],
@@ -512,7 +563,8 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
                 </Button>
               </div>
               <p className="mt-6 text-sm text-muted-foreground">
-                Implantação guiada · sem custo de implantação · suporte em português
+                Implantação guiada · sem custo de implantação · suporte em
+                português
               </p>
             </motion.div>
 

@@ -30,6 +30,7 @@ import { useSectionFromUrl } from "@/hooks/use-section-from-url";
 import { useSession } from "@/providers/session-provider";
 import { requiresInitialPayment } from "@/components/billing/billing-session";
 import { AutomationsSettingsTab } from "./tabs/automations.tab";
+import { ComplianceSettingsTab } from "./tabs/compliance.tab";
 import { DocumentsSettingsTab } from "./tabs/documents.tab";
 import { FinancialSettingsTab } from "./tabs/financial.tab";
 import { IntegrationsSettingsTab } from "./tabs/integrations.tab";
@@ -52,6 +53,7 @@ const TODAS_AS_SECOES = [
   "automacoes",
   "seguranca",
   "integracoes",
+  "compliance",
   "termos",
 ] as const;
 
@@ -110,6 +112,7 @@ export function SettingsWorkspace() {
             <TabsTrigger value="automacoes">Automações</TabsTrigger>
           ) : null}
           <TabsTrigger value="seguranca">Segurança</TabsTrigger>
+          <TabsTrigger value="compliance">Compliance</TabsTrigger>
           <TabsTrigger value="termos">Termos e privacidade</TabsTrigger>
           {visivel("integracoes") ? (
             <TabsTrigger value="integracoes">Integrações</TabsTrigger>
@@ -173,6 +176,10 @@ export function SettingsWorkspace() {
           <TabBoundary id="settings-security" label="a segurança">
             <SecuritySettingsTab />
           </TabBoundary>
+        </TabsContent>
+
+        <TabsContent value="compliance">
+          <ComplianceSettingsTab />
         </TabsContent>
 
         <TabsContent value="termos">
