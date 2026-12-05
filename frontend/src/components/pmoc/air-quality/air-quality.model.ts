@@ -434,3 +434,54 @@ export function limitReferenceSuggestions(
     ),
   ];
 }
+
+/* ------------------------------------------------------------------ */
+/* Laudo                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Em que ponto está o laudo da avaliação — o que o botão do cartão mostra.
+ *
+ * ```text
+ * sem laudo → preparado (parecer) → aprovado pelo RT → PDF emitido
+ *                 └ modelo anterior: precisa ser atualizado
+ * ```
+ *
+ * A etapa vem de dois estados do servidor: o da execução (`status`) e o do
+ * arquivo (`renderStatus`). Aprovado não é emitido: o PDF ainda é gerado.
+ */
+export type ReportStage =
+  | "none"
+  | "outdated"
+  | "draft"
+  | "approved"
+  | "rendering"
+  | "failed"
+  | "issued";
+
+export function reportStage(
+  report: PmocAirQualityAssessmentReadModel["report"],
+  renderStatus?: string | null,
+): ReportStage {
+  if (!report) return "none";
+  const arquivo = renderStatus ?? report.renderStatus;
+  const aprovado =
+    report.status === "APPROVED" || report.status === "COMPLETED";
+  if (!aprovado) return report.outdated ? "outdated" : "draft";
+  if (arquivo === "READY") return "issued";
+  if (arquivo === "PENDING" || arquivo === "RENDERING") return "rendering";
+  if (arquivo === "FAILED") return "failed";
+  return "approved";
+}
+
+export const REPORT_STAGE: Readonly<
+  Record<ReportStage, { label: string; tone: PmocTone }>
+> = {
+  none: { label: "Sem laudo", tone: "neutral" },
+  outdated: { label: "Laudo a atualizar", tone: "warning" },
+  draft: { label: "Laudo em preparo", tone: "info" },
+  approved: { label: "Aprovado pelo RT", tone: "info" },
+  rendering: { label: "Gerando PDF", tone: "info" },
+  failed: { label: "Falha ao gerar PDF", tone: "critical" },
+  issued: { label: "Laudo emitido", tone: "success" },
+};

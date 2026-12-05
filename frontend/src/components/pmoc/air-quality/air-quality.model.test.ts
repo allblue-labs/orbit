@@ -11,6 +11,8 @@ import {
   limitReferenceSuggestions,
   limitFromDraft,
   parseDecimal,
+  REPORT_STAGE,
+  reportStage,
   type AssessmentDraft,
 } from "./air-quality.model";
 
@@ -213,5 +215,47 @@ describe("qualidade do ar · modelo da tela", () => {
     );
     expect(findLaboratory(sugestoes, "")).toBeUndefined();
     expect(limitReferenceSuggestions(lista)).toEqual(["Critério do RT"]);
+  });
+});
+
+describe("etapa do laudo", () => {
+  const laudo = (
+    over: Partial<NonNullable<PmocAirQualityAssessmentReadModel["report"]>>,
+  ): NonNullable<PmocAirQualityAssessmentReadModel["report"]> => ({
+    artifactExecutionId: "e",
+    code: "QAI-1",
+    status: "DRAFT",
+    renderStatus: "NOT_RENDERED",
+    approvedAt: null,
+    outdated: false,
+    ...over,
+  });
+
+  it("sem laudo, em preparo e no modelo anterior", () => {
+    expect(reportStage(null)).toBe("none");
+    expect(reportStage(laudo({}))).toBe("draft");
+    expect(reportStage(laudo({ outdated: true }))).toBe("outdated");
+  });
+
+  it("aprovado não é emitido: o PDF ainda é gerado", () => {
+    const aprovado = laudo({
+      status: "APPROVED",
+      approvedAt: "2026-12-05T12:00:00.000Z",
+    });
+    expect(reportStage(aprovado)).toBe("approved");
+    expect(reportStage(aprovado, "PENDING")).toBe("rendering");
+    expect(reportStage(aprovado, "RENDERING")).toBe("rendering");
+    expect(reportStage(aprovado, "FAILED")).toBe("failed");
+    expect(reportStage(aprovado, "READY")).toBe("issued");
+  });
+
+  it("o estado do arquivo vindo do render prevalece sobre o da visão", () => {
+    expect(
+      reportStage(
+        laudo({ status: "APPROVED", renderStatus: "PENDING" }),
+        "READY",
+      ),
+    ).toBe("issued");
+    expect(REPORT_STAGE.issued.label).toBe("Laudo emitido");
   });
 });
