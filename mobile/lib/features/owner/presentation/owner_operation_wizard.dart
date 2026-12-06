@@ -393,49 +393,56 @@ class _OwnerOperationWizardState extends State<OwnerOperationWizard> {
             creating ? 'Nova OS · $customerName' : 'Editar ordem de serviço',
           ),
         ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: ownerPadding,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: OrbitWizard(
-              preserveStepState: true,
-              onBeforeStepChanged: (current, next) async {
-                if (_saving) return false;
-                if (next > current) {
-                  for (var step = current; step < next; step++) {
-                    if (_issue(step) case final issue?) {
-                      setState(() => _error = issue);
-                      return false;
+        /* Tocar fora de um campo fecha o teclado, em qualquer etapa. */
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: ownerPadding,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: OrbitWizard(
+                preserveStepState: true,
+                onBeforeStepChanged: (current, next) async {
+                  if (_saving) return false;
+                  if (next > current) {
+                    for (var step = current; step < next; step++) {
+                      if (_issue(step) case final issue?) {
+                        setState(() => _error = issue);
+                        return false;
+                      }
                     }
                   }
-                }
-                if (_error != null) setState(() => _error = null);
-                return true;
-              },
-              footer: _error == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(color: palette.danger),
+                  if (_error != null) setState(() => _error = null);
+                  return true;
+                },
+                footer: _error == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: palette.danger),
+                        ),
                       ),
+                steps: [
+                  for (final (index, (title, hint, child)) in steps.indexed)
+                    OrbitWizardStep(
+                      title: title,
+                      hint: hint,
+                      child: child,
+                      forward: index == steps.length - 1
+                          ? OrbitWizardForward(
+                              label: creating
+                                  ? 'Criar OS'
+                                  : 'Salvar alterações',
+                              onPressed: _save,
+                              pending: _saving,
+                            )
+                          : null,
                     ),
-              steps: [
-                for (final (index, (title, hint, child)) in steps.indexed)
-                  OrbitWizardStep(
-                    title: title,
-                    hint: hint,
-                    child: child,
-                    forward: index == steps.length - 1
-                        ? OrbitWizardForward(
-                            label: creating ? 'Criar OS' : 'Salvar alterações',
-                            onPressed: _save,
-                            pending: _saving,
-                          )
-                        : null,
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -650,6 +657,11 @@ class _OwnerOperationWizardState extends State<OwnerOperationWizard> {
           maxLength: 4000,
           minLines: 3,
           maxLines: 6,
+          /* Multilinha no iOS não tem "Concluído" por padrão: o Enter só
+             quebrava linha e o teclado não saía. */
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => FocusScope.of(context).unfocus(),
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             labelText: 'Solicitação do cliente',

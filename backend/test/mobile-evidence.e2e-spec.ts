@@ -278,13 +278,14 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       where: { id: assignmentId },
       data: { responsibleFieldTechnicianId: null },
     });
+    /* O dono registra fotos mesmo sem estar atribuído à OS. */
     await auth(
       api().post(
         `/api/v1/mobile/field/evidence/uploads/${assignment.uploadId}/finalize`,
       ),
     )
       .send({})
-      .expect(403);
+      .expect(201);
 
     const member = await memberFixture(prisma, {
       organizationId,
@@ -305,6 +306,27 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       .expect(200);
     const bearer = (logged.body as Envelope<{ accessToken: string }>).data
       .accessToken;
+    /* Para quem não é dono, sair da OS tira o direito de anexar. */
+    const memberAssignmentId = await createOperation('MEMBER-ASSIGNMENT');
+    await prisma.operation.update({
+      where: { id: memberAssignmentId },
+      data: { responsibleFieldTechnicianId: member.userId },
+    });
+    const memberAssignment = await reserve(memberAssignmentId, {}, bearer);
+    await upload(memberAssignment.uploadUrl, PNG, 'image/png');
+    await prisma.operation.update({
+      where: { id: memberAssignmentId },
+      data: { responsibleFieldTechnicianId: null },
+    });
+    await auth(
+      api().post(
+        `/api/v1/mobile/field/evidence/uploads/${memberAssignment.uploadId}/finalize`,
+      ),
+      bearer,
+    )
+      .send({})
+      .expect(403);
+
     const capabilityId = await createOperation('REVOKE-CAPABILITY');
     await prisma.operation.update({
       where: { id: capabilityId },
