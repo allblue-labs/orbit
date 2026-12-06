@@ -11,6 +11,7 @@ import '../application/portal_providers.dart';
 import '../application/portal_session.dart';
 import '../data/portal_contracts.dart';
 import 'portal_common.dart';
+import 'portal_contracts_page.dart';
 import 'portal_detail_sheets.dart';
 import 'portal_widgets.dart';
 import 'service_requests_page.dart';
@@ -40,7 +41,8 @@ class PortalHomePage extends ConsumerWidget {
       onRefresh: () async {
         ref
           ..invalidate(portalSummaryProvider)
-          ..invalidate(portalRecentOperationsProvider);
+          ..invalidate(portalRecentOperationsProvider)
+          ..invalidate(portalContractsProvider);
         await ref.read(portalRecentOperationsProvider.future);
       },
       child: ListView(
@@ -64,6 +66,7 @@ class PortalHomePage extends ConsumerWidget {
             style: OrbitType.caption.copyWith(color: palette.inkMuted),
           ),
           const SizedBox(height: OrbitSpacing.lg),
+          PortalPendingContractsBanner(onOpen: () => onOpenTab(3)),
           resumo.when(
             loading: () => const SectionLoading(lines: 2),
             error: (error, _) => SectionError(
@@ -82,7 +85,7 @@ class PortalHomePage extends ConsumerWidget {
                   OrbitMetricData(
                     value: '${dados.availableDocuments}',
                     label: 'Documentos',
-                    onTap: () => onOpenTab(3),
+                    onTap: () => onOpenTab(4),
                   ),
                   OrbitMetricData(
                     value: '${dados.upcomingVisits}',

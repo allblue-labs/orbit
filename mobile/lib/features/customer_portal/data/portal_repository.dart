@@ -6,6 +6,7 @@
 /// como acontecer.
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/network/orbit_api_client.dart';
@@ -222,6 +223,52 @@ class PortalRepository {
       url: Uri.parse(access['url'] as String),
       maxBytes: 50 * 1024 * 1024,
     );
+  }
+
+  /* ----------------------------- Contratos ----------------------------- */
+
+  Future<PortalContracts> contracts() async => PortalContracts.fromJson(
+    await _client.get<Map<String, dynamic>>('/portal/me/contracts'),
+  );
+
+  /// O PDF do contrato: antes de assinar, o enviado; depois, com o aceite.
+  Future<({List<int> bytes, String? contentType, String? fileName})>
+  contractDocument(String id) => _client.getBytes(
+    url: Uri.parse(
+      '/api/v1/portal/me/contracts/${Uri.encodeComponent(id)}/document',
+    ),
+    isPublic: false,
+    maxBytes: 50 * 1024 * 1024,
+  );
+
+  Future<PortalContractSignResult> signContract(
+    String id, {
+    required String signerName,
+    String? signerDocument,
+    required Uint8List signaturePng,
+  }) async => PortalContractSignResult.fromJson(
+    await _client.post<Map<String, dynamic>>(
+      '/portal/me/contracts/${Uri.encodeComponent(id)}/signature',
+      body: {
+        'signerName': signerName,
+        if (signerDocument != null && signerDocument.isNotEmpty)
+          'signerDocument': signerDocument,
+        'signatureBase64': base64Encode(signaturePng),
+        'accepted': true,
+      },
+    ),
+  );
+
+  /// Os bytes da assinatura guardada no perfil, pela URL assinada do perfil.
+  Future<Uint8List?> storedSignature() async {
+    final perfil = await profile();
+    final url = perfil.signature.url;
+    if (!perfil.signature.available || url == null) return null;
+    final download = await _client.getBytes(
+      url: Uri.parse(url),
+      maxBytes: 2 * 1024 * 1024,
+    );
+    return Uint8List.fromList(download.bytes);
   }
 
   Future<PortalProfile> profile() async =>
