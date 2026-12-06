@@ -83,9 +83,7 @@ class _FirstStepsScreenState extends ConsumerState<FirstStepsScreen> {
   FirstStepsStatus _live() {
     final signature = ref.watch(signatureStatusProvider).valueOrNull;
     final photo = ref.watch(avatarBytesProvider);
-    final biometric = ref
-        .watch(biometricEnabledProvider(BiometricAudience.team))
-        .valueOrNull;
+    final biometric = ref.watch(biometricEnabledForMeProvider).valueOrNull;
     return FirstStepsStatus(
       hasSignature:
           signature?.signatureAvailable ?? widget.initial.hasSignature,
@@ -742,6 +740,22 @@ class _BiometricStepState extends ConsumerState<_BiometricStep> {
     configured: widget.configured,
     configuredLabel: 'Biometria ativada neste aparelho',
     children: [
+      if (!widget.configured &&
+          (ref.watch(biometricOfAnotherUserProvider).valueOrNull ?? false)) ...[
+        Container(
+          padding: const EdgeInsets.all(OrbitSpacing.ms),
+          decoration: BoxDecoration(
+            color: context.orbit.warningSoft,
+            borderRadius: OrbitRadius.card,
+          ),
+          child: Text(
+            'Neste aparelho a biometria já entra com outra conta. Ao ativar '
+            'aqui, ela passa a entrar com a sua.',
+            style: OrbitType.caption.copyWith(color: context.orbit.ink),
+          ),
+        ),
+        const SizedBox(height: OrbitSpacing.md),
+      ],
       if (!widget.configured) ...[
         FilledButton.icon(
           key: const Key('first_steps.biometric.enable'),

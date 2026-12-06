@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/security/biometric_vault.dart';
 import '../../authentication/application/biometric_login.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../signature/application/signature_providers.dart';
@@ -110,12 +111,7 @@ Future<FirstStepsStatus> loadFirstStepsStatus(Ref ref) async {
   final biometricAvailable = _orFalse(
     ref.read(deviceBiometricsProvider).isAvailable(),
   );
-  final biometricEnabled = _orFalse(
-    ref
-        .read(biometricVaultProvider)
-        .read(BiometricAudience.team)
-        .then((stored) => stored != null),
-  );
+  final biometricEnabled = biometricEnabledForCurrentUser(ref);
   return FirstStepsStatus(
     hasSignature: (await signature).signatureAvailable,
     hasPhoto: (await avatar).available,
@@ -123,6 +119,58 @@ Future<FirstStepsStatus> loadFirstStepsStatus(Ref ref) async {
     biometricEnabled: await biometricEnabled,
   );
 }
+
+/// A biometria deste aparelho entra **nesta** conta?
+///
+/// O aparelho guarda uma credencial só, de quem ativou por último. Sem esta
+/// conferência, o técnico que entra num celular onde o dono já ativou a
+/// biometria via "Já configurado" — e a digital continuaria abrindo a conta do
+/// dono. A credencial guardada vale para a pessoa logada só se estiver entre
+/// as credenciais ativas dela no servidor.
+Future<bool> biometricEnabledForCurrentUser(Ref ref) async {
+  final BiometricCredential? stored;
+  try {
+    stored = await ref
+        .read(biometricVaultProvider)
+        .read(BiometricAudience.team);
+  } on Object {
+    return false;
+  }
+  if (stored == null) return false;
+  try {
+    final mine = await ref
+        .read(apiClientProvider)
+        .get<List<dynamic>>('/identity/me/biometrics');
+    return mine.any(
+      (item) => item is Map && item['id'] == stored!.credentialId,
+    );
+  } on Object {
+    /* Sem conferir, não afirma que é desta pessoa. */
+    return false;
+  }
+}
+
+/// A biometria deste aparelho é de **outra** conta? Para avisar que ativar
+/// aqui troca a conta que a digital abre.
+Future<bool> biometricBelongsToAnotherUser(Ref ref) async {
+  final stored = await ref
+      .read(biometricVaultProvider)
+      .read(BiometricAudience.team)
+      .catchError((Object _) => null);
+  if (stored == null) return false;
+  return !await biometricEnabledForCurrentUser(ref);
+}
+
+/// Ao vivo, para a etapa: reavalia quando a biometria do aparelho muda.
+final biometricEnabledForMeProvider = FutureProvider.autoDispose<bool>((ref) {
+  ref.watch(biometricEnabledProvider(BiometricAudience.team));
+  return biometricEnabledForCurrentUser(ref);
+});
+
+final biometricOfAnotherUserProvider = FutureProvider.autoDispose<bool>((ref) {
+  ref.watch(biometricEnabledProvider(BiometricAudience.team));
+  return biometricBelongsToAnotherUser(ref);
+});
 
 Future<bool> _orFalse(Future<bool> future) async {
   try {
