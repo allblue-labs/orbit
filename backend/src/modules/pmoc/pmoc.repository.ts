@@ -558,6 +558,18 @@ export class PmocRepository {
     return rows[0] ?? null;
   }
 
+  /**
+   * O escopo de um contrato assinado e vigente — organização, unidade e plano —
+   * para reemitir o PDF com a assinatura no lugar. `null` quando o link não
+   * está assinado, foi substituído ou há uma assinatura mais recente.
+   */
+  async signedContractScope(tokenHash: string) {
+    const rows = await this.prisma.$queryRaw<
+      { organization_id: string; business_unit_id: string; plan_id: string }[]
+    >`SELECT * FROM app_pmoc_signed_contract_scope(${tokenHash})`;
+    return rows[0] ?? null;
+  }
+
   /** Registra a assinatura do contratante — arquivo e marca, na mesma transação. */
   async signatureUploadScope(tokenHash: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<

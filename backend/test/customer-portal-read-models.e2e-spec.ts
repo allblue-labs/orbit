@@ -21,6 +21,7 @@ import {
 } from '../src/modules/storage/storage.types';
 import { generateUuidV7 } from '../src/utils';
 import { adminPrisma, disconnectAdminPrisma } from './support/admin-prisma';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
 jest.setTimeout(180_000);
 
@@ -463,6 +464,17 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       .expect(200);
     expect((comAceite.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
     expect(comAceite.headers['content-disposition']).toContain('assinado');
+    /* A assinatura vai no quadro do próprio contrato, e não só na página de
+       aceite acrescentada ao final: as páginas do contrato ganham a imagem da
+       assinatura em relação ao PDF que foi enviado. */
+    const contratoAssinado = await PDFDocument.load(comAceite.body as Buffer);
+    const contratoEnviado = await PDFDocument.load(enviado.body as Buffer);
+    expect(contratoAssinado.getPageCount()).toBe(
+      contratoEnviado.getPageCount() + 1,
+    );
+    expect(imagensNasPaginas(contratoAssinado, -1)).toBe(
+      imagensNasPaginas(contratoEnviado) + 1,
+    );
 
     /* Assinar de novo não regrava: devolve o motivo. */
     const repetido = await portal(
@@ -1026,4 +1038,24 @@ function cnpj(): string {
   };
   const first = digit(base);
   return `${base}${first}${digit(`${base}${first}`)}`;
+}
+
+/** Quantas imagens as páginas desenham (até `end`, como em `slice`). */
+function imagensNasPaginas(document: PDFDocument, end?: number): number {
+  let total = 0;
+  for (const page of document.getPages().slice(0, end)) {
+    const xobjects = page.node
+      .Resources()
+      ?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+    if (!xobjects) continue;
+    for (const ref of xobjects.values()) {
+      const objeto = document.context.lookup(ref);
+      if (
+        objeto instanceof PDFRawStream &&
+        objeto.dict.get(PDFName.of('Subtype')) === PDFName.of('Image')
+      )
+        total += 1;
+    }
+  }
+  return total;
 }

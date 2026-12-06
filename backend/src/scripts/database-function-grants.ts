@@ -34,6 +34,7 @@ export const runtimeDefinerFunctions = new Set([
   'app_pmoc_signature_link_sign(text,text,text,text,text,text,text,text,text,bigint,text)',
   'app_pmoc_signature_link_sign_storage(text,text,text,text,text,text,text,text,text,bigint,text,text)',
   'app_pmoc_signature_upload_scope(text)',
+  'app_pmoc_signed_contract_scope(text)',
   'app_quote_acceptance_resolve(text)',
   'app_register_account_email_owner(uuid,uuid)',
   'app_register_mobile_installation(uuid,character varying,character varying,character varying,text,character,character varying,character varying,character varying,character varying)',
