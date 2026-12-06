@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   SlidersHorizontal,
   UserCircle,
-  MessageSquareText,
   PanelLeftClose,
   ChevronsUpDown,
   Library,
@@ -235,8 +234,6 @@ export const defaultNavigation: { group: string; items: NavItem[] }[] = [
         access: { permission: "organization.read" },
       },
       { label: "Minha conta", icon: UserCircle, to: ROUTES.profile },
-      /* Sem exigência: qualquer pessoa da organização fala com o Orbit. */
-      { label: "Feedback", icon: MessageSquareText, to: ROUTES.feedback },
     ],
   },
 ];
