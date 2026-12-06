@@ -27,6 +27,8 @@ import { pdfImage } from '../storage/pdf-image';
  */
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { UUID } from '../../contracts';
+import { RequestContext, RequestContextStorage } from '../../context';
 import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
 import {
   readProcedureSchedule,
@@ -279,6 +281,10 @@ export class PmocService {
     private readonly mobileNotifications: MobileNotificationService | undefined,
     private readonly brands: BrandImageService,
     private readonly images: ImageOptimizationService = new ImageOptimizationService(),
+    /* Para reemitir o contrato assinado fora de uma sessão da empresa (link
+       público e área do cliente). Sem ele, o PDF sai como antes: o enviado
+       mais a página de aceite. */
+    @Optional() private readonly contexts?: RequestContextStorage,
   ) {}
 
   /* ---------------------------------------------------------------- */
@@ -447,7 +453,11 @@ export class PmocService {
       throw new ConflictException(
         'Não foi possível conferir a assinatura do contrato.',
       );
-    const bytes = await this.acceptedDocuments.render(original, {
+    /* O contrato com a assinatura do contratante no próprio quadro de
+       assinaturas; a página de aceite continua ao final, com o hash do PDF
+       que foi enviado. Sem o contrato vigente, o enviado serve de base. */
+    const base = (await this.signedContractInPlace(tokenHash)) ?? original;
+    const bytes = await this.acceptedDocuments.render(base, {
       code: file.plan_code,
       signerName: aceite.signer_name,
       signerDocument: aceite.signer_document,
@@ -465,6 +475,54 @@ export class PmocService {
       },
     });
     return { bytes, fileName: `contrato-${nome}-assinado.pdf` };
+  }
+
+  /**
+   * O contrato reemitido com a assinatura coletada, quando este link é o
+   * aceite vigente do plano.
+   *
+   * Quem pede é o contratante (link público ou área do cliente), que não
+   * enxerga o plano pelo RLS. A reemissão roda num contexto de sistema
+   * recortado na organização do link — o mesmo escopo que o worker usa para
+   * exportar este documento —, e só depois de o banco confirmar que o link
+   * está assinado e não foi substituído: qualquer mudança no plano revoga o
+   * link, então o contrato reemitido é o que foi assinado.
+   *
+   * Falhar aqui não derruba o download: volta o PDF enviado.
+   */
+  private async signedContractInPlace(
+    tokenHash: string,
+  ): Promise<Buffer | null> {
+    if (!this.contexts) return null;
+    const scope = await this.repository.signedContractScope(tokenHash);
+    if (!scope) return null;
+    const context = new RequestContext({
+      requestId: generateUuidV7(),
+      actorType: 'SYSTEM',
+      userId: null,
+      organizationId: scope.organization_id as UUID,
+      businessUnitId: scope.business_unit_id as UUID,
+      businessUnitIds: [scope.business_unit_id as UUID],
+      roles: [],
+      permissions: [],
+      ip: null,
+      userAgent: 'orbit-pmoc-contract',
+      locale: 'pt-BR',
+    });
+    try {
+      const document = await this.contexts.run(context, () =>
+        this.document(scope.plan_id, {
+          organizationId: scope.organization_id,
+          actorId: '',
+          permissions: [],
+          businessUnitIds: [scope.business_unit_id],
+          isOrganizationOwner: false,
+        }),
+      );
+      return Buffer.from(document.bytes);
+    } catch {
+      return null;
+    }
   }
 
   /** A página de aceite sobre o PDF congelado — a mesma do orçamento. */
@@ -840,7 +898,7 @@ export class PmocService {
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
-          reviewRequired: input.reviewRequired ?? true,
+          reviewRequired: input.reviewRequired ?? false,
           responsibilityRecord: input.responsibilityRecord
             ? {
                 ...input.responsibilityRecord,
@@ -1908,9 +1966,8 @@ export class PmocService {
         id: data.plan.id,
         code: data.plan.code,
         name: data.plan.name,
-        reviewRequired:
-          (pmocRecord(data.existing?.technicalResponsibleSnapshot)
-            .reviewRequired as boolean | undefined) ?? data.plan.reviewRequired,
+        /* A flag vigente: é ela que decide na emissão do relatório. */
+        reviewRequired: data.plan.reviewRequired,
       },
       cycle: { ...data.cycle, dueOn: toDateOnly(data.cycle.dueOn) },
       customer: {

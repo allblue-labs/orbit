@@ -209,7 +209,7 @@ export function PmocPlanWizard({
   const [report, setReport] = useState(pmocReportDraft);
   const [responsibility, setResponsibility] =
     useState<PmocResponsibilityRecord | null>(null);
-  const [reviewRequired, setReviewRequired] = useState(true);
+  const [reviewRequired, setReviewRequired] = useState(false);
 
   const sugestao = usePmocCodeSuggestion(customerId || null);
 

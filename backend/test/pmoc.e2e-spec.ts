@@ -2666,6 +2666,7 @@ describe('PMOC (e2e)', () => {
     const plan = await createPlan({
       assetIds: [assetA],
       responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+      reviewRequired: true,
     });
     await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
       201,
@@ -2768,6 +2769,96 @@ describe('PMOC (e2e)', () => {
       http().get(`/api/v1/artifact-manifests/${manifest.id}/download`),
     ).expect(200);
   });
+
+  it('sem a aprovação técnica, o plano nasce desligado e desligar libera o relatório que esperava o RT', async () => {
+    await ensureOwnerSignature();
+    const padrao = await createPlan({ assetIds: [assetA] });
+    expect(
+      (
+        await prisma.pmocPlan.findUniqueOrThrow({
+          where: { id: padrao.id },
+          select: { reviewRequired: true },
+        })
+      ).reviewRequired,
+    ).toBe(false);
+
+    const plan = await createPlan({
+      assetIds: [assetA],
+      responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-77' },
+      reviewRequired: true,
+    });
+    await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+      201,
+    );
+    const cycleId = (await detail(plan.id)).currentExecution!.id;
+    const cyclePath = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+    const started = await auth(
+      http().post(`${cyclePath}/equipment/${assetA}/executions`),
+    )
+      .send({ responsibleFieldTechnicianId: ownerUserId })
+      .expect(201);
+    const executionId = (
+      started.body as Envelope<{ execution: { id: string } }>
+    ).data.execution.id;
+    await auth(
+      http().post(`${cyclePath}/equipment-executions/${executionId}/complete`),
+    )
+      .send({ performedAt: new Date().toISOString() })
+      .expect(201);
+
+    const artifactPath = `/api/v1/pmoc/equipment-executions/${executionId}/artifact`;
+    type Generated = { artifactExecutionId: string; status: string };
+    const generate = async () =>
+      (
+        (
+          await auth(http().post(`${artifactPath}/generate`))
+            .send({})
+            .expect(201)
+        ).body as Envelope<Generated>
+      ).data;
+    const emRevisao = await generate();
+    expect(emRevisao.status).toBe('UNDER_REVIEW');
+
+    /* O dono desliga a aprovação depois de o relatório ir para o RT. */
+    await auth(http().patch(`/api/v1/pmoc/plans/${plan.id}`))
+      .send({ reviewRequired: false })
+      .expect(200);
+
+    const liberado = await generate();
+    expect(liberado.artifactExecutionId).not.toBe(
+      emRevisao.artifactExecutionId,
+    );
+    expect(liberado.status).toBe('COMPLETED');
+
+    /* O documento que foi ao RT continua lá, arquivado. */
+    expect(
+      await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: emRevisao.artifactExecutionId },
+        select: { status: true, deletedAt: true },
+      }),
+    ).toEqual({ status: 'ARCHIVED', deletedAt: null });
+    const atual = await prisma.artifactExecution.findUniqueOrThrow({
+      where: { id: liberado.artifactExecutionId },
+      select: { code: true, snapshot: { select: { signatureSlots: true } } },
+    });
+    expect(atual.code).toMatch(/-L1$/);
+    expect(JSON.stringify(atual.snapshot.signatureSlots)).not.toContain(
+      'technical_responsible',
+    );
+    expect(
+      (
+        await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+          where: { id: executionId },
+          select: { artifactExecutionId: true },
+        })
+      ).artifactExecutionId,
+    ).toBe(liberado.artifactExecutionId);
+
+    /* Emitir de novo é idempotente: o liberado é o documento da execução. */
+    expect((await generate()).artifactExecutionId).toBe(
+      liberado.artifactExecutionId,
+    );
+  }, 300_000);
 
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
     await ensureOwnerSignature();
@@ -4935,6 +5026,7 @@ describe('PMOC (e2e)', () => {
         assetIds: [asset],
         procedure: { Evaporadora: [FILTRO, DRENO] },
         responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-99' },
+        reviewRequired: true,
       });
       planoDevolvido = plan.id;
       await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(

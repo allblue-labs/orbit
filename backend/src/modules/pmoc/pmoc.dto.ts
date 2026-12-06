@@ -403,7 +403,7 @@ export class CreatePmocPlanDto {
   @IsBoolean()
   schedulingPaused?: boolean;
 
-  @ApiPropertyOptional({ default: true })
+  @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
   reviewRequired?: boolean;

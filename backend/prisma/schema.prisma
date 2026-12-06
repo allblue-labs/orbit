@@ -4546,7 +4546,7 @@ model PmocPlan {
   serviceTypes               Json    @default("[]") @map("service_types") @db.JsonB
   procedure                  Json    @default("{}") @db.JsonB
   schedulingPaused           Boolean @default(false) @map("scheduling_paused")
-  reviewRequired             Boolean @default(true) @map("review_required")
+  reviewRequired             Boolean @default(false) @map("review_required")
   responsibilityRecord       Json?   @map("responsibility_record") @db.JsonB
 
   /// Derivados mantidos pelo servidor, nunca escritos pelo cliente.

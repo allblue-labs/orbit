@@ -558,6 +558,18 @@ export class PmocRepository {
     return rows[0] ?? null;
   }
 
+  /**
+   * O escopo de um contrato assinado e vigente — organização, unidade e plano —
+   * para reemitir o PDF com a assinatura no lugar. `null` quando o link não
+   * está assinado, foi substituído ou há uma assinatura mais recente.
+   */
+  async signedContractScope(tokenHash: string) {
+    const rows = await this.prisma.$queryRaw<
+      { organization_id: string; business_unit_id: string; plan_id: string }[]
+    >`SELECT * FROM app_pmoc_signed_contract_scope(${tokenHash})`;
+    return rows[0] ?? null;
+  }
+
   /** Registra a assinatura do contratante — arquivo e marca, na mesma transação. */
   async signatureUploadScope(tokenHash: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<
@@ -2262,10 +2274,9 @@ export class PmocRepository {
         },
       });
       if (!execution) return null;
-      const requiresReview =
-        pmocRecord(execution.technicalResponsibleSnapshot).reviewRequired ??
-        execution.plan.reviewRequired;
-      if (requiresReview === true || execution.artifactExecutionId)
+      /* A flag vigente do plano decide, não a congelada no início do
+         atendimento: desligar a aprovação vale para o que ainda não saiu. */
+      if (execution.plan.reviewRequired || execution.artifactExecutionId)
         return {
           invalidArtifact:
             execution.artifactExecutionId !== artifactExecutionId,
@@ -2334,8 +2345,22 @@ export class PmocRepository {
       if (physical.artifactExecutionId) {
         const current = await tx.artifactExecution.findUniqueOrThrow({
           where: { id: physical.artifactExecutionId },
-          select: { id: true, renderStatus: true, status: true },
+          select: { id: true, code: true, renderStatus: true, status: true },
         });
+        if (
+          current.status === 'UNDER_REVIEW' &&
+          !physical.cycle.plan.reviewRequired &&
+          !(await tx.pmocReportReturn.count({
+            where: { organizationId, equipmentExecutionId: physical.id },
+          }))
+        )
+          return this.releaseWithoutReview(
+            tx,
+            organizationId,
+            physical,
+            current,
+            actorId,
+          );
         return {
           artifactExecutionId: current.id,
           renderStatus: current.renderStatus,
@@ -2345,6 +2370,59 @@ export class PmocRepository {
       }
       return this.writeEquipmentArtifact(tx, organizationId, physical, actorId);
     });
+  }
+
+  /**
+   * Libera o relatório que ficou aguardando o RT depois que o plano deixou de
+   * exigir aprovação.
+   *
+   * O documento em revisão não é apagado nem reescrito: fica ARCHIVED, como
+   * registro do que foi enviado ao RT, e um novo documento — já sem a etapa de
+   * aprovação — passa a ser o da execução. Uma revisão aberta por devolução não
+   * chega aqui: quem pediu a correção continua decidindo.
+   */
+  private async releaseWithoutReview(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+    physical: ArtifactSource,
+    current: { id: string; code: string },
+    actorId: string,
+  ) {
+    const archived = await tx.artifactExecution.updateMany({
+      where: { id: current.id, organizationId, status: 'UNDER_REVIEW' },
+      data: { status: 'ARCHIVED' },
+    });
+    if (!archived.count) return null;
+    const released = await tx.artifactExecution.count({
+      where: {
+        organizationId,
+        code: { startsWith: `${current.code}-L` },
+      },
+    });
+    const result = await this.writeEquipmentArtifact(
+      tx,
+      organizationId,
+      physical,
+      actorId,
+      null,
+      `-L${released + 1}`,
+    );
+    if (result)
+      await this.audit(
+        tx,
+        physical.cycle.plan.id,
+        organizationId,
+        actorId,
+        'PMOC_REPORT_REVIEW_WAIVED',
+        { artifactExecutionId: current.id, status: 'UNDER_REVIEW' },
+        {
+          equipmentExecutionId: physical.id,
+          archivedArtifactExecutionId: current.id,
+          artifactExecutionId: result.artifactExecutionId,
+          status: 'ARCHIVED',
+        },
+      );
+    return result;
   }
 
   /**
@@ -2360,6 +2438,7 @@ export class PmocRepository {
     physical: ArtifactSource,
     actorId: string,
     revision: PmocReportRevisionContext | null = null,
+    codeSuffix = '',
   ) {
     const template = await tx.artifactTemplate.findFirst({
       where: {
@@ -2377,11 +2456,10 @@ export class PmocRepository {
     const version = template?.versions[0];
     if (!template || !version) return null;
     const technical = pmocRecord(physical.technicalResponsibleSnapshot);
+    /* A flag vigente do plano decide. A revisão depois de uma devolução
+       sempre volta ao RT: foi ele quem pediu a correção. */
     const reviewRequired =
-      revision !== null ||
-      (typeof technical.reviewRequired === 'boolean'
-        ? technical.reviewRequired
-        : physical.cycle.plan.reviewRequired);
+      revision !== null || physical.cycle.plan.reviewRequired;
     // A identidade é histórica. A imagem fica reservada ao consentimento explícito do RT.
     const technicalContext = { ...technical };
     delete technicalContext.signature;
@@ -2610,7 +2688,7 @@ export class PmocRepository {
         responsibleUserId:
           typeof technical.userId === 'string' ? technical.userId : null,
         createdById: actorId,
-        code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}${revision ? `-R${revision.number}` : ''}`,
+        code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}${revision ? `-R${revision.number}` : ''}${codeSuffix}`,
         /* A contagem do **equipamento**, não a do ciclo: era o número do ciclo
              aqui, e o documento de um aparelho que entrou no meio da vigência
              saía intitulado "Execução 7" na sua primeira manutenção. */
