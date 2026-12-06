@@ -15,15 +15,9 @@
  * do servidor. A tela não percorre registros para contar nada.
  */
 import { useState } from "react";
-import { Boxes, MoreHorizontal } from "lucide-react";
+import { Boxes } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -35,7 +29,10 @@ import {
 import { useAction } from "@/actions";
 import { useInventoryBalances } from "@/hooks/inventory/use-inventory";
 import { useActiveScope } from "@/providers/use-active-scope";
-import type { InventoryBalance, InventoryBalanceQuery } from "@/types/inventory";
+import type {
+  InventoryBalance,
+  InventoryBalanceQuery,
+} from "@/types/inventory";
 import {
   FilterBar,
   FilterSelect,
@@ -45,33 +42,21 @@ import {
   SearchField,
   useListController,
 } from "@/workspace";
-import { InventoryMinimumDialog } from "./inventory-minimum.dialog";
-import {
-  InventoryMovementDialog,
-  type MovementKind,
-} from "./inventory-movement.dialog";
-import { InventoryTransferDialog } from "./inventory-transfer.dialog";
+import { InventoryEditDialog } from "./inventory-edit.dialog";
 import {
   Quantity,
   ReservedNotice,
   StockStatusBadge,
 } from "./inventory-presentation";
 
-const LOW_OPTIONS = [
-  { value: "true", label: "Baixo ou zerado" },
-] as const;
+const LOW_OPTIONS = [{ value: "true", label: "Baixo ou zerado" }] as const;
 
 export function InventoryBalancesPanel() {
   const list = useListController<InventoryBalanceQuery>({ limit: 20 });
   const { businessUnits } = useActiveScope();
   const query = useInventoryBalances(list.query);
 
-  const [movement, setMovement] = useState<{
-    kind: MovementKind;
-    balance: InventoryBalance;
-  } | null>(null);
-  const [transfer, setTransfer] = useState<InventoryBalance | null>(null);
-  const [minimum, setMinimum] = useState<InventoryBalance | null>(null);
+  const [editing, setEditing] = useState<InventoryBalance | null>(null);
 
   const balances = query.data?.data ?? [];
   const meta = query.data?.meta;
@@ -151,9 +136,7 @@ export function InventoryBalancesPanel() {
                   <BalanceRow
                     key={balance.id}
                     balance={balance}
-                    onMovement={(kind) => setMovement({ kind, balance })}
-                    onTransfer={() => setTransfer(balance)}
-                    onMinimum={() => setMinimum(balance)}
+                    onEdit={() => setEditing(balance)}
                   />
                 ))}
               </TableBody>
@@ -171,59 +154,26 @@ export function InventoryBalancesPanel() {
         isFetching={query.isFetching}
       />
 
-      {movement ? (
-        <InventoryMovementDialog
-          kind={movement.kind}
-          item={movement.balance.item}
-          businessUnitId={movement.balance.businessUnit.id}
-          currentOnHand={movement.balance.onHand}
-          open
+      {editing ? (
+        <InventoryEditDialog
+          balance={editing}
           onOpenChange={(open) => {
-            if (!open) setMovement(null);
+            if (!open) setEditing(null);
           }}
         />
       ) : null}
-
-      {transfer ? (
-        <InventoryTransferDialog
-          item={transfer.item}
-          fromBusinessUnitId={transfer.businessUnit.id}
-          currentOnHand={transfer.onHand}
-          open
-          onOpenChange={(open) => {
-            if (!open) setTransfer(null);
-          }}
-        />
-      ) : null}
-
-      <InventoryMinimumDialog
-        balance={minimum}
-        open={minimum !== null}
-        onOpenChange={(open) => {
-          if (!open) setMinimum(null);
-        }}
-      />
     </div>
   );
 }
 
 function BalanceRow({
   balance,
-  onMovement,
-  onTransfer,
-  onMinimum,
+  onEdit,
 }: {
   balance: InventoryBalance;
-  onMovement: (kind: MovementKind) => void;
-  onTransfer: () => void;
-  onMinimum: () => void;
+  onEdit: () => void;
 }) {
   const entry = useAction("catalog-item.stock-entry");
-  const consumption = useAction("catalog-item.stock-consumption");
-  const giveBack = useAction("catalog-item.stock-return");
-  const adjustment = useAction("catalog-item.stock-adjustment");
-  const transfer = useAction("catalog-item.stock-transfer");
-  const minimum = useAction("catalog-item.stock-minimum");
 
   /** Uma capability comanda todas: `inventory.manage`. */
   const canManage = entry.allowed;
@@ -257,53 +207,9 @@ function BalanceRow({
       </TableCell>
       <TableCell>
         {canManage ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" aria-label="Ações de estoque">
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => onMovement("ENTRY")}>
-                {entry.label}
-              </DropdownMenuItem>
-              {consumption.allowed ? (
-                <DropdownMenuItem onSelect={() => onMovement("CONSUMPTION")}>
-                  {consumption.label}
-                </DropdownMenuItem>
-              ) : null}
-              {giveBack.allowed ? (
-                <DropdownMenuItem onSelect={() => onMovement("RETURN")}>
-                  {giveBack.label}
-                </DropdownMenuItem>
-              ) : null}
-              {transfer.allowed ? (
-                <DropdownMenuItem onSelect={onTransfer}>
-                  {transfer.label}
-                </DropdownMenuItem>
-              ) : null}
-              {minimum.allowed ? (
-                <DropdownMenuItem onSelect={onMinimum}>
-                  {minimum.label}
-                </DropdownMenuItem>
-              ) : null}
-              {adjustment.allowed ? (
-                <>
-                  <DropdownMenuItem
-                    onSelect={() => onMovement("ADJUSTMENT_IN")}
-                  >
-                    Ajuste — sobra na contagem
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => onMovement("ADJUSTMENT_OUT")}
-                    className="text-destructive"
-                  >
-                    Ajuste — falta na contagem
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button size="sm" variant="outline" onClick={onEdit}>
+            Editar
+          </Button>
         ) : null}
       </TableCell>
     </TableRow>
