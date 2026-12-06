@@ -114,7 +114,7 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
  * assinatura do formato. O compositor do documento só desenha PNG e JPEG, e aceitar
  * outra coisa aqui seria aceitar uma assinatura que nunca vai sair impressa.
  */
-function decodePng(base64: string): Buffer {
+export function decodePng(base64: string): Buffer {
   /* O prefixo `data:` é o que o `canvas.toDataURL` do navegador produz; aceitá-lo
      evita exigir que a tela o remova — e exigir isso é como se esquece. */
   const limpo = base64.replace(/^data:image\/png;base64,/, '');
