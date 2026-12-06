@@ -840,7 +840,7 @@ export class PmocService {
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
-          reviewRequired: input.reviewRequired ?? true,
+          reviewRequired: input.reviewRequired ?? false,
           responsibilityRecord: input.responsibilityRecord
             ? {
                 ...input.responsibilityRecord,
@@ -1908,9 +1908,8 @@ export class PmocService {
         id: data.plan.id,
         code: data.plan.code,
         name: data.plan.name,
-        reviewRequired:
-          (pmocRecord(data.existing?.technicalResponsibleSnapshot)
-            .reviewRequired as boolean | undefined) ?? data.plan.reviewRequired,
+        /* A flag vigente: é ela que decide na emissão do relatório. */
+        reviewRequired: data.plan.reviewRequired,
       },
       cycle: { ...data.cycle, dueOn: toDateOnly(data.cycle.dueOn) },
       customer: {

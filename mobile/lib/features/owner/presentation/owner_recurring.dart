@@ -53,7 +53,7 @@ Future<bool> _pmocForm(
   final frequency = ownerRow(row['frequency']);
   final config = ownerRow(row['configuration']);
   final responsibilityRecord = ownerRow(config['responsibilityRecord']);
-  final reviewRequired = config['reviewRequired'] as bool? ?? true;
+  final reviewRequired = config['reviewRequired'] as bool? ?? false;
   final documentation = Map.of(ownerRow(config['technicalDocumentation']))
     ..removeWhere(
       (key, value) =>
