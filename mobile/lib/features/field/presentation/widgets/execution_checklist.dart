@@ -180,6 +180,23 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
     }
   }
 
+  /// Com serviço secundário, os checklists do primário vêm antes e cada um
+  /// diz a que serviço pertence; sem ele, nada muda na tela.
+  bool get _hasSecondary => widget.checklists.any((item) => item.isSecondary);
+
+  List<FieldOperationChecklistContract> get _ordered => [
+    ...widget.checklists.where((item) => !item.isSecondary),
+    ...widget.checklists.where((item) => item.isSecondary),
+  ];
+
+  String _title(FieldOperationChecklistContract checklist) {
+    if (!_hasSecondary) return checklist.name;
+    final service = checklist.isSecondary
+        ? 'Serviço secundário'
+        : 'Serviço primário';
+    return '$service · ${checklist.name}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -190,9 +207,9 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
             child: Text(_error!, style: TextStyle(color: context.orbit.danger)),
           ),
         if (_saving) const LinearProgressIndicator(),
-        for (final checklist in widget.checklists)
+        for (final checklist in _ordered)
           SectionBlock(
-            title: checklist.name,
+            title: _title(checklist),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

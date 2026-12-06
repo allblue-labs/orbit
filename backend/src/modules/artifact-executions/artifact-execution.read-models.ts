@@ -139,6 +139,16 @@ export interface ArtifactExecutionListItemReadModel {
 }
 
 export interface ArtifactExecutionReadModel extends ArtifactExecutionListItemReadModel {
+  /**
+   * Quem controla o andamento quando não é o estúdio: o PMOC por equipamento
+   * ou a avaliação de qualidade do ar. `null` nos documentos comuns.
+   */
+  managedBy: 'PMOC_EQUIPMENT' | 'PMOC_AIR_QUALITY' | null;
+  /**
+   * Os status para os quais esta execução pode ir agora, pela máquina de
+   * estados do servidor. Vazio quando `managedBy` controla o andamento.
+   */
+  transitions: readonly string[];
   createdById: string;
   pausedAt: string | null;
   submittedAt: string | null;

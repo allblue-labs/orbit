@@ -82,7 +82,10 @@ for component in "${components[@]}"; do
     image="$repository:$tag-$component"
     build_args=(--target "$target")
     if [[ $deployment == production ]]; then
-        build_args+=(--sbom=true)
+        # Sem cache: as bases são fixadas por digest, então uma camada de
+        # apt-get upgrade em cache nunca receberia correções novas (o OpenSSL
+        # 3.5.9 de uma build antiga barrou a release em 04/12).
+        build_args+=(--sbom=true --no-cache)
     fi
     if [[ $component == frontend ]]; then
         build_args+=(--build-arg NEXT_PUBLIC_SENTRY_DSN --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT)

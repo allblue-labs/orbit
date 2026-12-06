@@ -15,6 +15,11 @@ export const ROUTES = {
    * envelhece.
    */
   plans: "/planos",
+  /**
+   * Diretrizes de PMOC — página institucional pública, como `/planos`.
+   * Fora de `PROTECTED_PREFIXES`: abre sem sessão.
+   */
+  pmocGuidelines: "/compliance/pmoc",
   login: "/login",
   register: "/cadastro",
   forgotPassword: "/recuperar-senha",

@@ -105,6 +105,34 @@ describe('registro do roteiro de PMOC', () => {
       }),
     );
   });
+  it('salva o resultado confirmado e normaliza a justificativa para o aceite', async () => {
+    const { repository, tx, input } = fixture();
+    const procedureResults = {
+      '0:0': { status: 'PERFORMED' },
+      '0:1': { status: 'NOT_APPLICABLE', reason: '  Equipamento sem dreno.  ' },
+    } as const;
+    await repository.saveEquipmentWork({
+      ...input,
+      answers: undefined,
+      procedureResults,
+    });
+    expect(tx.operation.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          data: {
+            preserved: 'value',
+            pmocProcedureResults: {
+              '0:0': { status: 'PERFORMED' },
+              '0:1': {
+                status: 'NOT_APPLICABLE',
+                reason: 'Equipamento sem dreno.',
+              },
+            },
+          },
+        }),
+      }),
+    );
+  });
   it('recusa outra pessoa sem gravar dados', async () => {
     const { repository, tx, input } = fixture();
     await expect(

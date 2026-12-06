@@ -1,15 +1,9 @@
 "use client";
 
-import {
-  Camera,
-  Check,
-  ClipboardCheck,
-  MapPin,
-  Smartphone,
-} from "lucide-react";
+import Image from "next/image";
+import { Camera, ClipboardCheck, MapPin, Smartphone } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { OrbitLogo } from "@/components/brand/orbit-logo";
 import { useMobileAppLinks } from "./mobile-app-links.provider";
 
 export const MOBILE_APP_INTRO = {
@@ -94,61 +88,36 @@ export function OrbitMobilePresentation({
           </ul>
         </div>
 
-        <div
-          aria-hidden
-          className="relative isolate flex min-h-64 items-center justify-center overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/10 via-background to-primary/15 p-5"
-        >
-          <div className="absolute size-52 rounded-full border border-primary/10" />
-          <div className="absolute size-72 rounded-full border border-primary/10" />
+        {/*
+          Telas reais do app — login e a área do proprietário — no lugar do
+          celular desenhado à mão, que mostrava um app que não existia.
+        */}
+        <div className="relative isolate flex items-center justify-center overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/10 via-background to-primary/15 px-4 py-8">
           <div
-            className={cn(
-              "relative rotate-3 rounded-[2rem] border-[5px] border-slate-800 bg-slate-950 p-3 shadow-2xl shadow-primary/15",
-              landing ? "w-56 sm:w-60" : "w-44",
-            )}
-          >
-            <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-white/20" />
-            <div className="mb-4 flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-white dark:bg-slate-800">
-                <OrbitLogo variant="mark" className="size-6" />
-              </span>
-              <span className="text-xs font-semibold text-white">
-                Orbit Mobile
-              </span>
-            </div>
-            <p className="text-[10px] uppercase tracking-widest text-cyan-300">
-              Em campo
-            </p>
-            <p className="mt-1 text-sm font-medium text-white">
-              Seu atendimento
-            </p>
-            <div className="mt-3 space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
-              <div className="flex items-center gap-2 text-[10px] text-white/80">
-                <ClipboardCheck className="size-3.5 text-cyan-300" />
-                Checklist do serviço
-              </div>
-              <div className="h-1 rounded-full bg-white/10">
-                <div className="h-1 w-2/3 rounded-full bg-cyan-400" />
-              </div>
-              <div className="flex items-center gap-2 text-[10px] text-white/80">
-                <Camera className="size-3.5 text-cyan-300" />
-                Evidências da operação
-              </div>
-              <div className="grid h-12 grid-cols-3 gap-1.5">
-                {[0, 1, 2].map((item) => (
-                  <span
-                    key={item}
-                    className="flex items-center justify-center rounded-md bg-gradient-to-br from-cyan-400/20 to-blue-500/10"
-                  >
-                    <Camera className="size-4 text-cyan-200/70" />
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-cyan-400/15 py-2 text-[10px] font-medium text-cyan-200">
-              <Check className="size-3" />
-              Informações registradas
-            </div>
-            <div className="mx-auto mt-4 h-1 w-12 rounded-full bg-white/20" />
+            aria-hidden
+            className="absolute size-56 rounded-full border border-primary/10"
+          />
+          <div
+            aria-hidden
+            className="absolute size-80 rounded-full border border-primary/10"
+          />
+          <div className="relative flex items-end justify-center">
+            <PhoneShot
+              src="/mobile/app-login.png"
+              alt="Tela de entrada do Orbit Mobile, com acesso para a equipe e para o cliente"
+              className={cn(
+                "-rotate-6 translate-y-3",
+                landing ? "w-36 sm:w-44" : "w-28 sm:w-32",
+              )}
+            />
+            <PhoneShot
+              src="/mobile/app-home.png"
+              alt="Tela inicial do Orbit Mobile com os atendimentos de hoje, atrasados, em andamento e próximos"
+              className={cn(
+                "z-10 -ml-8 rotate-3",
+                landing ? "w-40 sm:w-48" : "w-32 sm:w-36",
+              )}
+            />
           </div>
         </div>
       </div>
@@ -169,6 +138,34 @@ export function OrbitMobilePresentation({
           <StoreLink href={links.appStore} store="App Store" platform="ios" />
         </div>
       </div>
+    </div>
+  );
+}
+
+function PhoneShot({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "overflow-hidden rounded-[1.75rem] border-[5px] border-slate-900 bg-slate-950 shadow-2xl shadow-primary/20",
+        className,
+      )}
+    >
+      <Image
+        src={src}
+        alt={alt}
+        width={553}
+        height={1200}
+        sizes="(min-width: 640px) 192px, 160px"
+        className="h-auto w-full"
+      />
     </div>
   );
 }

@@ -10,10 +10,18 @@ import {
 import { operationKindLabel, operationPriorityLabel } from "./operation-badges";
 import { OperationWhatsappAction } from "./whatsapp/operation-whatsapp";
 import {
+  activeServiceItems,
   operationInstant,
   parseOperationAmount,
+  serviceItemLineTotal,
+  serviceItemsTotal,
   type OperationFormState,
 } from "./operation-wizard.model";
+
+const brl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 export function OperationReviewStep({
   form,
@@ -38,10 +46,24 @@ export function OperationReviewStep({
     : undefined;
   const technicians = useFieldTechnicians(scope, Boolean(form.responsibleId));
   const assistants = useFieldAssistants(scope, form.auxiliaryIds.length > 0);
+  const secondaryAddress = addresses.data?.find(
+    (item) => item.id === form.secondaryCustomerAddressId,
+  );
   const address = addresses.data?.find(
     (item) => item.id === form.customerAddressId,
   );
-  const amount = parseOperationAmount(form.manualAmount);
+  const itens = activeServiceItems(form.serviceItems, form.secondaryEnabled);
+  const amount = itens.length
+    ? serviceItemsTotal(itens)
+    : parseOperationAmount(form.manualAmount);
+  const listaDe = (slot: "PRIMARY" | "SECONDARY") =>
+    itens
+      .filter((item) => item.slot === slot)
+      .map(
+        (item) =>
+          `${item.quantity} × ${item.description || "Serviço"} — ${brl.format(serviceItemLineTotal(item))}`,
+      )
+      .join("\n") || "Nenhum";
   const date = (local: string) => {
     const instant = operationInstant(local, timeZone);
     return instant
@@ -96,7 +118,13 @@ export function OperationReviewStep({
           {customerLabel || "Sem cliente vinculado"}
         </Entry>
         <Entry label="Unidade">{unitLabel}</Entry>
-        <Entry label="Endereço">{address?.summary || "Não informado"}</Entry>
+        <Entry
+          label={
+            form.secondaryEnabled ? "Endereço do serviço primário" : "Endereço"
+          }
+        >
+          {address?.summary || "Não informado"}
+        </Entry>
         <Entry label="Setor">{form.sector || "Não informado"}</Entry>
         <Entry label="Complemento">
           {address?.complement || "Não informado"}
@@ -106,7 +134,23 @@ export function OperationReviewStep({
         </Entry>
         <Entry label="Título">{form.title}</Entry>
         <Entry label="Código">{form.code}</Entry>
-        <Entry label="Tipo">{operationKindLabel(form.kind)}</Entry>
+        <Entry label={form.secondaryEnabled ? "Serviço primário" : "Tipo"}>
+          {operationKindLabel(form.kind)}
+        </Entry>
+        {form.secondaryEnabled ? (
+          <>
+            <Entry label="Serviço secundário">
+              {operationKindLabel(form.secondaryKind)}
+            </Entry>
+            <Entry label="Endereço do serviço secundário">
+              {secondaryAddress?.summary ||
+                "Mesmo endereço do serviço primário"}
+            </Entry>
+            <Entry label="Setor do serviço secundário">
+              {form.secondarySector || "Não informado"}
+            </Entry>
+          </>
+        ) : null}
         <Entry label="Prioridade">
           {operationPriorityLabel(form.priority)}
         </Entry>
@@ -146,12 +190,27 @@ export function OperationReviewStep({
             ? ` · ${form.checklistExtras.length} item(ns) adicional(is)`
             : ""}
         </Entry>
+        {itens.length ? (
+          <>
+            <Entry
+              label={
+                form.secondaryEnabled
+                  ? "Serviços do primário"
+                  : "Serviços da OS"
+              }
+            >
+              {listaDe("PRIMARY")}
+            </Entry>
+            {form.secondaryEnabled ? (
+              <Entry label="Serviços do secundário">
+                {listaDe("SECONDARY")}
+              </Entry>
+            ) : null}
+          </>
+        ) : null}
         <Entry label="Valor do atendimento">
           {amount !== null && Number.isFinite(amount)
-            ? new Intl.NumberFormat("pt-BR", {
-                style: "currency",
-                currency: "BRL",
-              }).format(amount)
+            ? `${brl.format(amount)}${itens.length ? " (soma dos serviços)" : ""}`
             : "Usar o orçamento vinculado"}
         </Entry>
         <Entry label="Valor no aplicativo">

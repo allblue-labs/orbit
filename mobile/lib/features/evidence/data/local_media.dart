@@ -49,6 +49,7 @@ final class LocalMedia {
     required this.state,
     required this.idempotencyKey,
     this.caption,
+    this.serviceSlot,
     this.uploadId,
     this.attempts = 0,
     this.lastAttemptAt,
@@ -87,6 +88,10 @@ final class LocalMedia {
   /// sem rede não tem como fazer uma segunda chamada só para legendar, e a
   /// legenda é o que o registro fotográfico do documento imprime sob a foto.
   final String? caption;
+
+  /// De qual serviço da OS é a foto: `PRIMARY`, `SECONDARY` ou nulo (sem
+  /// serviço secundário, ou fora de uma OS).
+  final String? serviceSlot;
   final EvidenceSource source;
   final LocalMediaState state;
 
@@ -131,6 +136,7 @@ final class LocalMedia {
     capturedAt: capturedAt,
     category: category,
     caption: caption,
+    serviceSlot: serviceSlot,
     source: source,
     state: state ?? this.state,
     idempotencyKey: idempotencyKey,
@@ -155,6 +161,7 @@ final class LocalMedia {
     'capturedAt': capturedAt.toUtc().toIso8601String(),
     'category': evidenceCategoryWire(category),
     if (caption != null) 'caption': caption,
+    if (serviceSlot != null) 'serviceSlot': serviceSlot,
     'source': evidenceSourceWire(source),
     'state': state.name,
     'idempotencyKey': idempotencyKey,
@@ -181,6 +188,7 @@ final class LocalMedia {
     capturedAt: DateTime.parse(json['capturedAt']! as String),
     category: evidenceCategoryFromWire(json['category']! as String),
     caption: json['caption'] as String?,
+    serviceSlot: json['serviceSlot'] as String?,
     source: evidenceSourceFromWire(json['source']! as String),
 
     /// O que estava em voo volta para a fila — a idempotência cobre o resto.

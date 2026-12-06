@@ -132,6 +132,7 @@ class FieldOperationChecklistContract {
     required this.version,
     required this.items,
     this.notes,
+    this.serviceSlot = 'PRIMARY',
   });
   factory FieldOperationChecklistContract.fromJson(Map<String, dynamic> json) =>
       FieldOperationChecklistContract(
@@ -145,11 +146,16 @@ class FieldOperationChecklistContract {
             .map(FieldOperationChecklistItemContract.fromJson)
             .toList(growable: false),
         notes: json['notes'] as String?,
+        serviceSlot: json['serviceSlot'] as String? ?? 'PRIMARY',
       );
 
   final String id;
   final String name;
   final String status;
+
+  /// O serviço da OS a que o checklist pertence: `PRIMARY` ou `SECONDARY`.
+  final String serviceSlot;
+  bool get isSecondary => serviceSlot == 'SECONDARY';
 
   /// Progresso calculado pelo servidor.
   final int progress;
@@ -208,6 +214,8 @@ class FieldOperationStateContract {
     this.completedAt,
     this.startedBy,
     this.completedBy,
+    this.serviceType,
+    this.secondaryServiceType,
   });
   factory FieldOperationStateContract.fromJson(Map<String, dynamic> json) =>
       FieldOperationStateContract(
@@ -223,10 +231,20 @@ class FieldOperationStateContract {
         completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
         startedBy: _party(json['startedBy']),
         completedBy: _party(json['completedBy']),
+        serviceType: json['serviceType'] as String?,
+        secondaryServiceType: json['secondaryServiceType'] as String?,
       );
 
   final String id;
   final String code;
+
+  /// O tipo do serviço primário, em português.
+  final String? serviceType;
+
+  /// O tipo do serviço secundário; nulo sem secundário. Com ele, o roteiro
+  /// separa checklist e fotos por serviço.
+  final String? secondaryServiceType;
+  bool get hasSecondaryService => secondaryServiceType != null;
 
   /// `OS-000087` — o número da ordem de serviço, o mesmo que o documento imprime.
   ///

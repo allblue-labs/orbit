@@ -20,6 +20,16 @@
 import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { instantFromLocalInput } from "@/lib/scheduling/timezone";
 import type { PmocExecutionPreparation } from "@/types/pmoc";
+import type {
+  PmocProcedureResults,
+  PmocProcedureResult,
+} from "@/types/contracts/modules/pmoc/pmoc.read-models";
+
+export const PROCEDURE_RESULT_LABELS = {
+  PERFORMED: "Realizado",
+  NOT_PERFORMED: "Não realizado",
+  NOT_APPLICABLE: "Não aplicável",
+} satisfies Record<PmocProcedureResult["status"], string>;
 
 /**
  * Os passos do atendimento.
@@ -49,11 +59,10 @@ export const STEP_TITLES: Readonly<Record<AttendanceStep, string>> = {
 export interface AttendanceDraft {
   readonly responsibleFieldTechnicianId: string | null;
   readonly auxiliaryTechnicianIds: readonly string[];
-  /** `YYYY-MM-DDTHH:mm` do input local, ou vazio para "agora". */
+  /** `YYYY-MM-DDTHH:mm` no fuso exibido na tela. */
   readonly performedAt: string;
   readonly notes: string;
-  /** A pessoa percorreu o roteiro. Não é dado do servidor — é confirmação. */
-  readonly reviewedProcedure: boolean;
+  readonly procedureResults: PmocProcedureResults;
 }
 
 export function emptyDraft(
@@ -70,7 +79,7 @@ export function emptyDraft(
     auxiliaryTechnicianIds: [],
     performedAt: "",
     notes: "",
-    reviewedProcedure: false,
+    procedureResults: {},
   };
 }
 
@@ -152,9 +161,19 @@ export function stepIssues(
     }
 
     case "roteiro":
-      if (!draft.reviewedProcedure) {
+      if (
+        (preparation.procedureGroups ?? []).some(({ items }, group) =>
+          items.some((_, item) => {
+            const result = draft.procedureResults[`${group}:${item}`];
+            return (
+              !result ||
+              (result.status !== "PERFORMED" && !result.reason?.trim())
+            );
+          }),
+        )
+      ) {
         issues.push(
-          "Confirme que percorreu o roteiro antes de registrar a manutenção.",
+          "Registre o resultado de cada atividade e justifique as exceções.",
         );
       }
       break;
@@ -162,9 +181,13 @@ export function stepIssues(
     case "concluir":
     case "resumo":
       if (
-        draft.performedAt &&
-        isFuture(draft.performedAt, Date.now(), timeZone)
+        !draft.performedAt ||
+        !Number.isFinite(
+          instantFromLocalInput(draft.performedAt, timeZone).getTime(),
+        )
       ) {
+        issues.push("Informe a data e a hora da realização.");
+      } else if (isFuture(draft.performedAt, Date.now(), timeZone)) {
         /* O servidor recusa data no futuro. Dizer aqui poupa a requisição e
            explica melhor que o 400 que voltaria. */
         issues.push(
@@ -216,11 +239,11 @@ export function completePayload(
   timeZone = DEFAULT_TIMEZONE,
 ) {
   return {
-    /* Vazio significa **agora**, e é o servidor que resolve o "agora" — o relógio
-       do navegador pode estar errado, e a hora da manutenção é registro legal. */
-    performedAt: draft.performedAt
-      ? instantFromLocalInput(draft.performedAt, timeZone).toISOString()
-      : undefined,
+    performedAt: instantFromLocalInput(
+      draft.performedAt,
+      timeZone,
+    ).toISOString(),
+    procedureResults: draft.procedureResults,
     notes: draft.notes.trim() || undefined,
   };
 }

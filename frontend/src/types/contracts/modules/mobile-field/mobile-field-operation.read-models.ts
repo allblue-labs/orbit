@@ -20,6 +20,8 @@ export type FieldOperationAllowedAction =
 export interface FieldOperationChecklistReadModel {
   id: string;
   name: string;
+  /** De qual serviço da OS é o checklist. */
+  serviceSlot: 'PRIMARY' | 'SECONDARY';
   status: string;
   progress: number;
   version: string;
@@ -118,6 +120,13 @@ export interface FieldOperationExecutionPreparationReadModel {
     completedAt: string | null;
     startedBy: MobilePartySummaryReadModel | null;
     completedBy: MobilePartySummaryReadModel | null;
+    /** O tipo do serviço primário, em português. */
+    serviceType: string | null;
+    /**
+     * O tipo do serviço secundário, em português; nulo sem secundário. Com
+     * ele, o roteiro tem checklist e fotos separados para cada serviço.
+     */
+    secondaryServiceType: string | null;
   };
   customer: MobileCustomerSummaryReadModel | null;
   serviceLocation: unknown;

@@ -105,6 +105,12 @@ export const OPERATIONAL_PURGE_TABLES = [
   'operation_walk_in_commands',
   'rvt_ad_hoc_commands',
   'operation_materials',
+  'pmoc_air_quality_assessments',
+  'pmoc_air_quality_measurements',
+  'pmoc_air_quality_attachments',
+  'pmoc_air_quality_corrective_actions',
+  'pmoc_activity_frequencies',
+  'pmoc_report_returns',
 ] as const;
 
 /** Filhos antes dos pais, incluindo FKs RESTRICT; ciclos falham antes de apagar. */

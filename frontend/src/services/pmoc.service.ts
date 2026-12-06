@@ -15,8 +15,17 @@
  *     └── timeline (cursor)
  * ```
  */
+import type {
+  CorrectPmocReportInput,
+  PmocCorrectionChange,
+  PmocReportRevisionsReadModel,
+} from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
 import { apiClient } from "@/api/client";
-import { exportAndSave, type ExportedFile } from "@/services/document-export.service";
+import { httpRequest, readEnvelope } from "@/api/http";
+import {
+  exportAndSave,
+  type ExportedFile,
+} from "@/services/document-export.service";
 import { queryKeys, type QueryKey } from "@/api/query-keys";
 import type { PaginatedResult, QueryParams, RequestOptions } from "@/types/api";
 import type {
@@ -48,6 +57,19 @@ import type {
   UpdatePmocUnitInput,
   UpdatePmocEquipmentScheduleInput,
 } from "@/types/pmoc";
+import type {
+  CreatePmocAirQualityActionInput,
+  CreatePmocAirQualityAssessmentInput,
+  PmocAirQualityAssessmentReadModel,
+  PmocAirQualityLimitInput,
+  PmocAirQualityOverviewReadModel,
+  ResolvePmocAirQualityActionInput,
+} from "@/types/contracts/modules/pmoc/pmoc-air-quality.read-models";
+import type { SignedUrlReadModel } from "@/types/contracts/modules/storage/file-object.read-models";
+import type {
+  DefinePmocActivityFrequencyInput,
+  PmocActivityFrequencyOverviewReadModel,
+} from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 
 const PMOC = "pmoc";
 const plan = (id: string) => `/pmoc/plans/${encodeURIComponent(id)}`;
@@ -197,6 +219,22 @@ export const pmocService = {
       fallbackName: "plano-pmoc.pdf",
     }),
 
+  /**
+   * Dossiê da instalação para fiscalização (ZIP): plano, relatórios emitidos
+   * no período com os arquivos originais, qualidade do ar, devoluções do RT e
+   * índice SHA-256. Período em dias locais da unidade, fim incluído.
+   */
+  dossier: (
+    id: string,
+    period: { from: string; to: string },
+  ): Promise<ExportedFile> =>
+    exportAndSave({
+      requestPath: `${plan(id)}/dossier/exports`,
+      body: period,
+      fallbackName: "dossie-pmoc.zip",
+      timeoutMs: 5 * 60_000,
+    }),
+
   addCoverage: (id: string, assetId: string, notes?: string) =>
     apiClient.post<PmocCoverage>(`${plan(id)}/equipment`, { assetId, notes }),
 
@@ -288,11 +326,85 @@ export const pmocService = {
    */
   generateExecutionArtifact: (
     executionId: string,
-  ): Promise<{ artifactExecutionId: string; created: boolean }> =>
-    apiClient.post<{ artifactExecutionId: string; created: boolean }>(
+  ): Promise<{
+    artifactExecutionId: string;
+    created: boolean;
+    status?: string;
+  }> =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      created: boolean;
+      status?: string;
+    }>(
       `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/generate`,
       {},
     ),
+
+  technicalReviewPreview: async (executionId: string): Promise<Blob> => {
+    const response = await httpRequest({
+      method: "GET",
+      path: `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/review`,
+    });
+    if (!response.ok) await readEnvelope<never>(response);
+    return response.blob();
+  },
+
+  approveExecutionArtifact: (executionId: string) =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      approvedAt: string;
+      status: "APPROVED";
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/approve`,
+      { confirmed: true },
+    ),
+
+  /** O RT devolve o relatório em revisão, com o motivo. */
+  returnExecutionArtifact: (executionId: string, reason: string) =>
+    apiClient.post<{
+      revision: number;
+      returnedAt: string;
+      status: "RETURNED";
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/return`,
+      { reason },
+    ),
+
+  /** Corrige resultados do roteiro e observação do relatório devolvido. */
+  correctReturnedReport: (executionId: string, input: CorrectPmocReportInput) =>
+    apiClient.patch<{ returnId: string; changes: PmocCorrectionChange[] }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/correction`,
+      input,
+    ),
+
+  /** Reenvia o relatório corrigido: nova revisão, de volta ao RT. */
+  resubmitExecutionArtifact: (executionId: string, response: string) =>
+    apiClient.post<{
+      artifactExecutionId: string;
+      revision: number;
+      status: string;
+    }>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/resubmit`,
+      { response },
+    ),
+
+  reportRevisions: (executionId: string, options?: RequestOptions) =>
+    apiClient.get<PmocReportRevisionsReadModel>(
+      `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/revisions`,
+      options,
+    ),
+
+  reportRevisionPreview: async (
+    executionId: string,
+    artifactExecutionId: string,
+  ): Promise<Blob> => {
+    const response = await httpRequest({
+      method: "GET",
+      path: `/pmoc/equipment-executions/${encodeURIComponent(executionId)}/artifact/revisions/${encodeURIComponent(artifactExecutionId)}/preview`,
+    });
+    if (!response.ok) await readEnvelope<never>(response);
+    return response.blob();
+  },
 
   /* ---------------------------------------------------------------- */
   /* Linha do tempo                                                    */
@@ -330,6 +442,129 @@ export const pmocService = {
   createSignatureLink: (id: string): Promise<PmocSignatureLink> =>
     apiClient.post<PmocSignatureLink>(`${plan(id)}/signature-link`, {}),
 
+  /* ---------------------------------------------------------------- */
+  /* Periodicidade por atividade                                       */
+  /* ---------------------------------------------------------------- */
+
+  activityFrequencies: (
+    planId: string,
+    options?: RequestOptions,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.get<PmocActivityFrequencyOverviewReadModel>(
+      `${plan(planId)}/activity-frequencies`,
+      options,
+    ),
+
+  defineActivityFrequency: (
+    planId: string,
+    input: DefinePmocActivityFrequencyInput,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.put<PmocActivityFrequencyOverviewReadModel>(
+      `${plan(planId)}/activity-frequencies`,
+      input,
+    ),
+
+  revokeActivityFrequency: (
+    ruleId: string,
+  ): Promise<PmocActivityFrequencyOverviewReadModel> =>
+    apiClient.post<PmocActivityFrequencyOverviewReadModel>(
+      `/pmoc/activity-frequencies/${encodeURIComponent(ruleId)}/revoke`,
+      {},
+    ),
+
+  /* ---------------------------------------------------------------- */
+  /* Qualidade do ar interior                                          */
+  /* ---------------------------------------------------------------- */
+
+  airQuality: (
+    planId: string,
+    options?: RequestOptions,
+  ): Promise<PmocAirQualityOverviewReadModel> =>
+    apiClient.get<PmocAirQualityOverviewReadModel>(
+      `${plan(planId)}/air-quality`,
+      options,
+    ),
+
+  recordAirQuality: (
+    planId: string,
+    input: CreatePmocAirQualityAssessmentInput,
+  ): Promise<PmocAirQualityAssessmentReadModel> =>
+    apiClient.post<PmocAirQualityAssessmentReadModel>(
+      `${plan(planId)}/air-quality/assessments`,
+      input,
+    ),
+
+  defineAirQualityLimit: (
+    measurementId: string,
+    input: PmocAirQualityLimitInput,
+  ): Promise<PmocAirQualityAssessmentReadModel> =>
+    apiClient.put<PmocAirQualityAssessmentReadModel>(
+      `/pmoc/air-quality/measurements/${encodeURIComponent(measurementId)}/limit`,
+      input,
+    ),
+
+  voidAirQuality: (
+    assessmentId: string,
+    reason: string,
+  ): Promise<PmocAirQualityAssessmentReadModel> =>
+    apiClient.post<PmocAirQualityAssessmentReadModel>(
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/void`,
+      { reason },
+    ),
+
+  /**
+   * Prepara (ou reabre) o laudo da avaliação. `refresh` refaz um laudo ainda
+   * não aprovado com a avaliação como está agora; o anterior é arquivado.
+   */
+  issueAirQualityReport: (
+    assessmentId: string,
+    options: { refresh?: boolean } = {},
+  ): Promise<{ artifactExecutionId: string; created: boolean }> =>
+    apiClient.post<{ artifactExecutionId: string; created: boolean }>(
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report${options.refresh ? "?refresh=true" : ""}`,
+      {},
+    ),
+
+  /** O RT do plano aprova e assina o laudo com a assinatura salva dele. */
+  approveAirQualityReport: (
+    assessmentId: string,
+  ): Promise<{ artifactExecutionId: string; approvedAt: string }> =>
+    apiClient.post<{ artifactExecutionId: string; approvedAt: string }>(
+      `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/report/approve`,
+      {},
+    ),
+
+  openAirQualityAction: (
+    measurementId: string,
+    input: CreatePmocAirQualityActionInput,
+  ): Promise<PmocAirQualityAssessmentReadModel> =>
+    apiClient.post<PmocAirQualityAssessmentReadModel>(
+      `/pmoc/air-quality/measurements/${encodeURIComponent(measurementId)}/corrective-actions`,
+      input,
+    ),
+
+  resolveAirQualityAction: (
+    actionId: string,
+    input: ResolvePmocAirQualityActionInput,
+  ): Promise<PmocAirQualityAssessmentReadModel> =>
+    apiClient.post<PmocAirQualityAssessmentReadModel>(
+      `/pmoc/air-quality/corrective-actions/${encodeURIComponent(actionId)}/resolve`,
+      input,
+    ),
+
+  /** Caminho do upload multipart do laudo (usado com `useUpload`). */
+  airQualityAttachmentPath: (assessmentId: string): string =>
+    `/pmoc/air-quality/assessments/${encodeURIComponent(assessmentId)}/attachments`,
+
+  airQualityAttachmentUrl: (
+    attachmentId: string,
+    operation: "preview" | "download" = "download",
+  ): Promise<SignedUrlReadModel> =>
+    apiClient.get<SignedUrlReadModel>(
+      `/pmoc/air-quality/attachments/${encodeURIComponent(attachmentId)}/url`,
+      { query: { operation } },
+    ),
+
   keys: {
     module: (): QueryKey => queryKeys.module(PMOC),
     plans: (query?: PmocPlanQuery): QueryKey =>
@@ -358,5 +593,11 @@ export const pmocService = {
       }),
     compliance: (): QueryKey => queryKeys.query(PMOC, "compliance"),
     upcoming: (): QueryKey => queryKeys.query(PMOC, "upcoming"),
+    reportRevisions: (executionId: string): QueryKey =>
+      queryKeys.query(PMOC, "report-revisions", { executionId }),
+    activityFrequencies: (planId: string): QueryKey =>
+      queryKeys.query(PMOC, "activity-frequencies", { planId }),
+    airQuality: (planId: string): QueryKey =>
+      queryKeys.query(PMOC, "air-quality", { planId }),
   },
 } as const;

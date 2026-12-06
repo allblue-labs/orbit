@@ -22,6 +22,7 @@ export const ARTIFACT_EXECUTION_STATUS_LABELS: Readonly<
   APPROVED: "Aprovada",
   COMPLETED: "Concluída",
   ARCHIVED: "Arquivada",
+  RETURNED: "Devolvida para correção",
 };
 
 const STATUS_CLASSES: Readonly<Record<string, string>> = {
@@ -32,6 +33,7 @@ const STATUS_CLASSES: Readonly<Record<string, string>> = {
   APPROVED: "bg-sky-500/15 text-sky-400",
   COMPLETED: "bg-emerald-500/15 text-emerald-400",
   ARCHIVED: "bg-surface-strong text-muted-foreground",
+  RETURNED: "bg-amber-500/15 text-amber-400",
 };
 
 export function executionStatusLabel(status: string): string {

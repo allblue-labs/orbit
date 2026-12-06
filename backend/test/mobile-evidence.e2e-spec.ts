@@ -148,6 +148,32 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
     ).expect(404);
   });
 
+  it('a foto guarda de qual serviço da OS ela é', async () => {
+    const operationId = await createOperation('SLOT');
+    const intent = await reserve(operationId, {
+      serviceSlot: 'SECONDARY',
+      expectedSha256: sha(PNG),
+    });
+    await upload(intent.uploadUrl, PNG, 'image/png');
+    const finalized = await finalize(intent.uploadId, sha(PNG));
+    expect(finalized.serviceSlot).toBe('SECONDARY');
+
+    const semServico = await reserve(operationId, {
+      expectedSha256: sha(PNG),
+    });
+    await upload(semServico.uploadUrl, PNG, 'image/png');
+    expect((await finalize(semServico.uploadId, sha(PNG))).serviceSlot).toBe(
+      'PRIMARY',
+    );
+
+    await auth(api().post('/api/v1/mobile/field/evidence/uploads'))
+      .send({
+        ...intentPayload(operationId, {}),
+        serviceSlot: 'TERCEIRO',
+      })
+      .expect(400);
+  });
+
   it('rejects fake MIME, wrong SHA and oversize declarations without final evidence', async () => {
     const operationId = await createOperation('VALIDATION');
     const fake = await reserve(operationId, { filename: 'fake.jpg', size: 12 });
@@ -252,13 +278,14 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       where: { id: assignmentId },
       data: { responsibleFieldTechnicianId: null },
     });
+    /* O dono registra fotos mesmo sem estar atribuído à OS. */
     await auth(
       api().post(
         `/api/v1/mobile/field/evidence/uploads/${assignment.uploadId}/finalize`,
       ),
     )
       .send({})
-      .expect(403);
+      .expect(201);
 
     const member = await memberFixture(prisma, {
       organizationId,
@@ -279,6 +306,27 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       .expect(200);
     const bearer = (logged.body as Envelope<{ accessToken: string }>).data
       .accessToken;
+    /* Para quem não é dono, sair da OS tira o direito de anexar. */
+    const memberAssignmentId = await createOperation('MEMBER-ASSIGNMENT');
+    await prisma.operation.update({
+      where: { id: memberAssignmentId },
+      data: { responsibleFieldTechnicianId: member.userId },
+    });
+    const memberAssignment = await reserve(memberAssignmentId, {}, bearer);
+    await upload(memberAssignment.uploadUrl, PNG, 'image/png');
+    await prisma.operation.update({
+      where: { id: memberAssignmentId },
+      data: { responsibleFieldTechnicianId: null },
+    });
+    await auth(
+      api().post(
+        `/api/v1/mobile/field/evidence/uploads/${memberAssignment.uploadId}/finalize`,
+      ),
+      bearer,
+    )
+      .send({})
+      .expect(403);
+
     const capabilityId = await createOperation('REVOKE-CAPABILITY');
     await prisma.operation.update({
       where: { id: capabilityId },
@@ -416,6 +464,7 @@ describe('Mobile Evidence & Media Pipeline (e2e)', () => {
       source: 'CAMERA',
       idempotencyKey: options.key ?? `evidence-${randomUUID()}`,
       ...(options.localMediaId ? { localMediaId: options.localMediaId } : {}),
+      ...(options.serviceSlot ? { serviceSlot: options.serviceSlot } : {}),
       ...(options.expectedSha256
         ? { expectedSha256: options.expectedSha256 }
         : {}),

@@ -95,6 +95,61 @@ MobileFieldAction? mobileFieldActionFrom(String? value) => switch (value) {
 /// Estruturado porque `complement` e `reference` precisam de destaque: quem está
 /// com o celular na mão procurando a portaria lê "fundos, portão azul" antes de
 /// ler o CEP.
+/// O segundo serviço da OS — "Instalação" no endereço novo depois da
+/// "Desinstalação" no antigo, por exemplo.
+class MobileSecondaryServiceContract {
+  const MobileSecondaryServiceContract({
+    required this.serviceType,
+    this.serviceAddress,
+  });
+
+  static MobileSecondaryServiceContract? fromJson(Map<String, dynamic>? json) {
+    final tipo = json?['serviceType'];
+    if (json == null || tipo is! String || tipo.isEmpty) return null;
+    final endereco = json['serviceAddress'];
+    return MobileSecondaryServiceContract(
+      serviceType: tipo,
+      serviceAddress: endereco is Map<String, dynamic>
+          ? MobileServiceAddressContract.fromJson(endereco)
+          : null,
+    );
+  }
+
+  /// Já em português, resolvido no servidor.
+  final String serviceType;
+  final MobileServiceAddressContract? serviceAddress;
+}
+
+/// Um item de um serviço da OS — o que foi combinado, sem valor: quanto o
+/// atendimento vale segue a liberação de `financialSummary`.
+class MobileServiceItemContract {
+  const MobileServiceItemContract({
+    required this.slot,
+    required this.description,
+    required this.quantity,
+    this.unit = 'UN',
+  });
+
+  static List<MobileServiceItemContract> listFromJson(Object? json) => [
+    if (json is List)
+      for (final item in json.whereType<Map<String, dynamic>>())
+        MobileServiceItemContract(
+          slot: item['slot'] == 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+          description: item['description'] as String? ?? 'Serviço',
+          quantity: item['quantity']?.toString() ?? '1',
+          unit: item['unit'] as String? ?? 'UN',
+        ),
+  ];
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String description;
+
+  /// Decimal em texto, como o servidor manda: "2", "1.5".
+  final String quantity;
+  final String unit;
+}
+
 class MobileServiceAddressContract {
   const MobileServiceAddressContract({
     required this.street,
@@ -373,6 +428,8 @@ class MobileWorkItemContract {
     this.primaryAction,
     this.serviceAddress,
     this.serviceType,
+    this.secondaryService,
+    this.serviceItems = const [],
     this.pendingCancellation,
     this.unavailabilityReason,
     this.pmocCycleNumber,
@@ -423,6 +480,13 @@ class MobileWorkItemContract {
 
   /// "Manutenção", "Instalação" — já em português, resolvido no servidor.
   final String? serviceType;
+
+  /// O segundo serviço da mesma OS, com o endereço dele. Nulo quando a OS tem
+  /// um serviço só — e aí a tela fica exatamente como sempre foi.
+  final MobileSecondaryServiceContract? secondaryService;
+
+  /// Os itens de cada serviço da OS; vazio quando não há.
+  final List<MobileServiceItemContract> serviceItems;
 
   /// O pedido de cancelamento em aberto, quando existe.
   ///
@@ -504,6 +568,12 @@ class MobileWorkItemContract {
               json['serviceAddress'] as Map<String, dynamic>,
             ),
       serviceType: json['serviceType'] as String?,
+      secondaryService: MobileSecondaryServiceContract.fromJson(
+        json['secondaryService'] as Map<String, dynamic>?,
+      ),
+      serviceItems: MobileServiceItemContract.listFromJson(
+        json['serviceItems'],
+      ),
       pendingCancellation: MobilePendingCancellationContract.fromJson(
         json['pendingCancellation'] as Map<String, dynamic>?,
       ),

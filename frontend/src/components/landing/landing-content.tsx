@@ -36,8 +36,11 @@ import { ContactSection } from "./contact-section";
 import {
   UsersRound,
   ArrowRight,
+  Camera,
+  ShieldCheck,
   Briefcase,
   ChevronDown,
+  Menu,
   CalendarClock,
   ClipboardCheck,
   FileText,
@@ -157,6 +160,34 @@ const modulos = [
  * Deslocar alguns pixels dá o mesmo efeito de entrada e falha visível: sem
  * JavaScript o conteúdo apenas não anima.
  */
+/** Os quatro pontos do banner de PMOC — só o que o sistema faz hoje. */
+const pmocDestaques = [
+  {
+    icon: CalendarClock,
+    titulo: "Cronograma que se cumpre",
+    texto:
+      "Plano por cliente e equipamento, com a cadência de cada item. As visitas do período entram na agenda sozinhas.",
+  },
+  {
+    icon: ClipboardCheck,
+    titulo: "Checklist no atendimento",
+    texto:
+      "O técnico segue o roteiro do serviço no app, item a item, mesmo sem internet.",
+  },
+  {
+    icon: Camera,
+    titulo: "Evidência de cada visita",
+    texto:
+      "Fotos, observações e assinatura ficam presas à ordem de serviço do PMOC.",
+  },
+  {
+    icon: FileText,
+    titulo: "Documentação pronta",
+    texto:
+      "Relatórios e o histórico do plano com responsável técnico e ART ou TRT informados.",
+  },
+] as const;
+
 const aparecer = {
   initial: { y: 14 },
   whileInView: { y: 0 },
@@ -196,6 +227,12 @@ function Header() {
           >
             Planos
           </Link>
+          <Link
+            href={ROUTES.pmocGuidelines}
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
+            Diretrizes de PMOC
+          </Link>
         </nav>
         {/*
           Duas ações, uma por público.
@@ -207,6 +244,7 @@ function Header() {
           Cabe numa linha até em 375.
         */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <MobileNavigation />
           <AccessMenu />
           <Button asChild size="sm">
             <Link href="/cadastro">
@@ -218,6 +256,44 @@ function Header() {
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * A navegação do cabeçalho em telas pequenas.
+ *
+ * Abaixo de `md` os links do cabeçalho não cabem ao lado da marca e das duas
+ * ações; ficam num menu, com os mesmos destinos e a mesma ordem. O menu é o
+ * mesmo `DropdownMenu` do "Entrar": abre e navega pelo teclado.
+ */
+function MobileNavigation() {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label="Abrir navegação"
+        >
+          <Menu className="size-5" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-1.5">
+        <DropdownMenuItem asChild>
+          <a href="#operacao">Como funciona</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href="#modulos">Módulos</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.plans}>Planos</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.pmocGuidelines}>Diretrizes de PMOC</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -250,7 +326,9 @@ function AccessMenu() {
               <Briefcase className="size-4" aria-hidden />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Equipe da empresa</span>
+              <span className="block text-sm font-medium">
+                Equipe da empresa
+              </span>
               <span className="block text-xs text-muted-foreground">
                 Agenda, atendimentos, PMOC, orçamentos e financeiro.
               </span>
@@ -264,7 +342,9 @@ function AccessMenu() {
               <UsersRound className="size-4" aria-hidden />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Portal do cliente</span>
+              <span className="block text-sm font-medium">
+                Portal do cliente
+              </span>
               <span className="block text-xs text-muted-foreground">
                 Acompanhe seus equipamentos e atendimentos, e abra chamados.
               </span>
@@ -375,6 +455,7 @@ const COLUNAS: {
     itens: [
       { rotulo: "Ordens de serviço", href: "#modulos" },
       { rotulo: "PMOC e visitas técnicas", href: "#modulos" },
+      { rotulo: "Diretrizes de PMOC", href: ROUTES.pmocGuidelines },
       { rotulo: "Orçamentos", href: "#modulos" },
       { rotulo: "Documentos e relatórios", href: "#modulos" },
     ],
@@ -512,7 +593,8 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
                 </Button>
               </div>
               <p className="mt-6 text-sm text-muted-foreground">
-                Implantação guiada · sem custo de implantação · suporte em português
+                Implantação guiada · sem custo de implantação · suporte em
+                português
               </p>
             </motion.div>
 
@@ -720,6 +802,92 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
 
         {/* ------------------------------------------------------------ */}
         {/*
+          PMOC — o argumento comercial, logo antes do preço.
+
+          Quem chega aos planos quer saber se o Orbit resolve a obrigação que
+          mais pesa na carteira de climatização. O banner responde isso com o
+          que o sistema faz de fato, e o convite para começar — que antes
+          ficava numa faixa solta depois dos planos — passa a morar aqui.
+        */}
+        {/* ------------------------------------------------------------ */}
+        <section
+          id="pmoc"
+          aria-labelledby="pmoc-banner-titulo"
+          className="mx-auto w-full max-w-6xl px-4 pt-20 sm:px-6"
+        >
+          <motion.div
+            {...aparecer}
+            transition={{ duration: 0.35 }}
+            className="bg-gradient-orbit relative isolate overflow-hidden rounded-3xl px-6 py-12 text-primary-foreground sm:px-10 lg:px-14"
+          >
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-24 -top-24 -z-10 size-80 rounded-full border border-white/15"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-40 -top-40 -z-10 size-[28rem] rounded-full border border-white/10"
+            />
+
+            <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-medium">
+                  <ShieldCheck className="size-3.5" aria-hidden />
+                  PMOC · Lei nº 13.589/2018
+                </span>
+                <h2
+                  id="pmoc-banner-titulo"
+                  className="mt-4 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl"
+                >
+                  O PMOC dos seus clientes em dia — e comprovado.
+                </h2>
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-primary-foreground/85 sm:text-base">
+                  O Orbit transforma o plano de manutenção em rotina: as visitas
+                  do período já nascem na agenda, o técnico executa com
+                  checklist no app e cada atendimento vira registro com fotos,
+                  assinatura e documento pronto para apresentar ao cliente e à
+                  fiscalização.
+                </p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <Button asChild size="lg" variant="secondary">
+                    <Link href="/cadastro">
+                      Criar minha conta
+                      <ArrowRight className="size-4" />
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="ghost"
+                    className="text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
+                  >
+                    <Link href={ROUTES.pmocGuidelines}>
+                      Ver diretrizes de PMOC
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {pmocDestaques.map((item) => (
+                  <li
+                    key={item.titulo}
+                    className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm"
+                  >
+                    <item.icon className="size-5" aria-hidden />
+                    <p className="mt-3 text-sm font-semibold">{item.titulo}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-primary-foreground/80">
+                      {item.texto}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </motion.div>
+        </section>
+
+        {/* ------------------------------------------------------------ */}
+        {/*
           Planos — o resumo comercial.
 
           Resumo, e não a página de preços inteira: quatro cartões, a
@@ -748,26 +916,6 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
           </div>
         </section>
 
-        {/* ------------------------------------------------------------ */}
-        {/* CTA                                                           */}
-        {/* ------------------------------------------------------------ */}
-        <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-          <div className="bg-gradient-orbit relative overflow-hidden rounded-3xl px-8 py-14 text-center">
-            <h2 className="font-display text-3xl font-bold text-primary-foreground sm:text-4xl">
-              Coloque sua operação em órbita
-            </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm text-primary-foreground/85 sm:text-base">
-              Comece pelo acesso à plataforma e evolua módulo a módulo, no seu
-              ritmo.
-            </p>
-            <Button asChild size="lg" variant="secondary" className="mt-8">
-              <Link href="/cadastro">
-                Criar minha conta
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </div>
-        </section>
         <ContactSection />
         <section
           id="app-mobile"

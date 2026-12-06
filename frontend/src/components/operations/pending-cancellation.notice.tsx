@@ -64,7 +64,9 @@ export function PendingCancellationNotice({
           {podeDecidir ? (
             <div className="flex flex-wrap gap-2 pt-1">
               {(
-                Object.keys(CANCELLATION_OUTCOMES) as OperationCancellationDecision[]
+                Object.keys(
+                  CANCELLATION_OUTCOMES,
+                ) as OperationCancellationDecision[]
               ).map((decision) => {
                 const desfecho = CANCELLATION_OUTCOMES[decision];
                 const Icone = desfecho.icon;

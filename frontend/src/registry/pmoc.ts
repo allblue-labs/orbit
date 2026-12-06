@@ -185,6 +185,8 @@ export const DOCUMENT_STATUS: Readonly<Record<string, PmocPresentation>> = {
   DRAFT: { label: "Rascunho", tone: "neutral" },
   IN_PROGRESS: { label: "Em preenchimento", tone: "info" },
   UNDER_REVIEW: { label: "Em revisão", tone: "info" },
+  APPROVED: { label: "Aprovado", tone: "success" },
+  RETURNED: { label: "Devolvido para correção", tone: "warning" },
   COMPLETED: { label: "Emitido", tone: "success" },
   CANCELLED: { label: "Cancelado", tone: "neutral" },
 };
@@ -227,11 +229,12 @@ export const equipmentExecutionStatus = (value: string | null | undefined) =>
  * Quem olhava a lista lia três selos e uma frase, e a frase parecia nota de
  * rodapé — justamente no equipamento que ainda falta atender.
  */
-export const CYCLE_EQUIPMENT_STATUS: Readonly<Record<string, PmocPresentation>> =
-  {
-    NOT_STARTED: { label: "A executar", tone: "warning" },
-    ...EQUIPMENT_EXECUTION_STATUS,
-  };
+export const CYCLE_EQUIPMENT_STATUS: Readonly<
+  Record<string, PmocPresentation>
+> = {
+  NOT_STARTED: { label: "A executar", tone: "warning" },
+  ...EQUIPMENT_EXECUTION_STATUS,
+};
 
 export const cycleEquipmentStatus = (value: string | null | undefined) =>
   lookup(CYCLE_EQUIPMENT_STATUS, value);

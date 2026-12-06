@@ -284,6 +284,32 @@ void main() {
     expect(find.textContaining('Av. Agamenon Magalhães'), findsOneWidget);
   });
 
+  testWidgets('com serviço secundário, mostra os dois serviços e endereços', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(comSecundario: true));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('MANUTENÇÃO + INSTALAÇÃO'), findsOneWidget);
+    expect(find.textContaining('SERVIÇO PRIMÁRIO'), findsOneWidget);
+    expect(
+      find.textContaining('SERVIÇO SECUNDÁRIO · INSTALAÇÃO'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Av. Agamenon Magalhães'), findsOneWidget);
+    expect(find.text('Rua da Aurora, 45'), findsOneWidget);
+    expect(find.text('Recepção'), findsOneWidget);
+  });
+
+  testWidgets('sem serviço secundário, nada muda na ficha', (tester) async {
+    await tester.pumpWidget(_host());
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('SECUNDÁRIO'), findsNothing);
+    expect(find.textContaining('PRIMÁRIO'), findsNothing);
+    expect(find.text('ONDE'), findsOneWidget);
+  });
+
   testWidgets('cliente sem contato diz que falta', (tester) async {
     /* O caso mais caro de esconder: quem não sabe que não há telefone planeja
        avisar que está chegando, e descobre na portaria. */
@@ -349,6 +375,9 @@ Widget _host({
 
   /// Cliente sem contato nenhum.
   bool semContato = false,
+
+  /// A OS tem um segundo serviço, em outro endereço.
+  bool comSecundario = false,
 
   /// O atendimento já começou — o botão vira "Continuar" e não reenvia início.
   bool emAndamento = false,
@@ -462,6 +491,19 @@ Widget _host({
               'sector': enderecoIncompleto ? null : 'Casa de máquinas',
             },
             'serviceType': 'Manutenção',
+            'secondaryService': comSecundario
+                ? {
+                    'serviceType': 'Instalação',
+                    'serviceAddress': {
+                      'label': 'Loja nova',
+                      'street': 'Rua da Aurora',
+                      'number': '45',
+                      'city': 'Recife',
+                      'stateCode': 'PE',
+                      'sector': 'Recepção',
+                    },
+                  }
+                : null,
             'pendingCancellation': pedidoPendente
                 ? {
                     'id': 'req-1',

@@ -100,6 +100,14 @@ async function scenario(request: APIRequestContext): Promise<Scenario> {
   expect(criado.ok(), await criado.text()).toBe(true);
   const assetId = (await criado.json()).data.id as string;
 
+  const credential = await request.post(
+    `${API}/workforce/members/${ownerId}/professional-credentials`,
+    {
+      headers,
+      data: { type: "CREA", registrationNumber: `PE-${marca}`, region: "PE" },
+    },
+  );
+  expect(credential.ok(), await credential.text()).toBe(true);
   const planResponse = await request.post(`${API}/pmoc/plans`, {
     headers,
     data: {
@@ -110,6 +118,7 @@ async function scenario(request: APIRequestContext): Promise<Scenario> {
       frequencyAmount: 1,
       frequencyUnit: "MONTHS",
       technicalResponsibleUserId: ownerId,
+      responsibilityRecord: { type: "ART", number: `ART-${marca}` },
       technicianUserId: ownerId,
       assetIds: [assetId],
       procedure: { Evaporadora: ["Limpar filtros de ar"] },
@@ -156,6 +165,7 @@ test("o atendimento vai de aberto a relatório emitido", async ({
   page,
   request,
 }) => {
+  test.setTimeout(120_000);
   const cenario = await scenario(request);
 
   const recorder = record(page);
@@ -208,11 +218,24 @@ test("o atendimento vai de aberto a relatório emitido", async ({
   /* Avançar exige a confirmação de quem percorreu o roteiro. */
   const continuar = dialogo.getByRole("button", { name: /^Continuar$/ });
   await expect(continuar).toBeDisabled();
-  await dialogo.getByRole("checkbox").check();
+  await dialogo.getByRole("combobox", { name: "Limpar filtros de ar" }).click();
+  await page
+    .getByRole("option", { name: "Não realizado", exact: true })
+    .click();
+  await expect(continuar).toBeDisabled();
+  await dialogo
+    .getByLabel("Justificativa obrigatória")
+    .fill("Filtro indisponível.");
   await expect(continuar).toBeEnabled();
   await continuar.click();
 
-  /* Passo 3 — registrar. Em branco, a hora é a do servidor. */
+  /* Passo 3 — informar quando o serviço foi realizado. */
+  await expect(
+    dialogo.getByRole("button", { name: /Revisar atendimento/i }),
+  ).toBeDisabled();
+  await dialogo
+    .getByRole("button", { name: "Usar data e hora atuais" })
+    .click();
   await dialogo
     .getByLabel("Observações")
     .fill("Filtros lavados; dreno desobstruído.");
@@ -221,12 +244,34 @@ test("o atendimento vai de aberto a relatório emitido", async ({
     dialogo.getByText(/Confira os dados antes de concluir/),
   ).toBeVisible();
   await dialogo
-    .getByRole("button", { name: /Confirmar e gerar relatório/i })
+    .getByRole("button", { name: /Confirmar e enviar para revisão/i })
     .click();
   await expect(dialogo).toHaveCount(0);
   await expect(
-    page.getByText("Atendimento de PMOC finalizado", { exact: true }),
+    page.getByText("Atendimento registrado", { exact: true }),
   ).toBeVisible();
+
+  await expect(
+    linha.getByText("Aguardando aprovação técnica", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    linha.getByRole("link", { name: "Baixar relatório de execução" }),
+  ).toHaveCount(0);
+  const approve = linha.getByRole("button", {
+    name: "Aprovar relatório",
+    exact: true,
+  });
+  await expect(approve).toBeDisabled();
+  const draft = page.waitForEvent("download");
+  await linha
+    .getByRole("button", { name: "Baixar rascunho para revisar" })
+    .click();
+  expect((await draft).suggestedFilename()).toBe("rascunho-execucao-pmoc.pdf");
+  await approve.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Confirmar aprovação" })
+    .click();
 
   // The document belongs to the attended equipment and remains accessible
   // after the wizard closes, even when completing it opened the next cycle.

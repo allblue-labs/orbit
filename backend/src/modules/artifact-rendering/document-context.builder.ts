@@ -14,9 +14,11 @@
  * formatasse diferente do PMOC.
  */
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type {
   DocumentContext,
   DocumentEquipment,
+  DocumentServiceItem,
 } from './renderers/pdf/kit/document-context';
 
 type Linha = Record<string, unknown> | null | undefined;
@@ -77,6 +79,16 @@ export class DocumentContextBuilder {
             title: this.texto(source.operation.title),
             sector: this.texto(source.operation.sector),
             kind: this.texto(source.operation.kind),
+            secondaryService: this.texto(source.operation.secondaryKind)
+              ? {
+                  kind: this.texto(source.operation.secondaryKind)!,
+                  address: this.enderecoDoAtendimento({
+                    customerAddress: source.operation.secondaryCustomerAddress,
+                  }),
+                  sector: this.texto(source.operation.secondarySector),
+                }
+              : undefined,
+            ...this.itensDeServico(source.operation.serviceItems),
             priority: this.texto(source.operation.priority),
             description: this.texto(source.operation.description),
             status: this.texto(source.operation.status),
@@ -297,6 +309,58 @@ export class DocumentContextBuilder {
       return Number.isNaN(data.getTime()) ? undefined : data;
     }
     return undefined;
+  }
+
+  /**
+   * Os itens dos serviços da OS, em texto, e a soma. Cada linha é
+   * arredondada a centavos, e a soma é a das linhas — o que o cliente confere
+   * com uma calculadora.
+   */
+  private itensDeServico(valor: unknown): {
+    serviceItems?: DocumentServiceItem[];
+    serviceItemsTotal?: string;
+  } {
+    if (!Array.isArray(valor) || valor.length === 0) return {};
+    let soma = new Prisma.Decimal(0);
+    const itens = valor
+      .map((bruto) => this.registro(bruto))
+      .filter((linha): linha is Record<string, unknown> => Boolean(linha))
+      .map((linha): DocumentServiceItem => {
+        const quantidade = this.decimal(linha.quantity);
+        const preco = this.decimal(linha.unitPrice);
+        const total = quantidade
+          .mul(preco)
+          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        soma = soma.add(total);
+        return {
+          slot: linha.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+          description: this.texto(linha.description) ?? 'Serviço',
+          quantity: new Intl.NumberFormat('pt-BR', {
+            maximumFractionDigits: 3,
+          }).format(quantidade.toNumber()),
+          unit: this.texto(linha.unit) ?? 'UN',
+          unitPrice: this.moeda(preco),
+          total: this.moeda(total),
+        };
+      });
+    return itens.length
+      ? { serviceItems: itens, serviceItemsTotal: this.moeda(soma) }
+      : {};
+  }
+
+  /** Decimal do Prisma, número ou texto; o resto vira zero. */
+  private decimal(valor: unknown): Prisma.Decimal {
+    if (Prisma.Decimal.isDecimal(valor)) return new Prisma.Decimal(valor);
+    if (typeof valor === 'number' || typeof valor === 'string')
+      return new Prisma.Decimal(valor);
+    return new Prisma.Decimal(0);
+  }
+
+  private moeda(valor: Prisma.Decimal): string {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(valor.toNumber());
   }
 
   private texto(valor: unknown): string | undefined {

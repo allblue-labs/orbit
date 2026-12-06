@@ -24,6 +24,7 @@ import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/features/pmoc/application/pmoc_attendance_controller.dart';
 import 'package:orbit_operator/features/pmoc/data/pmoc_repository.dart';
+import 'package:orbit_operator/features/pmoc/presentation/pmoc_report_returns.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
@@ -32,6 +33,7 @@ const plano = 'plan-1';
 const ciclo = 'cycle-1';
 const equipamento = 'asset-1';
 const execucaoId = 'exec-1';
+final performedAt = DateTime.utc(2026, 9, 29, 11, 30);
 
 Map<String, Object?> execucaoJson({
   String status = 'IN_PROGRESS',
@@ -40,6 +42,7 @@ Map<String, Object?> execucaoJson({
   String? notes,
 }) => {
   'id': execucaoId,
+  'version': '2026-09-29T12:00:00.000Z',
   'status': status,
   'sequenceNumber': sequenceNumber,
   'startedAt': '2026-09-29T12:00:00.000Z',
@@ -82,8 +85,11 @@ class Backend {
 
   Map<String, Object?> preparation;
 
+  final approvalBodies = <Object?>[];
+  final reportBodies = <String, Object?>{};
   final preparations = <String>[];
   final starts = <String>[];
+  final workBodies = <Map<String, dynamic>>[];
   final completes = <String>[];
   final completeBodies = <Map<String, dynamic>>[];
   final generates = <String>[];
@@ -96,6 +102,53 @@ class Backend {
 
   Future<ResponseBody> call(RequestOptions options) async {
     final path = options.uri.path;
+
+    if (path.endsWith('/technical-reviews/mine')) {
+      return jsonResponse({
+        'success': true,
+        'data': [
+          {'executionId': execucaoId, 'title': 'PMOC teste'},
+        ],
+      });
+    }
+    if (path.endsWith('/artifact/review')) {
+      expect(path, endsWith('/pmoc/equipment-executions/$execucaoId/artifact/review'));
+      return ResponseBody.fromBytes(
+        [37, 80, 68, 70], 200,
+        headers: {'content-type': ['application/pdf']},
+      );
+    }
+    if (path.endsWith('/report-returns/mine')) {
+      return jsonResponse({
+        'success': true,
+        'data': [
+          {
+            'executionId': execucaoId,
+            'planId': plano,
+            'cycleId': ciclo,
+            'planCode': 'PMOC-CLIENTE-01',
+            'planName': 'PMOC Matriz',
+            'asset': {'id': equipamento, 'name': 'Split 12.000'},
+            'revision': 1,
+            'reason': 'Dreno marcado como realizado sem foto',
+            'returnedAt': '2026-12-01T13:00:00.000Z',
+            'returnedBy': {'id': 'rt-1', 'displayName': 'Marcos'},
+          },
+        ],
+      });
+    }
+    for (final suffix in ['/artifact/return', '/correction', '/artifact/resubmit']) {
+      if (path.endsWith('/pmoc/equipment-executions/$execucaoId$suffix')) {
+        final body = options.data;
+        reportBodies[suffix] = body is String ? jsonDecode(body) : body;
+        return jsonResponse({'success': true, 'data': <String, Object?>{}});
+      }
+    }
+    if (path.endsWith('/artifact/approve')) {
+      final body = options.data;
+      approvalBodies.add(body is String ? jsonDecode(body) : body);
+      return jsonResponse({'success': true, 'data': {'status': 'APPROVED'}});
+    }
 
     if (path.endsWith('/execution-preparation')) {
       preparations.add(path);
@@ -119,6 +172,14 @@ class Backend {
         existing: execucao,
       );
       return jsonResponse({'success': true, 'data': {'execution': execucao}});
+    }
+
+    if (path.endsWith('/work/mine') && options.method == 'PATCH') {
+      final body = options.data;
+      workBodies.add(
+        body is String ? jsonDecode(body) as Map<String, dynamic> : body as Map<String, dynamic>,
+      );
+      return jsonResponse({'success': true, 'data': {'saved': true}});
     }
 
     if (path.endsWith('/complete/mine')) {
@@ -235,6 +296,131 @@ PmocRepository buildRepository(Backend backend) {
 }
 
 void main() {
+  test('carrega as revisões próprias e confirma o aceite técnico pelo app', () async {
+    final backend = Backend();
+    final repository = buildRepository(backend);
+    final reviews = await repository.pendingTechnicalReviews();
+
+    expect(reviews.single['executionId'], execucaoId);
+    expect(await repository.technicalReviewDraft(execucaoId), [37, 80, 68, 70]);
+    await repository.approveTechnicalReview(execucaoId);
+    expect(backend.approvalBodies, [{'confirmed': true}]);
+  });
+
+  test('o RT devolve; o técnico lista, corrige e reenvia pelo app', () async {
+    final backend = Backend();
+    final repository = buildRepository(backend);
+
+    await repository.returnTechnicalReview(execucaoId, ' Falta a foto do dreno ');
+    expect(backend.reportBodies['/artifact/return'], {
+      'reason': 'Falta a foto do dreno',
+    });
+
+    final abertas = await repository.openReportReturns();
+    expect(abertas.single.executionId, execucaoId);
+    expect(abertas.single.assetId, equipamento);
+    expect(abertas.single.returnedByName, 'Marcos');
+
+    await repository.correctReturnedReport(
+      execucaoId,
+      results: {
+        '0:0': const PmocProcedureResult(
+          PmocProcedureStatus.notPerformed,
+          reason: 'Peça em falta',
+        ),
+      },
+      clearNotes: true,
+    );
+    expect(backend.reportBodies['/correction'], {
+      'procedureResults': {
+        '0:0': {'status': 'NOT_PERFORMED', 'reason': 'Peça em falta'},
+      },
+      'notes': null,
+    });
+
+    await repository.resubmitReport(execucaoId, 'Corrigido o dreno');
+    expect(backend.reportBodies['/artifact/resubmit'], {
+      'response': 'Corrigido o dreno',
+    });
+  });
+
+  test('a execução traz a devolução aberta pelo RT', () {
+    final execucao = PmocEquipmentExecutionContract.fromJson({
+      ...execucaoJson(status: 'COMPLETED'),
+      'reportReturn': {
+        'revision': 2,
+        'reason': 'Observação incompleta',
+        'returnedAt': '2026-12-01T13:00:00.000Z',
+        'returnedBy': {'id': 'rt-1', 'displayName': 'Marcos'},
+      },
+    });
+    expect(execucao.reportReturn?.revision, 2);
+    expect(execucao.reportReturn?.reason, 'Observação incompleta');
+    expect(execucao.reportReturn?.returnedByName, 'Marcos');
+    expect(
+      PmocEquipmentExecutionContract.fromJson(execucaoJson()).reportReturn,
+      isNull,
+    );
+  });
+
+  group('correção do relatório devolvido', () {
+    const realizado = PmocProcedureResult(PmocProcedureStatus.performed);
+    final original = {'0:0': realizado, '0:1': realizado};
+
+    test('não manda o que não mudou', () {
+      final plano = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: original,
+        originalNotes: 'ok',
+        notes: ' ok ',
+      );
+      expect(plano.problem, contains('Nada mudou'));
+    });
+
+    test('exige justificativa e manda o roteiro inteiro quando muda', () {
+      final semMotivo = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: {
+          ...original,
+          '0:1': const PmocProcedureResult(PmocProcedureStatus.notApplicable),
+        },
+        originalNotes: '',
+        notes: '',
+      );
+      expect(semMotivo.problem, contains('Justifique'));
+
+      final certo = pmocCorrectionPlan(
+        keys: const ['0:0', '0:1'],
+        original: original,
+        results: {
+          ...original,
+          '0:1': const PmocProcedureResult(
+            PmocProcedureStatus.notApplicable,
+            reason: 'Sem dreno',
+          ),
+        },
+        originalNotes: 'ok',
+        notes: '',
+      );
+      expect(certo.problem, isNull);
+      expect(certo.results?.keys, ['0:0', '0:1']);
+      expect(certo.clearNotes, isTrue);
+    });
+
+    test('legado: "sim" vira Realizado e "não" fica em branco', () {
+      final inicio = pmocCorrectionStart(
+        PmocEquipmentExecutionContract.fromJson({
+          ...execucaoJson(status: 'COMPLETED'),
+          'procedureAnswers': {'0:0': true, '0:1': false},
+        }),
+      );
+      expect(inicio.keys, ['0:0']);
+      expect(inicio['0:0']?.status, PmocProcedureStatus.performed);
+    });
+  });
+
   test('lê o local do atendimento informado no plano de PMOC', () {
     final web = PmocExecutionPreparationContract.fromJson({
       'serviceLocation': {'address': 'Unidade Norte, sala 12'},
@@ -245,6 +431,33 @@ void main() {
     expect(web.serviceLocation, 'Unidade Norte, sala 12');
     expect(mobile.serviceLocation, 'Rua das Acácias, 150');
   });
+  test('lê as atividades que a periodicidade deixou fora do ciclo', () {
+    final sem = PmocExecutionPreparationContract.fromJson(preparacaoJson());
+    expect(sem.deferredActivities, isEmpty);
+
+    final com = PmocExecutionPreparationContract.fromJson({
+      ...preparacaoJson(),
+      'procedureGroups': <Object?>[],
+      'deferredActivities': [
+        {
+          'group': 'Evaporadora',
+          'label': 'Limpar filtros de ar',
+          'everyCycles': 3,
+          'lastPerformedCycle': 6,
+          'technicalBasis': 'Manual do fabricante',
+          'dueAtCycle': 9,
+        },
+      ],
+    });
+    expect(com.procedureGroups, isEmpty);
+    final adiada = com.deferredActivities.single;
+    expect(adiada.label, 'Limpar filtros de ar');
+    expect(adiada.everyCycles, 3);
+    expect(adiada.lastPerformedCycle, 6);
+    expect(adiada.dueAtCycle, 9);
+    expect(adiada.technicalBasis, 'Manual do fabricante');
+  });
+
   group('abrir a tela', () {
     test('lê a preparação e não abre nada', () async {
       final backend = Backend();
@@ -328,6 +541,31 @@ void main() {
     });
   });
 
+  test('salva o resultado e a justificativa que serão apresentados no aceite', () async {
+    final backend = Backend();
+    final controller = build(backend);
+    await settle(controller);
+    await controller.start();
+
+    final saved = await controller.saveWork(
+      results: const {
+        '0:0': PmocProcedureResult(
+          PmocProcedureStatus.notApplicable,
+          reason: '  Equipamento sem dreno. ',
+        ),
+      },
+    );
+
+    expect(saved, isTrue);
+    expect(backend.workBodies.single, {
+      'expectedVersion': '2026-09-29T12:00:00.000Z',
+      'procedureResults': {
+        '0:0': {'status': 'NOT_APPLICABLE', 'reason': 'Equipamento sem dreno.'},
+      },
+    });
+    controller.dispose();
+  });
+
   group('concluir', () {
     test('usa a porta de execução e manda só o que foi preenchido', () async {
       final backend = Backend();
@@ -335,14 +573,21 @@ void main() {
       await settle(controller);
       await controller.start();
 
-      await controller.complete(notes: '  Filtros lavados  ');
+      await controller.complete(
+        performedAt: performedAt,
+        notes: '  Filtros lavados  ',
+      );
 
       expect(backend.completes.single, endsWith('/complete/mine'));
 
-      /// Sem `performedAt`: em branco significa **agora**, e o agora é o do
-      /// servidor — o relógio do aparelho pode estar errado, e a hora da
-      /// manutenção é registro legal.
-      expect(backend.completeBodies.single.containsKey('performedAt'), isFalse);
+      expect(
+        backend.completeBodies.single['performedAt'],
+        performedAt.toIso8601String(),
+      );
+      expect(
+        backend.completeBodies.single['expectedVersion'],
+        '2026-09-29T12:00:00.000Z',
+      );
       expect(backend.completeBodies.single['notes'], 'Filtros lavados');
       controller.dispose();
     });
@@ -353,7 +598,7 @@ void main() {
       await settle(controller);
       await controller.start();
 
-      await controller.complete();
+      await controller.complete(performedAt: performedAt);
 
       /// Contar equipamentos resolvidos no aparelho daria a resposta errada assim
       /// que outra pessoa atendesse um do mesmo ciclo em paralelo.
@@ -366,7 +611,10 @@ void main() {
       final controller = build(backend);
       await settle(controller);
 
-      await controller.complete(notes: 'seria um registro sem dono');
+      await controller.complete(
+        performedAt: performedAt,
+        notes: 'seria um registro sem dono',
+      );
 
       expect(backend.completes, isEmpty);
       controller.dispose();
@@ -379,7 +627,7 @@ void main() {
       final controller = build(backend);
       await settle(controller);
       await controller.start();
-      await controller.complete();
+      await controller.complete(performedAt: performedAt);
 
       /// Concluir não emitiu: a manutenção aconteceu e o documento é outro ato.
       expect(backend.generates, isEmpty);

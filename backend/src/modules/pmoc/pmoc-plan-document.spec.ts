@@ -171,6 +171,57 @@ describe('documento do plano de PMOC', () => {
     expect(texto).not.toContain('2026-01-01');
   });
 
+  it('imprime separadamente a instalação, seus ambientes e as instruções de emergência', async () => {
+    const source = fonte();
+    const { service } = servico({
+      ...source,
+      plan: {
+        ...source.plan,
+        serviceLocation: {
+          street: 'Rua do Sol',
+          number: '74',
+          city: 'Recife',
+          stateCode: 'PE',
+        },
+        scope: { description: 'Climatização do laboratório e da recepção.' },
+        technicalDocumentation: {
+          establishmentName: 'Unidade Laboratorial Aurora',
+          customerRole: 'TENANT',
+          installationProjectReference: 'PRJ-CLIMA-004 revisão 2',
+          emergencyProcedures: 'Acionar a equipe de manutenção pelo ramal 310.',
+          environments: [
+            {
+              name: 'Laboratório 101',
+              activity: 'Análises clínicas',
+              fixedOccupants: 8,
+              floatingOccupants: 0,
+              areaM2: 54.75,
+              thermalLoadBtuH: 48000,
+            },
+          ],
+        },
+      },
+    });
+
+    const texto = pdfText((await service.document('plan-1', ATOR)).bytes);
+    for (const value of [
+      'Rua do Sol, 74',
+      'Unidade Laboratorial Aurora',
+      'Locatário',
+      'PRJ-CLIMA-004 revisão 2',
+      'Laboratório 101',
+      'Análises clínicas',
+      '54,75',
+      '48.000',
+      'ramal 310',
+      'Climatização do laboratório',
+      'Roteiro trimestral',
+      'Série SN-0',
+    ])
+      expect(texto).toContain(value);
+    expect(texto).not.toContain('thermalLoadBtuH');
+  });
+
   it('imprime o roteiro nas duas formas que o JSON livre assume', async () => {
     const { service } = servico(fonte());
 

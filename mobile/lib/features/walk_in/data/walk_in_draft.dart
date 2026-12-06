@@ -172,6 +172,141 @@ class WalkInCustomerDraft {
   };
 }
 
+/// O segundo serviço da OS — "Instalação" no endereço novo depois da
+/// "Desinstalação" no antigo, por exemplo.
+///
+/// O endereço vem de um dos dois jeitos, nunca dos dois: um já cadastrado do
+/// cliente ([customerAddressId]) ou um novo ([address]), que o servidor
+/// guarda no cadastro do cliente.
+class WalkInSecondaryServiceDraft {
+  const WalkInSecondaryServiceDraft({
+    required this.kind,
+    this.sameAddress = true,
+    this.customerAddressId,
+    this.address,
+    this.sector,
+  });
+
+  final String kind;
+
+  /// Feito no endereço do serviço primário — o padrão. Então não vai endereço
+  /// nenhum: o servidor guarda o secundário sem endereço próprio, e quem lê
+  /// entende "o mesmo do primário".
+  final bool sameAddress;
+  final String? customerAddressId;
+  final WalkInAddressDraft? address;
+  final String? sector;
+
+  /// Endereço próprio pedido, mas sem cadastro escolhido nem rua e cidade.
+  bool get missingAddress =>
+      !sameAddress &&
+      !(customerAddressId?.isNotEmpty ?? false) &&
+      !((address?.street?.trim().isNotEmpty ?? false) &&
+          (address?.city?.trim().isNotEmpty ?? false));
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    if (!sameAddress && (customerAddressId?.isNotEmpty ?? false))
+      'customerAddressId': customerAddressId
+    else if (!sameAddress && (address?.hasAnything ?? false))
+      'address': address!.toJson(),
+    ..._opcional('sector', sector),
+  };
+}
+
+/// Um item de um serviço da OS: do catálogo ou avulso.
+///
+/// Do catálogo, o servidor copia nome e unidade do cadastro; o preço vai junto
+/// porque pode ter sido ajustado aqui. Avulso, descrição e preço são
+/// obrigatórios.
+class WalkInServiceItemDraft {
+  const WalkInServiceItemDraft({
+    required this.slot,
+    required this.description,
+    required this.quantity,
+    this.catalogItemId,
+    this.unit = 'UN',
+    this.unitPrice,
+  });
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String? catalogItemId;
+  final String description;
+  final String unit;
+  final double quantity;
+  final double? unitPrice;
+
+  bool get fromCatalog => catalogItemId?.isNotEmpty ?? false;
+
+  bool get isValid =>
+      quantity > 0 &&
+      (unitPrice ?? 0) >= 0 &&
+      (fromCatalog || (description.trim().isNotEmpty && unitPrice != null));
+
+  /// O valor da linha em centavos arredondados, como o servidor soma.
+  double get total => ((quantity * (unitPrice ?? 0)) * 100).round() / 100;
+
+  WalkInServiceItemDraft copyWith({double? quantity, double? unitPrice}) =>
+      WalkInServiceItemDraft(
+        slot: slot,
+        description: description,
+        quantity: quantity ?? this.quantity,
+        catalogItemId: catalogItemId,
+        unit: unit,
+        unitPrice: unitPrice ?? this.unitPrice,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    if (fromCatalog)
+      'catalogItemId': catalogItemId
+    else
+      'description': description.trim(),
+    'quantity': quantity,
+    if (unitPrice != null) 'unitPrice': unitPrice,
+  };
+}
+
+/// Um checklist escolhido para um serviço da OS.
+///
+/// O modelo é do dono da organização; os itens extras valem só para este
+/// atendimento e entram no checklist como itens de marcar.
+class WalkInChecklistDraft {
+  const WalkInChecklistDraft({
+    required this.slot,
+    required this.templateId,
+    required this.name,
+    this.extras = const [],
+  });
+
+  /// `PRIMARY` ou `SECONDARY`.
+  final String slot;
+  final String templateId;
+  final String name;
+
+  /// Os itens extras: (chave estável, rótulo).
+  final List<({String key, String label})> extras;
+
+  WalkInChecklistDraft withExtras(List<({String key, String label})> extras) =>
+      WalkInChecklistDraft(
+        slot: slot,
+        templateId: templateId,
+        name: name,
+        extras: extras,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'templateId': templateId,
+    'serviceSlot': slot,
+    if (extras.isNotEmpty)
+      'additionalItems': [
+        for (final extra in extras)
+          {'key': extra.key, 'label': extra.label, 'type': 'BOOLEAN'},
+      ],
+  };
+}
+
 /// O rascunho inteiro.
 class WalkInDraft {
   const WalkInDraft({
@@ -185,6 +320,10 @@ class WalkInDraft {
     this.description,
     this.priority,
     this.sector,
+    this.customerAddressId,
+    this.secondaryService,
+    this.serviceItems = const [],
+    this.checklists = const [],
   });
 
   final WalkInOrigin origin;
@@ -205,6 +344,37 @@ class WalkInDraft {
   final String? priority;
   final String? sector;
 
+  /// O endereço do serviço primário, entre os do cliente existente. Nulo, o
+  /// servidor usa o principal do cadastro.
+  final String? customerAddressId;
+
+  /// O segundo serviço da OS, opcional.
+  final WalkInSecondaryServiceDraft? secondaryService;
+
+  /// Os itens de cada serviço. Os do secundário só valem com ele.
+  final List<WalkInServiceItemDraft> serviceItems;
+
+  List<WalkInServiceItemDraft> get activeServiceItems => serviceItems
+      .where((item) => secondaryService != null || item.slot == 'PRIMARY')
+      .toList(growable: false);
+
+  /// O valor da OS quando há itens: a soma das linhas.
+  double get serviceItemsTotal =>
+      (activeServiceItems.fold<double>(0, (soma, item) => soma + item.total) *
+              100)
+          .round() /
+      100;
+
+  /// Os checklists de cada serviço. Os do secundário só valem com ele; sem
+  /// nenhum, o atendimento segue sem checklist, como sempre.
+  final List<WalkInChecklistDraft> checklists;
+
+  List<WalkInChecklistDraft> get activeChecklists => checklists
+      .where((item) => secondaryService != null || item.slot == 'PRIMARY')
+      .toList(growable: false);
+
+  bool get _itensInvalidos => activeServiceItems.any((item) => !item.isValid);
+
   /// Os equipamentos que vale enviar: nome em branco não vira aparelho.
   List<WalkInEquipmentDraft> get usableEquipment =>
       equipment.where((item) => item.isUsable).toList(growable: false);
@@ -213,15 +383,29 @@ class WalkInDraft {
   ///
   /// No cadastro avulso, um ou mais equipamentos acompanham o novo cliente.
   /// Para quem já está cadastrado, a ordem pode identificar os aparelhos depois.
-  bool get isReady => switch (origin) {
-    WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
-    WalkInOrigin.fresh =>
-      (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
-  };
+  bool get isReady =>
+      switch (origin) {
+        WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
+        WalkInOrigin.fresh =>
+          (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
+      } &&
+      !(secondaryService?.missingAddress ?? false) &&
+      !_itensInvalidos;
 
   /// Por que ainda não dá para abrir, na frase de quem está em campo.
   String? get blockedReason {
     if (isReady) return null;
+    final base = switch (origin) {
+      WalkInOrigin.existing => (customerId?.isNotEmpty ?? false),
+      WalkInOrigin.fresh =>
+        (customer?.isUsable ?? false) && usableEquipment.isNotEmpty,
+    };
+    if (base && (secondaryService?.missingAddress ?? false)) {
+      return 'Informe rua e cidade do serviço secundário, ou considere o endereço do primeiro serviço.';
+    }
+    if (base && _itensInvalidos) {
+      return 'Confira os serviços da OS: cada um precisa de quantidade e valor.';
+    }
     return switch (origin) {
       WalkInOrigin.existing => 'Escolha o cliente deste atendimento.',
       WalkInOrigin.fresh =>
@@ -252,6 +436,19 @@ class WalkInDraft {
     ..._opcional('description', description),
     ..._opcional('priority', priority),
     ..._opcional('sector', sector),
+    if (origin == WalkInOrigin.existing &&
+        (customerAddressId?.isNotEmpty ?? false))
+      'customerAddressId': customerAddressId,
+    if (secondaryService != null)
+      'secondaryService': secondaryService!.toJson(),
+    if (activeServiceItems.isNotEmpty)
+      'serviceItems': activeServiceItems
+          .map((item) => item.toJson())
+          .toList(growable: false),
+    if (activeChecklists.isNotEmpty)
+      'checklists': activeChecklists
+          .map((item) => item.toJson())
+          .toList(growable: false),
   };
 }
 

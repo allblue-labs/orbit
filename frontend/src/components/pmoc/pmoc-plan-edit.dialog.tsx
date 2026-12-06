@@ -45,6 +45,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUpdatePmocPlan } from "@/hooks/pmoc/use-pmoc";
 import { useTechnicalResponsibles } from "@/hooks/workforce/use-workforce";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import { PmocResponsibilityFields } from "./pmoc-responsibility-fields";
+import type { PmocResponsibilityRecord } from "@/types/contracts/modules/pmoc/pmoc.read-models";
+import { documentationIsValid } from "./pmoc-documentation-fields";
 import {
   PmocReportFields,
   pmocReportChanges,
@@ -101,6 +104,13 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
     plan.technicalResponsible?.id ?? "",
   );
 
+  const [responsibility, setResponsibility] = useState(
+    plan.configuration.responsibilityRecord ??
+      (null as PmocResponsibilityRecord | null),
+  );
+  const [reviewRequired, setReviewRequired] = useState(
+    plan.configuration.reviewRequired,
+  );
   const [name, setName] = useState(plan.name);
   const [startsOn, setStartsOn] = useState(dateOnly(plan.validity.startsOn));
   const [endsOn, setEndsOn] = useState(dateOnly(plan.validity.endsOn));
@@ -115,6 +125,8 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
 
   const ready =
     name.trim().length > 0 &&
+    documentationIsValid(report.documentation) &&
+    (!responsibility || Boolean(responsibility.number.trim())) &&
     Number(amount) > 0 &&
     Boolean(startsOn) &&
     !responsibles.isPending &&
@@ -135,7 +147,10 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
         <PmocTechnicalResponsibleField
           id="pmoc-edit-rt"
           value={responsibleId}
-          onChange={setResponsibleId}
+          onChange={(id) => {
+            if (id !== responsibleId) setResponsibility(null);
+            setResponsibleId(id);
+          }}
           candidates={responsibles.data ?? []}
           isPending={responsibles.isPending}
           error={responsibles.error}
@@ -211,6 +226,13 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
           </div>
         </div>
 
+        <PmocResponsibilityFields
+          id="pmoc-edit-technical-review"
+          record={responsibility}
+          onRecordChange={setResponsibility}
+          reviewRequired={reviewRequired}
+          onReviewChange={setReviewRequired}
+        />
         <PmocReportFields
           id="pmoc-edit-report"
           value={report}
@@ -240,6 +262,13 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
               {
                 name: name.trim(),
                 technicalResponsibleUserId: responsibleId,
+                ...(JSON.stringify(responsibility) !==
+                JSON.stringify(plan.configuration.responsibilityRecord ?? null)
+                  ? { responsibilityRecord: responsibility }
+                  : {}),
+                ...(reviewRequired !== plan.configuration.reviewRequired
+                  ? { reviewRequired }
+                  : {}),
                 startsOn,
                 ...(endsOn ? { endsOn } : {}),
                 frequencyAmount: Number(amount),

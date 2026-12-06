@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { OperationStatus } from '../../contracts';
+import { OperationKind, OperationStatus } from '../../contracts';
 import {
   ConflictException,
   EntityNotFoundException,
@@ -12,6 +12,7 @@ import type {
   ChangeOperationStatusDto,
   CreateOperationDto,
   OperationQueryDto,
+  OperationServiceItemDto,
   UpdateOperationDto,
 } from './dto/operation.dto';
 import { OperationRepository } from './operation.repository';
@@ -29,6 +30,10 @@ import { FileObjectService } from '../storage/file-object.service';
 import type { OperationFieldRecordReadModel } from './operation.read-models';
 import { ChecklistService } from './checklist.service';
 import { PlanCapability } from '../subscription-plans/catalog/plan-catalog.types';
+import {
+  buildServiceItems,
+  type ExistingServiceItem,
+} from './operation-service-items';
 
 const COMPLETED_RESCHEDULE_MESSAGE =
   'Uma operação concluída não pode ser reagendada. O proprietário pode reabri-la em Alterar status.';
@@ -74,6 +79,24 @@ export class OperationService {
       assetIds,
       input.customerAddressId,
     );
+    const secundario = await this.validateSecondaryService(
+      organizationId,
+      input.customerId ?? references.assetCustomerId,
+      {
+        kind: input.secondaryKind ?? null,
+        customerAddressId: input.secondaryCustomerAddressId ?? null,
+        sector: input.secondarySector?.trim() || null,
+      },
+    );
+    const itens = input.serviceItems?.length
+      ? await this.resolveServiceItems(
+          organizationId,
+          input.businessUnitId,
+          input.serviceItems,
+          Boolean(secundario.kind),
+          [],
+        )
+      : null;
     await this.validateTechnicianAssignments(
       organizationId,
       input.businessUnitId,
@@ -115,7 +138,21 @@ export class OperationService {
               customerId: input.customerId ?? references.assetCustomerId,
               customerAddressId: input.customerAddressId,
               sector: input.sector,
-              manualAmount: input.manualAmount,
+              secondaryKind: secundario.kind,
+              secondaryCustomerAddressId: secundario.customerAddressId,
+              secondarySector: secundario.sector,
+              /* Com itens, o valor da OS é a soma deles: o que veio em
+                 `manualAmount` não vale. */
+              manualAmount: itens ? itens.total : input.manualAmount,
+              serviceItems: itens
+                ? {
+                    create: itens.rows.map((row) => ({
+                      ...row,
+                      organizationId,
+                      businessUnitId: input.businessUnitId,
+                    })),
+                  }
+                : undefined,
               code: input.code.trim().toUpperCase(),
               kind: input.kind,
               title: input.title,
@@ -217,8 +254,93 @@ export class OperationService {
       assetIds,
       customerAddressId,
     );
+    /* PATCH: o que não veio continua como está; `secondaryKind: null` tira o
+       secundário inteiro. O resultado é validado de novo contra o cliente,
+       que pode ter mudado nesta mesma edição. */
+    const mexeNoSecundario =
+      input.secondaryKind !== undefined ||
+      input.secondaryCustomerAddressId !== undefined ||
+      input.secondarySector !== undefined;
+    const atual = current.secondaryKind
+      ? {
+          kind: current.secondaryKind,
+          customerAddressId: current.secondaryCustomerAddressId,
+          sector: current.secondarySector,
+        }
+      : null;
+    const secundario = mexeNoSecundario
+      ? input.secondaryKind === null
+        ? { kind: null, customerAddressId: null, sector: null }
+        : {
+            kind: input.secondaryKind ?? atual?.kind ?? null,
+            customerAddressId:
+              input.secondaryCustomerAddressId === undefined
+                ? (atual?.customerAddressId ?? null)
+                : input.secondaryCustomerAddressId,
+            sector:
+              input.secondarySector === undefined
+                ? (atual?.sector ?? null)
+                : input.secondarySector?.trim() || null,
+          }
+      : {
+          kind: atual?.kind ?? null,
+          customerAddressId: atual?.customerAddressId ?? null,
+          sector: atual?.sector ?? null,
+        };
+    await this.validateSecondaryService(organizationId, customerId, secundario);
+    /* Itens: a lista enviada substitui a atual. Sem lista, os itens ficam —
+       a não ser que a unidade mude (o vínculo do item inclui a unidade) ou que
+       o secundário saia (os itens dele saem junto). */
+    const itensAtuais = current.serviceItems ?? [];
+    const mudaUnidade =
+      input.businessUnitId !== undefined &&
+      input.businessUnitId !== current.businessUnitId;
+    const perdeSecundario =
+      !secundario.kind &&
+      itensAtuais.some((item) => item.serviceSlot === 'SECONDARY');
+    const entrada: OperationServiceItemDto[] | undefined =
+      input.serviceItems ??
+      (itensAtuais.length && (mudaUnidade || perdeSecundario)
+        ? itensAtuais
+            .filter((item) => secundario.kind || item.serviceSlot === 'PRIMARY')
+            .map((item) => ({
+              slot: item.serviceSlot as OperationServiceItemDto['slot'],
+              catalogItemId: item.catalogItemId ?? undefined,
+              description: item.description,
+              quantity: Number(item.quantity.toString()),
+              unitPrice: Number(item.unitPrice.toString()),
+            }))
+        : undefined);
+    const itens = entrada
+      ? await this.resolveServiceItems(
+          organizationId,
+          businessUnitId,
+          entrada,
+          Boolean(secundario.kind),
+          itensAtuais,
+        )
+      : null;
+    /* Com itens, o valor é a soma. Itens tirados todos: vale o valor manual
+       enviado, ou nenhum — a soma antiga não fica como se fosse digitada. */
+    const manualAmount = itens
+      ? itens.rows.length
+        ? itens.total
+        : (input.manualAmount ?? null)
+      : itensAtuais.length
+        ? undefined
+        : input.manualAmount;
+    /* O secundário saindo leva junto os checklists dele que ainda estão
+       abertos; os concluídos ficam, porque já são registro. */
+    const checklistsDoSecundario =
+      !secundario.kind && current.secondaryKind
+        ? (current.checklistExecutions ?? []).filter(
+            (checklist) =>
+              checklist.serviceSlot === 'SECONDARY' &&
+              checklist.status === 'IN_PROGRESS',
+          )
+        : [];
     try {
-      return await this.repository.update(
+      const atualizada = await this.repository.update(
         id,
         {
           businessUnit: input.businessUnitId
@@ -231,7 +353,16 @@ export class OperationService {
             ? { connect: { id: input.customerAddressId } }
             : undefined,
           sector: input.sector,
-          manualAmount: input.manualAmount,
+          ...(mexeNoSecundario
+            ? {
+                secondaryKind: secundario.kind,
+                secondarySector: secundario.sector,
+                secondaryCustomerAddress: secundario.customerAddressId
+                  ? { connect: { id: secundario.customerAddressId } }
+                  : { disconnect: true },
+              }
+            : {}),
+          manualAmount,
           code: input.code?.trim().toUpperCase(),
           kind: input.kind,
           title: input.title,
@@ -248,7 +379,18 @@ export class OperationService {
         actorId,
         this.json({ changedFields: Object.keys(input) }),
         changesSchedule,
+        itens
+          ? itens.rows.map((row) => ({
+              ...row,
+              organizationId,
+              businessUnitId,
+            }))
+          : undefined,
       );
+      if (!checklistsDoSecundario.length) return atualizada;
+      for (const checklist of checklistsDoSecundario)
+        await this.checklists.cancel(checklist.id, organizationId, actorId);
+      return this.get(id, organizationId);
     } catch (error) {
       if (
         changesSchedule &&
@@ -880,6 +1022,71 @@ export class OperationService {
    * o técnico com a rota errada e o relatório citando um lugar onde ninguém
    * esteve.
    */
+  /**
+   * O serviço secundário: tipo obrigatório quando houver qualquer parte dele,
+   * e endereço sempre do cliente da OS — o mesmo cuidado do primário, para o
+   * técnico não ir ao endereço de outro cliente.
+   */
+  /** Busca o catálogo dos itens e monta as linhas e o total. */
+  private async resolveServiceItems(
+    organizationId: string,
+    businessUnitId: string,
+    input: readonly OperationServiceItemDto[],
+    hasSecondary: boolean,
+    existing: readonly ExistingServiceItem[],
+  ) {
+    const ids = [
+      ...new Set(
+        input
+          .map((item) => item.catalogItemId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const catalogo = await this.repository.findServiceCatalogItems(
+      ids,
+      organizationId,
+    );
+    return buildServiceItems(input, {
+      catalog: new Map(catalogo.map((item) => [item.id, item])),
+      existing,
+      hasSecondary,
+      businessUnitId,
+    });
+  }
+
+  private async validateSecondaryService(
+    organizationId: string,
+    customerId: string | undefined,
+    service: {
+      kind: OperationKind | null;
+      customerAddressId: string | null;
+      sector: string | null;
+    },
+  ) {
+    if (!service.kind) {
+      if (service.customerAddressId || service.sector)
+        throw new ValidationException(
+          'Informe o tipo do serviço secundário antes do endereço ou do setor.',
+        );
+      return { kind: null, customerAddressId: null, sector: null };
+    }
+    if (service.customerAddressId) {
+      if (!customerId)
+        throw new ValidationException(
+          'O endereço do serviço secundário exige o cliente da OS.',
+        );
+      const address = await this.repository.findCustomerAddress(
+        service.customerAddressId,
+        organizationId,
+      );
+      if (!address || address.customerId !== customerId)
+        throw new ValidationException(
+          'O endereço do serviço secundário precisa ser do cliente da OS.',
+        );
+    }
+    return service;
+  }
+
   private async validateReferences(
     organizationId: string,
     businessUnitId: string,

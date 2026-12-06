@@ -581,8 +581,10 @@ async function attend(page: Page) {
   await dialog
     .getByRole("button", { name: "Abrir atendimento", exact: true })
     .click();
-  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("combobox", { name: "Limpar filtro" }).click();
+  await page.getByRole("option", { name: "Realizado", exact: true }).click();
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
+  await dialog.getByRole("button", { name: "Usar data e hora atuais" }).click();
   await dialog
     .getByLabel(/^Observações(?:\s*\*?\s*\(obrigatório\))?$/)
     .fill("Filtro limpo e funcionamento conferido.");

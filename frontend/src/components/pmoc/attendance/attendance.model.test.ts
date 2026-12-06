@@ -65,7 +65,7 @@ function preparacao(
 
 const rascunho = (overrides: Partial<AttendanceDraft> = {}): AttendanceDraft => ({
   ...emptyDraft(TECNICO),
-  reviewedProcedure: true,
+  performedAt: "2026-09-30T08:30",
   ...overrides,
 });
 
@@ -183,11 +183,32 @@ describe("o que falta em cada passo", () => {
     expect(stepIssues("escalar", rascunho(), preparacao())).toHaveLength(0);
   });
 
-  it("o roteiro exige a confirmação de quem percorreu", () => {
+  it("cada atividade exige resultado e justificativa quando não realizada ou não aplicável", () => {
+    const preparation = preparacao({
+      procedureGroups: [{ group: "Evaporadora", items: ["Limpar filtro"] }],
+    });
+    expect(stepIssues("roteiro", rascunho(), preparation)).toHaveLength(1);
+    const skipped = { status: "NOT_APPLICABLE" as const };
     expect(
-      stepIssues("roteiro", rascunho({ reviewedProcedure: false }), preparacao()),
+      stepIssues(
+        "roteiro",
+        rascunho({
+          procedureResults: { "0:0": skipped },
+        }),
+        preparation,
+      ),
     ).toHaveLength(1);
-    expect(stepIssues("roteiro", rascunho(), preparacao())).toHaveLength(0);
+    expect(
+      stepIssues(
+        "roteiro",
+        rascunho({
+          procedureResults: {
+            "0:0": { ...skipped, reason: "Sem filtro removível." },
+          },
+        }),
+        preparation,
+      ),
+    ).toHaveLength(0);
   });
 
   it("concluir recusa data no futuro", () => {
@@ -201,10 +222,10 @@ describe("o que falta em cada passo", () => {
     ).toHaveLength(1);
   });
 
-  it("concluir sem data é válido — significa agora", () => {
+  it("concluir exige data e hora reais", () => {
     expect(
       stepIssues("concluir", rascunho({ performedAt: "" }), preparacao()),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 
   it("cada frase diz o campo, nunca só que não deu", () => {
@@ -258,12 +279,6 @@ describe("o que vai no pedido", () => {
       startPayload(rascunho({ auxiliaryTechnicianIds: [TECNICO, "tec-2"] }))
         .auxiliaryTechnicianIds,
     ).toEqual(["tec-2"]);
-  });
-
-  it("concluir sem data deixa o agora para o servidor", () => {
-    /* O relógio do navegador pode estar errado, e a hora da manutenção é registro
-       legal — quem resolve "agora" é quem tem a hora autoritativa. */
-    expect(completePayload(rascunho()).performedAt).toBeUndefined();
   });
 
   it("concluir com data manda ISO", () => {

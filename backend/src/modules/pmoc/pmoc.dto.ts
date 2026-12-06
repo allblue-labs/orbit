@@ -6,8 +6,10 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  isISO8601,
   IsInt,
   IsDefined,
+  Equals,
   IsOptional,
   IsObject,
   IsString,
@@ -16,6 +18,9 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsNumber,
+  IsUUID,
+  ValidateNested,
 } from 'class-validator';
 import { IsUUIDv7 } from '../../validators';
 import { CursorDto } from '../../dtos/foundation.dto';
@@ -25,6 +30,14 @@ import {
   PLAN_STATUSES,
   type FrequencyUnit,
 } from './pmoc.domain';
+
+import type {
+  PmocCustomerRole,
+  PmocEnvironment,
+  PmocProcedureResults,
+  PmocResponsibilityRecord,
+  PmocTechnicalDocumentation,
+} from './pmoc.read-models';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -128,6 +141,118 @@ export class PmocCodeSuggestionQueryDto {
   @ApiProperty()
   @IsUUIDv7()
   customerId!: string;
+}
+
+const technicalMeasurement = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'number' && Number(value.toFixed(2)) !== value
+    ? Number.NaN
+    : value;
+
+class PmocEnvironmentDto implements PmocEnvironment {
+  /** Reenviado pelo cliente para manter a identidade; ver `withEnvironmentIds`. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(160)
+  activity?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  fixedOccupants?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  floatingOccupants?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(technicalMeasurement)
+  @IsNumber(
+    {},
+    {
+      message: 'Informe um valor numérico com até duas casas decimais.',
+    },
+  )
+  @Min(0.01)
+  areaM2?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(technicalMeasurement)
+  @IsNumber(
+    {},
+    {
+      message: 'Informe um valor numérico com até duas casas decimais.',
+    },
+  )
+  @Min(0.01)
+  thermalLoadBtuH?: number;
+}
+
+class PmocTechnicalDocumentationDto implements PmocTechnicalDocumentation {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(220)
+  establishmentName?: string;
+
+  @ApiPropertyOptional({ enum: ['OWNER', 'TENANT', 'REPRESENTATIVE'] })
+  @IsOptional()
+  @IsIn(['OWNER', 'TENANT', 'REPRESENTATIVE'])
+  customerRole?: PmocCustomerRole;
+
+  @ApiPropertyOptional({ type: [PmocEnvironmentDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PmocEnvironmentDto)
+  environments?: PmocEnvironment[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(4000)
+  emergencyProcedures?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  installationProjectReference?: string;
+}
+
+class PmocResponsibilityRecordDto implements PmocResponsibilityRecord {
+  @ApiProperty({ enum: ['ART', 'TRT'] })
+  @IsIn(['ART', 'TRT'])
+  type!: PmocResponsibilityRecord['type'];
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  number!: string;
 }
 
 export class CreatePmocPlanDto {
@@ -255,6 +380,13 @@ export class CreatePmocPlanDto {
   @IsObject()
   scope?: Record<string, unknown>;
 
+  @ApiPropertyOptional({ type: PmocTechnicalDocumentationDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PmocTechnicalDocumentationDto)
+  technicalDocumentation?: PmocTechnicalDocumentation;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
@@ -271,10 +403,17 @@ export class CreatePmocPlanDto {
   @IsBoolean()
   schedulingPaused?: boolean;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()
   reviewRequired?: boolean;
+
+  @ApiPropertyOptional({ type: PmocResponsibilityRecordDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PmocResponsibilityRecordDto)
+  responsibilityRecord?: PmocResponsibilityRecord | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -448,9 +587,17 @@ export class SavePmocEquipmentWorkDto {
   @MaxLength(80)
   expectedVersion!: string;
 
-  @ApiProperty({ description: 'Respostas por chave do roteiro congelado' })
+  @ApiPropertyOptional({ description: 'Registro legado do roteiro' })
+  @IsOptional()
   @IsObject()
-  answers!: Record<string, boolean>;
+  answers?: Record<string, boolean>;
+
+  @ApiPropertyOptional({
+    description: 'Resultados confirmados por chave do roteiro',
+  })
+  @IsOptional()
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -461,11 +608,30 @@ export class SavePmocEquipmentWorkDto {
 }
 
 export class CompletePmocEquipmentExecutionDto {
+  @ApiProperty({ description: 'Data e hora em que a manutenção aconteceu' })
+  @IsDefined({
+    message: 'Informe a data e a hora em que a manutenção foi realizada.',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' &&
+    /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    isISO8601(value, { strict: true, strictSeparator: true })
+      ? new Date(value)
+      : value,
+  )
+  @IsDate({ message: 'Informe uma data e hora válidas para a realização.' })
+  performedAt!: Date;
+
   @ApiPropertyOptional()
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  performedAt?: Date;
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  expectedVersion?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -703,4 +869,69 @@ export class SignPmocContractDto {
   @MinLength(64)
   @MaxLength(700_000)
   signatureBase64!: string;
+}
+
+export class ApprovePmocArtifactDto {
+  @ApiProperty({ enum: [true] })
+  @IsDefined()
+  @Equals(true, {
+    message: 'Confirme que revisou o relatório antes de aprovar.',
+  })
+  confirmed!: true;
+}
+
+/** O RT devolve o relatório em revisão, dizendo o que precisa ser corrigido. */
+export class ReturnPmocArtifactDto {
+  @ApiProperty({ minLength: 10, maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MinLength(10, {
+    message: 'Explique o que precisa ser corrigido (ao menos 10 caracteres).',
+  })
+  @MaxLength(1000)
+  reason!: string;
+}
+
+/** Correção de um relatório devolvido: resultados do roteiro e observação. */
+export class CorrectPmocReportDto {
+  @ApiPropertyOptional({
+    description: 'Resultados de todas as atividades do roteiro congelado',
+  })
+  @IsOptional()
+  @IsObject()
+  procedureResults?: PmocProcedureResults;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+}
+
+/** Reenvio do relatório corrigido, com a resposta a quem devolveu. */
+export class ResubmitPmocArtifactDto {
+  @ApiProperty({ minLength: 3, maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MinLength(3, { message: 'Diga ao responsável técnico o que foi corrigido.' })
+  @MaxLength(1000)
+  response!: string;
+}
+
+/**
+ * Período do dossiê, em dias locais da unidade (AAAA-MM-DD, fim incluído).
+ * A validação de datas é do serviço, para devolver o código público
+ * `PMOC_DOSSIER_PERIOD_INVALID` em vez de um erro genérico de formulário.
+ */
+export class RequestPmocDossierDto {
+  @ApiProperty({ example: '2026-01-01' })
+  @IsString()
+  @MaxLength(10)
+  from!: string;
+
+  @ApiProperty({ example: '2026-12-31' })
+  @IsString()
+  @MaxLength(10)
+  to!: string;
 }

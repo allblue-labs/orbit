@@ -1,3 +1,8 @@
+import {
+  credentialTypesFor,
+  pmocRecord,
+  responsibilityRecordFor,
+} from './pmoc-responsibility';
 import { TenantOperationPolicy } from '../tenant-operations/tenant-operation.policy';
 import { Optional } from '@nestjs/common';
 import { FieldAssignmentOutbox } from '../notifications/field-assignment-outbox';
@@ -25,17 +30,30 @@ import { FieldAssignmentOutbox } from '../notifications/field-assignment-outbox'
  * nascerem duas ordens para a mesma manutenção.
  */
 import { Injectable, Logger } from '@nestjs/common';
-import { executionPmocProcedure } from './pmoc-procedure';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { RequestContextService } from '../../context';
+import type { PmocProcedureResults } from './pmoc.read-models';
 import {
   ConflictException,
   EntityNotFoundException,
   ForbiddenException,
   ValidationException,
 } from '../../exceptions';
-import { pmocProcedureAnswers, pmocProcedureItems } from './pmoc-procedure';
+import { readProcedureSchedule } from './pmoc-activity-frequency';
+import {
+  correctionChanges,
+  readCorrections,
+  type PmocCorrectionEntry,
+} from './pmoc-report-return';
+import {
+  executionPmocProcedure,
+  pmocProcedure,
+  pmocProcedureAnswers,
+  pmocProcedureItems,
+  pmocProcedureResults,
+  validatePmocProcedureResults,
+} from './pmoc-procedure';
 import {
   PaginationHelper,
   PrismaService,
@@ -58,6 +76,34 @@ import type {
   PmocUpcomingQueryDto,
 } from './pmoc.dto';
 
+const technicalReviewView = {
+  businessUnitId: true,
+  planId: true,
+  technicalResponsibleSnapshot: true,
+  artifactExecution: {
+    select: {
+      id: true,
+      status: true,
+      approvedAt: true,
+      renderStatus: true,
+      snapshot: { select: { structureHash: true, metadata: true } },
+    },
+  },
+} satisfies Prisma.PmocEquipmentExecutionSelect;
+
+type TechnicalReviewScope = {
+  executionId: string;
+  organizationId: string;
+  businessUnitIds: readonly string[];
+};
+
+const technicalReviewWhere = (scope: TechnicalReviewScope) => ({
+  id: scope.executionId,
+  organizationId: scope.organizationId,
+  businessUnitId: { in: [...scope.businessUnitIds] },
+  status: 'COMPLETED',
+});
+
 const planView = {
   id: true,
   code: true,
@@ -72,10 +118,12 @@ const planView = {
   technicalResponsibleUserId: true,
   serviceLocation: true,
   scope: true,
+  technicalDocumentation: true,
   serviceTypes: true,
   procedure: true,
   schedulingPaused: true,
   reviewRequired: true,
+  responsibilityRecord: true,
   lastExecutedAt: true,
   nextDueOn: true,
   activatedAt: true,
@@ -102,6 +150,65 @@ const planView = {
 const unitView = {
   checklistTemplate: { select: { id: true, name: true, items: true } },
 } satisfies Prisma.PmocUnitInclude;
+
+const artifactSourceInclude = {
+  cycle: {
+    include: {
+      plan: {
+        include: {
+          customer: true,
+          businessUnit: true,
+          units: { include: { unit: { include: unitView } } },
+        },
+      },
+    },
+  },
+  asset: true,
+  responsibleFieldTechnician: {
+    select: { id: true, displayName: true },
+  },
+  completedBy: { select: { id: true, displayName: true } },
+  operation: {
+    include: {
+      materials: {
+        where: { deletedAt: null, origin: 'APPLIED' },
+        orderBy: { createdAt: 'asc' },
+      },
+      auxiliaryTechnicians: {
+        where: { removedAt: null },
+        include: { user: { select: { id: true, displayName: true } } },
+      },
+    },
+  },
+  fieldEvidence: {
+    where: { status: 'FINALIZED' },
+    orderBy: { createdAt: 'asc' },
+    include: { storageFile: true },
+  },
+  evidence: {
+    orderBy: { createdAt: 'asc' },
+    include: { storageFile: true },
+  },
+} satisfies Prisma.PmocEquipmentExecutionInclude;
+
+type ArtifactSource = Prisma.PmocEquipmentExecutionGetPayload<{
+  include: typeof artifactSourceInclude;
+}>;
+
+/** O que a revisão reenviada leva ao documento. */
+export type PmocReportRevisionContext = {
+  number: number;
+  history: {
+    revision: number;
+    reason: string;
+    returnedAt: string;
+    returnedBy: string | null;
+    corrections: unknown;
+    response: string | null;
+    resubmittedAt: string | null;
+    resubmittedBy: string | null;
+  }[];
+};
 
 const coverageView = {
   id: true,
@@ -144,6 +251,7 @@ const equipmentExecutionView = {
   completedAt: true,
   notes: true,
   procedureSnapshot: true,
+  procedureSchedule: true,
   updatedAt: true,
   technicalResponsibleSnapshot: true,
   asset: {
@@ -169,6 +277,17 @@ const equipmentExecutionView = {
     },
   },
   artifactExecution: { select: { id: true, code: true, status: true } },
+  /* A devolução aberta, quando o RT pediu correção do relatório. */
+  reportReturns: {
+    where: { resubmittedAt: null },
+    take: 1,
+    select: {
+      revisionNumber: true,
+      reason: true,
+      returnedAt: true,
+      returnedBy: { select: { id: true, displayName: true } },
+    },
+  },
   fieldEvidence: {
     where: { status: 'FINALIZED' },
     orderBy: { createdAt: 'asc' as const },
@@ -241,10 +360,12 @@ export interface CreatePlanData {
   technicalResponsibleUserId: string | null;
   serviceLocation?: Prisma.InputJsonValue;
   scope?: Prisma.InputJsonValue;
+  technicalDocumentation?: Prisma.InputJsonValue;
   serviceTypes: Prisma.InputJsonValue;
   procedure: Prisma.InputJsonValue;
   schedulingPaused: boolean;
   reviewRequired: boolean;
+  responsibilityRecord?: Prisma.InputJsonValue;
   notes: string | null;
   createdById: string;
   /** Equipamentos que participam do plano desde a criação. */
@@ -514,10 +635,12 @@ export class PmocRepository {
           technicalResponsibleUserId: data.technicalResponsibleUserId,
           serviceLocation: data.serviceLocation,
           scope: data.scope,
+          technicalDocumentation: data.technicalDocumentation,
           serviceTypes: data.serviceTypes,
           procedure: data.procedure,
           schedulingPaused: data.schedulingPaused,
           reviewRequired: data.reviewRequired,
+          responsibilityRecord: data.responsibilityRecord,
           notes: data.notes,
           createdById: data.createdById,
         },
@@ -1032,6 +1155,36 @@ export class PmocRepository {
     notes: string | null;
   }) {
     return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM pmoc_executions WHERE id=${input.executionId}::uuid AND organization_id=${input.organizationId}::uuid FOR UPDATE`;
+      const cycle = await tx.pmocExecution.findFirst({
+        where: {
+          id: input.executionId,
+          planId: input.planId,
+          organizationId: input.organizationId,
+          status: 'PENDING',
+        },
+        select: {
+          equipmentExecutions: { take: 1, select: { id: true } },
+          equipmentSchedules: { take: 1, select: { id: true } },
+          plan: {
+            select: {
+              procedure: true,
+              units: { include: { unit: { include: unitView } } },
+            },
+          },
+        },
+      });
+      if (!cycle) return null;
+      if (
+        cycle.equipmentExecutions.length ||
+        cycle.equipmentSchedules.length ||
+        Object.keys(pmocProcedure(cycle.plan.procedure, cycle.plan.units))
+          .length
+      )
+        throw new ConflictException(
+          'Conclua a manutenção de cada equipamento pelo seu atendimento, com o resultado do roteiro.',
+          'PMOC_EQUIPMENT_COMPLETION_REQUIRED',
+        );
       const claimed = await tx.$queryRaw<{ id: string }[]>`
         UPDATE pmoc_executions
            SET status = 'COMPLETED',
@@ -1347,6 +1500,7 @@ export class PmocRepository {
           scope: true,
           serviceTypes: true,
           reviewRequired: true,
+          responsibilityRecord: true,
           technicalResponsible: { select: { id: true, displayName: true } },
           technicalResponsibleUserId: true,
           /* A atribuição operacional: quem atende este contrato. É ela que
@@ -1423,6 +1577,14 @@ export class PmocRepository {
             where: {
               organizationId,
               userId: plan.technicalResponsibleUserId,
+              type: {
+                in: credentialTypesFor(
+                  responsibilityRecordFor(
+                    plan.responsibilityRecord,
+                    plan.technicalResponsibleUserId,
+                  )?.type,
+                ),
+              },
               active: true,
               revokedAt: null,
             },
@@ -1436,11 +1598,53 @@ export class PmocRepository {
             },
           })
         : null;
+      /*
+       * Periodicidade por atividade: as definições vigentes (do plano e deste
+       * equipamento) e as execuções concluídas do equipamento neste plano,
+       * com o ciclo de cada uma. É daqui que sai o que é devido agora.
+       */
+      const activityFrequencies = await tx.pmocActivityFrequency.findMany({
+        where: {
+          organizationId,
+          planId,
+          revokedAt: null,
+          OR: [{ coverageId: null }, { coverageId: coverage.id }],
+        },
+        select: {
+          id: true,
+          coverageId: true,
+          activityKey: true,
+          everyCycles: true,
+          technicalBasis: true,
+        },
+      });
+      const activityHistory = (
+        await tx.pmocEquipmentExecution.findMany({
+          where: {
+            organizationId,
+            planId,
+            assetId,
+            status: 'COMPLETED',
+            cycle: { sequenceNumber: { lt: cycle.sequenceNumber } },
+          },
+          select: {
+            procedureSnapshot: true,
+            cycle: { select: { sequenceNumber: true } },
+            operation: { select: { data: true } },
+          },
+        })
+      ).map((row) => ({
+        cycleSequence: row.cycle.sequenceNumber,
+        procedureSnapshot: row.procedureSnapshot,
+        operationData: row.operation?.data ?? null,
+      }));
       return {
         plan,
         cycle,
         coverage,
         existing,
+        activityFrequencies,
+        activityHistory,
         schedule: coverage.schedules[0] ?? null,
         technicalResponsibleSignature: signature,
         technicalResponsibleCredential: credential,
@@ -1737,6 +1941,8 @@ export class PmocRepository {
     auxiliaryTechnicianIds: string[];
     actorId: string;
     procedureSnapshot: Prisma.InputJsonValue;
+    /** A decisão da periodicidade; nulo mantém o comportamento anterior. */
+    procedureSchedule?: Prisma.InputJsonValue | null;
     technicalResponsibleSnapshot: Prisma.InputJsonValue;
     code: string;
     title: string;
@@ -1883,7 +2089,7 @@ export class PmocRepository {
           id, organization_id, business_unit_id, cycle_id, plan_id,
           coverage_id, asset_id, operation_id,
           responsible_field_technician_id, status,
-          procedure_snapshot, technical_responsible_snapshot,
+          procedure_snapshot, procedure_schedule, technical_responsible_snapshot,
           started_by_id, sequence_number, started_at, created_at, updated_at
         ) VALUES (
           ${generateUuidV7()}::uuid,
@@ -1897,6 +2103,7 @@ export class PmocRepository {
           ${input.responsibleFieldTechnicianId}::uuid,
           'IN_PROGRESS',
           ${JSON.stringify(input.procedureSnapshot ?? {})}::jsonb,
+          ${input.procedureSchedule == null ? null : JSON.stringify(input.procedureSchedule)}::jsonb,
           ${JSON.stringify(input.technicalResponsibleSnapshot ?? {})}::jsonb,
           ${input.actorId}::uuid,
           COALESCE((
@@ -1909,19 +2116,6 @@ export class PmocRepository {
         )
         RETURNING id
       `;
-      await tx.operation.update({
-        where: { id: operation.id },
-        data: {
-          data: {
-            pmocChecklistAnswers: Object.fromEntries(
-              pmocProcedureItems(input.procedureSnapshot).map((item) => [
-                item.key,
-                true,
-              ]),
-            ),
-          },
-        },
-      });
       if (schedule?.notes)
         await tx.pmocEquipmentExecution.update({
           where: { id: inserido[0]!.id },
@@ -2055,11 +2249,28 @@ export class PmocRepository {
     artifactExecutionId: string,
   ) {
     return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:artifact:${executionId}`}))`;
       const execution = await tx.pmocEquipmentExecution.findFirst({
         where: { id: executionId, organizationId },
-        select: { id: true, businessUnitId: true, assetId: true },
+        select: {
+          id: true,
+          businessUnitId: true,
+          assetId: true,
+          artifactExecutionId: true,
+          technicalResponsibleSnapshot: true,
+          plan: { select: { reviewRequired: true } },
+        },
       });
       if (!execution) return null;
+      const requiresReview =
+        pmocRecord(execution.technicalResponsibleSnapshot).reviewRequired ??
+        execution.plan.reviewRequired;
+      if (requiresReview === true || execution.artifactExecutionId)
+        return {
+          invalidArtifact:
+            execution.artifactExecutionId !== artifactExecutionId,
+        };
+
       const artifact = await tx.artifactExecution.findFirst({
         where: {
           id: artifactExecutionId,
@@ -2107,45 +2318,7 @@ export class PmocRepository {
           organizationId,
           status: 'COMPLETED',
         },
-        include: {
-          cycle: {
-            include: {
-              plan: {
-                include: {
-                  customer: true,
-                  businessUnit: true,
-                  units: { include: { unit: { include: unitView } } },
-                },
-              },
-            },
-          },
-          asset: true,
-          responsibleFieldTechnician: {
-            select: { id: true, displayName: true },
-          },
-          completedBy: { select: { id: true, displayName: true } },
-          operation: {
-            include: {
-              materials: {
-                where: { deletedAt: null, origin: 'APPLIED' },
-                orderBy: { createdAt: 'asc' },
-              },
-              auxiliaryTechnicians: {
-                where: { removedAt: null },
-                include: { user: { select: { id: true, displayName: true } } },
-              },
-            },
-          },
-          fieldEvidence: {
-            where: { status: 'FINALIZED' },
-            orderBy: { createdAt: 'asc' },
-            include: { storageFile: true },
-          },
-          evidence: {
-            orderBy: { createdAt: 'asc' },
-            include: { storageFile: true },
-          },
-        },
+        include: artifactSourceInclude,
       });
       if (!physical) return null;
 
@@ -2161,372 +2334,1068 @@ export class PmocRepository {
       if (physical.artifactExecutionId) {
         const current = await tx.artifactExecution.findUniqueOrThrow({
           where: { id: physical.artifactExecutionId },
-          select: { id: true, renderStatus: true },
+          select: { id: true, renderStatus: true, status: true },
         });
         return {
           artifactExecutionId: current.id,
           renderStatus: current.renderStatus,
+          status: current.status,
           created: false,
         };
       }
-      const template = await tx.artifactTemplate.findFirst({
-        where: {
-          artifactType: { contains: 'PMOC', mode: 'insensitive' },
-          status: 'ACTIVE',
-          deletedAt: null,
-          OR: [
-            { organizationId },
-            { organizationId: null, visibility: 'GLOBAL' },
-          ],
-        },
-        include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
-        orderBy: { createdAt: 'asc' },
-      });
-      const version = template?.versions[0];
-      if (!template || !version) return null;
-      const technical = physical.technicalResponsibleSnapshot as Record<
-        string,
-        unknown
-      >;
-      const signature = (technical.signature ?? {}) as Record<string, unknown>;
-      const credential = (technical.credential ?? {}) as Record<
-        string,
-        unknown
-      >;
-      const fieldTechnician =
-        physical.completedBy ?? physical.responsibleFieldTechnician;
-      const signedOn =
-        physical.completedAt ?? physical.performedAt ?? physical.startedAt;
-      // A assinatura acompanha o autor da conclusão, inclusive quando o proprietário cobre a escala.
-      const fieldSignature =
-        fieldTechnician.id === technical.userId ||
-        fieldTechnician.id !== physical.completedById
-          ? null
-          : await tx.userSignature.findFirst({
-              where: {
-                organizationId,
-                userId: fieldTechnician.id,
-                createdAt: { lte: signedOn },
-                OR: [
-                  { active: true, revokedAt: null },
-                  { revokedAt: { gt: signedOn } },
-                ],
-              },
-              orderBy: { version: 'desc' },
-              select: {
-                id: true,
-                storageObjectId: true,
-                version: true,
-                sha256: true,
-              },
-            });
-      const acknowledgement = physical.operationId
-        ? await tx.customerAcknowledgement.findFirst({
+      return this.writeEquipmentArtifact(tx, organizationId, physical, actorId);
+    });
+  }
+
+  /**
+   * Monta o snapshot e o artefato do relatório de uma execução concluída.
+   *
+   * Com `revision`, é o reenvio depois de uma devolução: o código e o título
+   * ganham o número da revisão, a revisão técnica é sempre exigida e o
+   * histórico de devoluções vai para o contexto que o PDF imprime.
+   */
+  private async writeEquipmentArtifact(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+    physical: ArtifactSource,
+    actorId: string,
+    revision: PmocReportRevisionContext | null = null,
+  ) {
+    const template = await tx.artifactTemplate.findFirst({
+      where: {
+        artifactType: { contains: 'PMOC', mode: 'insensitive' },
+        status: 'ACTIVE',
+        deletedAt: null,
+        OR: [
+          { organizationId },
+          { organizationId: null, visibility: 'GLOBAL' },
+        ],
+      },
+      include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const version = template?.versions[0];
+    if (!template || !version) return null;
+    const technical = pmocRecord(physical.technicalResponsibleSnapshot);
+    const reviewRequired =
+      revision !== null ||
+      (typeof technical.reviewRequired === 'boolean'
+        ? technical.reviewRequired
+        : physical.cycle.plan.reviewRequired);
+    // A identidade é histórica. A imagem fica reservada ao consentimento explícito do RT.
+    const technicalContext = { ...technical };
+    delete technicalContext.signature;
+    const fieldTechnician =
+      physical.completedBy ?? physical.responsibleFieldTechnician;
+    const signedOn =
+      physical.completedAt ?? physical.performedAt ?? physical.startedAt;
+    // A assinatura acompanha o autor da conclusão, inclusive quando o proprietário cobre a escala.
+    const fieldSignature =
+      fieldTechnician.id !== physical.completedById
+        ? null
+        : await tx.userSignature.findFirst({
             where: {
               organizationId,
-              executionType: 'OPERATION',
-              executionId: physical.operationId,
-              invalidatedAt: null,
+              userId: fieldTechnician.id,
+              createdAt: { lte: signedOn },
+              OR: [
+                { active: true, revokedAt: null },
+                { revokedAt: { gt: signedOn } },
+              ],
             },
-            orderBy: { acknowledgedAt: 'desc' },
-          })
-        : null;
-      const evidence = [
-        ...physical.evidence.map((item) => ({ ...item, kind: item.kind })),
-        ...physical.fieldEvidence.map((item) => ({ ...item, kind: 'PHOTO' })),
-      ].map((item) => ({
-        id: item.id,
-        kind: item.kind,
-        caption: item.caption,
-        fileId: item.storageFile.id,
-        fileName: item.storageFile.fileName,
-        mimeType: item.storageFile.mimeType,
-        sha256: item.storageFile.sha256,
-      }));
-      const context = {
-        sourceType: 'PMOC_EQUIPMENT_EXECUTION',
-        sourceEntityId: physical.id,
-        plan: {
-          id: physical.cycle.plan.id,
-          code: physical.cycle.plan.code,
-          name: physical.cycle.plan.name,
-        },
-        cycle: {
-          id: physical.cycle.id,
-          sequenceNumber: physical.cycle.sequenceNumber,
-          dueOn: physical.cycle.dueOn.toISOString().slice(0, 10),
-        },
-        /*
-         * Qual manutenção **deste equipamento** é esta.
-         *
-         * Separado de `cycle.sequenceNumber`, que é a do ciclo e vale para todos
-         * os aparelhos atendidos no mesmo período. Um equipamento que entrou no
-         * plano no meio da vigência está na sua primeira manutenção dentro do
-         * sétimo ciclo, e é a primeira que o relatório precisa afirmar.
-         *
-         * O total sai da vigência com a periodicidade — `null` em plano sem prazo
-         * final, e aí o documento imprime só a posição.
-         */
-        maintenance: {
-          sequence: physical.sequenceNumber,
-          total: plannedExecutionCount({
-            startsOn: toDateOnly(physical.cycle.plan.startsOn),
-            endsOn: physical.cycle.plan.endsOn
-              ? toDateOnly(physical.cycle.plan.endsOn)
-              : null,
-            frequencyAmount: physical.cycle.plan.frequencyAmount,
-            frequencyUnit: physical.cycle.plan.frequencyUnit as FrequencyUnit,
-          }),
-        },
-        performedAt: physical.performedAt?.toISOString() ?? null,
-        /*
-         * A observação de quem atendeu.
-         *
-         * O documento já tem a seção "Observações e conclusão" e a lê de
-         * `metadata.executionNotes` — que **ninguém preenchia** fora da fábrica de
-         * amostras. O técnico escrevia o que encontrou, o texto ficava na
-         * execução, e o relatório saía sem ele: a substância do atendimento
-         * gravada e não impressa.
-         *
-         * O assembler espalha os metadados do snapshot no render input, então
-         * nomear o campo aqui é o que faz a seção existir em produção.
-         */
-        executionNotes: [
-          physical.notes,
-          ...(physical.operation?.materials ?? []).map(
-            (item) =>
-              `Material utilizado: ${item.description} — ${item.quantity.toString()} ${item.unit}`,
-          ),
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        customer: {
-          id: physical.cycle.plan.customer.id,
-          name:
-            physical.cycle.plan.customer.tradeName ??
-            physical.cycle.plan.customer.legalName,
-        },
-        serviceLocation: physical.cycle.plan.serviceLocation,
-        scope: physical.cycle.plan.scope,
-        serviceTypes: physical.cycle.plan.serviceTypes,
-        equipment: {
-          id: physical.asset.id,
-          name: physical.asset.name,
-          manufacturer: physical.asset.manufacturer,
-          model: physical.asset.model,
-          serialNumber: physical.asset.serialNumber,
-          identifier: physical.asset.identifier,
-          location: physical.asset.location,
-        },
-        procedureAnswers: pmocProcedureAnswers(physical.operation?.data),
-        procedure: executionPmocProcedure(
-          physical.procedureSnapshot,
-          physical.cycle.plan.procedure,
-          physical.cycle.plan.units,
+            orderBy: { version: 'desc' },
+            select: {
+              id: true,
+              storageObjectId: true,
+              version: true,
+              sha256: true,
+            },
+          });
+    const acknowledgement = physical.operationId
+      ? await tx.customerAcknowledgement.findFirst({
+          where: {
+            organizationId,
+            executionType: 'OPERATION',
+            executionId: physical.operationId,
+            invalidatedAt: null,
+          },
+          orderBy: { acknowledgedAt: 'desc' },
+        })
+      : null;
+    const evidence = [
+      ...physical.evidence.map((item) => ({ ...item, kind: item.kind })),
+      ...physical.fieldEvidence.map((item) => ({ ...item, kind: 'PHOTO' })),
+    ].map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      caption: item.caption,
+      fileId: item.storageFile.id,
+      fileName: item.storageFile.fileName,
+      mimeType: item.storageFile.mimeType,
+      sha256: item.storageFile.sha256,
+    }));
+    const context = {
+      sourceType: 'PMOC_EQUIPMENT_EXECUTION',
+      sourceEntityId: physical.id,
+      plan: {
+        id: physical.cycle.plan.id,
+        code: physical.cycle.plan.code,
+        name: physical.cycle.plan.name,
+      },
+      cycle: {
+        id: physical.cycle.id,
+        sequenceNumber: physical.cycle.sequenceNumber,
+        dueOn: physical.cycle.dueOn.toISOString().slice(0, 10),
+      },
+      /*
+       * Qual manutenção **deste equipamento** é esta.
+       *
+       * Separado de `cycle.sequenceNumber`, que é a do ciclo e vale para todos
+       * os aparelhos atendidos no mesmo período. Um equipamento que entrou no
+       * plano no meio da vigência está na sua primeira manutenção dentro do
+       * sétimo ciclo, e é a primeira que o relatório precisa afirmar.
+       *
+       * O total sai da vigência com a periodicidade — `null` em plano sem prazo
+       * final, e aí o documento imprime só a posição.
+       */
+      maintenance: {
+        sequence: physical.sequenceNumber,
+        total: plannedExecutionCount({
+          startsOn: toDateOnly(physical.cycle.plan.startsOn),
+          endsOn: physical.cycle.plan.endsOn
+            ? toDateOnly(physical.cycle.plan.endsOn)
+            : null,
+          frequencyAmount: physical.cycle.plan.frequencyAmount,
+          frequencyUnit: physical.cycle.plan.frequencyUnit as FrequencyUnit,
+        }),
+      },
+      performedAt: physical.performedAt?.toISOString() ?? null,
+      timezone: physical.cycle.plan.businessUnit.timezone,
+      /*
+       * A observação de quem atendeu.
+       *
+       * O documento já tem a seção "Observações e conclusão" e a lê de
+       * `metadata.executionNotes` — que **ninguém preenchia** fora da fábrica de
+       * amostras. O técnico escrevia o que encontrou, o texto ficava na
+       * execução, e o relatório saía sem ele: a substância do atendimento
+       * gravada e não impressa.
+       *
+       * O assembler espalha os metadados do snapshot no render input, então
+       * nomear o campo aqui é o que faz a seção existir em produção.
+       */
+      executionNotes: [
+        physical.notes,
+        ...(physical.operation?.materials ?? []).map(
+          (item) =>
+            `Material utilizado: ${item.description} — ${item.quantity.toString()} ${item.unit}`,
         ),
-        fieldTechnician,
-        auxiliaries:
-          physical.operation?.auxiliaryTechnicians.map((item) => item.user) ??
-          [],
-        technicalResponsible: technical,
-        evidence,
-        reviewRequired: physical.cycle.plan.reviewRequired,
-      };
-      const sections = [
-        {
-          id: 'pmoc_context',
-          title: 'Execução PMOC por equipamento',
-          order: 1,
-          type: 'FORM',
-          fields: Object.keys(context)
-            .filter((key) => key !== 'procedure')
-            .map((key, index) => ({
-              id: key,
-              label: key,
-              type: 'TEXT',
-              order: index + 1,
-              required: true,
-            })),
-        },
-      ];
-      const signatureSlots = [
-        {
-          id: 'technical_responsible',
-          label: 'Responsável Técnico',
-          signerRole: 'TECHNICAL_RESPONSIBLE',
-          required: true,
-          order: 1,
-        },
-      ];
-      if (fieldSignature)
-        signatureSlots.push({
-          id: 'field_technician',
-          label: 'Técnico em Campo',
-          signerRole: 'FIELD_TECHNICIAN',
-          required: false,
-          order: 2,
-        });
-      if (acknowledgement)
-        signatureSlots.push({
-          id: 'customer',
-          label: 'Aceite do cliente',
-          signerRole: 'CUSTOMER',
-          required: false,
-          order: signatureSlots.length + 1,
-        });
-      const structureHash = createHash('sha256')
-        .update(JSON.stringify({ sections, signatureSlots, context }))
-        .digest('hex');
-      const snapshot = await tx.artifactSnapshot.create({
-        data: {
-          organizationId,
-          templateId: template.id,
-          templateVersionId: version.id,
-          templateVersion: version.version,
-          templateKey: template.key,
-          templateName: template.name,
-          artifactType: template.artifactType,
-          segment: template.segment,
-          metadata: context as Prisma.InputJsonValue,
-          sections,
-          signatureSlots,
-          layout: version.layout ?? {},
-          structureHash,
-        },
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      customer: {
+        id: physical.cycle.plan.customer.id,
+        name:
+          physical.cycle.plan.customer.tradeName ??
+          physical.cycle.plan.customer.legalName,
+      },
+      serviceLocation: physical.cycle.plan.serviceLocation,
+      scope: physical.cycle.plan.scope,
+      serviceTypes: physical.cycle.plan.serviceTypes,
+      equipment: {
+        id: physical.asset.id,
+        name: physical.asset.name,
+        manufacturer: physical.asset.manufacturer,
+        model: physical.asset.model,
+        serialNumber: physical.asset.serialNumber,
+        identifier: physical.asset.identifier,
+        location: physical.asset.location,
+      },
+      procedureAnswers: pmocProcedureAnswers(physical.operation?.data),
+      procedureResults: pmocProcedureResults(physical.operation?.data),
+      procedure: executionPmocProcedure(
+        physical.procedureSnapshot,
+        physical.cycle.plan.procedure,
+        physical.cycle.plan.units,
+        physical.procedureSchedule,
+      ),
+      /* Revisão do relatório: nula na primeira emissão. */
+      reportRevision: revision,
+      /* Atividades que a periodicidade do RT não exigiu nesta execução. */
+      procedureDeferred:
+        readProcedureSchedule(physical.procedureSchedule)?.deferred ?? [],
+      fieldTechnician,
+      auxiliaries:
+        physical.operation?.auxiliaryTechnicians.map((item) => item.user) ?? [],
+      technicalResponsible: technicalContext,
+      evidence,
+      reviewRequired,
+    };
+    const sections = [
+      {
+        id: 'pmoc_context',
+        title: 'Execução PMOC por equipamento',
+        order: 1,
+        type: 'FORM',
+        fields: Object.keys(context)
+          .filter((key) => key !== 'procedure')
+          .map((key, index) => ({
+            id: key,
+            label: key,
+            type: 'TEXT',
+            order: index + 1,
+            required: true,
+          })),
+      },
+    ];
+    const signatureSlots: {
+      id: string;
+      label: string;
+      signerRole: string;
+      required: boolean;
+      order: number;
+    }[] = [];
+    if (reviewRequired)
+      signatureSlots.push({
+        id: 'technical_responsible',
+        label: 'Aprovação técnica',
+        signerRole: 'TECHNICAL_RESPONSIBLE',
+        required: true,
+        order: 1,
       });
-      const artifact = await tx.artifactExecution.create({
-        data: {
-          organizationId,
-          businessUnitId: physical.businessUnitId,
-          operationId: physical.operationId,
-          customerId: physical.cycle.plan.customerId,
-          assetId: physical.assetId,
-          templateId: template.id,
-          snapshotId: snapshot.id,
-          responsibleUserId:
-            typeof technical.userId === 'string' ? technical.userId : null,
-          createdById: actorId,
-          code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}`,
-          /* A contagem do **equipamento**, não a do ciclo: era o número do ciclo
+    if (fieldSignature)
+      signatureSlots.push({
+        id: 'field_technician',
+        label: 'Técnico em Campo',
+        signerRole: 'FIELD_TECHNICIAN',
+        required: false,
+        order: signatureSlots.length + 1,
+      });
+    if (acknowledgement)
+      signatureSlots.push({
+        id: 'customer',
+        label: 'Aceite do cliente',
+        signerRole: 'CUSTOMER',
+        required: false,
+        order: signatureSlots.length + 1,
+      });
+    const structureHash = createHash('sha256')
+      .update(JSON.stringify({ sections, signatureSlots, context }))
+      .digest('hex');
+    const snapshot = await tx.artifactSnapshot.create({
+      data: {
+        organizationId,
+        templateId: template.id,
+        templateVersionId: version.id,
+        templateVersion: version.version,
+        templateKey: template.key,
+        templateName: template.name,
+        artifactType: template.artifactType,
+        segment: template.segment,
+        metadata: context as Prisma.InputJsonValue,
+        sections,
+        signatureSlots,
+        layout: version.layout ?? {},
+        structureHash,
+      },
+    });
+    const artifact = await tx.artifactExecution.create({
+      data: {
+        organizationId,
+        businessUnitId: physical.businessUnitId,
+        operationId: physical.operationId,
+        customerId: physical.cycle.plan.customerId,
+        assetId: physical.assetId,
+        templateId: template.id,
+        snapshotId: snapshot.id,
+        responsibleUserId:
+          typeof technical.userId === 'string' ? technical.userId : null,
+        createdById: actorId,
+        code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}${revision ? `-R${revision.number}` : ''}`,
+        /* A contagem do **equipamento**, não a do ciclo: era o número do ciclo
              aqui, e o documento de um aparelho que entrou no meio da vigência
              saía intitulado "Execução 7" na sua primeira manutenção. */
-          title: `PMOC — Manutenção ${physical.sequenceNumber} — ${physical.asset.name}`,
-          status: physical.cycle.plan.reviewRequired
-            ? 'UNDER_REVIEW'
-            : 'COMPLETED',
-          startedAt: physical.startedAt,
-          completedAt: physical.completedAt,
-          context: context as Prisma.InputJsonValue,
-          responses: {
-            create: Object.entries(context).map(([key, value]) => ({
-              organizationId,
-              sectionId: 'pmoc_context',
-              fieldId: key,
-              value:
-                value === null
-                  ? Prisma.JsonNull
-                  : (value as Prisma.InputJsonValue),
-              valueType: typeof value === 'object' ? 'JSON' : 'TEXT',
-              provenance: 'SYSTEM',
-              answeredById: actorId,
-            })),
-          },
+        title: `PMOC — Manutenção ${physical.sequenceNumber} — ${physical.asset.name}${revision ? ` — Revisão ${revision.number}` : ''}`,
+        status: reviewRequired ? 'UNDER_REVIEW' : 'COMPLETED',
+        submittedAt: reviewRequired ? new Date() : null,
+        startedAt: physical.startedAt,
+        completedAt: physical.completedAt,
+        context: context as Prisma.InputJsonValue,
+        responses: {
+          create: Object.entries(context).map(([key, value]) => ({
+            organizationId,
+            sectionId: 'pmoc_context',
+            fieldId: key,
+            value:
+              value === null
+                ? Prisma.JsonNull
+                : (value as Prisma.InputJsonValue),
+            valueType: typeof value === 'object' ? 'JSON' : 'TEXT',
+            provenance: 'SYSTEM',
+            answeredById: actorId,
+          })),
+        },
+      },
+    });
+    if (fieldSignature)
+      await tx.artifactExecutionSignature.create({
+        data: {
+          organizationId,
+          executionId: artifact.id,
+          slotId: 'field_technician',
+          signerRole: 'FIELD_TECHNICIAN',
+          signedAs: 'FIELD_TECHNICIAN',
+          userId: fieldTechnician.id,
+          signerName: fieldTechnician.displayName,
+          signatureData: fieldSignature,
+          signatureHash: fieldSignature.sha256,
+          signatureAssetId: fieldSignature.storageObjectId,
+          signatureAssetHash: fieldSignature.sha256,
+          professionalRole: 'FIELD_TECHNICIAN',
+          capturedAt: signedOn,
         },
       });
+    if (acknowledgement)
+      await tx.artifactExecutionSignature.create({
+        data: {
+          organizationId,
+          executionId: artifact.id,
+          slotId: 'customer',
+          signerRole: 'CUSTOMER',
+          signerName: acknowledgement.signerName,
+          signatureData: {
+            acknowledgementId: acknowledgement.id,
+            contentHash: acknowledgement.contentHash,
+          },
+          signatureHash:
+            acknowledgement.signatureSha256 ?? acknowledgement.contentHash,
+          signatureAssetId: acknowledgement.signatureStorageFileId,
+          signatureAssetHash: acknowledgement.signatureSha256,
+          signedAt: acknowledgement.acknowledgedAt,
+        },
+      });
+    await tx.pmocEquipmentExecution.update({
+      where: { id: physical.id },
+      data: { artifactExecutionId: artifact.id },
+    });
+    await this.audit(
+      tx,
+      physical.cycle.plan.id,
+      organizationId,
+      actorId,
+      'PMOC_EQUIPMENT_ARTIFACT_CREATED',
+      {},
+      {
+        equipmentExecutionId: physical.id,
+        artifactExecutionId: artifact.id,
+        assetId: physical.assetId,
+      },
+    );
+    return {
+      artifactExecutionId: artifact.id,
+      renderStatus: artifact.renderStatus,
+      status: artifact.status,
+      created: true,
+    };
+  }
+
+  compatibleResponsibilityCredential(
+    organizationId: string,
+    userId: string,
+    recordType: string,
+  ) {
+    return this.rls.run((tx) =>
+      tx.professionalCredential.findFirst({
+        where: {
+          organizationId,
+          userId,
+          active: true,
+          revokedAt: null,
+          type: { in: credentialTypesFor(recordType) },
+          profile: { active: true, technicalResponsibleEnabled: true },
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  pendingTechnicalReviews(
+    input: Omit<TechnicalReviewScope, 'executionId'>,
+    actorId: string,
+  ) {
+    return this.rls.run(async (tx) => {
+      const documents = await tx.artifactExecution.findMany({
+        where: {
+          organizationId: input.organizationId,
+          responsibleUserId: actorId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          status: 'UNDER_REVIEW',
+          deletedAt: null,
+          pmocEquipmentExecution: { status: 'COMPLETED' },
+        },
+        select: {
+          title: true,
+          customer: { select: { legalName: true, tradeName: true } },
+          pmocEquipmentExecution: {
+            select: { id: true, technicalResponsibleSnapshot: true },
+          },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 30,
+      });
+      return documents.flatMap((document) => {
+        const execution = document.pmocEquipmentExecution;
+        return execution &&
+          pmocRecord(execution.technicalResponsibleSnapshot).userId === actorId
+          ? [
+              {
+                executionId: execution.id,
+                title: document.title,
+                customerName:
+                  document.customer?.tradeName ??
+                  document.customer?.legalName ??
+                  null,
+              },
+            ]
+          : [];
+      });
+    });
+  }
+
+  technicalReviewTarget(scope: TechnicalReviewScope) {
+    return this.rls.run((tx) =>
+      tx.pmocEquipmentExecution.findFirst({
+        where: technicalReviewWhere(scope),
+        select: technicalReviewView,
+      }),
+    );
+  }
+
+  /**
+   * O RT devolve o relatório em revisão para correção, com motivo.
+   *
+   * O artefato devolvido fica RETURNED e intacto — é a revisão que o RT leu. A
+   * execução continua concluída.
+   */
+  returnEquipmentArtifact(
+    scope: TechnicalReviewScope,
+    actorId: string,
+    reason: string,
+  ) {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:artifact:${scope.executionId}`}))`;
+      const target = await tx.pmocEquipmentExecution.findFirst({
+        where: technicalReviewWhere(scope),
+        select: technicalReviewView,
+      });
+      const artifact = target?.artifactExecution;
+      if (!target || !artifact)
+        throw new EntityNotFoundException(
+          'Relatório de PMOC',
+          scope.executionId,
+        );
+      if (pmocRecord(target.technicalResponsibleSnapshot).userId !== actorId)
+        throw new ForbiddenException(
+          'Somente o Responsável Técnico desta execução pode devolver o relatório.',
+          'PMOC_TECHNICAL_REVIEW_FORBIDDEN',
+        );
+      const source = pmocRecord(artifact.snapshot.metadata);
       if (
-        typeof technical.userId === 'string' &&
-        typeof signature.sha256 === 'string'
-      ) {
-        await tx.artifactExecutionSignature.create({
-          data: {
-            organizationId,
-            executionId: artifact.id,
-            slotId: 'technical_responsible',
-            signerRole: 'TECHNICAL_RESPONSIBLE',
-            signedAs: 'TECHNICAL_RESPONSIBLE',
-            userId: technical.userId,
-            signerName:
-              typeof technical.displayName === 'string'
-                ? technical.displayName
-                : '',
-            signatureData: signature as Prisma.InputJsonValue,
-            signatureHash: signature.sha256,
-            signatureAssetId:
-              typeof signature.storageObjectId === 'string'
-                ? signature.storageObjectId
-                : null,
-            signatureAssetHash: signature.sha256,
-            professionalRole: 'TECHNICAL_RESPONSIBLE',
-            credentialType:
-              typeof credential.type === 'string' ? credential.type : null,
-            credentialNumber:
-              typeof credential.registrationNumber === 'string'
-                ? credential.registrationNumber
-                : null,
-            credentialRegion:
-              typeof credential.region === 'string' ? credential.region : null,
-            capturedAt: physical.startedAt,
-          },
-        });
-      }
-      if (fieldSignature)
-        await tx.artifactExecutionSignature.create({
-          data: {
-            organizationId,
-            executionId: artifact.id,
-            slotId: 'field_technician',
-            signerRole: 'FIELD_TECHNICIAN',
-            signedAs: 'FIELD_TECHNICIAN',
-            userId: fieldTechnician.id,
-            signerName: fieldTechnician.displayName,
-            signatureData: fieldSignature,
-            signatureHash: fieldSignature.sha256,
-            signatureAssetId: fieldSignature.storageObjectId,
-            signatureAssetHash: fieldSignature.sha256,
-            professionalRole: 'FIELD_TECHNICIAN',
-            capturedAt: signedOn,
-          },
-        });
-      if (acknowledgement)
-        await tx.artifactExecutionSignature.create({
-          data: {
-            organizationId,
-            executionId: artifact.id,
-            slotId: 'customer',
-            signerRole: 'CUSTOMER',
-            signerName: acknowledgement.signerName,
-            signatureData: {
-              acknowledgementId: acknowledgement.id,
-              contentHash: acknowledgement.contentHash,
-            },
-            signatureHash:
-              acknowledgement.signatureSha256 ?? acknowledgement.contentHash,
-            signatureAssetId: acknowledgement.signatureStorageFileId,
-            signatureAssetHash: acknowledgement.signatureSha256,
-            signedAt: acknowledgement.acknowledgedAt,
-          },
-        });
-      await tx.pmocEquipmentExecution.update({
-        where: { id: physical.id },
-        data: { artifactExecutionId: artifact.id },
+        source.sourceType !== 'PMOC_EQUIPMENT_EXECUTION' ||
+        source.sourceEntityId !== scope.executionId
+      )
+        throw new ConflictException(
+          'O relatório não foi gerado a partir desta execução de PMOC.',
+        );
+      const claimed = await tx.artifactExecution.updateMany({
+        where: {
+          id: artifact.id,
+          organizationId: scope.organizationId,
+          status: 'UNDER_REVIEW',
+        },
+        data: { status: 'RETURNED' },
+      });
+      if (!claimed.count)
+        throw new ConflictException(
+          'Este relatório não está aguardando aprovação técnica.',
+          'PMOC_REPORT_NOT_UNDER_REVIEW',
+        );
+      const previous = await tx.pmocReportReturn.count({
+        where: {
+          organizationId: scope.organizationId,
+          equipmentExecutionId: scope.executionId,
+        },
+      });
+      const created = await tx.pmocReportReturn.create({
+        data: {
+          organizationId: scope.organizationId,
+          businessUnitId: target.businessUnitId,
+          planId: target.planId,
+          equipmentExecutionId: scope.executionId,
+          revisionNumber: previous + 1,
+          artifactExecutionId: artifact.id,
+          reason,
+          returnedById: actorId,
+        },
+        select: { id: true, revisionNumber: true, returnedAt: true },
       });
       await this.audit(
         tx,
-        physical.cycle.plan.id,
-        organizationId,
+        target.planId,
+        scope.organizationId,
         actorId,
-        'PMOC_EQUIPMENT_ARTIFACT_CREATED',
-        {},
+        'PMOC_REPORT_RETURNED',
+        { artifactExecutionId: artifact.id, status: 'UNDER_REVIEW' },
         {
-          equipmentExecutionId: physical.id,
+          equipmentExecutionId: scope.executionId,
           artifactExecutionId: artifact.id,
-          assetId: physical.assetId,
+          returnId: created.id,
+          revision: created.revisionNumber,
+          reason,
+          status: 'RETURNED',
         },
       );
       return {
-        artifactExecutionId: artifact.id,
-        renderStatus: artifact.renderStatus,
-        created: true,
+        returnId: created.id,
+        revision: created.revisionNumber,
+        returnedAt: created.returnedAt,
+      };
+    });
+  }
+
+  /**
+   * Corrige resultados do roteiro e observação de um relatório devolvido.
+   *
+   * Só enquanto a devolução está aberta. O roteiro (o snapshot congelado no
+   * início do atendimento) não muda; cada correção entra no histórico da
+   * devolução com o valor anterior e o novo.
+   */
+  correctReturnedExecution(input: {
+    organizationId: string;
+    executionId: string;
+    actorId: string;
+    isOwner: boolean;
+    businessUnitIds: readonly string[];
+    procedureResults?: PmocProcedureResults;
+    notes?: string | null;
+  }) {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:artifact:${input.executionId}`}))`;
+      const execution = await tx.pmocEquipmentExecution.findFirst({
+        where: {
+          id: input.executionId,
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          status: 'COMPLETED',
+        },
+        include: {
+          operation: true,
+          plan: {
+            include: { units: { include: { unit: { include: unitView } } } },
+          },
+          artifactExecution: { select: { id: true, status: true } },
+          reportReturns: { where: { resubmittedAt: null }, take: 1 },
+        },
+      });
+      if (!execution)
+        throw new EntityNotFoundException(
+          'PmocEquipmentExecution',
+          input.executionId,
+        );
+      this.assertCorrectionAuthority(execution, input);
+      const open = execution.reportReturns[0];
+      if (
+        !open ||
+        execution.artifactExecution?.id !== open.artifactExecutionId ||
+        execution.artifactExecution.status !== 'RETURNED'
+      )
+        throw new ConflictException(
+          'Este relatório não foi devolvido para correção.',
+          'PMOC_REPORT_NOT_RETURNED',
+        );
+      const procedure = executionPmocProcedure(
+        execution.procedureSnapshot,
+        execution.plan.procedure,
+        execution.plan.units,
+        execution.procedureSchedule,
+      );
+      const results =
+        input.procedureResults === undefined
+          ? undefined
+          : validatePmocProcedureResults(procedure, input.procedureResults);
+      const data = (execution.operation?.data ??
+        null) as Prisma.JsonObject | null;
+      const changes = correctionChanges({
+        procedure,
+        beforeResults: pmocProcedureResults(data),
+        beforeAnswers: pmocProcedureAnswers(data),
+        afterResults: results,
+        beforeNotes: execution.notes,
+        afterNotes: input.notes,
+      });
+      if (!changes.length)
+        throw new ValidationException(
+          'Nada mudou em relação ao relatório devolvido.',
+          undefined,
+          'PMOC_REPORT_CORRECTION_EMPTY',
+        );
+      if (results) {
+        if (!execution.operation)
+          throw new ConflictException(
+            'Este atendimento não tem registro de execução para corrigir.',
+          );
+        await tx.operation.update({
+          where: { id: execution.operation.id },
+          data: { data: { ...data, pmocProcedureResults: results } },
+        });
+      }
+      if (input.notes !== undefined)
+        await tx.pmocEquipmentExecution.update({
+          where: { id: execution.id },
+          data: { notes: input.notes?.trim() || null },
+        });
+      const actor = await tx.user.findUnique({
+        where: { id: input.actorId },
+        select: { displayName: true },
+      });
+      const entry: PmocCorrectionEntry = {
+        at: new Date().toISOString(),
+        byId: input.actorId,
+        byName: actor?.displayName ?? null,
+        changes,
+      };
+      await tx.pmocReportReturn.update({
+        where: { id: open.id },
+        data: {
+          corrections: [...readCorrections(open.corrections), entry],
+        },
+      });
+      await this.audit(
+        tx,
+        execution.planId,
+        input.organizationId,
+        input.actorId,
+        'PMOC_REPORT_CORRECTED',
+        { returnId: open.id },
+        {
+          equipmentExecutionId: execution.id,
+          returnId: open.id,
+          changes,
+        },
+      );
+      return { returnId: open.id, changes };
+    });
+  }
+
+  /**
+   * Reenvia o relatório corrigido: nova revisão, de novo sob revisão técnica.
+   */
+  resubmitEquipmentArtifact(input: {
+    organizationId: string;
+    executionId: string;
+    actorId: string;
+    isOwner: boolean;
+    businessUnitIds: readonly string[];
+    response: string;
+  }) {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:artifact:${input.executionId}`}))`;
+      const physical = await tx.pmocEquipmentExecution.findFirst({
+        where: {
+          id: input.executionId,
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          status: 'COMPLETED',
+        },
+        include: artifactSourceInclude,
+      });
+      if (!physical)
+        throw new EntityNotFoundException(
+          'PmocEquipmentExecution',
+          input.executionId,
+        );
+      this.assertCorrectionAuthority(physical, input);
+      const returns = await tx.pmocReportReturn.findMany({
+        where: {
+          organizationId: input.organizationId,
+          equipmentExecutionId: physical.id,
+        },
+        include: {
+          returnedBy: { select: { displayName: true } },
+          resubmittedBy: { select: { displayName: true } },
+        },
+        orderBy: { revisionNumber: 'asc' },
+      });
+      const open = returns.find((item) => !item.resubmittedAt);
+      const current = physical.artifactExecutionId
+        ? await tx.artifactExecution.findUnique({
+            where: { id: physical.artifactExecutionId },
+            select: { id: true, status: true },
+          })
+        : null;
+      if (
+        !open ||
+        current?.id !== open.artifactExecutionId ||
+        current.status !== 'RETURNED'
+      )
+        throw new ConflictException(
+          'Este relatório não foi devolvido para correção.',
+          'PMOC_REPORT_NOT_RETURNED',
+        );
+      const now = new Date();
+      const actor = await tx.user.findUnique({
+        where: { id: input.actorId },
+        select: { displayName: true },
+      });
+      const revision: PmocReportRevisionContext = {
+        number: open.revisionNumber + 1,
+        history: returns.map((item) => ({
+          revision: item.revisionNumber,
+          reason: item.reason,
+          returnedAt: item.returnedAt.toISOString(),
+          returnedBy: item.returnedBy?.displayName ?? null,
+          corrections: readCorrections(item.corrections),
+          response: item.id === open.id ? input.response : item.response,
+          resubmittedAt:
+            item.id === open.id
+              ? now.toISOString()
+              : (item.resubmittedAt?.toISOString() ?? null),
+          resubmittedBy:
+            item.id === open.id
+              ? (actor?.displayName ?? null)
+              : (item.resubmittedBy?.displayName ?? null),
+        })),
+      };
+      const written = await this.writeEquipmentArtifact(
+        tx,
+        input.organizationId,
+        physical,
+        input.actorId,
+        revision,
+      );
+      if (!written)
+        throw new ConflictException(
+          'Não há modelo de relatório de PMOC ativo para gerar a nova revisão.',
+        );
+      await tx.pmocReportReturn.update({
+        where: { id: open.id },
+        data: {
+          response: input.response,
+          resubmittedAt: now,
+          resubmittedById: input.actorId,
+          nextArtifactExecutionId: written.artifactExecutionId,
+        },
+      });
+      await this.audit(
+        tx,
+        physical.planId,
+        input.organizationId,
+        input.actorId,
+        'PMOC_REPORT_RESUBMITTED',
+        { artifactExecutionId: open.artifactExecutionId, status: 'RETURNED' },
+        {
+          equipmentExecutionId: physical.id,
+          returnId: open.id,
+          artifactExecutionId: written.artifactExecutionId,
+          revision: revision.number,
+          response: input.response,
+        },
+      );
+      return {
+        artifactExecutionId: written.artifactExecutionId,
+        revision: revision.number,
+        status: written.status,
+      };
+    });
+  }
+
+  /** Histórico de revisões do relatório de uma execução. */
+  reportRevisions(scope: TechnicalReviewScope) {
+    return this.rls.run(async (tx) => {
+      const execution = await tx.pmocEquipmentExecution.findFirst({
+        where: technicalReviewWhere(scope),
+        select: {
+          id: true,
+          responsibleFieldTechnicianId: true,
+          technicalResponsibleSnapshot: true,
+          artifactExecution: {
+            select: { id: true, code: true, status: true, approvedAt: true },
+          },
+        },
+      });
+      if (!execution)
+        throw new EntityNotFoundException(
+          'PmocEquipmentExecution',
+          scope.executionId,
+        );
+      const returns = await tx.pmocReportReturn.findMany({
+        where: {
+          organizationId: scope.organizationId,
+          equipmentExecutionId: execution.id,
+        },
+        include: {
+          returnedBy: { select: { id: true, displayName: true } },
+          resubmittedBy: { select: { id: true, displayName: true } },
+          artifactExecution: { select: { id: true, code: true } },
+        },
+        orderBy: { revisionNumber: 'asc' },
+      });
+      return { execution, returns };
+    });
+  }
+
+  /** Devoluções abertas das execuções escaladas para o técnico. */
+  openReportReturns(
+    input: Omit<TechnicalReviewScope, 'executionId'>,
+    actorId: string,
+  ) {
+    return this.rls.run((tx) =>
+      tx.pmocReportReturn.findMany({
+        where: {
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          resubmittedAt: null,
+          equipmentExecution: { responsibleFieldTechnicianId: actorId },
+        },
+        select: {
+          equipmentExecutionId: true,
+          planId: true,
+          revisionNumber: true,
+          reason: true,
+          returnedAt: true,
+          returnedBy: { select: { id: true, displayName: true } },
+          equipmentExecution: {
+            select: {
+              cycleId: true,
+              asset: { select: { id: true, name: true } },
+              plan: { select: { code: true, name: true } },
+            },
+          },
+        },
+        orderBy: [{ returnedAt: 'asc' }, { id: 'asc' }],
+        take: 30,
+      }),
+    );
+  }
+
+  private assertCorrectionAuthority(
+    execution: { responsibleFieldTechnicianId: string },
+    input: { actorId: string; isOwner: boolean },
+  ) {
+    if (
+      !input.isOwner &&
+      execution.responsibleFieldTechnicianId !== input.actorId
+    )
+      throw new ForbiddenException(
+        'Somente o técnico escalado ou o proprietário corrige o relatório devolvido.',
+        'PMOC_REPORT_CORRECTION_FORBIDDEN',
+      );
+  }
+
+  approveEquipmentArtifact(scope: TechnicalReviewScope, actorId: string) {
+    return this.rls.run(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pmoc:artifact:${scope.executionId}`}))`;
+      const target = await tx.pmocEquipmentExecution.findFirst({
+        where: technicalReviewWhere(scope),
+        select: technicalReviewView,
+      });
+      const artifact = target?.artifactExecution;
+      if (!target || !artifact)
+        throw new EntityNotFoundException(
+          'Relatório de PMOC',
+          scope.executionId,
+        );
+      const technical = pmocRecord(target.technicalResponsibleSnapshot);
+      if (technical.userId !== actorId)
+        throw new ForbiddenException(
+          'Somente o Responsável Técnico desta execução pode aprovar seu relatório.',
+          'PMOC_TECHNICAL_REVIEW_FORBIDDEN',
+        );
+      const source = pmocRecord(artifact.snapshot.metadata);
+      if (
+        source.sourceType !== 'PMOC_EQUIPMENT_EXECUTION' ||
+        source.sourceEntityId !== scope.executionId
+      )
+        throw new ConflictException(
+          'O relatório não foi gerado a partir desta execução de PMOC.',
+        );
+      if (artifact.status === 'APPROVED' && artifact.approvedAt)
+        return {
+          artifactId: artifact.id,
+          approvedAt: artifact.approvedAt,
+          renderStatus: artifact.renderStatus,
+        };
+      if (artifact.status !== 'UNDER_REVIEW')
+        throw new ConflictException(
+          'Este relatório não está aguardando aprovação técnica.',
+        );
+
+      const record = pmocRecord(technical.responsibilityRecord);
+      const credential = await tx.professionalCredential.findFirst({
+        where: {
+          organizationId: scope.organizationId,
+          userId: actorId,
+          type: { in: credentialTypesFor(record.type) },
+          active: true,
+          revokedAt: null,
+          profile: {
+            active: true,
+            technicalResponsibleEnabled: true,
+            user: {
+              status: 'ACTIVE',
+              deletedAt: null,
+              organizationMemberships: {
+                some: {
+                  organizationId: scope.organizationId,
+                  status: 'ACTIVE',
+                  deletedAt: null,
+                },
+              },
+              businessUnitMemberships: {
+                some: {
+                  organizationId: scope.organizationId,
+                  businessUnitId: target.businessUnitId,
+                  status: 'ACTIVE',
+                  deletedAt: null,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          type: true,
+          registrationNumber: true,
+          region: true,
+          user: { select: { displayName: true } },
+        },
+      });
+      if (!credential)
+        throw new ConflictException(
+          'Cadastre um registro profissional ativo e compatível com a ART ou o TRT do plano para aprovar este relatório.',
+          'PMOC_REVIEW_CREDENTIAL_REQUIRED',
+        );
+      const signature = await tx.userSignature.findFirst({
+        where: {
+          organizationId: scope.organizationId,
+          userId: actorId,
+          active: true,
+          revokedAt: null,
+        },
+        select: {
+          id: true,
+          version: true,
+          sha256: true,
+          storageObjectId: true,
+          storageObject: { select: { status: true, sha256: true } },
+        },
+      });
+      if (
+        !signature ||
+        signature.storageObject.status !== 'AVAILABLE' ||
+        signature.storageObject.sha256 !== signature.sha256
+      )
+        throw new ConflictException(
+          'Cadastre uma assinatura ativa em Minha Conta antes de aprovar este relatório.',
+          'PMOC_REVIEW_SIGNATURE_REQUIRED',
+        );
+
+      const approvedAt = new Date();
+      const claimed = await tx.artifactExecution.updateMany({
+        where: {
+          id: artifact.id,
+          organizationId: scope.organizationId,
+          status: 'UNDER_REVIEW',
+        },
+        data: {
+          status: 'APPROVED',
+          approvedAt,
+          renderStatus: 'NOT_RENDERED',
+          renderError: null,
+          renderRequestedAt: null,
+          renderStartedAt: null,
+          renderCompletedAt: null,
+        },
+      });
+      if (!claimed.count)
+        throw new ConflictException(
+          'O relatório foi alterado. Atualize a tela antes de aprovar.',
+        );
+
+      const signatureData = {
+        purpose: 'PMOC_TECHNICAL_APPROVAL',
+        sourceSnapshotHash: artifact.snapshot.structureHash,
+        userSignatureId: signature.id,
+        version: signature.version,
+        sha256: signature.sha256,
+      };
+      const signed = {
+        userId: actorId,
+        signedAs: 'TECHNICAL_RESPONSIBLE',
+        signerName: credential.user.displayName,
+        credentialType: credential.type,
+        credentialNumber: credential.registrationNumber,
+        credentialRegion: credential.region,
+        professionalRole: 'TECHNICAL_RESPONSIBLE',
+        signatureData,
+        signatureHash: createHash('sha256')
+          .update(JSON.stringify(signatureData))
+          .digest('hex'),
+        signatureAssetId: signature.storageObjectId,
+        signatureAssetHash: signature.sha256,
+        capturedAt: approvedAt,
+        signedAt: approvedAt,
+        revokedAt: null,
+        consentText:
+          'Conferi os dados e as evidências da execução por equipamento e aprovo este relatório de PMOC.',
+      };
+      await tx.artifactExecutionSignature.upsert({
+        where: {
+          executionId_slotId: {
+            executionId: artifact.id,
+            slotId: 'technical_responsible',
+          },
+        },
+        update: signed,
+        create: {
+          ...signed,
+          organizationId: scope.organizationId,
+          executionId: artifact.id,
+          slotId: 'technical_responsible',
+          signerRole: 'TECHNICAL_RESPONSIBLE',
+        },
+      });
+      // Uma revisão emitida pelo fluxo anterior ao aceite não representa a aprovação de hoje.
+      await tx.artifactManifest.updateMany({
+        where: {
+          organizationId: scope.organizationId,
+          executionId: artifact.id,
+          status: { not: 'REVOKED' },
+        },
+        data: {
+          status: 'REVOKED',
+          isActive: false,
+          revokedAt: approvedAt,
+          revokedReason: 'Revisão anterior à aprovação técnica do PMOC.',
+        },
+      });
+      await this.audit(
+        tx,
+        target.planId,
+        scope.organizationId,
+        actorId,
+        'PMOC_EQUIPMENT_ARTIFACT_APPROVED',
+        {},
+        {
+          equipmentExecutionId: scope.executionId,
+          artifactExecutionId: artifact.id,
+          sourceSnapshotHash: artifact.snapshot.structureHash,
+          approvedAt: approvedAt.toISOString(),
+        },
+      );
+      return {
+        artifactId: artifact.id,
+        approvedAt,
+        renderStatus: 'NOT_RENDERED',
       };
     });
   }
@@ -2558,7 +3427,8 @@ export class PmocRepository {
     isOwner: boolean;
     businessUnitIds: readonly string[];
     expectedVersion: string;
-    answers: Record<string, boolean>;
+    answers?: Record<string, boolean>;
+    procedureResults?: PmocProcedureResults;
     notes?: string;
   }) {
     return this.rls.run(async (tx) => {
@@ -2611,26 +3481,34 @@ export class PmocRepository {
         execution.procedureSnapshot,
         execution.plan.procedure,
         execution.plan.units,
+        execution.procedureSchedule,
       );
-      const items = pmocProcedureItems(procedure);
-      const keys = new Set(items.map((item) => item.key));
-      if (
-        Object.keys(input.answers).some(
-          (key) => !keys.has(key) || typeof input.answers[key] !== 'boolean',
-        ) ||
-        items.some((item) => typeof input.answers[item.key] !== 'boolean')
-      )
-        throw new ValidationException(
-          'Confira as respostas de todos os itens do roteiro.',
-        );
-      const metadata = execution.operation.data as Record<
-        string,
-        Prisma.InputJsonValue
-      >;
+      const results =
+        input.procedureResults === undefined
+          ? undefined
+          : validatePmocProcedureResults(procedure, input.procedureResults);
+      const answers = input.answers;
+      if (!results) {
+        const items = pmocProcedureItems(procedure);
+        if (
+          !answers ||
+          Object.keys(answers).length !== items.length ||
+          items.some(({ key }) => typeof answers[key] !== 'boolean')
+        )
+          throw new ValidationException(
+            'Confira as respostas de todos os itens do roteiro.',
+          );
+      }
+      const metadata = execution.operation.data as Prisma.JsonObject | null;
       await tx.operation.update({
         where: { id: execution.operation.id },
         data: {
-          data: { ...metadata, pmocChecklistAnswers: input.answers },
+          data: {
+            ...metadata,
+            ...(results
+              ? { pmocProcedureResults: results }
+              : { pmocChecklistAnswers: answers }),
+          },
           updatedAt: new Date(),
         },
       });
@@ -2649,7 +3527,10 @@ export class PmocRepository {
         input.actorId,
         'PMOC_EQUIPMENT_WORK_SAVED',
         {},
-        { executionId: execution.id, answers: input.answers },
+        {
+          executionId: execution.id,
+          ...(results ? { procedureResults: results } : { answers }),
+        },
       );
       return { saved: true };
     });
@@ -2755,6 +3636,8 @@ export class PmocRepository {
     performedAt: Date;
     notes: string | undefined;
     ownerMustSign?: boolean;
+    procedureResults?: PmocProcedureResults;
+    expectedVersion?: Date;
     businessUnitIds?: readonly string[];
   }) {
     return this.rls.run(async (tx) => {
@@ -2790,6 +3673,9 @@ export class PmocRepository {
         where: {
           ...scope,
           status: 'IN_PROGRESS',
+          ...(input.expectedVersion
+            ? { updatedAt: input.expectedVersion }
+            : {}),
           OR: [
             { operationId: null },
             { operation: { status: { not: 'CANCELLED' }, deletedAt: null } },
@@ -2814,7 +3700,11 @@ export class PmocRepository {
       if (!claimed.count) {
         const atual = await tx.pmocEquipmentExecution.findFirst({
           where: scope,
-          select: { status: true, responsibleFieldTechnicianId: true },
+          select: {
+            status: true,
+            responsibleFieldTechnicianId: true,
+            updatedAt: true,
+          },
         });
         if (!atual) return { refused: 'NOT_FOUND' as const } as const;
         if (
@@ -2823,6 +3713,12 @@ export class PmocRepository {
           atual.responsibleFieldTechnicianId !== input.restrictToTechnicianId
         )
           return { refused: 'NOT_ASSIGNED' as const };
+        if (
+          atual.status === 'IN_PROGRESS' &&
+          input.expectedVersion &&
+          atual.updatedAt.getTime() !== input.expectedVersion.getTime()
+        )
+          return { refused: 'STALE_VERSION' as const };
         return { refused: 'NOT_IN_PROGRESS' as const };
       }
       const row = await tx.pmocEquipmentExecution.findFirstOrThrow({
@@ -2832,6 +3728,15 @@ export class PmocRepository {
           businessUnitId: true,
           assetId: true,
           technicalResponsibleSnapshot: true,
+          procedureSnapshot: true,
+          procedureSchedule: true,
+          operation: { select: { data: true } },
+          plan: {
+            select: {
+              procedure: true,
+              units: { include: { unit: { include: unitView } } },
+            },
+          },
         },
       });
       if (input.ownerMustSign) {
@@ -2856,6 +3761,26 @@ export class PmocRepository {
             );
         }
       }
+      const procedure = executionPmocProcedure(
+        row.procedureSnapshot,
+        row.plan.procedure,
+        row.plan.units,
+        row.procedureSchedule,
+      );
+      const results = validatePmocProcedureResults(
+        procedure,
+        input.procedureResults === undefined
+          ? pmocProcedureResults(row.operation?.data)
+          : input.procedureResults,
+      );
+      if (
+        !Object.keys(pmocProcedure(row.procedureSnapshot)).length &&
+        Object.keys(procedure).length
+      )
+        await tx.pmocEquipmentExecution.update({
+          where: { id: input.executionId },
+          data: { procedureSnapshot: procedure },
+        });
       if (row.operationId)
         await tx.operation.update({
           where: { id: row.operationId },
@@ -2863,6 +3788,10 @@ export class PmocRepository {
             status: 'COMPLETED',
             completedAt: new Date(),
             completedByUserId: input.actorId,
+            data: {
+              ...(row.operation?.data as Prisma.JsonObject | null),
+              pmocProcedureResults: results,
+            },
           },
         });
       const { allResolved, nextDueOn } = await this.resolveEquipmentCycle(
@@ -2880,6 +3809,7 @@ export class PmocRepository {
           cycleId: input.cycleId,
           executionId: input.executionId,
           assetId: row.assetId,
+          performedAt: input.performedAt.toISOString(),
           allResolved,
           nextDueOn,
         },
@@ -3049,6 +3979,9 @@ export class PmocRepository {
           endsOn: true,
           frequencyAmount: true,
           frequencyUnit: true,
+          serviceLocation: true,
+          scope: true,
+          technicalDocumentation: true,
           serviceTypes: true,
           procedure: true,
           lastExecutedAt: true,
@@ -3063,9 +3996,21 @@ export class PmocRepository {
            * revogada é exatamente a que não pode sair impressa; `take: 1` porque o
            * índice único garante uma ativa por pessoa.
            */
+          technicalResponsibleUserId: true,
+          responsibilityRecord: true,
           technicalResponsible: {
             select: {
               displayName: true,
+              professionalCredentials: {
+                where: {
+                  organizationId,
+                  active: true,
+                  revokedAt: null,
+                  profile: { active: true },
+                },
+                orderBy: { createdAt: 'asc' as const },
+                select: { type: true, registrationNumber: true, region: true },
+              },
               professionalSignatures: {
                 where: { active: true, revokedAt: null },
                 orderBy: { version: 'desc' as const },
@@ -3088,6 +4033,8 @@ export class PmocRepository {
               tradeName: true,
               documentType: true,
               documentNumber: true,
+              phone: true,
+              email: true,
             },
           },
           businessUnit: {
@@ -3123,6 +4070,7 @@ export class PmocRepository {
         orderBy: { createdAt: 'asc' },
         select: {
           startsOn: true,
+          endsOn: true,
           asset: {
             select: {
               name: true,

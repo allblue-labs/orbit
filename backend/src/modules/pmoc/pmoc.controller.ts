@@ -1,4 +1,5 @@
 import { PmocDocumentExports } from './pmoc-document-exports';
+import { PmocDossierExports } from './pmoc-dossier-exports';
 import {
   MobileManagement,
   MobileManagementShared,
@@ -52,6 +53,11 @@ import {
   CompletePmocEquipmentExecutionDto,
   SavePmocEquipmentWorkDto,
   GeneratePmocEquipmentArtifactDto,
+  ApprovePmocArtifactDto,
+  CorrectPmocReportDto,
+  ResubmitPmocArtifactDto,
+  ReturnPmocArtifactDto,
+  RequestPmocDossierDto,
   CompletePmocExecutionDto,
   CreatePmocOperationDto,
   CreatePmocPlanDto,
@@ -79,6 +85,7 @@ export class PmocController {
   constructor(
     private readonly pmoc: PmocService,
     private readonly documentExports: PmocDocumentExports,
+    private readonly dossierExports: PmocDossierExports,
   ) {}
 
   /* ---------------------------------------------------------------- */
@@ -248,6 +255,26 @@ export class PmocController {
     @Req() request: IdentityRequest,
   ) {
     return this.documentExports.request(id, this.actor(request));
+  }
+
+  /**
+   * Dossiê da instalação para fiscalização: ZIP com o plano, os relatórios
+   * emitidos no período (arquivos originais, conferidos pelo hash), a
+   * qualidade do ar com laudos, as devoluções e um índice SHA-256.
+   */
+  @Post('plans/:id/dossier/exports')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  @ApiOperation({
+    summary: 'Request the PMOC installation dossier for a period',
+  })
+  exportDossier(
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Body() dto: RequestPmocDossierDto,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.dossierExports.request(id, this.actor(request), dto);
   }
 
   @Get('plans/:id/document')
@@ -763,6 +790,145 @@ export class PmocController {
       this.actor(request),
       input,
     );
+  }
+
+  @Get('technical-reviews/mine')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  pendingTechnicalReviews(@Req() request: IdentityRequest) {
+    return this.pmoc.pendingTechnicalReviews(this.actor(request));
+  }
+
+  @Get('equipment-executions/:executionId/artifact/review')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  async technicalReviewPreview(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const document = await this.pmoc.technicalReviewPreview(
+      executionId,
+      this.actor(request),
+    );
+    response.set({
+      'Content-Type': document.mimeType,
+      'Content-Disposition': `inline; filename="${document.fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+    return new StreamableFile(document.bytes);
+  }
+
+  @Post('equipment-executions/:executionId/artifact/approve')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  approveEquipmentArtifact(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Body() confirmation: ApprovePmocArtifactDto,
+  ) {
+    if (!confirmation.confirmed)
+      throw new ForbiddenException(
+        'Confirme a revisão antes de aprovar o relatório.',
+      );
+    return this.pmoc.approveEquipmentArtifact(executionId, this.actor(request));
+  }
+
+  /** O RT devolve o relatório em revisão para correção, com motivo. */
+  @Post('equipment-executions/:executionId/artifact/return')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  @ApiOperation({ summary: 'Return the PMOC report for correction (RT)' })
+  returnEquipmentArtifact(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Body() input: ReturnPmocArtifactDto,
+  ) {
+    return this.pmoc.returnEquipmentArtifact(
+      executionId,
+      this.actor(request),
+      input.reason,
+    );
+  }
+
+  /**
+   * Corrige o relatório devolvido. Mesma autoridade de registrar o
+   * atendimento: o técnico escalado ou o proprietário (conferido no
+   * repositório).
+   */
+  @Patch('equipment-executions/:executionId/correction')
+  @Surfaces('MOBILE', 'WEB', 'API')
+  @Capabilities('pmoc.manage', 'operations.manage')
+  @ApiOperation({ summary: 'Correct a returned PMOC report' })
+  correctReturnedReport(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Body() input: CorrectPmocReportDto,
+  ) {
+    return this.pmoc.correctReturnedReport(
+      executionId,
+      this.actor(request),
+      input,
+    );
+  }
+
+  @Post('equipment-executions/:executionId/artifact/resubmit')
+  @Surfaces('MOBILE', 'WEB', 'API')
+  @Capabilities('pmoc.manage', 'operations.manage')
+  @ApiOperation({ summary: 'Resubmit a corrected PMOC report (new revision)' })
+  resubmitEquipmentArtifact(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+    @Body() input: ResubmitPmocArtifactDto,
+  ) {
+    return this.pmoc.resubmitEquipmentArtifact(
+      executionId,
+      this.actor(request),
+      input,
+    );
+  }
+
+  @Get('equipment-executions/:executionId/artifact/revisions')
+  @Surfaces('MOBILE', 'WEB', 'API')
+  @Capabilities('pmoc.read')
+  @ApiOperation({ summary: 'Revision history of the PMOC report' })
+  reportRevisions(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.pmoc.reportRevisions(executionId, this.actor(request));
+  }
+
+  @Get(
+    'equipment-executions/:executionId/artifact/revisions/:artifactExecutionId/preview',
+  )
+  @Surfaces('MOBILE', 'WEB', 'API')
+  @Capabilities('pmoc.read')
+  async reportRevisionPreview(
+    @Param('executionId', ParseUUIDv7Pipe) executionId: string,
+    @Param('artifactExecutionId', ParseUUIDv7Pipe) artifactExecutionId: string,
+    @Req() request: IdentityRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const document = await this.pmoc.reportRevisionPreview(
+      executionId,
+      artifactExecutionId,
+      this.actor(request),
+    );
+    response.set({
+      'Content-Type': document.mimeType,
+      'Content-Disposition': `inline; filename="${document.fileName}"`,
+      'Cache-Control': 'no-store',
+    });
+    return new StreamableFile(document.bytes);
+  }
+
+  /** Relatórios devolvidos para correção nas execuções do técnico. */
+  @Get('report-returns/mine')
+  @Surfaces('MOBILE', 'WEB', 'API')
+  @Capabilities('pmoc.read')
+  openReportReturns(@Req() request: IdentityRequest) {
+    return this.pmoc.openReportReturns(this.actor(request));
   }
 
   @Post('plans/:id/executions/:executionId/complete')

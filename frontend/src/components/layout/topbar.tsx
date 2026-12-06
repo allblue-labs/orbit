@@ -108,6 +108,24 @@ export function Topbar({
       */}
       <SubscriptionBadge />
 
+      {/*
+        Feedback fica à vista, ao lado do sino — e não mais no fim da barra
+        lateral. Leva a tela atual: "deu erro aqui" precisa do "aqui".
+        Sem exigência de permissão: qualquer pessoa da organização fala com o Orbit.
+      */}
+      <Link
+        href={`${ROUTES.feedback}?de=${encodeURIComponent(pathname ?? "")}`}
+        aria-label="Enviar feedback ao time do Orbit"
+        title="Enviar feedback"
+        className={cn(
+          "inline-flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          pathname?.startsWith(ROUTES.feedback) && "bg-accent text-foreground",
+        )}
+      >
+        <MessageSquareText className="size-4 shrink-0" aria-hidden />
+        <span className="hidden xl:inline">Feedback</span>
+      </Link>
+
       {/* Contador real de não lidas — ver components/notifications/notification-bell. */}
       <NotificationBell />
       {/*

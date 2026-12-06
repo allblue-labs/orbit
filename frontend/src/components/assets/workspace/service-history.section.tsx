@@ -16,6 +16,7 @@ const serviceLabels: Record<string, string> = {
   PMOC: "Execução de PMOC",
   RVT: "Visita técnica",
   INSTALLATION: "Instalação",
+  UNINSTALLATION: "Desinstalação",
   MAINTENANCE: "Manutenção",
   INSPECTION: "Inspeção",
 };

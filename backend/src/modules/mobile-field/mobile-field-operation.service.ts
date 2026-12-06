@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call */
+import { OPERATION_KIND_LABELS } from '../operations/operation-kind-labels';
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
@@ -121,6 +122,11 @@ export class MobileFieldOperationService {
         completedAt: source.completedAt?.toISOString() ?? null,
         startedBy: source.startedBy ? this.party(source.startedBy) : null,
         completedBy: source.completedBy ? this.party(source.completedBy) : null,
+        serviceType: OPERATION_KIND_LABELS[source.kind] ?? null,
+        secondaryServiceType: source.secondaryKind
+          ? (OPERATION_KIND_LABELS[source.secondaryKind] ??
+            source.secondaryKind)
+          : null,
       },
       customer: source.customer
         ? {
@@ -663,12 +669,16 @@ export class MobileFieldOperationService {
   }
 
   private checklist(source: any) {
+    const serviceSlot: 'PRIMARY' | 'SECONDARY' =
+      source.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY';
     const snapshot = source.templateSnapshot as { items?: any[] };
     const items = Array.isArray(snapshot?.items) ? snapshot.items : [];
     const answers = source.answers as Record<string, unknown>;
     return {
       id: source.id,
       name: source.template.name,
+      /* De qual serviço da OS: o aplicativo agrupa por serviço. */
+      serviceSlot,
       status: source.status,
       progress: source.progress,
       version: source.updatedAt.toISOString(),

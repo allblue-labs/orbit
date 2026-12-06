@@ -100,6 +100,10 @@ export class ArtifactRenderProcessor implements JobProcessor, OnModuleInit {
       /** Execução removida: o job não tem mais objeto. */
       throw new PermanentJobError('Artifact execution no longer exists');
     }
+    if (source.pmocEquipmentExecution && source.status === 'UNDER_REVIEW')
+      throw new PermanentJobError('Aguardando aprovação técnica do PMOC.');
+    if (source.status === 'RETURNED')
+      throw new PermanentJobError('Relatório devolvido para correção.');
 
     /**
      * Crash/retry depois da emissão, mas antes de marcar READY: o manifest já
@@ -187,6 +191,7 @@ export class ArtifactRenderProcessor implements JobProcessor, OnModuleInit {
             correlationId: job.correlationId,
           },
         },
+        'RENDERER',
       );
 
       const issued = await this.manifests.issueWithContent(manifest.id, actor, {

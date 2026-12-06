@@ -40,6 +40,8 @@ import '../../../core/widgets/section_states.dart';
 import '../application/documents_providers.dart';
 import '../data/documents_repository.dart';
 import 'document_open_sheet.dart';
+import '../../pmoc/presentation/pmoc_report_returns.dart';
+import '../../pmoc/presentation/pmoc_technical_reviews.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
   const DocumentsScreen({super.key, this.now});
@@ -108,6 +110,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         OrbitRoutes.documents;
     if (visible && !_atDocuments && mounted) {
       ref.invalidate(documentsControllerProvider);
+      ref.invalidate(pmocTechnicalReviewsProvider);
     }
     _atDocuments = visible;
   }
@@ -116,6 +119,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _atDocuments) {
       ref.invalidate(documentsControllerProvider);
+      ref.invalidate(pmocTechnicalReviewsProvider);
     }
   }
 
@@ -159,6 +163,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             busca: _busca,
             aoDigitar: _aoDigitar,
           ),
+          const PmocTechnicalReviews(),
+          const PmocReportReturns(),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () =>

@@ -23,6 +23,7 @@ const renderSource = {
   code: true,
   title: true,
   status: true,
+  pmocEquipmentExecution: { select: { id: true } },
   renderStatus: true,
   renderRequestedAt: true,
   renderStartedAt: true,
@@ -207,6 +208,34 @@ export class ArtifactRenderRepository {
                   postalCode: true,
                 },
               },
+              /* Os itens de cada serviço, na ordem combinada. */
+              serviceItems: {
+                orderBy: [
+                  { serviceSlot: 'asc' as const },
+                  { position: 'asc' as const },
+                ],
+                select: {
+                  serviceSlot: true,
+                  description: true,
+                  unit: true,
+                  quantity: true,
+                  unitPrice: true,
+                },
+              },
+              /* O serviço secundário da OS, quando houver. */
+              secondaryKind: true,
+              secondarySector: true,
+              secondaryCustomerAddress: {
+                select: {
+                  label: true,
+                  street: true,
+                  number: true,
+                  district: true,
+                  city: true,
+                  stateCode: true,
+                  postalCode: true,
+                },
+              },
               /**
                * As fotos do atendimento.
                *
@@ -228,6 +257,7 @@ export class ArtifactRenderRepository {
                   id: true,
                   category: true,
                   caption: true,
+                  serviceSlot: true,
                   fileName: true,
                   mimeType: true,
                   sha256: true,

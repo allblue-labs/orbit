@@ -191,6 +191,18 @@ export class MobileFieldArtifactRepository {
                 postalCode: true,
               },
             },
+            secondaryCustomerAddress: {
+              select: {
+                label: true,
+                street: true,
+                number: true,
+                complement: true,
+                district: true,
+                city: true,
+                stateCode: true,
+                postalCode: true,
+              },
+            },
             responsibleFieldTechnician: {
               select: { id: true, displayName: true },
             },
@@ -205,7 +217,11 @@ export class MobileFieldArtifactRepository {
               orderBy: { createdAt: 'asc' },
               select: { action: true, details: true, createdAt: true },
             },
-            checklistExecutions: { orderBy: { createdAt: 'asc' } },
+            /* Cancelado não foi executado: não sai no relatório. */
+            checklistExecutions: {
+              where: { status: { not: 'CANCELLED' } },
+              orderBy: { createdAt: 'asc' },
+            },
             inventoryMovements: {
               orderBy: { createdAt: 'asc' },
               select: {

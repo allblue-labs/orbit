@@ -79,6 +79,8 @@ export interface RenderEvidenceInput {
   readonly id: string;
   readonly kind: string;
   readonly caption?: string | null;
+  /** De qual serviço da OS é a foto; ausente vale como o primário. */
+  readonly serviceSlot?: 'PRIMARY' | 'SECONDARY' | null;
   readonly fileName: string;
   readonly mimeType: string;
   readonly sha256?: string | null;

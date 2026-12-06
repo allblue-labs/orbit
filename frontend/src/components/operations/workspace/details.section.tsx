@@ -51,15 +51,27 @@ export function DetailsSection({ query }: { query: PanelQuery<Operation> }) {
               <Field label="Código">
                 <span className="font-mono">{operation.code}</span>
               </Field>
-              <Field label="Valor manual">
+              <Field
+                label={
+                  operation.serviceItems?.length
+                    ? "Valor (soma dos serviços)"
+                    : "Valor manual"
+                }
+              >
                 {operation.manualAmount != null
-                  ? new Intl.NumberFormat("pt-BR", {
-                      style: "currency",
-                      currency: "BRL",
-                    }).format(Number(operation.manualAmount))
+                  ? brl.format(Number(operation.manualAmount))
                   : "Usar orçamento vinculado"}
               </Field>
-              <Field label="Tipo">{operationKindLabel(operation.kind)}</Field>
+              <Field
+                label={operation.secondaryService ? "Serviço primário" : "Tipo"}
+              >
+                {operationKindLabel(operation.kind)}
+              </Field>
+              {operation.secondaryService ? (
+                <Field label="Serviço secundário">
+                  {operationKindLabel(operation.secondaryService.kind)}
+                </Field>
+              ) : null}
               <Field label="Prioridade">
                 {operationPriorityLabel(operation.priority)}
               </Field>
@@ -68,6 +80,9 @@ export function DetailsSection({ query }: { query: PanelQuery<Operation> }) {
                   operation.businessUnit.legalName}
               </Field>
             </dl>
+            {operation.serviceItems?.length ? (
+              <ServiceItemsList operation={operation} />
+            ) : null}
             {operation.description ? (
               <div className="space-y-1 border-t border-border pt-4">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -147,7 +162,11 @@ export function RelationsSection({ query }: { query: PanelQuery<Operation> }) {
             {operation.customerAddress ? (
               <RelationRow
                 icon={<MapPin className="size-4" />}
-                label="Endereço do atendimento"
+                label={
+                  operation.secondaryService
+                    ? "Endereço do serviço primário"
+                    : "Endereço do atendimento"
+                }
                 value={operation.customerAddress.label}
                 detail={
                   <span className="text-xs text-muted-foreground">
@@ -178,6 +197,47 @@ export function RelationsSection({ query }: { query: PanelQuery<Operation> }) {
                 icon={<DoorOpen className="size-4" />}
                 label="Setor"
                 value={operation.sector}
+              />
+            ) : null}
+            {operation.secondaryService ? (
+              <RelationRow
+                icon={<MapPin className="size-4" />}
+                label={`Serviço secundário — ${operationKindLabel(operation.secondaryService.kind)}`}
+                value={
+                  operation.secondaryService.customerAddress?.label ??
+                  "Mesmo endereço do serviço primário"
+                }
+                detail={
+                  <span className="text-xs text-muted-foreground">
+                    {[
+                      operation.secondaryService.customerAddress
+                        ? [
+                            [
+                              operation.secondaryService.customerAddress.street,
+                              operation.secondaryService.customerAddress.number,
+                            ]
+                              .filter(Boolean)
+                              .join(", "),
+                            operation.secondaryService.customerAddress.district,
+                            [
+                              operation.secondaryService.customerAddress.city,
+                              operation.secondaryService.customerAddress
+                                .stateCode,
+                            ]
+                              .filter(Boolean)
+                              .join("/"),
+                          ]
+                            .filter(Boolean)
+                            .join(" — ")
+                        : null,
+                      operation.secondaryService.sector
+                        ? `Setor: ${operation.secondaryService.sector}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                }
               />
             ) : null}
             <RelationRow
@@ -292,6 +352,70 @@ function quoteOrigin(value: unknown): string | null {
   if (!value || typeof value !== "object" || !("quoteId" in value)) return null;
   const id = value.quoteId;
   return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
+const brl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+/** Os itens de cada serviço da OS, agrupados por serviço. */
+function ServiceItemsList({ operation }: { operation: Operation }) {
+  const grupos: { slot: "PRIMARY" | "SECONDARY"; titulo: string }[] =
+    operation.secondaryService
+      ? [
+          {
+            slot: "PRIMARY",
+            titulo: `Serviço primário — ${operationKindLabel(operation.kind)}`,
+          },
+          {
+            slot: "SECONDARY",
+            titulo: `Serviço secundário — ${operationKindLabel(operation.secondaryService.kind)}`,
+          },
+        ]
+      : [{ slot: "PRIMARY", titulo: "Serviços" }];
+  return (
+    <div className="space-y-3 border-t border-border pt-4">
+      {grupos.map(({ slot, titulo }) => {
+        const itens = operation.serviceItems.filter(
+          (item) => item.slot === slot,
+        );
+        return (
+          <div key={slot} className="space-y-1.5">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              {titulo}
+            </p>
+            {itens.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum serviço listado.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {itens.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate">{item.description}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {Number(item.quantity).toLocaleString("pt-BR")}{" "}
+                        {item.unit} × {brl.format(Number(item.unitPrice))}
+                        {item.catalogItemId ? " · catálogo" : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {brl.format(Number(item.total))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

@@ -16,6 +16,7 @@
  * manutenção física de um equipamento, e manter os dois com o mesmo nome
  * garantiria a confusão que este domínio existe para evitar.
  */
+import type { PmocDeferredActivityReadModel } from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
 import type {
   PmocCodeSuggestionReadModel,
   PmocContractSignatureResultReadModel,
@@ -28,9 +29,12 @@ import type {
   PmocCoverageReadModel,
   PmocCursorPageReadModel,
   PmocEquipmentExecutionReadModel,
+  PmocProcedureResults,
+  PmocResponsibilityRecord,
   PmocExecutionReadModel,
   PmocPlanReadModel,
   PmocPlanSummaryReadModel,
+  PmocTechnicalDocumentation,
   PmocTimelineItemReadModel,
   PmocUnitReadModel,
   PmocUpcomingReadModel,
@@ -180,10 +184,12 @@ export interface CreatePmocPlanInput {
   technicalResponsibleUserId: string;
   serviceLocation?: Record<string, unknown>;
   scope?: Record<string, unknown>;
+  technicalDocumentation?: PmocTechnicalDocumentation;
   serviceTypes?: string[];
   procedure?: Record<string, unknown>;
   schedulingPaused?: boolean;
   reviewRequired?: boolean;
+  responsibilityRecord?: PmocResponsibilityRecord | null;
   notes?: string;
   /** Equipamentos que participam; plano e coberturas nascem juntos. */
   assetIds?: string[];
@@ -246,6 +252,11 @@ export interface PmocExecutionPreparation {
    * o PDF imprimiria outro.
    */
   procedureGroups: readonly { group: string; items: readonly string[] }[];
+  /**
+   * Atividades do roteiro que a periodicidade definida pelo RT não exige neste
+   * ciclo. Ausente em servidores anteriores à periodicidade por atividade.
+   */
+  deferredActivities?: readonly PmocDeferredActivityReadModel[];
   technicalResponsible: { id: string; displayName: string } | null;
   technicalResponsibleEligibility: {
     eligible: boolean;
@@ -304,12 +315,13 @@ export interface StartPmocExecutionInput {
 /**
  * `POST .../equipment-executions/:executionId/complete`.
  *
- * `performedAt` ausente significa agora. O servidor recusa data no futuro — uma
- * manutenção que ainda não aconteceu não se registra como feita.
+ * A data informada corresponde à realização da manutenção.
  */
 export interface CompletePmocExecutionInput {
-  performedAt?: string;
+  performedAt: string;
   notes?: string;
+  procedureResults: PmocProcedureResults;
+  expectedVersion?: string;
 }
 
 /**

@@ -55,46 +55,59 @@ export function ChecklistsSection({
       >
         {(page) => (
           <ul className="space-y-4">
-            {page.data.map((execution) => (
-              <li key={execution.id} className="space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <ClipboardCheck
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {execution.template.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        v{execution.templateVersion} ·{" "}
-                        {execution.createdBy.displayName}
-                      </p>
+            {[...page.data]
+              .sort(
+                (a, b) =>
+                  Number(a.serviceSlot === "SECONDARY") -
+                  Number(b.serviceSlot === "SECONDARY"),
+              )
+              .map((execution) => (
+                <li key={execution.id} className="space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ClipboardCheck
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {execution.template.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {execution.serviceSlot === "SECONDARY"
+                            ? "Serviço secundário · "
+                            : page.data.some(
+                                  (item) => item.serviceSlot === "SECONDARY",
+                                )
+                              ? "Serviço primário · "
+                              : ""}
+                          v{execution.templateVersion} ·{" "}
+                          {execution.createdBy.displayName}
+                        </p>
+                      </div>
                     </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                        STATUS_CLASSES[execution.status] ??
+                          "bg-surface-strong text-muted-foreground",
+                      )}
+                    >
+                      {STATUS_LABELS[execution.status] ?? execution.status}
+                    </span>
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
-                      STATUS_CLASSES[execution.status] ??
-                        "bg-surface-strong text-muted-foreground",
-                    )}
-                  >
-                    {STATUS_LABELS[execution.status] ?? execution.status}
-                  </span>
-                </div>
-                <Progress
-                  value={execution.progress}
-                  aria-label={`Progresso de ${execution.template.name}`}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {execution.progress}% ·{" "}
-                  {execution.completedAt
-                    ? `concluído em ${formatDateTime(execution.completedAt)}`
-                    : `atualizado em ${formatDateTime(execution.updatedAt)}`}
-                </p>
-              </li>
-            ))}
+                  <Progress
+                    value={execution.progress}
+                    aria-label={`Progresso de ${execution.template.name}`}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {execution.progress}% ·{" "}
+                    {execution.completedAt
+                      ? `concluído em ${formatDateTime(execution.completedAt)}`
+                      : `atualizado em ${formatDateTime(execution.updatedAt)}`}
+                  </p>
+                </li>
+              ))}
           </ul>
         )}
       </PanelState>

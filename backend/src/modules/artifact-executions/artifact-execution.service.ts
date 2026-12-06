@@ -16,7 +16,10 @@ import type {
   ArtifactExecutionProgressReadModel,
 } from './artifact-execution.read-models';
 import { ArtifactExecutionRepository } from './artifact-execution.repository';
-import { ArtifactExecutionStateMachine } from './artifact-execution.state-machine';
+import {
+  ArtifactExecutionStateMachine,
+  executionManager,
+} from './artifact-execution.state-machine';
 import { ArtifactExecutionValidator } from './artifact-execution.validator';
 import type {
   ArtifactExecutionQueryDto,
@@ -111,6 +114,16 @@ export class ArtifactExecutionService {
     input: ChangeArtifactExecutionStatusDto,
   ): Promise<ArtifactExecutionReadModel> {
     const current = await this.source(id, organizationId);
+    if (current.pmocEquipmentExecution)
+      throw new ConflictException(
+        'O estado deste relatório é controlado pelo atendimento e pela revisão técnica no PMOC.',
+        'PMOC_REPORT_MANAGED',
+      );
+    if (executionManager(current) === 'PMOC_AIR_QUALITY')
+      throw new ConflictException(
+        'O andamento deste laudo é controlado na avaliação de qualidade do ar do PMOC.',
+        'PMOC_AIR_QUALITY_REPORT_MANAGED',
+      );
     this.stateMachine.assertTransition(current.status, input.status);
     const progress = this.calculate(current);
     if (

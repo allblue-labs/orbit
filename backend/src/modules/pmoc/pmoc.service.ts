@@ -28,6 +28,13 @@ import { pdfImage } from '../storage/pdf-image';
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
+import {
+  readProcedureSchedule,
+  scheduleProcedure,
+  type ActivityHistoryEntry,
+  type FrequencyRule,
+  type ProcedureSchedule,
+} from './pmoc-activity-frequency';
 import { createHash, randomBytes } from 'node:crypto';
 import { HashHelper } from '../../helpers';
 import {
@@ -74,6 +81,8 @@ import type {
   CreatePmocPlanDto,
   CreatePmocUnitDto,
   PreviewPmocPlanDto,
+  CorrectPmocReportDto,
+  ResubmitPmocArtifactDto,
   LinkPmocEvidenceDto,
   PmocAnalyticsQueryDto,
   PmocPlanQueryDto,
@@ -93,16 +102,30 @@ import type {
   PmocCursorPageReadModel,
   PmocCoverageReadModel,
   PmocTimelineItemReadModel,
+  PmocTechnicalDocumentation,
+  PmocResponsibilityRecord,
 } from './pmoc.read-models';
 import { instantFromCivilDate } from '../scheduling/scheduling-time';
 import { PmocRepository } from './pmoc.repository';
 import { managesRecurringAssignments } from '../operations/recurring-authorization';
 import { WorkforceService } from '../workforce/workforce.service';
 import { ArtifactRenderService } from '../artifact-rendering/artifact-render.service';
+import { pmocLocationLabel } from './pmoc-location';
+import { withEnvironmentIds } from './pmoc-environment';
+import {
+  responsibilityRecordFor,
+  credentialTypesFor,
+  pmocRecord,
+} from './pmoc-responsibility';
 import { PmocPlanDocumentService } from '../artifact-rendering/pmoc-plan-document.service';
 import { PMOC_PLAN_LEGAL_REFERENCE } from '../artifact-rendering/renderers/pdf/documents/legal';
 import { readEmbeddedImage } from '../../common/embedded-image';
 import { issuerLogo, type BrandedIssuer } from '../../common/issuer-brand';
+import { readCorrections } from './pmoc-report-return';
+import type {
+  PmocOpenReportReturnItemReadModel,
+  PmocReportRevisionsReadModel,
+} from './pmoc-report-return.read-models';
 
 /** Quem pediu, e o que ele pode. */
 export interface PmocActor {
@@ -668,6 +691,11 @@ export class PmocService {
       actor,
       input.businessUnitId,
     );
+    await this.assertResponsibilityRecord(
+      actor,
+      input.technicalResponsibleUserId,
+      input.responsibilityRecord,
+    );
 
     this.assertValidity(input.startsOn, input.endsOn ?? null);
 
@@ -782,10 +810,18 @@ export class PmocService {
           technicalResponsibleUserId: input.technicalResponsibleUserId,
           serviceLocation: input.serviceLocation as never,
           scope: input.scope as never,
+          technicalDocumentation:
+            withEnvironmentIds(input.technicalDocumentation, null) ?? undefined,
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
-          reviewRequired: input.reviewRequired ?? false,
+          reviewRequired: input.reviewRequired ?? true,
+          responsibilityRecord: input.responsibilityRecord
+            ? {
+                ...input.responsibilityRecord,
+                userId: input.technicalResponsibleUserId,
+              }
+            : undefined,
           notes: input.notes ?? null,
           createdById: actor.actorId,
         },
@@ -1061,6 +1097,11 @@ export class PmocService {
       actor,
       plan.businessUnit.id,
     );
+    await this.assertResponsibilityRecord(
+      actor,
+      input.technicalResponsibleUserId ?? plan.technicalResponsibleUserId,
+      input.responsibilityRecord,
+    );
 
     const updated = await this.repository.update(
       id,
@@ -1094,6 +1135,14 @@ export class PmocService {
           ? {}
           : { serviceLocation: input.serviceLocation as never }),
         ...(input.scope === undefined ? {} : { scope: input.scope as never }),
+        ...(input.technicalDocumentation
+          ? {
+              technicalDocumentation: withEnvironmentIds(
+                input.technicalDocumentation,
+                plan.technicalDocumentation,
+              ),
+            }
+          : {}),
         ...(input.serviceTypes === undefined
           ? {}
           : { serviceTypes: input.serviceTypes }),
@@ -1103,6 +1152,22 @@ export class PmocService {
         ...(input.schedulingPaused === undefined
           ? {}
           : { schedulingPaused: input.schedulingPaused }),
+        ...(input.responsibilityRecord !== undefined
+          ? {
+              responsibilityRecord: input.responsibilityRecord
+                ? {
+                    ...input.responsibilityRecord,
+                    userId:
+                      input.technicalResponsibleUserId ??
+                      plan.technicalResponsibleUserId,
+                  }
+                : Prisma.DbNull,
+            }
+          : input.technicalResponsibleUserId &&
+              input.technicalResponsibleUserId !==
+                plan.technicalResponsibleUserId
+            ? { responsibilityRecord: Prisma.DbNull }
+            : {}),
         ...(input.reviewRequired === undefined
           ? {}
           : { reviewRequired: input.reviewRequired }),
@@ -1138,6 +1203,14 @@ export class PmocService {
 
     const { plan, coverages, planUnits } = source;
     const fuso = plan.businessUnit?.timezone ?? 'America/Sao_Paulo';
+    const responsibilityRecord = responsibilityRecordFor(
+      plan.responsibilityRecord,
+      plan.technicalResponsibleUserId,
+    );
+    const credential = plan.technicalResponsible?.professionalCredentials?.find(
+      (item) =>
+        credentialTypesFor(responsibilityRecord?.type).includes(item.type),
+    );
     const assinaturaDoResponsavel = await this.responsavelTecnicoAssinatura(
       plan.technicalResponsible,
     );
@@ -1182,9 +1255,28 @@ export class PmocService {
             unit: plan.frequencyUnit as FrequencyUnit,
           }),
           serviceTypes: listaDeTextos(plan.serviceTypes),
+          scope:
+            typeof plan.scope === 'string'
+              ? plan.scope
+              : typeof plan.scope === 'object' &&
+                  plan.scope &&
+                  'description' in plan.scope &&
+                  typeof plan.scope.description === 'string'
+                ? plan.scope.description
+                : undefined,
           notes: plan.notes ?? undefined,
           technicalResponsible:
             plan.technicalResponsible?.displayName ?? undefined,
+          technicalResponsibleCredential: credential
+            ? [
+                credential.type,
+                credential.region,
+                credential.registrationNumber,
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : undefined,
+          responsibilityRecord,
           technicalResponsibleSignature: assinaturaDoResponsavel.bytes,
           technicalResponsibleSignatureMimeType:
             assinaturaDoResponsavel.mimeType,
@@ -1192,12 +1284,19 @@ export class PmocService {
           nextDueOn: dataSimples(plan.nextDueOn),
           lastExecutedAt: dataSimples(plan.lastExecutedAt),
         },
+        installation: {
+          address: pmocLocationLabel(plan.serviceLocation),
+          documentation:
+            plan.technicalDocumentation as PmocTechnicalDocumentation | null,
+        },
         customer: {
           name: plan.customer?.tradeName ?? plan.customer?.legalName,
           document: documentoFormatado(
             plan.customer?.documentType,
             plan.customer?.documentNumber,
           ),
+          contactPhone: plan.customer?.phone ?? undefined,
+          contactEmail: plan.customer?.email ?? undefined,
           /* A assinatura coletada pelo link público, quando houve uma. Sem ela a
              linha sai em branco para assinar à mão, como sempre funcionou. */
           signature: assinaturaDoContratante.bytes,
@@ -1210,12 +1309,11 @@ export class PmocService {
           manufacturer: coverage.asset?.manufacturer ?? undefined,
           model: coverage.asset?.model ?? undefined,
           capacity: capacidadeDeclarada(coverage.asset?.specifications),
-          identifier:
-            coverage.asset?.identifier ??
-            coverage.asset?.serialNumber ??
-            undefined,
+          identifier: coverage.asset?.identifier ?? undefined,
+          serialNumber: coverage.asset?.serialNumber ?? undefined,
           sector: coverage.asset?.location ?? undefined,
           coverageStart: dataSimples(coverage.startsOn),
+          coverageEnd: dataSimples(coverage.endsOn),
         })),
         units: planUnits.map((link) => ({
           name: link.unit.name,
@@ -1779,12 +1877,15 @@ export class PmocService {
       technicalResponsible: technicalResponsibleEligibility,
     });
     const blockedReasons = eligibility.blockedReasons;
+    const roteiro = this.attendanceProcedure(data);
     return {
       plan: {
         id: data.plan.id,
         code: data.plan.code,
         name: data.plan.name,
-        reviewRequired: data.plan.reviewRequired,
+        reviewRequired:
+          (pmocRecord(data.existing?.technicalResponsibleSnapshot)
+            .reviewRequired as boolean | undefined) ?? data.plan.reviewRequired,
       },
       cycle: { ...data.cycle, dueOn: toDateOnly(data.cycle.dueOn) },
       customer: {
@@ -1795,11 +1896,7 @@ export class PmocService {
       serviceLocation: data.plan.serviceLocation,
       scope: data.plan.scope,
       serviceTypes: data.plan.serviceTypes,
-      procedure: executionPmocProcedure(
-        data.existing?.procedureSnapshot,
-        data.plan.procedure,
-        data.plan.units,
-      ),
+      procedure: roteiro.procedure,
       /*
        * O roteiro já lido, em grupos.
        *
@@ -1808,13 +1905,13 @@ export class PmocService {
        * leitor no navegador — e garante que a tela mostre exatamente os itens que
        * o PDF vai imprimir, que é o que o técnico confere em campo.
        */
-      procedureGroups: roteiroDoPlano(
-        executionPmocProcedure(
-          data.existing?.procedureSnapshot,
-          data.plan.procedure,
-          data.plan.units,
-        ),
-      ),
+      procedureGroups: roteiroDoPlano(roteiro.procedure),
+      /*
+       * Atividades que a periodicidade definida pelo RT não exige neste ciclo,
+       * com o ciclo em que voltam. Vazio quando o plano não tem periodicidade
+       * por atividade — e então o roteiro é o de sempre.
+       */
+      deferredActivities: roteiro.schedule?.deferred ?? [],
       technicalResponsible: data.plan.technicalResponsible,
       technicalResponsibleEligibility,
       fieldTechnicians,
@@ -2195,6 +2292,51 @@ export class PmocService {
     );
   }
 
+  /**
+   * O roteiro de um atendimento, com a periodicidade aplicada.
+   *
+   * Atendimento já iniciado: o que foi congelado nele. Ainda não iniciado: o
+   * roteiro do plano separado em exigidas e adiadas pelas definições do RT e
+   * pelo histórico do equipamento. Sem nenhuma definição, `schedule` é nulo e
+   * o roteiro é o completo — exatamente o comportamento anterior.
+   */
+  private attendanceProcedure(data: {
+    plan: { procedure: unknown; units: Parameters<typeof pmocProcedure>[1] };
+    cycle: { sequenceNumber: number };
+    coverage: { id: string };
+    existing?: {
+      procedureSnapshot: unknown;
+      procedureSchedule?: unknown;
+    } | null;
+    activityFrequencies?: readonly FrequencyRule[];
+    activityHistory?: readonly ActivityHistoryEntry[];
+  }): {
+    procedure: Record<string, string[]>;
+    schedule: ProcedureSchedule | null;
+  } {
+    if (data.existing)
+      return {
+        procedure: executionPmocProcedure(
+          data.existing.procedureSnapshot,
+          data.plan.procedure,
+          data.plan.units,
+          data.existing.procedureSchedule ?? null,
+        ),
+        schedule: readProcedureSchedule(data.existing.procedureSchedule),
+      };
+    const procedure = pmocProcedure(data.plan.procedure, data.plan.units);
+    const rules = data.activityFrequencies ?? [];
+    if (!rules.length) return { procedure, schedule: null };
+    const planejado = scheduleProcedure({
+      procedure,
+      rules,
+      coverageId: data.coverage.id,
+      cycleSequence: data.cycle.sequenceNumber,
+      history: data.activityHistory ?? [],
+    });
+    return { procedure: planejado.snapshot, schedule: planejado.schedule };
+  }
+
   async startEquipmentExecution(
     planId: string,
     cycleId: string,
@@ -2283,15 +2425,23 @@ export class PmocService {
       responsibleFieldTechnicianId: input.responsibleFieldTechnicianId,
       auxiliaryTechnicianIds: auxiliaries,
       actorId: actor.actorId,
-      procedureSnapshot: pmocProcedure(
-        preparation.plan.procedure,
-        preparation.plan.units,
-      ),
+      ...(() => {
+        const roteiro = this.attendanceProcedure(preparation);
+        return {
+          procedureSnapshot: roteiro.procedure,
+          procedureSchedule: roteiro.schedule,
+        };
+      })(),
       technicalResponsibleSnapshot: {
         userId: preparation.plan.technicalResponsible!.id,
         displayName: preparation.plan.technicalResponsible!.displayName,
         signature: preparation.technicalResponsibleSignature,
         credential: preparation.technicalResponsibleCredential,
+        reviewRequired: preparation.plan.reviewRequired,
+        responsibilityRecord: responsibilityRecordFor(
+          preparation.plan.responsibilityRecord,
+          preparation.plan.technicalResponsibleUserId,
+        ),
       },
       code: await this.operationCode(
         actor.organizationId,
@@ -2447,8 +2597,10 @@ export class PmocService {
       );
     }
     if (
-      result.renderStatus === 'NOT_RENDERED' ||
-      result.renderStatus === 'FAILED'
+      result.status !== 'UNDER_REVIEW' &&
+      result.status !== 'RETURNED' &&
+      (result.renderStatus === 'NOT_RENDERED' ||
+        result.renderStatus === 'FAILED')
     ) {
       await this.rendering.request(
         result.artifactExecutionId,
@@ -2465,9 +2617,257 @@ export class PmocService {
     return {
       artifactExecutionId: result.artifactExecutionId,
       created: result.created,
+      status: result.status,
       sourceType: 'PMOC_EQUIPMENT_EXECUTION',
       sourceEntityId: executionId,
     };
+  }
+
+  pendingTechnicalReviews(actor: PmocActor) {
+    return this.repository.pendingTechnicalReviews(
+      {
+        organizationId: actor.organizationId,
+        businessUnitIds: actor.businessUnitIds,
+      },
+      actor.actorId,
+    );
+  }
+
+  async technicalReviewPreview(executionId: string, actor: PmocActor) {
+    const target = await this.repository.technicalReviewTarget({
+      executionId,
+      organizationId: actor.organizationId,
+      businessUnitIds: actor.businessUnitIds,
+    });
+    if (!target?.artifactExecution)
+      throw new EntityNotFoundException('Relatório de PMOC', executionId);
+    if (
+      pmocRecord(target.technicalResponsibleSnapshot).userId !== actor.actorId
+    )
+      throw new ForbiddenException(
+        'Somente o Responsável Técnico desta execução pode revisar o relatório.',
+        'PMOC_TECHNICAL_REVIEW_FORBIDDEN',
+      );
+    if (target.artifactExecution.status !== 'UNDER_REVIEW')
+      throw new ConflictException(
+        'Este relatório não está aguardando aprovação técnica.',
+      );
+    await this.assertTechnicalResponsible(
+      actor.actorId,
+      actor,
+      target.businessUnitId,
+    );
+    return this.rendering.preview(
+      target.artifactExecution.id,
+      actor,
+      'pdf.premium',
+    );
+  }
+
+  async approveEquipmentArtifact(executionId: string, actor: PmocActor) {
+    const approved = await this.repository.approveEquipmentArtifact(
+      {
+        executionId,
+        organizationId: actor.organizationId,
+        businessUnitIds: actor.businessUnitIds,
+      },
+      actor.actorId,
+    );
+    if (
+      approved.renderStatus === 'NOT_RENDERED' ||
+      approved.renderStatus === 'FAILED'
+    ) {
+      await this.rendering.request(approved.artifactId, actor, {
+        renderer: 'pdf.premium',
+        metadata: {
+          sourceType: 'PMOC_EQUIPMENT_EXECUTION',
+          sourceEntityId: executionId,
+        },
+      });
+    }
+    return {
+      artifactExecutionId: approved.artifactId,
+      approvedAt: approved.approvedAt.toISOString(),
+      status: 'APPROVED' as const,
+    };
+  }
+
+  /** O RT devolve o relatório em revisão para correção. */
+  async returnEquipmentArtifact(
+    executionId: string,
+    actor: PmocActor,
+    reason: string,
+  ) {
+    const target = await this.repository.technicalReviewTarget({
+      executionId,
+      organizationId: actor.organizationId,
+      businessUnitIds: actor.businessUnitIds,
+    });
+    if (!target?.artifactExecution)
+      throw new EntityNotFoundException('Relatório de PMOC', executionId);
+    if (
+      pmocRecord(target.technicalResponsibleSnapshot).userId !== actor.actorId
+    )
+      throw new ForbiddenException(
+        'Somente o Responsável Técnico desta execução pode devolver o relatório.',
+        'PMOC_TECHNICAL_REVIEW_FORBIDDEN',
+      );
+    await this.assertTechnicalResponsible(
+      actor.actorId,
+      actor,
+      target.businessUnitId,
+    );
+    const returned = await this.repository.returnEquipmentArtifact(
+      {
+        executionId,
+        organizationId: actor.organizationId,
+        businessUnitIds: actor.businessUnitIds,
+      },
+      actor.actorId,
+      reason,
+    );
+    return {
+      returnId: returned.returnId,
+      revision: returned.revision,
+      returnedAt: returned.returnedAt.toISOString(),
+      status: 'RETURNED' as const,
+    };
+  }
+
+  /** Corrige resultados e observação de um relatório devolvido. */
+  correctReturnedReport(
+    executionId: string,
+    actor: PmocActor,
+    input: CorrectPmocReportDto,
+  ) {
+    return this.repository.correctReturnedExecution({
+      organizationId: actor.organizationId,
+      executionId,
+      actorId: actor.actorId,
+      isOwner: actor.isOrganizationOwner,
+      businessUnitIds: actor.businessUnitIds,
+      procedureResults: input.procedureResults,
+      notes: input.notes,
+    });
+  }
+
+  /** Reenvia o relatório corrigido como nova revisão. */
+  resubmitEquipmentArtifact(
+    executionId: string,
+    actor: PmocActor,
+    input: ResubmitPmocArtifactDto,
+  ) {
+    return this.repository.resubmitEquipmentArtifact({
+      organizationId: actor.organizationId,
+      executionId,
+      actorId: actor.actorId,
+      isOwner: actor.isOrganizationOwner,
+      businessUnitIds: actor.businessUnitIds,
+      response: input.response,
+    });
+  }
+
+  async reportRevisions(
+    executionId: string,
+    actor: PmocActor,
+  ): Promise<PmocReportRevisionsReadModel> {
+    const { execution, returns } = await this.repository.reportRevisions({
+      executionId,
+      organizationId: actor.organizationId,
+      businessUnitIds: actor.businessUnitIds,
+    });
+    /* Quem lê: gestão do PMOC, o técnico escalado ou o RT desta execução. */
+    if (
+      !actor.isOrganizationOwner &&
+      execution.responsibleFieldTechnicianId !== actor.actorId &&
+      pmocRecord(execution.technicalResponsibleSnapshot).userId !==
+        actor.actorId
+    )
+      this.assertPermission(
+        actor,
+        'pmoc.read',
+        'Ver o histórico de revisões do relatório exige pmoc.read.',
+      );
+    const current = execution.artifactExecution;
+    const open = returns.find((item) => !item.resubmittedAt) ?? null;
+    const resubmitted = returns.filter((item) => item.resubmittedAt).length;
+    return {
+      executionId: execution.id,
+      current: current
+        ? {
+            artifactExecutionId: current.id,
+            code: current.code,
+            status: current.status,
+            revision: open ? open.revisionNumber : resubmitted + 1,
+            approvedAt: current.approvedAt?.toISOString() ?? null,
+          }
+        : null,
+      returns: returns.map((item) => ({
+        revision: item.revisionNumber,
+        artifactExecutionId: item.artifactExecution.id,
+        code: item.artifactExecution.code,
+        reason: item.reason,
+        returnedAt: item.returnedAt.toISOString(),
+        returnedBy: item.returnedBy,
+        corrections: readCorrections(item.corrections),
+        response: item.response,
+        resubmittedAt: item.resubmittedAt?.toISOString() ?? null,
+        resubmittedBy: item.resubmittedBy,
+        nextArtifactExecutionId: item.nextArtifactExecutionId,
+      })),
+      canReturn:
+        current?.status === 'UNDER_REVIEW' &&
+        pmocRecord(execution.technicalResponsibleSnapshot).userId ===
+          actor.actorId,
+      canCorrect:
+        !!open &&
+        (actor.isOrganizationOwner ||
+          execution.responsibleFieldTechnicianId === actor.actorId),
+    };
+  }
+
+  /** Uma revisão do relatório (atual ou devolvida), como PDF de leitura. */
+  async reportRevisionPreview(
+    executionId: string,
+    artifactExecutionId: string,
+    actor: PmocActor,
+  ) {
+    const history = await this.reportRevisions(executionId, actor);
+    const known =
+      history.current?.artifactExecutionId === artifactExecutionId ||
+      history.returns.some(
+        (item) => item.artifactExecutionId === artifactExecutionId,
+      );
+    if (!known)
+      throw new EntityNotFoundException(
+        'Revisão do relatório de PMOC',
+        artifactExecutionId,
+      );
+    return this.rendering.preview(artifactExecutionId, actor, 'pdf.premium');
+  }
+
+  async openReportReturns(
+    actor: PmocActor,
+  ): Promise<PmocOpenReportReturnItemReadModel[]> {
+    const rows = await this.repository.openReportReturns(
+      {
+        organizationId: actor.organizationId,
+        businessUnitIds: actor.businessUnitIds,
+      },
+      actor.actorId,
+    );
+    return rows.map((row) => ({
+      executionId: row.equipmentExecutionId,
+      planId: row.planId,
+      cycleId: row.equipmentExecution.cycleId,
+      planCode: row.equipmentExecution.plan.code,
+      planName: row.equipmentExecution.plan.name,
+      asset: row.equipmentExecution.asset,
+      revision: row.revisionNumber,
+      reason: row.reason,
+      returnedAt: row.returnedAt.toISOString(),
+      returnedBy: row.returnedBy,
+    }));
   }
 
   saveEquipmentWork(
@@ -2496,10 +2896,24 @@ export class PmocService {
     actor: PmocActor,
     input: CompletePmocEquipmentExecutionDto,
   ) {
-    const performedAt = input.performedAt ?? new Date();
+    const performedAt = input.performedAt;
+    if (!performedAt || !Number.isFinite(performedAt.getTime()))
+      throw new ValidationException(
+        'Informe a data e a hora em que a manutenção foi realizada.',
+      );
     if (performedAt.getTime() > Date.now() + 60_000)
       throw new ValidationException(
-        'A maintenance cannot be recorded in the future',
+        'A manutenção não pode ser registrada no futuro.',
+      );
+    const expectedVersion = input.expectedVersion
+      ? new Date(input.expectedVersion)
+      : undefined;
+    if (
+      (input.procedureResults && !expectedVersion) ||
+      (expectedVersion && !Number.isFinite(expectedVersion.getTime()))
+    )
+      throw new ValidationException(
+        'Atualize a execução antes de confirmar o roteiro.',
       );
     /*
      * Quem atende é quem foi escalado — ou o dono.
@@ -2523,6 +2937,8 @@ export class PmocService {
       performedAt,
       notes: input.notes,
       ownerMustSign: actor.isOrganizationOwner,
+      procedureResults: input.procedureResults,
+      expectedVersion,
       businessUnitIds: actor.businessUnitIds,
     });
 
@@ -2537,6 +2953,11 @@ export class PmocService {
         'ATTENDANCE_NOT_ASSIGNED',
       );
     }
+    if (result.refused === 'STALE_VERSION')
+      throw new ConflictException(
+        'Este atendimento foi atualizado. Confira o roteiro antes de concluir.',
+        'RESOURCE_VERSION_CONFLICT',
+      );
     if (result.refused === 'NOT_IN_PROGRESS') {
       throw new ConflictException(
         'Este atendimento já saiu de andamento. Atualize para ver a situação.',
@@ -2855,6 +3276,25 @@ export class PmocService {
     }
   }
 
+  private async assertResponsibilityRecord(
+    actor: PmocActor,
+    userId: string | null,
+    record?: PmocResponsibilityRecord | null,
+  ) {
+    if (!record || !userId) return;
+    if (
+      !(await this.repository.compatibleResponsibilityCredential(
+        actor.organizationId,
+        userId,
+        record.type,
+      ))
+    )
+      throw new ConflictException(
+        'O responsável técnico precisa de um registro profissional ativo compatível com a ART ou o TRT informado.',
+        'PMOC_REVIEW_CREDENTIAL_REQUIRED',
+      );
+  }
+
   private async assertPlanTechnicalResponsible(
     userId: string | null | undefined,
     actor: PmocActor,
@@ -3030,6 +3470,8 @@ export class PmocService {
       PMOC_COVERAGE_REMOVED: 'Equipamento removido da cobertura.',
       PMOC_EQUIPMENT_EXECUTION_STARTED: `Execução do equipamento${equipment} iniciada.`,
       PMOC_EQUIPMENT_EXECUTION_COMPLETED: `Execução do equipamento${equipment} concluída.`,
+      PMOC_EQUIPMENT_ARTIFACT_APPROVED:
+        'Relatório de PMOC aprovado pelo responsável técnico.',
       PMOC_EQUIPMENT_ARTIFACT_CREATED: `Documento do equipamento${equipment} gerado.`,
       PMOC_EXECUTION_COMPLETED:
         'Ciclo PMOC concluído e próximo ciclo programado.',

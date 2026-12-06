@@ -1,3 +1,5 @@
+import { OperationServiceItemDto } from '../operations/dto/operation.dto';
+import { StartChecklistExecutionDto } from '../operations/checklist.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -115,6 +117,36 @@ export class WalkInAddressDto {
  * telefone entram se a pessoa tiver — e é por isso que existe a consulta de
  * CNPJ, que preenche quase tudo de uma vez.
  */
+/**
+ * O segundo serviço da OS aberta em campo — "Desinstalação" aqui,
+ * "Instalação" ali. O endereço vem de um dos dois jeitos, nunca dos dois:
+ * um já cadastrado do cliente (`customerAddressId`) ou um novo (`address`),
+ * que vira endereço do cliente.
+ */
+export class WalkInSecondaryServiceDto {
+  @ApiProperty({ enum: Object.values(OperationKind) })
+  @IsIn(Object.values(OperationKind))
+  kind!: OperationKind;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  customerAddressId?: string;
+
+  @ApiPropertyOptional({ type: () => WalkInAddressDto })
+  @IsOptional()
+  @Type(() => WalkInAddressDto)
+  @ValidateNested()
+  address?: WalkInAddressDto;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  sector?: string;
+}
+
 export class WalkInCustomerDto {
   @ApiPropertyOptional({ enum: ['COMPANY', 'INDIVIDUAL'], default: 'COMPANY' })
   @IsOptional()
@@ -339,4 +371,48 @@ export class CreateWalkInOperationDto {
   @IsString()
   @MaxLength(120)
   sector?: string;
+
+  /**
+   * O endereço do serviço primário, entre os do cliente existente. Omitido,
+   * o principal do cadastro — como sempre foi.
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  customerAddressId?: string;
+
+  /** O segundo serviço da OS, opcional. */
+  @ApiPropertyOptional({ type: () => WalkInSecondaryServiceDto })
+  @IsOptional()
+  @Type(() => WalkInSecondaryServiceDto)
+  @ValidateNested()
+  secondaryService?: WalkInSecondaryServiceDto;
+
+  /**
+   * Os itens de cada serviço — do catálogo ou avulsos. Com itens, o valor da
+   * OS é a soma deles, como na criação pela web.
+   */
+  @ApiPropertyOptional({ type: () => [OperationServiceItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => OperationServiceItemDto)
+  serviceItems?: OperationServiceItemDto[];
+
+  /**
+   * Os checklists de cada serviço: o modelo, o serviço e itens extras só
+   * desta OS. O mesmo modelo pode servir aos dois serviços.
+   */
+  @ApiPropertyOptional({ type: () => [StartChecklistExecutionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique(
+    (item: StartChecklistExecutionDto) =>
+      `${item.serviceSlot ?? 'PRIMARY'}:${item.templateId}`,
+  )
+  @ValidateNested({ each: true })
+  @Type(() => StartChecklistExecutionDto)
+  checklists?: StartChecklistExecutionDto[];
 }

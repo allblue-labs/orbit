@@ -75,6 +75,40 @@ describe("exportação assíncrona no cliente", () => {
     });
   });
 
+  it("recusa do gerador com código conhecido mostra a frase própria", async () => {
+    await expect(
+      runDocumentExport({
+        request: async () => accepted,
+        poll: async () => ({
+          ...status("FAILED"),
+          kind: "PMOC_DOSSIER",
+          errorCode: "PMOC_DOSSIER_TOO_LARGE",
+        }),
+        ...clock(),
+      }),
+    ).rejects.toMatchObject({
+      code: "PMOC_DOSSIER_TOO_LARGE",
+      message: expect.stringContaining("período menor"),
+    });
+  });
+
+  it("o prazo total pode ser maior para o dossiê", async () => {
+    const relogio = clock();
+    let consultas = 0;
+    const pronto = await runDocumentExport({
+      request: async () => accepted,
+      poll: async () => {
+        consultas += 1;
+        return consultas < 40
+          ? status("PROCESSING")
+          : status("COMPLETED", { url: "https://r2/z", expiresAt: "x" });
+      },
+      timeoutMs: 5 * 60_000,
+      ...relogio,
+    });
+    expect(pronto.status).toBe("COMPLETED");
+  });
+
   it("429 no pedido vira aviso de muitos documentos em geração", async () => {
     const limite = new ApiError({ kind: "http", status: 429, message: "x" });
     await expect(

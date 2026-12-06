@@ -133,6 +133,7 @@ final class EvidenceUploadIntentRequest {
     required this.idempotencyKey,
     this.category,
     this.caption,
+    this.serviceSlot,
     this.source,
     this.capturedAt,
     this.localMediaId,
@@ -157,6 +158,10 @@ final class EvidenceUploadIntentRequest {
   /// payload diferente, e o servidor responde `IDEMPOTENCY_MISMATCH` em vez de
   /// descartar a legenda nova em silêncio.
   final String? caption;
+
+  /// De qual serviço da OS é a foto. Só vai quando a OS tem secundário: sem
+  /// ele, a intenção sai igual à de antes (e com o mesmo hash).
+  final String? serviceSlot;
   final EvidenceSource? source;
   final DateTime? capturedAt;
 
@@ -177,6 +182,7 @@ final class EvidenceUploadIntentRequest {
     'idempotencyKey': idempotencyKey,
     if (category != null) 'category': evidenceCategoryWire(category!),
     if (caption != null) 'caption': caption,
+    if (serviceSlot != null) 'serviceSlot': serviceSlot,
     if (source != null) 'source': evidenceSourceWire(source!),
     if (capturedAt != null) 'capturedAt': capturedAt!.toUtc().toIso8601String(),
     if (localMediaId != null) 'localMediaId': localMediaId,
@@ -261,6 +267,7 @@ final class FieldEvidence {
     required this.filename,
     required this.mimeType,
     required this.sizeBytes,
+    this.serviceSlot = 'PRIMARY',
     required this.sha256,
     required this.capturedAt,
     required this.uploadedAt,
@@ -281,6 +288,9 @@ final class FieldEvidence {
   /// documento imprimia o rótulo da categoria no lugar, então três fotos de
   /// "Depois" saíam com a mesma frase embaixo das três.
   final String? caption;
+
+  /// De qual serviço da OS é a foto; as sem serviço contam como o primário.
+  final String serviceSlot;
   final String filename;
   final String mimeType;
 
@@ -306,6 +316,7 @@ final class FieldEvidence {
     ),
     category: evidenceCategoryFromWire(json['category']! as String),
     caption: json['caption'] as String?,
+    serviceSlot: json['serviceSlot'] as String? ?? 'PRIMARY',
     filename: json['filename']! as String,
     mimeType: json['mimeType']! as String,
     sizeBytes: int.tryParse('${json['sizeBytes']}') ?? 0,

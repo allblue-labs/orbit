@@ -1,5 +1,8 @@
 import type { DocumentExport } from '@prisma/client';
-import type { BackgroundJobRecord } from '../jobs/background-job.types';
+import {
+  PermanentJobError,
+  type BackgroundJobRecord,
+} from '../jobs/background-job.types';
 import type { DocumentExportKind } from './document-export.read-models';
 
 /** Quanto tempo o arquivo exportado fica disponível. */
@@ -41,4 +44,20 @@ export interface DocumentExportRequest {
   readonly businessUnitId: string | null;
   readonly params?: Record<string, unknown>;
   readonly acceptanceLinkId?: string;
+}
+
+/**
+ * Recusa definitiva com código estável (ex.: `PMOC_DOSSIER_TOO_LARGE`).
+ *
+ * Vira o `errorCode` da exportação, para quem consulta saber o que fazer —
+ * em vez do genérico `EXPORT_INVALID`.
+ */
+export class DocumentExportRefusal extends PermanentJobError {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'DocumentExportRefusal';
+  }
 }

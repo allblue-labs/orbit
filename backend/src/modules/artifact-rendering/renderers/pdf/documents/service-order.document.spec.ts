@@ -177,6 +177,7 @@ describe('Ordem de Serviço premium', () => {
     }
     for (const [kind, rotulo] of [
       ['INSTALLATION', 'Instalação'],
+      ['UNINSTALLATION', 'Desinstalação'],
       ['MAINTENANCE', 'Manutenção'],
       ['INSPECTION', 'Inspeção'],
       ['DELIVERY', 'Entrega'],
@@ -212,6 +213,122 @@ describe('Ordem de Serviço premium', () => {
         expect(pdf).not.toContain(kind);
       }
     }
+  });
+
+  it('com serviço secundário, imprime os dois serviços, cada um no seu endereço', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000072',
+        kind: 'UNINSTALLATION',
+        sector: 'Sala 1',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          address: 'Loja Centro · Rua Nova, 45 · Centro · Recife/PE',
+          sector: 'Recepção',
+        },
+      },
+    });
+    const ctx = input.metadata.documentContext as Record<string, unknown>;
+    ctx.customer = {
+      name: 'Darlan Simplício',
+      address: 'Matriz · Rua Velha, 10 · Boa Vista · Recife/PE',
+    };
+    const texto = pdfText((await renderer.render(input)).bytes);
+
+    expect(texto).toContain('Serviços da ordem');
+    expect(texto).toContain('Primário');
+    expect(texto).toContain('Secundário');
+    expect(texto).toContain('Desinstalação + Instalação');
+    expect(texto).toContain('Rua Velha, 10');
+    expect(texto).toContain('Rua Nova, 45');
+    expect(texto).toContain('Recepção');
+    expect(texto).not.toContain('UNINSTALLATION');
+  });
+
+  it('imprime os itens de cada serviço, com valor e a soma', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000073',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+        serviceItems: [
+          {
+            slot: 'PRIMARY',
+            description: 'Desinstalação de split 12k',
+            quantity: '2',
+            unit: 'UN',
+            unitPrice: 'R$ 150,00',
+            total: 'R$ 300,00',
+          },
+          {
+            slot: 'SECONDARY',
+            description: 'Instalação de suporte',
+            quantity: '1',
+            unit: 'UN',
+            unitPrice: 'R$ 75,50',
+            total: 'R$ 75,50',
+          },
+        ],
+        serviceItemsTotal: 'R$ 375,50',
+      },
+    });
+    const texto = pdfText((await renderer.render(input)).bytes);
+
+    expect(texto).toContain('Itens dos serviços');
+    expect(texto).toContain('Desinstalação de split 12k');
+    expect(texto).toContain('Instalação de suporte');
+    expect(texto).toContain('R$ 375,50');
+  });
+
+  it('com dois serviços, o checklist sai com o serviço no título, mesmo sendo um só', async () => {
+    const input = entrada({
+      operacao: {
+        code: 'OP-000074',
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+      },
+    });
+    const sections = [
+      ...input.sections,
+      {
+        id: 'checklist-1',
+        title: 'Serviço secundário · Instalação — Instalação de split',
+        order: 9,
+        type: 'CHECKLIST',
+        fields: [
+          {
+            id: 'vacuo',
+            label: 'Vácuo feito',
+            type: 'BOOLEAN',
+            order: 1,
+            required: false,
+            hidden: false,
+            value: true,
+          },
+        ],
+      },
+    ];
+    const texto = pdfText(
+      (await renderer.render({ ...input, sections })).bytes,
+    );
+    expect(texto).toContain(
+      'Serviço secundário · Instalação — Instalação de split',
+    );
+    expect(texto).toContain('Vácuo feito');
+  });
+
+  it('sem itens, a seção de itens não sai', async () => {
+    const texto = pdfText((await renderer.render(entrada())).bytes);
+    expect(texto).not.toContain('Itens dos serviços');
+  });
+
+  it('sem serviço secundário, o documento não ganha a seção de serviços', async () => {
+    const texto = pdfText((await renderer.render(entrada())).bytes);
+
+    expect(texto).not.toContain('Serviços da ordem');
+    expect(texto).not.toContain('Secundário');
+    expect(texto).not.toContain('SERVIÇOS');
+    expect(texto).toContain('TIPO DE SERVIÇO');
   });
 
   it('separa o que foi pedido do que foi feito', async () => {

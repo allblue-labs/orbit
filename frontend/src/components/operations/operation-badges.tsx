@@ -47,7 +47,11 @@ export function operationKindLabel(kind: string): string {
  * O técnico pediu o cancelamento pelo app e o pedido aguarda decisão.
  * Fica ao lado do status: o atendimento não muda de status até a decisão.
  */
-export function PendingCancellationBadge({ className }: { className?: string }) {
+export function PendingCancellationBadge({
+  className,
+}: {
+  className?: string;
+}) {
   return (
     <span
       className={cn(

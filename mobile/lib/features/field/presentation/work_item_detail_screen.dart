@@ -146,6 +146,23 @@ class _Detail extends StatelessWidget {
 
         _Onde(item: item),
 
+        /// O segundo serviço da mesma OS vem logo abaixo, com o endereço dele:
+        /// o técnico vê de uma vez para onde vai em cada um.
+        if (item.secondaryService
+            case final MobileSecondaryServiceContract secundario)
+          _Bloco(
+            titulo: 'Serviço secundário · ${secundario.serviceType}',
+            child: secundario.serviceAddress == null
+                ? const Text(
+                    'Mesmo endereço do serviço primário.',
+                    style: TextStyle(fontSize: 14),
+                  )
+                : _Endereco(endereco: secundario.serviceAddress!),
+          ),
+
+        /// O que foi combinado em cada serviço, quando a OS lista itens.
+        if (item.serviceItems.isNotEmpty) _ServicosDaOs(item: item),
+
         if (item.customer case final MobileCustomerSummaryContract cliente)
           _ClienteEContato(cliente: cliente),
 
@@ -213,8 +230,11 @@ class _Capa extends StatelessWidget {
               item.navigationContext.sourceId.isEmpty
                   ? workItemKindLabel(item.kind)
                   : workItemKindLabel(item.kind),
-              item.serviceType,
-            ].whereType<String>().join(' · ').toUpperCase(),
+              [
+                item.serviceType,
+                item.secondaryService?.serviceType,
+              ].whereType<String>().join(' + '),
+            ].where((parte) => parte.isNotEmpty).join(' · ').toUpperCase(),
             style: OrbitType.eyebrow.copyWith(color: palette.inkSubtle),
           ),
           const SizedBox(height: 4),
@@ -291,68 +311,149 @@ class _Onde extends StatelessWidget {
     final solto = endereco == null ? locationText(item) : null;
 
     return _Bloco(
-      titulo: 'Onde',
+      titulo: item.secondaryService == null
+          ? 'Onde'
+          : 'Onde · Serviço primário${item.serviceType == null ? '' : ' · ${item.serviceType}'}',
+      child: endereco != null
+          ? _Endereco(endereco: endereco)
+          : solto != null
+          ? Text(solto, style: OrbitType.body.copyWith(color: palette.ink))
+          : const _NaoInformado(rotulo: 'Endereço'),
+    );
+  }
+}
+
+/// Os itens de cada serviço: o que o técnico vai executar, sem valores.
+class _ServicosDaOs extends StatelessWidget {
+  const _ServicosDaOs({required this.item});
+
+  final MobileWorkItemContract item;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final grupos = <(String, List<MobileServiceItemContract>)>[
+      (
+        item.secondaryService == null
+            ? 'Serviços'
+            : 'Serviço primário${item.serviceType == null ? '' : ' · ${item.serviceType}'}',
+        item.serviceItems.where((i) => i.slot == 'PRIMARY').toList(),
+      ),
+      if (item.secondaryService case final MobileSecondaryServiceContract s)
+        (
+          'Serviço secundário · ${s.serviceType}',
+          item.serviceItems.where((i) => i.slot == 'SECONDARY').toList(),
+        ),
+    ];
+    String quantidade(String valor) {
+      final numero = double.tryParse(valor) ?? 1;
+      return numero == numero.roundToDouble()
+          ? numero.toStringAsFixed(0)
+          : numero.toString().replaceAll('.', ',');
+    }
+
+    return _Bloco(
+      titulo: 'Serviços da OS',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (endereco != null) ...[
-            if (endereco.label case final String apelido)
+          for (final (titulo, itens) in grupos) ...[
+            if (grupos.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Text(
+                  titulo,
+                  style: OrbitType.caption.copyWith(
+                    color: palette.inkMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            if (itens.isEmpty)
               Text(
-                apelido,
-                style: OrbitType.caption.copyWith(color: palette.inkMuted),
+                'Nenhum serviço listado.',
+                style: OrbitType.caption.copyWith(color: palette.inkSubtle),
               ),
-            Text(
-              [
-                endereco.street,
-                if (endereco.number case final String numero) numero,
-              ].join(', '),
-              style: OrbitType.body.copyWith(
-                color: palette.ink,
-                fontWeight: FontWeight.w600,
+            for (final servico in itens)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  '${quantidade(servico.quantity)} ${servico.unit} · ${servico.description}',
+                  style: OrbitType.body.copyWith(color: palette.ink),
+                ),
               ),
-            ),
-            Text(
-              [
-                endereco.district,
-                [
-                  endereco.city,
-                  endereco.stateCode,
-                ].whereType<String>().where((v) => v.isNotEmpty).join(' - '),
-                endereco.postalCode,
-              ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
-              style: OrbitType.body.copyWith(color: palette.inkMuted),
-            ),
-
-            const SizedBox(height: OrbitSpacing.sm),
-
-            /// As três instruções de acesso aparecem **sempre**.
-            ///
-            /// Escondê-las quando vazias dizia duas coisas diferentes com o
-            /// mesmo silêncio: "não há complemento" e "ninguém cadastrou" ficam
-            /// idênticos na tela. Quem chega na portaria precisa saber em qual
-            /// dos dois está — no primeiro procura a porta, no segundo liga.
-            _Acesso(
-              icone: Icons.meeting_room_outlined,
-              rotulo: 'Complemento',
-              texto: endereco.complement,
-            ),
-            _Acesso(
-              icone: Icons.pin_drop_outlined,
-              rotulo: 'Local no endereço',
-              texto: endereco.sector,
-            ),
-            _Acesso(
-              icone: Icons.info_outline,
-              rotulo: 'Ponto de referência',
-              texto: endereco.reference,
-              destaque: true,
-            ),
-          ] else if (solto != null)
-            Text(solto, style: OrbitType.body.copyWith(color: palette.ink))
-          else
-            const _NaoInformado(rotulo: 'Endereço'),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Um endereço do cadastro, escrito como endereço — o do serviço primário e o
+/// do secundário saem iguais.
+class _Endereco extends StatelessWidget {
+  const _Endereco({required this.endereco});
+
+  final MobileServiceAddressContract endereco;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (endereco.label case final String apelido)
+          Text(
+            apelido,
+            style: OrbitType.caption.copyWith(color: palette.inkMuted),
+          ),
+        Text(
+          [
+            endereco.street,
+            if (endereco.number case final String numero) numero,
+          ].join(', '),
+          style: OrbitType.body.copyWith(
+            color: palette.ink,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          [
+            endereco.district,
+            [
+              endereco.city,
+              endereco.stateCode,
+            ].whereType<String>().where((v) => v.isNotEmpty).join(' - '),
+            endereco.postalCode,
+          ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+          style: OrbitType.body.copyWith(color: palette.inkMuted),
+        ),
+
+        const SizedBox(height: OrbitSpacing.sm),
+
+        /// As três instruções de acesso aparecem **sempre**.
+        ///
+        /// Escondê-las quando vazias dizia duas coisas diferentes com o
+        /// mesmo silêncio: "não há complemento" e "ninguém cadastrou" ficam
+        /// idênticos na tela. Quem chega na portaria precisa saber em qual
+        /// dos dois está — no primeiro procura a porta, no segundo liga.
+        _Acesso(
+          icone: Icons.meeting_room_outlined,
+          rotulo: 'Complemento',
+          texto: endereco.complement,
+        ),
+        _Acesso(
+          icone: Icons.pin_drop_outlined,
+          rotulo: 'Local no endereço',
+          texto: endereco.sector,
+        ),
+        _Acesso(
+          icone: Icons.info_outline,
+          rotulo: 'Ponto de referência',
+          texto: endereco.reference,
+          destaque: true,
+        ),
+      ],
     );
   }
 }

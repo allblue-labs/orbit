@@ -98,15 +98,55 @@ export class MobileWalkInService {
     };
   }
 
-  async create(
+  /**
+   * Os serviços do catálogo ("Produtos e Serviços", tipo Serviço) que podem
+   * entrar na OS — os ativos da unidade ou de todas. Quem pode abrir o
+   * atendimento avulso pode ver a lista: escolher o serviço é parte de abrir.
+   */
+  async services(
     actor: MobileFieldActor,
-    idempotencyKey: string | undefined,
-    input: CreateWalkInOperationDto,
+    businessUnitId?: string,
+    search?: string,
   ) {
-    if (!idempotencyKey || !/^[A-Za-z0-9._:-]{8,160}$/.test(idempotencyKey))
-      throw new ValidationException(
-        'Idempotency-Key deve conter de 8 a 160 caracteres seguros',
-      );
+    this.requireWalkInPermission(actor);
+    if (businessUnitId && !actor.businessUnitIds.includes(businessUnitId))
+      throw new ForbiddenException('Organização fora do seu escopo');
+    const rows = await this.repository.services(
+      actor.organizationId,
+      businessUnitId ? [businessUnitId] : actor.businessUnitIds,
+      search,
+    );
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        sku: row.sku,
+        unit: row.unit,
+        salePrice: row.salePrice?.toFixed(2) ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Os modelos de checklist para a OS avulsa: nome, tipo de atendimento a que
+   * servem e os itens, para a pessoa ver o que vai preencher antes de
+   * escolher.
+   */
+  async checklistTemplates(actor: MobileFieldActor) {
+    this.requireWalkInPermission(actor);
+    const rows = await this.repository.checklistTemplates(actor.organizationId);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        operationKind: row.operationKind,
+        isGeneral: row.isGeneral,
+        itemCount: Array.isArray(row.items) ? row.items.length : 0,
+      })),
+    };
+  }
+
+  private requireWalkInPermission(actor: MobileFieldActor) {
     if (
       !actor.isOrganizationOwner &&
       !actor.permissions.some((permission) =>
@@ -119,6 +159,18 @@ export class MobileWalkInService {
         'Você não tem permissão para iniciar um atendimento avulso.',
       );
     }
+  }
+
+  async create(
+    actor: MobileFieldActor,
+    idempotencyKey: string | undefined,
+    input: CreateWalkInOperationDto,
+  ) {
+    if (!idempotencyKey || !/^[A-Za-z0-9._:-]{8,160}$/.test(idempotencyKey))
+      throw new ValidationException(
+        'Idempotency-Key deve conter de 8 a 160 caracteres seguros',
+      );
+    this.requireWalkInPermission(actor);
 
     /* Exatamente um dos dois: aceitar os dois obrigaria o servidor a escolher
        qual vale, e qualquer escolha seria arbitrária. */
@@ -190,6 +242,14 @@ export class MobileWalkInService {
         );
       case 'WALK_IN_CUSTOMER_NOT_FOUND':
         return new EntityNotFoundException('Cliente');
+      case 'WALK_IN_ADDRESS_SCOPE_INVALID':
+        return new ValidationException(
+          'O endereço escolhido não é deste cliente',
+        );
+      case 'WALK_IN_SECONDARY_ADDRESS_AMBIGUOUS':
+        return new ValidationException(
+          'Escolha um endereço cadastrado ou informe um novo para o serviço secundário, não os dois',
+        );
       case 'WALK_IN_ASSET_SCOPE_INVALID':
         return new ValidationException(
           'Algum equipamento não pertence a este cliente ou a esta organização',

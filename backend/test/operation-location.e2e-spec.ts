@@ -392,4 +392,446 @@ describe('Service address, sector and operation equipment (e2e)', () => {
         .data.customerAddress?.label,
     ).toBe('Matriz');
   });
+  describe('serviço secundário na mesma OS', () => {
+    type Secundario = {
+      kind: string;
+      customerAddressId: string | null;
+      sector: string | null;
+      customerAddress: { street: string } | null;
+    } | null;
+
+    async function enderecoDe(customerId: string, street: string) {
+      const resposta = await auth(
+        http().post(`/api/v1/customers/${customerId}/addresses`),
+      )
+        .send({
+          label: street,
+          street,
+          number: '1',
+          city: 'Olinda',
+          stateCode: 'PE',
+        })
+        .expect(201);
+      return (resposta.body as Envelope<{ id: string }>).data.id;
+    }
+
+    /* Próprio: o teste de remoção lógica, acima, apaga o `addressA`. */
+    let origem: string;
+    beforeAll(async () => {
+      origem = await enderecoDe(customerA, 'Rua da Origem');
+    });
+
+    const ler = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{ kind: string; secondaryService: Secundario }>
+      ).data;
+
+    it('grava os dois serviços, cada um com o seu endereço, e o técnico recebe os dois', async () => {
+      const destino = await enderecoDe(customerA, 'Rua do Destino');
+      const {
+        data: { id },
+      } = await criarOrdem({
+        kind: 'UNINSTALLATION',
+        customerAddressId: origem,
+        sector: 'Sala 1',
+        secondaryKind: 'INSTALLATION',
+        secondaryCustomerAddressId: destino,
+        secondarySector: 'Recepção',
+      });
+
+      expect(await ler(id)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          customerAddressId: destino,
+          sector: 'Recepção',
+          customerAddress: { street: 'Rua do Destino' },
+        },
+      });
+
+      const campo = await auth(
+        http().get(`/api/v1/mobile/field/work-items/SERVICE_OPERATION:${id}`),
+      ).expect(200);
+      expect(JSON.stringify(campo.body)).toContain('Desinstalação');
+      expect(JSON.stringify(campo.body)).toContain('Rua do Destino');
+
+      /* `null` tira o secundário inteiro. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      expect((await ler(id)).secondaryService).toBeNull();
+      const linha = await prisma.operation.findUniqueOrThrow({
+        where: { id },
+        select: {
+          secondaryKind: true,
+          secondaryCustomerAddressId: true,
+          secondarySector: true,
+        },
+      });
+      expect(linha).toEqual({
+        secondaryKind: null,
+        secondaryCustomerAddressId: null,
+        secondarySector: null,
+      });
+
+      /* E volta numa edição, mantendo o primário. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({
+          secondaryKind: 'MAINTENANCE',
+          secondaryCustomerAddressId: origem,
+        })
+        .expect(200);
+      expect(await ler(id)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'MAINTENANCE', customerAddressId: origem },
+      });
+    });
+
+    it('sem secundário, a OS segue como sempre', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({ customerAddressId: origem });
+      expect((await ler(id)).secondaryService).toBeNull();
+    });
+
+    it('recusa endereço de outro cliente e endereço sem tipo de serviço', async () => {
+      const deOutro = await enderecoDe(customerB, 'Rua de Outro');
+      await criarOrdem(
+        { secondaryKind: 'INSTALLATION', secondaryCustomerAddressId: deOutro },
+        400,
+      );
+      await criarOrdem({ secondaryCustomerAddressId: origem }, 400);
+      await criarOrdem({ secondaryKind: 'TELEPORT' }, 400);
+    });
+
+    it('o atendimento avulso abre a OS com o secundário num endereço novo', async () => {
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          kind: 'UNINSTALLATION',
+          customerAddressId: origem,
+          secondaryService: {
+            kind: 'INSTALLATION',
+            address: {
+              street: 'Avenida Nova',
+              number: '9',
+              city: 'Recife',
+              stateCode: 'PE',
+            },
+            sector: 'Cozinha',
+          },
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      expect(await ler(operationId)).toMatchObject({
+        kind: 'UNINSTALLATION',
+        secondaryService: {
+          kind: 'INSTALLATION',
+          sector: 'Cozinha',
+          customerAddress: { street: 'Avenida Nova' },
+        },
+      });
+      const novo = await prisma.customerAddress.findFirstOrThrow({
+        where: { customerId: customerA, street: 'Avenida Nova' },
+        select: { isPrimary: true },
+      });
+      expect(novo.isPrimary).toBe(false);
+
+      /* Endereço de outro cliente, recusado também no avulso. */
+      const deOutro = await enderecoDe(customerB, 'Rua Alheia');
+      await auth(http().post('/api/v1/mobile/field/operations/walk-in'))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          secondaryService: {
+            kind: 'INSTALLATION',
+            customerAddressId: deOutro,
+          },
+        })
+        .expect(400);
+    });
+  });
+
+  describe('itens dos serviços da OS', () => {
+    interface Item {
+      slot: string;
+      catalogItemId: string | null;
+      description: string;
+      quantity: string;
+      unitPrice: string;
+      total: string;
+    }
+    const ler = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{
+          manualAmount: string | null;
+          serviceItems: Item[];
+        }>
+      ).data;
+    let servico: string;
+    let produto: string;
+    beforeAll(async () => {
+      servico = (
+        await prisma.product.create({
+          data: {
+            organizationId,
+            kind: 'SERVICE',
+            name: 'Limpeza de split',
+            salePrice: '150.00',
+          },
+        })
+      ).id;
+      produto = (
+        await prisma.product.create({
+          data: {
+            organizationId,
+            kind: 'PRODUCT',
+            name: 'Gás R410',
+            salePrice: '90.00',
+          },
+        })
+      ).id;
+    });
+
+    it('cria com itens do catálogo e avulsos; o valor da OS é a soma', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({
+        manualAmount: 1,
+        secondaryKind: 'INSTALLATION',
+        serviceItems: [
+          { slot: 'PRIMARY', catalogItemId: servico, quantity: 2 },
+          {
+            slot: 'SECONDARY',
+            description: 'Instalação de suporte',
+            quantity: 1,
+            unitPrice: 75.5,
+          },
+        ],
+      });
+      const lida = await ler(id);
+      expect(lida.manualAmount).toBe('375.5');
+      expect(lida.serviceItems).toEqual([
+        expect.objectContaining({
+          slot: 'PRIMARY',
+          catalogItemId: servico,
+          description: 'Limpeza de split',
+          unitPrice: '150.00',
+          total: '300.00',
+        }),
+        expect.objectContaining({
+          slot: 'SECONDARY',
+          catalogItemId: null,
+          description: 'Instalação de suporte',
+          total: '75.50',
+        }),
+      ]);
+
+      /* Editar sem a lista não mexe nos itens nem no valor. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ title: 'Preventiva + instalação', manualAmount: 5 })
+        .expect(200);
+      expect((await ler(id)).manualAmount).toBe('375.5');
+
+      /* Tirar o secundário leva os itens dele. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      const semSecundario = await ler(id);
+      expect(semSecundario.serviceItems.map((item) => item.slot)).toEqual([
+        'PRIMARY',
+      ]);
+      expect(semSecundario.manualAmount).toBe('300');
+
+      /* Lista vazia: sem itens, volta o valor manual enviado. */
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ serviceItems: [], manualAmount: 42 })
+        .expect(200);
+      const semItens = await ler(id);
+      expect(semItens.serviceItems).toEqual([]);
+      expect(semItens.manualAmount).toBe('42');
+    });
+
+    it('recusa produto como serviço e item no secundário inexistente', async () => {
+      await criarOrdem(
+        {
+          serviceItems: [
+            { slot: 'PRIMARY', catalogItemId: produto, quantity: 1 },
+          ],
+        },
+        400,
+      );
+      await criarOrdem(
+        {
+          serviceItems: [
+            { slot: 'SECONDARY', description: 'X', quantity: 1, unitPrice: 1 },
+          ],
+        },
+        400,
+      );
+    });
+
+    it('o atendimento avulso abre a OS com os itens', async () => {
+      const lista = await auth(
+        http().get('/api/v1/mobile/field/operations/walk-in/services'),
+      ).expect(200);
+      const nomes = (
+        lista.body as Envelope<{ items: { id: string; salePrice: string }[] }>
+      ).data.items;
+      expect(nomes).toContainEqual(
+        expect.objectContaining({ id: servico, salePrice: '150.00' }),
+      );
+      expect(nomes.some((item) => item.id === produto)).toBe(false);
+
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          serviceItems: [
+            { slot: 'PRIMARY', catalogItemId: servico, quantity: 1 },
+          ],
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      const lida = await ler(operationId);
+      expect(lida.manualAmount).toBe('150');
+      expect(lida.serviceItems).toHaveLength(1);
+    });
+  });
+
+  describe('checklist por serviço', () => {
+    interface Checklist {
+      id: string;
+      templateId: string;
+      templateName: string | null;
+      serviceSlot: string;
+      status: string;
+    }
+    const checklistsDe = async (id: string) =>
+      (
+        (await auth(http().get(`/api/v1/operations/${id}`)).expect(200))
+          .body as Envelope<{ checklistExecutions: Checklist[] }>
+      ).data.checklistExecutions;
+    let modelo: string;
+    beforeAll(async () => {
+      modelo = (
+        await prisma.checklistTemplate.create({
+          data: {
+            organizationId,
+            key: `servico-${digits(6)}`,
+            name: 'Instalação de split',
+            items: [
+              { key: 'vacuo', label: 'Vácuo feito', type: 'BOOLEAN' },
+              { key: 'pressao', label: 'Pressão', type: 'TEXT' },
+            ],
+          },
+        })
+      ).id;
+    });
+
+    it('cria com um checklist em cada serviço, e o secundário saindo cancela o dele', async () => {
+      const {
+        data: { id },
+      } = await criarOrdem({
+        secondaryKind: 'INSTALLATION',
+        checklists: [
+          { templateId: modelo },
+          {
+            templateId: modelo,
+            serviceSlot: 'SECONDARY',
+            additionalItems: [
+              { key: 'suporte', label: 'Suporte fixado', type: 'BOOLEAN' },
+            ],
+          },
+        ],
+      });
+      const criados = await checklistsDe(id);
+      expect(
+        criados.map((c) => [c.serviceSlot, c.templateName, c.status]).sort(),
+      ).toEqual([
+        ['PRIMARY', 'Instalação de split', 'IN_PROGRESS'],
+        ['SECONDARY', 'Instalação de split', 'IN_PROGRESS'],
+      ]);
+      const secundario = await prisma.checklistExecution.findFirstOrThrow({
+        where: { operationId: id, serviceSlot: 'SECONDARY' },
+        select: { templateSnapshot: true },
+      });
+      expect(
+        (secundario.templateSnapshot as { items: { key: string }[] }).items.map(
+          (item) => item.key,
+        ),
+      ).toEqual(['vacuo', 'pressao', 'suporte']);
+
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: null })
+        .expect(200);
+      const depois = await checklistsDe(id);
+      expect(depois.find((c) => c.serviceSlot === 'SECONDARY')?.status).toBe(
+        'CANCELLED',
+      );
+      expect(depois.find((c) => c.serviceSlot === 'PRIMARY')?.status).toBe(
+        'IN_PROGRESS',
+      );
+
+      /* Na edição, o checklist entra por serviço pela rota de sempre. */
+      await auth(http().post(`/api/v1/operations/${id}/checklists`))
+        .send({ templateId: modelo, serviceSlot: 'SECONDARY' })
+        .expect(400);
+      await auth(http().patch(`/api/v1/operations/${id}`))
+        .send({ secondaryKind: 'MAINTENANCE' })
+        .expect(200);
+      await auth(http().post(`/api/v1/operations/${id}/checklists`))
+        .send({ templateId: modelo, serviceSlot: 'SECONDARY' })
+        .expect(201);
+    });
+
+    it('o atendimento avulso abre a OS com o checklist de cada serviço', async () => {
+      const lista = await auth(
+        http().get(
+          '/api/v1/mobile/field/operations/walk-in/checklist-templates',
+        ),
+      ).expect(200);
+      expect(
+        (lista.body as Envelope<{ items: { id: string; itemCount: number }[] }>)
+          .data.items,
+      ).toContainEqual(expect.objectContaining({ id: modelo, itemCount: 2 }));
+
+      const resposta = await auth(
+        http().post('/api/v1/mobile/field/operations/walk-in'),
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          secondaryService: { kind: 'INSTALLATION' },
+          checklists: [{ templateId: modelo, serviceSlot: 'SECONDARY' }],
+        })
+        .expect(201);
+      const { operationId } = (
+        resposta.body as Envelope<{ operationId: string }>
+      ).data;
+      expect(
+        (await checklistsDe(operationId)).map((c) => c.serviceSlot),
+      ).toEqual(['SECONDARY']);
+
+      /* Sem secundário, checklist nele é recusado — e nada é criado. */
+      await auth(http().post('/api/v1/mobile/field/operations/walk-in'))
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          customerId: customerA,
+          checklists: [{ templateId: modelo, serviceSlot: 'SECONDARY' }],
+        })
+        .expect(400);
+    });
+  });
 });

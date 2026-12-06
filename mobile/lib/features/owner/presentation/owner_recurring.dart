@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/time/orbit_timezone.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_pmoc_air_quality.dart';
+import 'owner_pmoc_environments.dart';
+import 'owner_pmoc_options.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
@@ -47,6 +52,16 @@ Future<bool> _pmocForm(
   final validity = ownerRow(row['validity']);
   final frequency = ownerRow(row['frequency']);
   final config = ownerRow(row['configuration']);
+  final responsibilityRecord = ownerRow(config['responsibilityRecord']);
+  final reviewRequired = config['reviewRequired'] as bool? ?? true;
+  final documentation = Map.of(ownerRow(config['technicalDocumentation']))
+    ..removeWhere(
+      (key, value) =>
+          value == null || (key == 'environments' && ownerRows(value).isEmpty),
+    );
+  var environments = pmocEnvironmentSelection(
+    ownerRows(documentation['environments']),
+  );
   final location = ownerRow(config['serviceLocation']);
   final locationLabel = pmocLocationLabel(config['serviceLocation']);
   final initialAddress = locationLabel == null
@@ -62,12 +77,15 @@ Future<bool> _pmocForm(
       ) ??
       '';
   final serviceTypes = config['serviceTypes'];
-  final initialTypes = serviceTypes is String
-      ? serviceTypes.trim()
-      : ownerValues(serviceTypes)
-            .map((value) => value.trim())
-            .where((value) => value.isNotEmpty)
-            .join('\n');
+  final savedTypes = serviceTypes is String
+      ? pmocLines(serviceTypes)
+      : ownerValues(serviceTypes).map((value) => value.trim()).toList();
+  final types = pmocSplitKnown(pmocServiceTypes, savedTypes);
+  final initialTypes = pmocMerge(types.known, types.other.join('\n'));
+  final guidance = pmocSplitKnown(
+    pmocEmergencyGuidance,
+    pmocLines(ownerString(documentation, 'emergencyProcedures')),
+  );
   final editableSchedule = current == null || row['status'] == 'DRAFT';
   final customerId = ownerId(customer ?? ownerRow(row['customer']));
   return ownerForm(
@@ -79,6 +97,7 @@ Future<bool> _pmocForm(
     sections: const {
       'name': 'Plano e equipe',
       'units': 'Roteiros e local',
+      'establishmentName': 'Local e ambientes',
       'startsOn': 'Vigência',
     },
     fields: [
@@ -94,6 +113,35 @@ Future<bool> _pmocForm(
         required: true,
         initial: rowOrNull(row['technicalResponsible']),
         pick: (search) => tools.technicians(search, responsible: true),
+      ),
+      OwnerFormField(
+        'responsibilityType',
+        'Documento de responsabilidade',
+        initial: responsibilityRecord['type'] ?? 'UNSPECIFIED',
+        choices: const {
+          'UNSPECIFIED': 'Não informado',
+          'ART': 'ART — engenheiro (CREA)',
+          'TRT': 'TRT — técnico (CFT)',
+        },
+        help:
+            'O documento que o responsável técnico emitiu no conselho dele '
+            'para este PMOC. Se ainda não tiver, deixe «Não informado».',
+      ),
+      OwnerFormField(
+        'responsibilityNumber',
+        'Número da ART ou do TRT',
+        initial: responsibilityRecord['number'],
+        maxLength: 100,
+        help: 'Como está impresso no documento.',
+      ),
+      OwnerFormField(
+        'reviewRequired',
+        'Exigir aprovação técnica dos relatórios',
+        initial: reviewRequired,
+        toggle: true,
+        help:
+            'O PDF final fica disponível após a aprovação do responsável '
+            'técnico.',
       ),
       OwnerFormField(
         'technician',
@@ -120,23 +168,108 @@ Future<bool> _pmocForm(
       ),
       OwnerFormField(
         'address',
-        'Local do atendimento',
+        'Endereço da instalação',
         initial: initialAddress,
         pick: (search) => tools.addresses(customerId, search),
+        help:
+            'Onde ficam os equipamentos. Em branco, vale o endereço do '
+            'cliente.',
+      ),
+      const OwnerFormField(
+        'installationAddressText',
+        'Outro endereço (se não estiver na lista)',
+        maxLength: 500,
       ),
       OwnerFormField(
-        'scope',
-        'Escopo',
-        initial: initialScope,
-        lines: 3,
-        maxLength: 4000,
+        'serviceTypeOptions',
+        'Serviços incluídos no plano',
+        many: true,
+        initial: pmocOptionRows(types.known),
+        pick: (search) async => pmocOptionRows(
+          pmocServiceTypes.where(
+            (item) => item.toLowerCase().contains(search.toLowerCase()),
+          ),
+        ),
+        help: 'Toque para marcar os serviços que o plano cobre.',
       ),
       OwnerFormField(
         'serviceTypes',
-        'Tipos de serviço (um por linha)',
-        initial: initialTypes,
-        lines: 3,
+        'Outros serviços (opcional, um por linha)',
+        initial: types.other.join('\n'),
+        lines: 2,
         maxLength: 2000,
+      ),
+      OwnerFormField(
+        'scope',
+        'Observações sobre o escopo (opcional)',
+        initial: initialScope,
+        lines: 2,
+        maxLength: 4000,
+        help:
+            'Só o que os serviços marcados não explicam, como exclusões ou '
+            'combinados com o cliente.',
+      ),
+      OwnerFormField(
+        'establishmentName',
+        'Nome do local (opcional)',
+        initial: documentation['establishmentName'],
+        help:
+            'Como o local é conhecido, se for diferente do nome do cliente. '
+            'Ex.: Clínica Boa Saúde — unidade Centro.',
+      ),
+      OwnerFormField(
+        'customerRole',
+        'O cliente é, em relação ao imóvel',
+        initial: documentation['customerRole'] ?? 'UNSPECIFIED',
+        choices: const {
+          'UNSPECIFIED': 'Não informado',
+          'OWNER': 'Proprietário (dono do imóvel)',
+          'TENANT': 'Locatário (aluga o imóvel)',
+          'REPRESENTATIVE': 'Preposto (síndico, administradora)',
+        },
+      ),
+      OwnerFormField(
+        'environments',
+        'Ambientes climatizados',
+        initial: environments,
+        select: (context) async {
+          final result = await ownerPmocEnvironments(context, environments);
+          if (result?.value case final selected?) environments = selected;
+          return result;
+        },
+        help:
+            'Cada sala ou área atendida pelo ar-condicionado, como '
+            '«Recepção» ou «Sala de reunião 2». As medições de qualidade do '
+            'ar são registradas por ambiente.',
+      ),
+      OwnerFormField(
+        'emergencyOptions',
+        'O que fazer em caso de falha ou emergência',
+        many: true,
+        initial: pmocOptionRows(guidance.known),
+        pick: (search) async => pmocOptionRows(
+          pmocEmergencyGuidance.where(
+            (item) => item.toLowerCase().contains(search.toLowerCase()),
+          ),
+        ),
+        help:
+            'Toque para marcar as orientações que valem para este local. '
+            'Elas aparecem no documento do plano.',
+      ),
+      OwnerFormField(
+        'emergencyProcedures',
+        'Outras orientações (opcional)',
+        initial: guidance.other.join('\n'),
+        lines: 2,
+        maxLength: 3000,
+      ),
+      OwnerFormField(
+        'installationProjectReference',
+        'Projeto de instalação (opcional)',
+        initial: documentation['installationProjectReference'],
+        maxLength: 500,
+        help:
+            'Código ou revisão do projeto, se houver. Ex.: PRJ-AC-012 rev. 3.',
       ),
       if (editableSchedule) ...[
         OwnerFormField(
@@ -184,9 +317,19 @@ Future<bool> _pmocForm(
       ),
     ],
     save: (values, _) {
-      final address = _serviceLocation(values['address']);
+      final manualAddress = ownerString(values, 'installationAddressText');
+      final address = manualAddress == null
+          ? _serviceLocation(values['address'])
+          : {'address': manualAddress};
       final scope = ownerString(values, 'scope')?.trim() ?? '';
-      final serviceTypes = ownerString(values, 'serviceTypes')?.trim() ?? '';
+      final serviceTypes = pmocMerge(
+        pmocChosen(pmocServiceTypes, values['serviceTypeOptions']),
+        ownerString(values, 'serviceTypes'),
+      );
+      final emergency = pmocMerge(
+        pmocChosen(pmocEmergencyGuidance, values['emergencyOptions']),
+        ownerString(values, 'emergencyProcedures'),
+      ).join('\n');
       final frequencyAmount = int.tryParse(
         ownerString(values, 'frequencyAmount') ?? '',
       );
@@ -205,26 +348,60 @@ Future<bool> _pmocForm(
           'O fim da vigência deve ser igual ou posterior ao início.',
         );
       }
+      final technicalDocumentation = <String, Object?>{
+        for (final key in [
+          'establishmentName',
+          'customerRole',
+          'installationProjectReference',
+        ])
+          if (ownerString(values, key) case final value?
+              when key != 'customerRole' || value != 'UNSPECIFIED')
+            key: value,
+        if (emergency.isNotEmpty) 'emergencyProcedures': emergency,
+        if (ownerRows(environments['items']).isNotEmpty)
+          'environments': environments['items'],
+      };
+      final documentationChanged =
+          technicalDocumentation.length != documentation.length ||
+          technicalDocumentation.entries.any(
+            (entry) =>
+                jsonEncode(documentation[entry.key]) != jsonEncode(entry.value),
+          );
+      final recordType = ownerString(values, 'responsibilityType');
+      final recordNumber = ownerString(values, 'responsibilityNumber');
+      final recordChanged =
+          recordType != (responsibilityRecord['type'] ?? 'UNSPECIFIED') ||
+          recordNumber != responsibilityRecord['number'];
+      if (recordChanged &&
+          (recordType == 'ART' || recordType == 'TRT') &&
+          recordNumber == null) {
+        throw const OwnerInputError('Informe o número da ART ou do TRT.');
+      }
       final input = {
         'name': values['name'],
         'technicalResponsibleUserId': pickId(values['responsible']),
+        if (recordChanged)
+          'responsibilityRecord': recordType == 'ART' || recordType == 'TRT'
+              ? {'type': recordType, 'number': recordNumber}
+              : null,
+        if (current == null ||
+            (values['reviewRequired'] == true) != reviewRequired)
+          'reviewRequired': values['reviewRequired'] == true,
         if (pickId(values['technician']) case final id?) 'technicianUserId': id,
         'unitIds': pickIds(values['units']),
-        if (!identical(values['address'], initialAddress) &&
-            (current != null || address.isNotEmpty))
+        if (documentationChanged)
+          'technicalDocumentation': technicalDocumentation,
+        if (manualAddress != null ||
+            (!identical(values['address'], initialAddress) &&
+                (current != null || address.isNotEmpty)))
           'serviceLocation': address,
         if (scope != initialScope)
           'scope': {
             ...scopeDetails,
             if (scope.isNotEmpty) 'description': scope,
           },
-        if (serviceTypes != initialTypes)
-          'serviceTypes': serviceTypes
-              .split(RegExp(r'\r?\n'))
-              .map((value) => value.trim())
-              .where((value) => value.isNotEmpty)
-              .toSet()
-              .toList(),
+        if (jsonEncode(serviceTypes) != jsonEncode(initialTypes))
+          'serviceTypes': serviceTypes,
         if (editableSchedule) ...{
           'startsOn': startsOn,
           if (endsOn != null) 'endsOn': endsOn,
@@ -293,6 +470,13 @@ Future<bool> _pmocActions(
       }),
       OwnerAction('Equipamentos cobertos', Icons.handyman_outlined, () async {
         await ownerOpenRecords(context, _pmocEquipment(tools, path, row));
+        return false;
+      }),
+      OwnerAction('Qualidade do ar', Icons.air_outlined, () async {
+        await ownerOpenRecords(
+          context,
+          ownerPmocAirQuality(tools, ownerId(row)),
+        );
         return false;
       }),
       if (manage) ...[

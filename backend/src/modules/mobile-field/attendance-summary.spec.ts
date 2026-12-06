@@ -52,6 +52,24 @@ describe('resumo que o cliente confirma', () => {
     expect(summary).toContain('Evaporadora — Inspeção: Realizado');
     expect(summary).toContain('Correia ajustada');
   });
+  it('apresenta a justificativa junto com o resultado confirmado no PMOC', () => {
+    const summary = attendanceSummary({
+      title: 'PMOC',
+      data: {
+        pmocChecklistAnswers: { '0:0': true },
+        pmocProcedureResults: {
+          '0:0': { status: 'NOT_APPLICABLE', reason: 'Sem dreno instalado.' },
+        },
+      },
+      pmocEquipmentExecution: {
+        procedureSnapshot: { Evaporadora: ['Inspecionar dreno'] },
+        notes: null,
+      },
+    });
+    expect(summary).toContain(
+      'Evaporadora — Inspecionar dreno: Não aplicável · Sem dreno instalado.',
+    );
+  });
   it('não transforma objetos técnicos em texto para o cliente', () => {
     const summary = attendanceSummary({
       title: 'Atendimento',

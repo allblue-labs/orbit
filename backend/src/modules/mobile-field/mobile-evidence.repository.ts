@@ -55,6 +55,7 @@ export interface CreateEvidenceIntentData {
   category: string;
   source: string;
   caption: string | null;
+  serviceSlot: 'PRIMARY' | 'SECONDARY' | null;
   capturedAt: Date | null;
   expectedSha256: string | null;
   expiresAt: Date;
@@ -146,22 +147,18 @@ export class MobileEvidenceRepository {
         context: target,
         readable,
         /*
-         * O dono dispensa o perfil de campo — mas **não** a atribuição.
+         * O dono dispensa o perfil de campo **e** a atribuição.
          *
-         * A isenção de perfil existia aqui e nunca valeu: o controller de
-         * evidência montava o ator sem `isOrganizationOwner`, e a condição lia
-         * `undefined`. Agora a flag chega.
-         *
-         * A atribuição continua exigida de propósito (ver
-         * `mobile-evidence-authority.spec`): a foto é prova do que **aquela**
-         * pessoa viu, e o documento a imprime sob o nome do técnico responsável.
-         * O dono que cobre a execução de outro técnico conclui e colhe o aceite,
-         * mas não anexa foto em nome dele.
+         * Ele responde pela organização inteira e cobre a execução de qualquer
+         * técnico — inclusive registrando as fotos, mesmo com a OS em nome de
+         * outra pessoa. A foto continua levando quem a capturou
+         * (`capturedByUserId`). Para os demais, a atribuição segue exigida:
+         * a foto é prova do que aquela pessoa viu.
          */
         denied:
           (!profile && actor.isOrganizationOwner !== true) ||
           !membership ||
-          !target.assigned ||
+          (!target.assigned && actor.isOrganizationOwner !== true) ||
           !target.mutable ||
           !permitted,
       };
@@ -185,6 +182,7 @@ export class MobileEvidenceRepository {
           category: input.category,
           source: input.source,
           caption: input.caption,
+          serviceSlot: input.serviceSlot,
           capturedAt: input.capturedAt,
           expectedSha256: input.expectedSha256,
           expiresAt: input.expiresAt,
@@ -278,7 +276,8 @@ export class MobileEvidenceRepository {
       if (
         (!profile && actor.isOrganizationOwner !== true) ||
         !membership ||
-        !context.assigned ||
+        /* O dono registra fotos mesmo com a OS em nome de outro técnico. */
+        (!context.assigned && actor.isOrganizationOwner !== true) ||
         !context.mutable ||
         (!(context.type === 'PMOC_EQUIPMENT_EXECUTION' && context.assigned) &&
           !permissions.includes('*') &&
@@ -348,6 +347,7 @@ export class MobileEvidenceRepository {
           /* A legenda declarada na captura vira legenda da evidência: é o mesmo
              texto, materializado quando a prova passa a existir. */
           caption: upload.caption,
+          serviceSlot: upload.serviceSlot,
           fileName: upload.storageFile.fileName,
           mimeType: verified.mimeType,
           sizeBytes: verified.sizeBytes,

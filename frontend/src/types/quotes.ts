@@ -202,6 +202,7 @@ export const QUOTE_CLOSED_STATUSES: readonly QuoteStatus[] = [
 /** Tipo de operação aceito por `convert-to-operation`. */
 export const OPERATION_KIND_LABELS: Readonly<Record<string, string>> = {
   INSTALLATION: "Instalação",
+  UNINSTALLATION: "Desinstalação",
   MAINTENANCE: "Manutenção",
   INSPECTION: "Inspeção",
   DELIVERY: "Entrega",

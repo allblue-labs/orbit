@@ -89,6 +89,7 @@ Future<LocalMedia> intakeEvidence({
   DateTime? capturedAt,
   String? localMediaId,
   String? caption,
+  String? serviceSlot,
 }) async {
   if (mimeType.startsWith('image/') &&
       (bytes.length > evidencePhotoMaxBytes || mimeType == 'image/webp')) {
@@ -111,6 +112,7 @@ Future<LocalMedia> intakeEvidence({
     capturedAt: capturedAt ?? DateTime.now().toUtc(),
     category: category,
     caption: caption?.trim().isEmpty ?? true ? null : caption!.trim(),
+    serviceSlot: serviceSlot,
     source: source,
     state: LocalMediaState.pending,
 

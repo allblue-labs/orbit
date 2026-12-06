@@ -182,9 +182,9 @@ describe('RVT evidence ownership', () => {
   it('does not grant execution evidence access to an auxiliary without a field profile', async () => {
     await expect(authorize(false)).resolves.toMatchObject({ denied: true });
   });
-  it('does not use ownership to impersonate the actual evidence collector', async () => {
+  it('lets the owner attach evidence even when someone else is assigned', async () => {
     await expect(authorize(true, false)).resolves.toMatchObject({
-      denied: true,
+      denied: false,
     });
   });
 });

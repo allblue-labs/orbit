@@ -1,5 +1,8 @@
+import { buildServiceItems } from '../operations/operation-service-items';
+import { checklistExecutionSeed } from '../operations/checklist-execution-seed';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { ValidationException } from '../../exceptions';
 import { RlsTransaction } from '../../database';
 import { generateUuidV7 } from '../../utils';
 import { OperationRepository } from '../operations/operation.repository';
@@ -43,6 +46,94 @@ export class MobileWalkInRepository {
   }
 
   /** Os clientes que já estão na carteira, para o primeiro passo escolher. */
+  /**
+   * Os modelos de checklist que podem entrar na OS: a versão mais recente de
+   * cada um, ativa. Desativar a versão atual não faz a antiga reaparecer.
+   */
+  checklistTemplates(organizationId: string) {
+    return this.rls.run(async (tx) => {
+      const ultimas = await tx.checklistTemplate.groupBy({
+        by: ['key'],
+        where: { organizationId },
+        _max: { version: true },
+      });
+      if (!ultimas.length) return [];
+      return tx.checklistTemplate.findMany({
+        where: {
+          organizationId,
+          isActive: true,
+          deletedAt: null,
+          OR: ultimas.map((linha) => ({
+            key: linha.key,
+            version: linha._max.version ?? 1,
+          })),
+        },
+        select: {
+          id: true,
+          name: true,
+          operationKind: true,
+          isGeneral: true,
+          items: true,
+        },
+        orderBy: { name: 'asc' },
+        take: 100,
+      });
+    });
+  }
+
+  /** Serviços ativos do catálogo, da unidade ou de todas as unidades. */
+  services(
+    organizationId: string,
+    businessUnitIds: readonly string[],
+    search: string | undefined,
+  ) {
+    const termo = search?.trim().slice(0, 180);
+    return this.rls.run((tx) =>
+      tx.product.findMany({
+        where: {
+          organizationId,
+          kind: 'SERVICE',
+          status: 'ACTIVE',
+          deletedAt: null,
+          AND: [
+            {
+              OR: [
+                { businessUnitId: null },
+                { businessUnitId: { in: [...businessUnitIds] } },
+              ],
+            },
+            ...(termo
+              ? [
+                  {
+                    OR: [
+                      {
+                        name: {
+                          contains: termo,
+                          mode: 'insensitive' as const,
+                        },
+                      },
+                      {
+                        sku: { contains: termo, mode: 'insensitive' as const },
+                      },
+                    ],
+                  },
+                ]
+              : []),
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          unit: true,
+          salePrice: true,
+        },
+        orderBy: { name: 'asc' },
+        take: 100,
+      }),
+    );
+  }
+
   customers(organizationId: string, search: string | undefined, limit: number) {
     const termo = search?.trim();
     return this.rls.run((tx) =>
@@ -195,6 +286,43 @@ export class MobileWalkInRepository {
       const customerId = await this.resolveCustomer(tx, input);
       const assetIds = await this.resolveAssets(tx, input, customerId);
       const endereco = await this.resolveAddress(tx, input, customerId);
+      const secundario = await this.resolveSecondaryService(
+        tx,
+        input,
+        customerId,
+      );
+
+      const pedidos = input.command.serviceItems ?? [];
+      const catalogo = pedidos.some((item) => item.catalogItemId)
+        ? await tx.product.findMany({
+            where: {
+              id: {
+                in: pedidos
+                  .map((item) => item.catalogItemId)
+                  .filter((id): id is string => Boolean(id)),
+              },
+              organizationId: input.organizationId,
+              deletedAt: null,
+            },
+            select: {
+              id: true,
+              name: true,
+              unit: true,
+              salePrice: true,
+              kind: true,
+              status: true,
+              businessUnitId: true,
+            },
+          })
+        : [];
+      const itens = pedidos.length
+        ? buildServiceItems(pedidos, {
+            catalog: new Map(catalogo.map((item) => [item.id, item])),
+            existing: [],
+            hasSecondary: Boolean(secundario),
+            businessUnitId: input.businessUnitId,
+          })
+        : null;
 
       const nome = await tx.customer.findFirst({
         where: { id: customerId },
@@ -212,6 +340,20 @@ export class MobileWalkInRepository {
           customerId,
           customerAddressId: endereco?.id ?? null,
           sector: input.command.sector ?? null,
+          secondaryKind: secundario?.kind ?? null,
+          secondaryCustomerAddressId: secundario?.addressId ?? null,
+          secondarySector: secundario?.sector ?? null,
+          /* Com itens, o valor da OS é a soma deles. */
+          manualAmount: itens?.total ?? null,
+          serviceItems: itens
+            ? {
+                create: itens.rows.map((row) => ({
+                  ...row,
+                  organizationId: input.organizationId,
+                  businessUnitId: input.businessUnitId,
+                })),
+              }
+            : undefined,
           /* O código carrega a origem: quem olha a lista no escritório vê de
              imediato que a ordem nasceu em campo, sem abrir. */
           code: `AVULSO-${generateUuidV7()}`,
@@ -243,6 +385,52 @@ export class MobileWalkInRepository {
         [],
         assetIds,
       );
+
+      /* Os checklists escolhidos, cada um do seu serviço, na mesma
+         transação: falhar um desfaz a OS inteira. */
+      for (const pedido of input.command.checklists ?? []) {
+        if (pedido.serviceSlot === 'SECONDARY' && !secundario)
+          throw new ValidationException(
+            'Adicione o serviço secundário antes de incluir um checklist nele.',
+          );
+        const modelo = await tx.checklistTemplate.findFirst({
+          where: {
+            id: pedido.templateId,
+            organizationId: input.organizationId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            key: true,
+            name: true,
+            version: true,
+            items: true,
+          },
+        });
+        if (!modelo)
+          throw new ValidationException(
+            'Um dos checklists escolhidos não está mais disponível.',
+          );
+        const execucao = await tx.checklistExecution.create({
+          data: {
+            organizationId: input.organizationId,
+            businessUnitId: input.businessUnitId,
+            operationId: operation.id,
+            createdById: input.actorId,
+            serviceSlot: pedido.serviceSlot ?? 'PRIMARY',
+            ...checklistExecutionSeed(modelo, pedido.additionalItems ?? []),
+          },
+        });
+        await tx.operationHistory.create({
+          data: {
+            operationId: operation.id,
+            userId: input.actorId,
+            action: 'CHECKLIST_STARTED',
+            details: { checklistExecutionId: execucao.id },
+          },
+        });
+      }
 
       await tx.operationWalkInCommand.create({
         data: {
@@ -455,6 +643,20 @@ export class MobileWalkInRepository {
     customerId: string,
   ): Promise<{ id: string } | null> {
     if (input.command.customerId) {
+      /* Escolhido na tela: precisa ser deste cliente. */
+      if (input.command.customerAddressId) {
+        const escolhido = await tx.customerAddress.findFirst({
+          where: {
+            id: input.command.customerAddressId,
+            customerId,
+            organizationId: input.organizationId,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!escolhido) throw new Error('WALK_IN_ADDRESS_SCOPE_INVALID');
+        return escolhido;
+      }
       return tx.customerAddress.findFirst({
         where: { customerId, deletedAt: null },
         orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
@@ -486,6 +688,66 @@ export class MobileWalkInRepository {
       },
       select: { id: true },
     });
+  }
+
+  /**
+   * O serviço secundário, com o endereço dele: um já cadastrado do cliente ou
+   * um novo, que entra no cadastro do cliente como os outros — não principal,
+   * porque o principal continua sendo o do primeiro serviço.
+   */
+  private async resolveSecondaryService(
+    tx: Prisma.TransactionClient,
+    input: {
+      organizationId: string;
+      command: CreateWalkInOperationDto;
+    },
+    customerId: string,
+  ): Promise<{
+    kind: string;
+    addressId: string | null;
+    sector: string | null;
+  } | null> {
+    const servico = input.command.secondaryService;
+    if (!servico) return null;
+    const sector = servico.sector?.trim() || null;
+    if (servico.customerAddressId && servico.address)
+      throw new Error('WALK_IN_SECONDARY_ADDRESS_AMBIGUOUS');
+
+    if (servico.customerAddressId) {
+      const escolhido = await tx.customerAddress.findFirst({
+        where: {
+          id: servico.customerAddressId,
+          customerId,
+          organizationId: input.organizationId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!escolhido) throw new Error('WALK_IN_ADDRESS_SCOPE_INVALID');
+      return { kind: servico.kind, addressId: escolhido.id, sector };
+    }
+
+    const endereco = servico.address;
+    if (!endereco?.street || !endereco.city)
+      return { kind: servico.kind, addressId: null, sector };
+    const criado = await tx.customerAddress.create({
+      data: {
+        organizationId: input.organizationId,
+        customerId,
+        label: 'Endereço do serviço secundário',
+        street: endereco.street,
+        number: endereco.number ?? null,
+        complement: endereco.complement ?? null,
+        district: endereco.district ?? null,
+        city: endereco.city,
+        stateCode: endereco.stateCode?.slice(0, 2) ?? null,
+        postalCode: endereco.postalCode?.replace(/\D/g, '') || null,
+        notes: endereco.reference ?? null,
+        isPrimary: false,
+      },
+      select: { id: true },
+    });
+    return { kind: servico.kind, addressId: criado.id, sector };
   }
 
   private json(value: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {

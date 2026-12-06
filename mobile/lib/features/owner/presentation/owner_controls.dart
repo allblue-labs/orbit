@@ -160,6 +160,8 @@ class OwnerFormField {
     this.toggle = false,
     this.suffixText,
     this.suggestion,
+    this.help,
+    this.visible,
   });
 
   final String key;
@@ -179,6 +181,13 @@ class OwnerFormField {
   final bool toggle;
   final String? suffixText;
   final String Function(OwnerRow values)? suggestion;
+
+  /// Explicação curta embaixo do campo: o que é e para que serve.
+  final String? help;
+
+  /// Mostra o campo só quando os valores atuais pedem. Escondido, o campo não
+  /// valida e quem salva decide o que fazer com o valor que ficou.
+  final bool Function(OwnerRow values)? visible;
 }
 
 Future<bool> ownerForm(
@@ -392,11 +401,12 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final field in _steps[index].fields)
-          Padding(
-            key: ValueKey(field.key),
-            padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-            child: _input(field),
-          ),
+          if (field.visible?.call(_values) ?? true)
+            Padding(
+              key: ValueKey(field.key),
+              padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+              child: _input(field),
+            ),
       ],
     ),
   );
@@ -413,7 +423,11 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
   Widget _input(OwnerFormField field) {
     final label = field.required ? '${field.label} *' : field.label;
     final value = _values[field.key];
-    final decoration = InputDecoration(labelText: label);
+    final decoration = InputDecoration(
+      labelText: label,
+      helperText: field.help,
+      helperMaxLines: 4,
+    );
     if (field.toggle) {
       final palette = context.orbit;
       return DecoratedBox(
@@ -431,6 +445,12 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
             label,
             style: OrbitType.body.copyWith(color: palette.ink),
           ),
+          subtitle: field.help == null
+              ? null
+              : Text(
+                  field.help!,
+                  style: OrbitType.caption.copyWith(color: palette.inkMuted),
+                ),
           value: value == true,
           onChanged: _saving
               ? null
@@ -451,7 +471,9 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
                   DropdownMenuItem(value: item.key, child: Text(item.value)),
             )
             .toList(),
-        onChanged: _saving ? null : (value) => _values[field.key] = value,
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _values[field.key] = value),
       );
     }
     if (field.pick != null ||

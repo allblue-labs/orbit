@@ -118,12 +118,70 @@ export class OperationQueryDto {
   limit = 20;
 }
 
+/** De qual serviço da OS é o item. */
+export const OPERATION_SERVICE_SLOTS = ['PRIMARY', 'SECONDARY'] as const;
+export type OperationServiceSlot = (typeof OPERATION_SERVICE_SLOTS)[number];
+
+/**
+ * Um item de serviço da OS.
+ *
+ * Do catálogo (`catalogItemId`): descrição e unidade vêm do cadastro, e o
+ * preço também quando `unitPrice` não vem. Avulso (sem `catalogItemId`):
+ * descrição e preço são obrigatórios.
+ */
+export class OperationServiceItemDto {
+  @ApiProperty({ enum: OPERATION_SERVICE_SLOTS })
+  @IsIn(OPERATION_SERVICE_SLOTS)
+  slot!: OperationServiceSlot;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUIDv7()
+  catalogItemId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  description?: string;
+
+  @ApiProperty({ minimum: 0.001, maximum: 99999999999 })
+  @IsNumber({ maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false })
+  @Min(0.001)
+  @Max(99999999999)
+  quantity!: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 999999999999.99 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(999999999999.99)
+  unitPrice?: number;
+}
+
 export class CreateOperationDto {
+  /**
+   * Os itens dos serviços da OS. Com itens, o valor da OS é a soma deles e
+   * `manualAmount` é ignorado. Numa edição, a lista enviada substitui a atual;
+   * `[]` remove todos.
+   */
+  @ApiPropertyOptional({ type: [OperationServiceItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => OperationServiceItemDto)
+  serviceItems?: OperationServiceItemDto[];
   @ApiPropertyOptional({ type: [StartChecklistExecutionDto] })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
-  @ArrayUnique((item: StartChecklistExecutionDto) => item.templateId)
+  /* O mesmo modelo pode servir aos dois serviços; no mesmo serviço, uma vez. */
+  @ArrayUnique(
+    (item: StartChecklistExecutionDto) =>
+      `${item.serviceSlot ?? 'PRIMARY'}:${item.templateId}`,
+  )
   @ValidateNested({ each: true })
   @Type(() => StartChecklistExecutionDto)
   checklists?: StartChecklistExecutionDto[];
@@ -200,6 +258,30 @@ export class CreateOperationDto {
   @ApiProperty({ enum: Object.values(OperationKind) })
   @IsIn(Object.values(OperationKind))
   kind!: OperationKind;
+
+  /**
+   * O serviço secundário da mesma OS — "Desinstalação" aqui, "Instalação"
+   * ali. Opcional e no máximo um. `null` numa edição remove o secundário
+   * inteiro (tipo, endereço e setor).
+   */
+  @ApiPropertyOptional({ enum: Object.values(OperationKind), nullable: true })
+  @IsOptional()
+  @IsIn(Object.values(OperationKind))
+  secondaryKind?: OperationKind | null;
+
+  /** O endereço do serviço secundário — do mesmo cliente da OS. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUUIDv7()
+  secondaryCustomerAddressId?: string | null;
+
+  /** O ponto exato dentro do endereço do serviço secundário. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(120)
+  secondarySector?: string | null;
 
   @ApiProperty()
   @Transform(trim)

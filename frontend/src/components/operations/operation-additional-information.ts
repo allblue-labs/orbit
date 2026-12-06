@@ -88,7 +88,12 @@ export function operationAdditionalInformation(
         !UUID.test(value.trim()) &&
         !/^[{[]/.test(value.trim())
       ) {
-        const text = normalized === "source" ? (Object.hasOwn(SOURCES, value) ? SOURCES[value] : undefined) : value.trim();
+        const text =
+          normalized === "source"
+            ? Object.hasOwn(SOURCES, value)
+              ? SOURCES[value]
+              : undefined
+            : value.trim();
         if (text) rows.push({ label, value: text });
       } else if (typeof value === "number" && Number.isFinite(value))
         rows.push({ label, value: value.toLocaleString("pt-BR") });

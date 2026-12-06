@@ -65,7 +65,7 @@ export function InventoryTransferDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <Body
+        <InventoryTransferForm
           item={item}
           fromBusinessUnitId={fromBusinessUnitId}
           currentOnHand={currentOnHand}
@@ -76,23 +76,25 @@ export function InventoryTransferDialog({
   );
 }
 
-function Body({
+export function InventoryTransferForm({
   item,
   fromBusinessUnitId,
   currentOnHand,
   onOpenChange,
+  onSuccess,
+  lockOrigin = false,
 }: {
   item: InventoryItemRef | { id: string; name: string; unit: string };
   fromBusinessUnitId?: string;
   currentOnHand?: string;
   onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
+  lockOrigin?: boolean;
 }) {
   const { businessUnits, businessUnitId } = useActiveScope();
   const transfer = useInventoryTransfer();
 
-  const [from, setFrom] = useState(
-    fromBusinessUnitId ?? businessUnitId ?? "",
-  );
+  const [from, setFrom] = useState(fromBusinessUnitId ?? businessUnitId ?? "");
   const [to, setTo] = useState("");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
@@ -114,17 +116,18 @@ function Body({
         reason: reason.trim() || undefined,
         notes: notes.trim() || undefined,
       },
-      { onSuccess: () => onOpenChange(false) },
+      {
+        onSuccess: () => {
+          onSuccess?.();
+          onOpenChange(false);
+        },
+      },
     );
   };
 
   const amount = toNumber(quantity);
   const incomplete =
-    !from ||
-    !to ||
-    from === to ||
-    !Number.isFinite(amount) ||
-    amount <= 0;
+    !from || !to || from === to || !Number.isFinite(amount) || amount <= 0;
 
   /**
    * Só há para onde transferir se houver mais de uma unidade.
@@ -175,7 +178,7 @@ function Body({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="transfer-from">Origem</Label>
-            <Select value={from} onValueChange={setFrom}>
+            <Select value={from} onValueChange={setFrom} disabled={lockOrigin}>
               <SelectTrigger id="transfer-from">
                 <SelectValue placeholder="Selecione" />
               </SelectTrigger>
@@ -209,7 +212,9 @@ function Body({
         </div>
 
         <div className="space-y-2">
-          <Label required htmlFor="transfer-quantity">Quantidade ({item.unit})</Label>
+          <Label required htmlFor="transfer-quantity">
+            Quantidade ({item.unit})
+          </Label>
           <Input
             id="transfer-quantity"
             inputMode="decimal"

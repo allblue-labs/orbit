@@ -27,6 +27,9 @@
 import { useMemo, useState } from "react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
+import { PmocResponsibilityFields } from "./pmoc-responsibility-fields";
+import type { PmocResponsibilityRecord } from "@/types/contracts/modules/pmoc/pmoc.read-models";
+import { documentationIsValid } from "./pmoc-documentation-fields";
 import { PmocUnitsField } from "@/components/pmoc/pmoc-units.field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -125,7 +128,7 @@ const ETAPAS = [
   "Equipamentos",
   "Programação",
   "Responsáveis",
-  "Unidades",
+  "Instalação e roteiros",
   "Revisão",
 ] as const;
 
@@ -204,6 +207,9 @@ export function PmocPlanWizard({
   /** As unidades que este plano atende — ids de `PmocUnit`. */
   const [unidades, setUnidades] = useState<readonly string[]>([]);
   const [report, setReport] = useState(pmocReportDraft);
+  const [responsibility, setResponsibility] =
+    useState<PmocResponsibilityRecord | null>(null);
+  const [reviewRequired, setReviewRequired] = useState(true);
 
   const sugestao = usePmocCodeSuggestion(customerId || null);
 
@@ -231,6 +237,7 @@ export function PmocPlanWizard({
     if (proximo === customerId) return;
     setCustomerId(proximo);
     setSelecionados([]);
+    setReport(pmocReportDraft());
     if (!codigoEditado) setCode("");
   };
 
@@ -369,13 +376,13 @@ export function PmocPlanWizard({
     Boolean(startsOn) &&
       Number(vigenciaAmount) > 0 &&
       Number(frequenciaAmount) > 0,
-    rtValido,
+    rtValido && (!responsibility || Boolean(responsibility.number.trim())),
     /*
       Unidade é opcional de propósito: há plano que o owner ainda não modelou
       por unidade, e travar aqui impediria de cadastrar o plano. O aviso na
       própria etapa diz o que a omissão custa no relatório.
     */
-    true,
+    documentationIsValid(report.documentation),
     Boolean(projecao) && rtValido,
   ][etapa];
 
@@ -393,6 +400,8 @@ export function PmocPlanWizard({
     /* Volta ao padrão: `null` é "ainda não houve escolha", e é o que faz o dono
        ser pré-selecionado de novo no próximo plano. */
     setRtEscolhido(null);
+    setResponsibility(null);
+    setReviewRequired(true);
     setCriadoSemAtivar(null);
     onOpenChange(false);
   };
@@ -433,6 +442,8 @@ export function PmocPlanWizard({
         frequencyUnit: frequenciaUnit,
         ...(tecnicoId ? { technicianUserId: tecnicoId } : {}),
         technicalResponsibleUserId: rtId,
+        responsibilityRecord: responsibility,
+        reviewRequired,
         assetIds: selecionados.map((asset) => asset.id),
         ...(unidades.length > 0 ? { unitIds: [...unidades] } : {}),
         ...pmocReportChanges(report),
@@ -839,54 +850,27 @@ export function PmocPlanWizard({
           )}
 
           {etapa === 3 && (
-            <div className="space-y-2">
-              <Label htmlFor="pmoc-tecnico">
-                {PROFESSIONAL_ROLES.FIELD_TECHNICIAN.label}
-              </Label>
-              {/*
-                Seletor, e não campo livre.
-
-                O campo pedia o **id** do técnico e ninguém o tem de cabeça:
-                era um `Input` de texto onde se esperava um UUID. Quem
-                preenchesse errado só descobriria na recusa do servidor.
-              */}
-              <Select
-                value={tecnicoId || SEM_TECNICO}
-                onValueChange={(valor) =>
-                  setTecnicoId(valor === SEM_TECNICO ? "" : valor)
-                }
-              >
-                <SelectTrigger id="pmoc-tecnico">
-                  <SelectValue placeholder="Definir depois" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={SEM_TECNICO}>Definir depois</SelectItem>
-                  {(tecnicos.data ?? []).map((pessoa) => (
-                    <SelectItem key={pessoa.id} value={pessoa.id}>
-                      {pessoa.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {/* A descrição vem do registry: é a mesma em toda tela que nomeia o
-                  papel, e dois textos para o mesmo conceito divergem na primeira
-                  mudança. */}
-              <p className="text-xs text-muted-foreground">
-                {PROFESSIONAL_ROLES.FIELD_TECHNICIAN.description}
-              </p>
-            </div>
-          )}
-
-          {etapa === 3 && (
-            <PmocTechnicalResponsibleField
-              id="pmoc-rt"
-              value={rtId}
-              onChange={setRtEscolhido}
-              candidates={candidatosRT}
-              isPending={responsaveisTecnicos.isPending}
-              error={responsaveisTecnicos.error}
-              onRetry={() => void responsaveisTecnicos.refetch()}
-            />
+            <>
+              <PmocTechnicalResponsibleField
+                id="pmoc-rt"
+                value={rtId}
+                onChange={(id) => {
+                  if (id !== rtId) setResponsibility(null);
+                  setRtEscolhido(id);
+                }}
+                candidates={candidatosRT}
+                isPending={responsaveisTecnicos.isPending}
+                error={responsaveisTecnicos.error}
+                onRetry={() => void responsaveisTecnicos.refetch()}
+              />
+              <PmocResponsibilityFields
+                id="pmoc-technical-review"
+                record={responsibility}
+                onRecordChange={setResponsibility}
+                reviewRequired={reviewRequired}
+                onReviewChange={setReviewRequired}
+              />
+            </>
           )}
 
           {etapa === 4 && (

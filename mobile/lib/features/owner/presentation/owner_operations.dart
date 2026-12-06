@@ -3,23 +3,9 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_operation_wizard.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
-
-const _kinds = {
-  'MAINTENANCE': 'Manutenção',
-  'INSTALLATION': 'Instalação',
-  'INSPECTION': 'Inspeção',
-  'DELIVERY': 'Entrega',
-  'OTHER': 'Outro',
-};
-
-const _priorities = {
-  'LOW': 'Baixa',
-  'NORMAL': 'Normal',
-  'HIGH': 'Alta',
-  'URGENT': 'Urgente',
-};
 
 OwnerRecords ownerOperations(OwnerTools tools, {bool today = false}) {
   final now = tools.now;
@@ -69,147 +55,27 @@ String _operationCaption(OwnerRow row, OwnerTools tools) => [
 Future<bool> _createOperation(BuildContext context, OwnerTools tools) async {
   final customer = await tools.customer(context);
   if (customer == null || !context.mounted) return false;
-  final code = ownerCode('OS');
-  return _operationForm(context, tools, customer: customer, code: code);
+  return showOwnerOperationWizard(
+    context,
+    tools,
+    customer: customer,
+    code: ownerCode('OS'),
+    checkSchedule: (context, users, start, end, {exclude}) =>
+        _checkSchedule(context, tools, users, start, end, exclude: exclude),
+  );
 }
 
 Future<bool> _operationForm(
   BuildContext context,
   OwnerTools tools, {
-  OwnerRow? current,
-  OwnerRow? customer,
-  String? code,
-}) {
-  final creating = current == null;
-  final row = current ?? {};
-  final customerId = customer == null
-      ? ownerString(row, 'customerId')
-      : ownerId(customer);
-  final start = tools.instant(row, 'scheduledStart');
-  final end = tools.instant(row, 'scheduledEnd');
-  return ownerForm(
-    context,
-    title: creating
-        ? 'Nova OS · ${ownerText(customer ?? {})}'
-        : 'Editar ordem de serviço',
-    zone: tools.zone,
-    sections: {
-      'title': 'Serviço',
-      if (creating) 'assets': 'Local e equipamentos' else 'address': 'Local',
-      'start': 'Agenda e equipe',
-      'amount': 'Valores',
-    },
-    fields: [
-      OwnerFormField('title', 'Título', initial: row['title'], required: true),
-      OwnerFormField(
-        'kind',
-        'Tipo de serviço',
-        initial: row['kind'] ?? 'MAINTENANCE',
-        required: true,
-        choices: _kinds,
-      ),
-      OwnerFormField(
-        'priority',
-        'Prioridade',
-        initial: row['priority'] ?? 'NORMAL',
-        choices: _priorities,
-      ),
-      OwnerFormField(
-        'description',
-        'Solicitação do cliente',
-        initial: row['description'],
-        maxLength: 4000,
-        lines: 4,
-      ),
-      if (creating && customerId != null)
-        OwnerFormField(
-          'assets',
-          'Equipamentos',
-          many: true,
-          pick: (search) => tools.equipment(customerId, search),
-        ),
-      if (customerId != null)
-        OwnerFormField(
-          'address',
-          'Endereço',
-          initial: rowOrNull(row['customerAddress']),
-          pick: (search) => tools.addresses(customerId, search),
-        ),
-      OwnerFormField('sector', 'Setor', initial: row['sector'], maxLength: 120),
-      OwnerFormField('start', 'Início previsto', initial: start, time: true),
-      OwnerFormField('end', 'Término previsto', initial: end, time: true),
-      if (creating) ...[
-        OwnerFormField(
-          'technician',
-          'Técnico em campo',
-          pick: tools.technicians,
-        ),
-        OwnerFormField(
-          'assistants',
-          'Auxiliares',
-          many: true,
-          pick: (search) => tools.technicians(search, assistant: true),
-        ),
-      ],
-      OwnerFormField(
-        'amount',
-        r'Valor (R$)',
-        initial: row['manualAmount'],
-        numeric: true,
-      ),
-      OwnerFormField(
-        'amountVisible',
-        'Mostrar valor ao técnico',
-        initial: row['amountVisibleInField'] == true,
-        toggle: true,
-      ),
-    ],
-    save: (values, sheet) async {
-      final tech = creating
-          ? pickId(values['technician'])
-          : ownerString(row, 'responsibleFieldTechnicianId');
-      final assistants = creating
-          ? pickIds(values['assistants'])
-          : ownerRows(
-              row['auxiliaryTechnicians'],
-            ).map((item) => item['userId'] as String).toList();
-      await _checkSchedule(
-        sheet,
-        tools,
-        [if (tech != null) tech, ...assistants],
-        isoInstant(values, 'start'),
-        isoInstant(values, 'end'),
-        exclude: creating ? null : ownerId(row),
-      );
-      final input = <String, dynamic>{
-        'title': values['title'],
-        'kind': values['kind'],
-        'priority': values['priority'],
-        'description': values['description'] ?? '',
-        'sector': values['sector'] ?? '',
-        if (pickId(values['address']) case final address?)
-          'customerAddressId': address,
-        'scheduledStart': isoInstant(values, 'start'),
-        'scheduledEnd': isoInstant(values, 'end'),
-        'manualAmount': double.tryParse(decimalText(values, 'amount') ?? ''),
-        'amountVisibleInField': values['amountVisible'],
-      };
-      if (creating) {
-        await tools.repo.post('/operations', {
-          ...input,
-          'code': code,
-          'businessUnitId': tools.unitId,
-          'customerId': customerId,
-          'assetIds': pickIds(values['assets']),
-          if (tech != null) 'responsibleFieldTechnicianId': tech,
-          if (assistants.isNotEmpty) 'auxiliaryTechnicianIds': assistants,
-        });
-      } else {
-        await tools.repo.update('/operations/${ownerId(row)}', input);
-      }
-    },
-  );
-}
+  required OwnerRow current,
+}) => showOwnerOperationWizard(
+  context,
+  tools,
+  current: current,
+  checkSchedule: (context, users, start, end, {exclude}) =>
+      _checkSchedule(context, tools, users, start, end, exclude: exclude),
+);
 
 Future<void> _checkSchedule(
   BuildContext context,
@@ -379,6 +245,21 @@ Future<bool> showOwnerOperationActions(
         'Técnico responsável',
         ownerText(ownerRow(row['responsibleFieldTechnician'])),
       ),
+      if (rowOrNull(row['secondaryService']) case final other?)
+        (
+          'Serviço secundário',
+          [
+            ownerOperationKinds[other['kind']] ?? ownerText(other, ['kind']),
+            ownerText(ownerRow(other['customerAddress'])),
+          ].where((part) => part.isNotEmpty).join(' · '),
+        ),
+      if (ownerRows(row['serviceItems']).isNotEmpty)
+        (
+          'Serviços da OS',
+          ownerRows(
+            row['serviceItems'],
+          ).map((item) => ownerText(item, ['description'])).join(', '),
+        ),
       (
         'Equipamentos',
         ownerRows(row['assets']).map((item) => ownerText(item)).join(', '),
