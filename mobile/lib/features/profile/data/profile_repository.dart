@@ -84,8 +84,7 @@ class AvatarUploadTicket {
       storageObjectId: json['fileId']! as String,
       uploadUrl: upload['url']! as String,
       headers:
-          headers?.map((chave, valor) => MapEntry(chave, '$valor')) ??
-          const {},
+          headers?.map((chave, valor) => MapEntry(chave, '$valor')) ?? const {},
     );
   }
 
@@ -122,10 +121,9 @@ class ProfileRepository {
   }
 
   /// O endereço assinado da foto atual, com o prazo dele.
-  Future<AvatarView> avatar() async =>
-      AvatarView.fromJson(
-        await _client.get<Map<String, dynamic>>('/identity/me/avatar'),
-      );
+  Future<AvatarView> avatar() async => AvatarView.fromJson(
+    await _client.get<Map<String, dynamic>>('/identity/me/avatar'),
+  );
 
   /// Os bytes da foto, pelo endereço que [avatar] devolveu.
   ///

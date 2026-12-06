@@ -36,6 +36,7 @@ import '../../notifications/application/notification_providers.dart';
 import '../../signature/application/signature_providers.dart';
 import '../../sync/application/sync_controller.dart';
 import '../../sync/application/sync_providers.dart';
+import '../../onboarding/presentation/first_steps_launcher.dart';
 import 'edit_profile_sheet.dart';
 import 'feedback_sheet.dart';
 import 'my_avatar.dart';
@@ -118,6 +119,13 @@ class ProfileScreen extends ConsumerWidget {
           OrbitSettingsGroup(
             title: 'Conta',
             children: [
+              OrbitSettingsRow(
+                key: const Key('profile.first_steps'),
+                icon: Icons.auto_awesome_outlined,
+                label: 'Configurar com o assistente',
+                description: 'Assinatura, foto e biometria, passo a passo',
+                onTap: () => openFirstStepsFromProfile(context, ref),
+              ),
               OrbitSettingsRow(
                 key: const Key('profile.edit'),
                 icon: Icons.badge_outlined,

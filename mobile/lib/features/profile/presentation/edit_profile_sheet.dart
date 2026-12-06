@@ -9,13 +9,14 @@
 /// **Organização e unidade.** São do servidor, não da pessoa.
 library;
 
+export 'avatar_change.dart' show avatarImagePickerProvider;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/media/media_type.dart';
-import 'avatar_crop_sheet.dart';
+import 'avatar_change.dart';
 import 'my_avatar.dart';
 
 import '../../../app/providers.dart';
@@ -31,8 +32,6 @@ Future<void> showEditProfileSheet(BuildContext context) =>
       backgroundColor: context.orbit.surface,
       builder: (_) => const EditProfileSheet(),
     );
-
-final avatarImagePickerProvider = Provider<ImagePicker>((ref) => ImagePicker());
 
 class EditProfileSheet extends ConsumerStatefulWidget {
   const EditProfileSheet({super.key});
@@ -108,62 +107,10 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     if (_pickingPhoto) return;
     setState(() => _pickingPhoto = true);
     try {
-      final arquivo = await ref
-          .read(avatarImagePickerProvider)
-          .pickImage(
-            source: origem,
-
-            /// Reduzido na captura: uma foto de 12 MP vira avatar de 88 pixels, e
-            /// subir o original gasta o pacote de dados de quem está em campo.
-            maxWidth: 1024,
-            maxHeight: 1024,
-            imageQuality: 85,
-          );
-      if (arquivo == null || !mounted) return;
-
-      final original = await arquivo.readAsBytes();
-      if (!mounted) return;
-
-      final recortada = await showAvatarCropSheet(context, bytes: original);
-      /* Desistiu do enquadramento: nada sobe. */
-      if (recortada == null || !mounted) return;
-
-      final tipo = detectMimeType(recortada);
-      if (tipo == null) {
-        _avisar('Não foi possível preparar a imagem.');
-        return;
-      }
-
-      final ok = await ref
-          .read(profileEditControllerProvider.notifier)
-          .changePhoto(
-            bytes: recortada,
-            fileName: 'avatar.png',
-            mimeType: tipo,
-          );
-      if (!mounted) return;
-      if (!ok) _reclamar('Não foi possível atualizar sua foto.');
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      final denied =
-          error.code.contains('denied') || error.code.contains('restricted');
-      _avisar(
-        denied
-            ? 'Não foi possível acessar ${origem == ImageSource.camera ? 'a câmera' : 'suas fotos'}. Confira as permissões nas configurações do aparelho.'
-            : 'Não foi possível selecionar a foto. Tente novamente.',
-      );
-    } on Object {
-      if (mounted) _avisar('Não foi possível abrir a foto. Tente novamente.');
+      await pickCropAndSaveAvatar(context, ref, origem);
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
     }
-  }
-
-  /// Um aviso que não vem de uma mutação, então não tem erro a consultar.
-  void _avisar(String mensagem) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(mensagem)));
   }
 
   Future<void> _removerFoto() async {

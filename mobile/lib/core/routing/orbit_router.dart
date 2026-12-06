@@ -12,8 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
-import '../../features/authentication/application/biometric_login.dart';
-import '../../features/authentication/presentation/biometric_widgets.dart';
 import '../../features/authentication/domain/session.dart';
 import '../../features/authentication/presentation/change_password_screen.dart';
 import '../../features/authentication/presentation/login_screen.dart';
@@ -30,6 +28,7 @@ import '../../features/signature/presentation/customer_acknowledgement_screen.da
 import '../../features/signature/presentation/my_signature_screen.dart';
 import '../../features/sync/presentation/sync_center_screen.dart';
 import '../../features/sync/presentation/sync_triggers.dart';
+import '../../features/onboarding/presentation/first_steps_gate.dart';
 import '../../features/pmoc/presentation/pmoc_attendance_screen.dart';
 import '../../features/pmoc/presentation/pmoc_plan_screen.dart';
 import '../../features/pmoc/presentation/pmoc_plans_screen.dart';
@@ -352,9 +351,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         /// Os gatilhos vivem no shell: existem enquanto houver sessão, e não
         /// por tela.
         builder: (context, state, child) => SyncTriggers(
-          child: BiometricOfferGate(
-            audience: BiometricAudience.team,
-            settingsHint: 'Perfil → Configurações',
+          child: FirstStepsGate(
             child: AppShell(location: state.matchedLocation, child: child),
           ),
         ),
