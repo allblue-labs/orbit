@@ -412,7 +412,14 @@ export class PmocService {
    * então o que se assinou é exatamente o que foi lido.
    */
   async publicContractDocument(token: string) {
-    const tokenHash = HashHelper.sha256(token);
+    return this.contractDocumentByHash(HashHelper.sha256(token));
+  }
+
+  /**
+   * O PDF de um link pelo hash do token — o caminho comum do link público e da
+   * área do cliente, que localiza o link pela sessão e nunca vê o token.
+   */
+  async contractDocumentByHash(tokenHash: string) {
     const file = await this.repository.publicSignatureDocument(tokenHash);
     if (!file) throw new EntityNotFoundException('Contrato');
     const original = await this.storage.get({
@@ -493,7 +500,25 @@ export class PmocService {
       userAgent?: string;
     },
   ) {
-    const tokenHash = HashHelper.sha256(token);
+    return this.signContractByHash(HashHelper.sha256(token), input);
+  }
+
+  /**
+   * A assinatura do contratante pelo hash do token: o link público e a área do
+   * cliente gravam pelo mesmo caminho, com as mesmas recusas e a mesma prova.
+   */
+  async signContractByHash(
+    tokenHash: string,
+    input: {
+      signerName: string;
+      signerDocument?: string;
+      signerEmail?: string;
+      signature: Buffer;
+      mimeType: string;
+      ip?: string;
+      userAgent?: string;
+    },
+  ) {
     const linha = await this.repository.signatureLinkByToken(tokenHash);
     if (!linha) throw new EntityNotFoundException('PmocContract');
 

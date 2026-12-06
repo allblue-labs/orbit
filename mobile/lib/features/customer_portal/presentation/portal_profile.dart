@@ -291,8 +291,8 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
                 const SizedBox(height: OrbitSpacing.ms),
                 Text(
                   dados.signature.available
-                      ? 'Esta é a assinatura guardada na sua conta. Em breve você poderá usá-la para assinar documentos pelo app.'
-                      : 'Cadastre sua assinatura para tê-la guardada na conta. Em breve você poderá usá-la para assinar documentos pelo app.',
+                      ? 'Esta é a assinatura guardada na sua conta. Use-a para assinar seus contratos pelo app, na aba Contratos.'
+                      : 'Cadastre sua assinatura para tê-la guardada na conta e usá-la ao assinar contratos pelo app.',
                   style: OrbitType.caption.copyWith(color: palette.inkMuted),
                 ),
                 const SizedBox(height: OrbitSpacing.md),

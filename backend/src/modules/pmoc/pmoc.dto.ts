@@ -871,6 +871,41 @@ export class SignPmocContractDto {
   signatureBase64!: string;
 }
 
+/**
+ * A assinatura pela área do cliente.
+ *
+ * Sem e-mail: quem assina já está identificado pela sessão do portal. O aceite
+ * é explícito — o app só envia depois de a pessoa marcar que leu e concorda.
+ */
+export class SignPortalPmocContractDto {
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(3)
+  @MaxLength(180)
+  signerName!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(40)
+  signerDocument?: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(64)
+  @MaxLength(700_000)
+  signatureBase64!: string;
+
+  @ApiProperty({ enum: [true] })
+  @IsDefined()
+  @Equals(true, {
+    message: 'Confirme que leu o contrato e concorda com ele.',
+  })
+  accepted!: true;
+}
+
 export class ApprovePmocArtifactDto {
   @ApiProperty({ enum: [true] })
   @IsDefined()

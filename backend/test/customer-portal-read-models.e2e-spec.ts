@@ -6,6 +6,7 @@ import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
+import type { Response as SuperAgentResponse } from 'superagent';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApiVersioning } from '../src/configure-api';
@@ -56,6 +57,16 @@ class PortalDelivery implements CustomerPortalTokenDelivery {
     return entry.token;
   }
 }
+
+const binaryParser = (
+  response: SuperAgentResponse,
+  callback: (error: Error | null, body: Buffer) => void,
+) => {
+  const chunks: Buffer[] = [];
+  response.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+  response.on('end', () => callback(null, Buffer.concat(chunks)));
+  response.on('error', (error: Error) => callback(error, Buffer.alloc(0)));
+};
 
 describe('Customer Portal operational Read Models (e2e)', () => {
   const prisma = adminPrisma();
@@ -349,6 +360,121 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       documentAvailable: true,
     });
     await portal(api().get(`/api/v1/portal/me/pmoc/${pmocIdB}`)).expect(404);
+  });
+
+  it('assina o contrato de PMOC pela área do cliente, sem atravessar clientes', async () => {
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const link = await internal(
+      api().post(`/api/v1/pmoc/plans/${pmocIdA}/signature-link`),
+    );
+    expect([200, 201]).toContain(link.status);
+
+    const antes = await portal(api().get('/api/v1/portal/me/contracts')).expect(
+      200,
+    );
+    const lista = (antes.body as Envelope<any>).data;
+    expect(lista.signed).toHaveLength(0);
+    expect(lista.pending).toHaveLength(1);
+    const contrato = lista.pending[0];
+    expect(contrato).toMatchObject({
+      status: 'PENDING',
+      superseded: false,
+      plan: { id: pmocIdA, coveredEquipment: 1 },
+    });
+    /* Nem o token nem o hash do link saem para o app. */
+    expect(JSON.stringify(lista)).not.toMatch(/token/i);
+    const segredo = (link.body as Envelope<{ token: string }>).data.token;
+    expect(JSON.stringify(lista)).not.toContain(segredo);
+
+    /* Outro cliente da mesma empresa não vê, não baixa e não assina. */
+    const deB = await portal(
+      api().get('/api/v1/portal/me/contracts'),
+      portalTokenB,
+    ).expect(200);
+    expect((deB.body as Envelope<any>).data.pending).toHaveLength(0);
+    await portal(
+      api().get(`/api/v1/portal/me/contracts/${contrato.id}/document`),
+      portalTokenB,
+    ).expect(404);
+    await portal(
+      api().post(`/api/v1/portal/me/contracts/${contrato.id}/signature`),
+      portalTokenB,
+    )
+      .send({
+        signerName: 'Cliente B',
+        signatureBase64: pngBase64,
+        accepted: true,
+      })
+      .expect(404);
+    /* O token interno não abre a rota do cliente. */
+    await portal(
+      api().get('/api/v1/portal/me/contracts'),
+      internalTokenA,
+    ).expect(401);
+
+    const enviado = await portal(
+      api().get(`/api/v1/portal/me/contracts/${contrato.id}/document`),
+    )
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect((enviado.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    expect(enviado.headers['content-disposition']).not.toContain('assinado');
+
+    /* Sem o aceite explícito, nada é gravado. */
+    await portal(
+      api().post(`/api/v1/portal/me/contracts/${contrato.id}/signature`),
+    )
+      .send({ signerName: 'Cliente A', signatureBase64: pngBase64 })
+      .expect(400);
+
+    const assinado = await portal(
+      api().post(`/api/v1/portal/me/contracts/${contrato.id}/signature`),
+    )
+      .send({
+        signerName: 'Cliente A',
+        signerDocument: '123.456.789-09',
+        signatureBase64: pngBase64,
+        accepted: true,
+      })
+      .expect(201);
+    expect((assinado.body as Envelope<any>).data).toMatchObject({
+      reason: null,
+    });
+
+    const depois = await portal(
+      api().get('/api/v1/portal/me/contracts'),
+    ).expect(200);
+    const final = (depois.body as Envelope<any>).data;
+    expect(final.pending).toHaveLength(0);
+    expect(final.signed).toHaveLength(1);
+    expect(final.signed[0]).toMatchObject({
+      id: contrato.id,
+      status: 'SIGNED',
+      signerName: 'Cliente A',
+    });
+
+    const comAceite = await portal(
+      api().get(`/api/v1/portal/me/contracts/${contrato.id}/document`),
+    )
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect((comAceite.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    expect(comAceite.headers['content-disposition']).toContain('assinado');
+
+    /* Assinar de novo não regrava: devolve o motivo. */
+    const repetido = await portal(
+      api().post(`/api/v1/portal/me/contracts/${contrato.id}/signature`),
+    )
+      .send({
+        signerName: 'Cliente A',
+        signatureBase64: pngBase64,
+        accepted: true,
+      })
+      .expect(201);
+    expect((repetido.body as Envelope<any>).data.reason).toBeTruthy();
   });
 
   it('keeps RVT as visits and customer-scoped', async () => {
