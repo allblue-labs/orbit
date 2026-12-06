@@ -100,10 +100,8 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
     }
   }
 
-  Size get _tamanhoDaImagem => Size(
-    (_imagem?.width ?? 1).toDouble(),
-    (_imagem?.height ?? 1).toDouble(),
-  );
+  Size get _tamanhoDaImagem =>
+      Size((_imagem?.width ?? 1).toDouble(), (_imagem?.height ?? 1).toDouble());
 
   /// Grava o que está enquadrado.
   ///
@@ -223,9 +221,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
                   onPressed: _imagem == null || _gravando
                       ? null
                       : () => _confirmar(lado),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   child: Text(_gravando ? 'Preparando…' : 'Usar esta foto'),
                 ),
               ),

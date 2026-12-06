@@ -119,7 +119,6 @@ final profileEditControllerProvider =
       ProfileEditController.new,
     );
 
-
 /// Os bytes da foto de perfil.
 ///
 /// ## Por que bytes, e não a URL da sessão
