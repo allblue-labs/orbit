@@ -7,6 +7,22 @@
 export type PmocProcedureResult = {
   status: "PERFORMED" | "NOT_PERFORMED" | "NOT_APPLICABLE";
   reason?: string;
+  /**
+   * O que foi medido ou anotado, nos itens que não são de marcar: número
+   * (medições), texto (observações) ou a opção escolhida (seleção).
+   */
+  value?: number | string;
+};
+
+/** Como o técnico responde cada atividade do roteiro. */
+export type PmocProcedureFieldType = "CHECK" | "NUMBER" | "TEXT" | "SELECT";
+
+export type PmocProcedureField = {
+  type: PmocProcedureFieldType;
+  /** Só em `SELECT`. */
+  options?: string[];
+  /** Itens de medição/texto opcionais podem ficar em branco. */
+  required: boolean;
 };
 
 export type PmocProcedureResults = Record<string, PmocProcedureResult>;

@@ -4734,6 +4734,102 @@ describe('PMOC (e2e)', () => {
     const FILTRO = 'Limpar filtros';
     const BANDEJA = 'Limpar bandeja de condensado';
 
+    it('itens de medição, anotação e seleção pedem o valor, não um check', async () => {
+      await ensureOwnerSignature();
+      const asset = await createAsset(unitA, 'Split roteiro tipado');
+      const CORRENTE = 'Corrente (A)';
+      const TENSAO = 'Tensão de alimentação (V)';
+      const VAZAMENTO = 'Sinais de vazamento';
+      const GABINETE = 'Condição do gabinete';
+      const plan = await createPlan({
+        assetIds: [asset],
+        frequencyAmount: 1,
+        frequencyUnit: 'MONTHS',
+        procedure: {
+          Evaporadora: [
+            FILTRO,
+            { label: CORRENTE, type: 'NUMBER', required: true },
+            { label: TENSAO, type: 'NUMBER', required: false },
+            {
+              label: VAZAMENTO,
+              type: 'SELECT',
+              options: ['Nenhum', 'Suspeita', 'Confirmado'],
+            },
+            { label: GABINETE, type: 'TEXT' },
+          ],
+        },
+      });
+      await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+        201,
+      );
+      const cycleId = (await detail(plan.id)).currentExecution!.id;
+      const base = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+      const preparo = corpo<Preparacao & { procedureGroups: unknown[] }>(
+        await auth(
+          http().get(`${base}/equipment/${asset}/execution-preparation`),
+        ).expect(200),
+      );
+      expect(preparo.procedureGroups).toEqual([
+        {
+          group: 'Evaporadora',
+          items: [FILTRO, CORRENTE, TENSAO, VAZAMENTO, GABINETE],
+          fields: [
+            { type: 'CHECK', required: true },
+            { type: 'NUMBER', required: true },
+            { type: 'NUMBER', required: false },
+            {
+              type: 'SELECT',
+              options: ['Nenhum', 'Suspeita', 'Confirmado'],
+              required: true,
+            },
+            { type: 'TEXT', required: true },
+          ],
+        },
+      ]);
+
+      const execucao = corpo<{ execution: { id: string; version: string } }>(
+        await auth(http().post(`${base}/equipment/${asset}/executions`))
+          .send({ responsibleFieldTechnicianId: ownerUserId })
+          .expect(201),
+      ).execution;
+      const concluir = (procedureResults: Record<string, unknown>) =>
+        auth(
+          http().post(`${base}/equipment-executions/${execucao.id}/complete`),
+        ).send({
+          performedAt: new Date().toISOString(),
+          expectedVersion: execucao.version,
+          procedureResults,
+        });
+      const certo = {
+        '0:0': { status: 'PERFORMED' },
+        '0:1': { status: 'PERFORMED', value: '12,5' },
+        '0:3': { status: 'PERFORMED', value: 'Nenhum' },
+        '0:4': { status: 'PERFORMED', value: 'Sem corrosão' },
+      };
+      /* "Realizado" numa medição, sem o número, é o bug que o app tinha. */
+      for (const errado of [
+        { ...certo, '0:1': { status: 'PERFORMED' } },
+        { ...certo, '0:3': { status: 'PERFORMED', value: 'Talvez' } },
+        { ...certo, '0:4': { status: 'PERFORMED', value: '  ' } },
+      ])
+        await concluir(errado).expect(400);
+
+      await concluir(certo).expect(201);
+      const gravada = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+        where: { id: execucao.id },
+        select: { operation: { select: { data: true } } },
+      });
+      expect(
+        (gravada.operation?.data as { pmocProcedureResults: unknown })
+          .pmocProcedureResults,
+      ).toEqual({
+        '0:0': { status: 'PERFORMED' },
+        '0:1': { status: 'PERFORMED', value: 12.5 },
+        '0:3': { status: 'PERFORMED', value: 'Nenhum' },
+        '0:4': { status: 'PERFORMED', value: 'Sem corrosão' },
+      });
+    }, 240000);
+
     it('o RT define, o atendimento obedece ciclo a ciclo e o histórico fica', async () => {
       await ensureOwnerSignature();
       const a1 = await createAsset(unitA, 'Split periodicidade 1');
@@ -4880,7 +4976,13 @@ describe('PMOC (e2e)', () => {
       expect(ciclo2).not.toBe(ciclo1);
       expect(await preparacao(ciclo2, a1)).toEqual(
         expect.objectContaining({
-          procedureGroups: [{ group: 'Evaporadora', items: [FILTRO] }],
+          procedureGroups: [
+            {
+              group: 'Evaporadora',
+              items: [FILTRO],
+              fields: [{ type: 'CHECK', required: true }],
+            },
+          ],
           deferredActivities: [
             expect.objectContaining({
               label: BANDEJA,

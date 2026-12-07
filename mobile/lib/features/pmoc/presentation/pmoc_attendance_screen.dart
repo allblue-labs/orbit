@@ -172,7 +172,10 @@ class _Body extends ConsumerWidget {
     ) {
       final (group, procedure) = entry;
       return procedure.items.indexed.every(
-        (item) => answers['$group:${item.$1}']?.isComplete == true,
+        (item) => pmocProcedureAnswered(
+          answers['$group:${item.$1}'],
+          procedure.fieldAt(item.$1),
+        ),
       );
     });
     final hasValidDate =
@@ -475,11 +478,20 @@ class _Procedure extends StatelessWidget {
     final palette = context.orbit;
     final grupos = preparation.procedureGroups;
     final adiadas = preparation.deferredActivities;
-    final chaves = [
+    final campos = {
       for (var g = 0; g < grupos.length; g++)
-        for (var i = 0; i < grupos[g].items.length; i++) '$g:$i',
-    ];
-    final feitas = chaves.where((k) => answers[k]?.isComplete == true).length;
+        for (var i = 0; i < grupos[g].items.length; i++)
+          '$g:$i': grupos[g].fieldAt(i),
+    };
+    final chaves = campos.keys.toList(growable: false);
+    final feitas = chaves
+        .where((k) => pmocProcedureAnswered(answers[k], campos[k]!))
+        .length;
+    /* O atalho só marca o que é de marcar: medição e anotação precisam do
+       valor de verdade. */
+    final pendentesDeMarcar = chaves
+        .where((k) => answers[k] == null && campos[k]!.isCheck)
+        .toList(growable: false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,6 +546,7 @@ class _Procedure extends StatelessWidget {
                       Divider(height: 1, thickness: 0.5, color: palette.border),
                     PmocProcedureChecklistItem(
                       label: grupos[g].items[i],
+                      field: grupos[g].fieldAt(i),
                       result: answers['$g:$i'],
                       onChange: enabled
                           ? (value) => onAnswer('$g:$i', value)
@@ -541,20 +554,18 @@ class _Procedure extends StatelessWidget {
                     ),
                   ],
                 ],
-                if (enabled && feitas < chaves.length)
+                if (enabled && pendentesDeMarcar.isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: () {
-                        for (final k in chaves) {
-                          if (answers[k] == null) {
-                            onAnswer(
-                              k,
-                              const PmocProcedureResult(
-                                PmocProcedureStatus.performed,
-                              ),
-                            );
-                          }
+                        for (final k in pendentesDeMarcar) {
+                          onAnswer(
+                            k,
+                            const PmocProcedureResult(
+                              PmocProcedureStatus.performed,
+                            ),
+                          );
                         }
                       },
                       child: const Text('Marcar pendentes como realizadas'),

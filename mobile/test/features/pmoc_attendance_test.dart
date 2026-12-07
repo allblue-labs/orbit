@@ -409,6 +409,106 @@ void main() {
       expect(certo.clearNotes, isTrue);
     });
 
+    test('medição e opção pedem valor; a medição opcional pode ficar em branco', () {
+      final campos = {
+        '0:0': PmocProcedureField.check,
+        '0:1': const PmocProcedureField(PmocProcedureFieldType.number),
+        '0:2': const PmocProcedureField(
+          PmocProcedureFieldType.number,
+          required: false,
+        ),
+        '0:3': const PmocProcedureField(
+          PmocProcedureFieldType.select,
+          options: ['Nenhum', 'Suspeita'],
+        ),
+      };
+      final semValor = pmocCorrectionPlan(
+        keys: campos.keys.toList(),
+        fields: campos,
+        original: const {},
+        results: {
+          '0:0': realizado,
+          '0:1': realizado,
+          '0:3': const PmocProcedureResult(
+            PmocProcedureStatus.performed,
+            value: 'Nenhum',
+          ),
+        },
+        originalNotes: '',
+        notes: '',
+      );
+      expect(semValor.problem, contains('medições'));
+
+      final certo = pmocCorrectionPlan(
+        keys: campos.keys.toList(),
+        fields: campos,
+        original: const {},
+        results: {
+          '0:0': realizado,
+          '0:1': const PmocProcedureResult(
+            PmocProcedureStatus.performed,
+            value: '12,5',
+          ),
+          '0:3': const PmocProcedureResult(
+            PmocProcedureStatus.performed,
+            value: 'Nenhum',
+          ),
+        },
+        originalNotes: '',
+        notes: '',
+      );
+      expect(certo.problem, isNull);
+      expect(certo.results?.keys, ['0:0', '0:1', '0:3']);
+      expect(certo.results?['0:1']?.toJson(), {
+        'status': 'PERFORMED',
+        'value': '12,5',
+      });
+    });
+
+    test('"12,5" digitado é a mesma medição que o servidor devolveu', () {
+      expect(
+        PmocProcedureResult.same(
+          const PmocProcedureResult(
+            PmocProcedureStatus.performed,
+            value: '12,5',
+          ),
+          PmocProcedureResult.fromJson({'status': 'PERFORMED', 'value': 12.5}),
+        ),
+        isTrue,
+      );
+      expect(pmocParseMeasurement('1.234,5'), 1234.5);
+      expect(pmocParseMeasurement('abc'), isNull);
+      expect(pmocFormatMeasurement(12.5), '12,5');
+      expect(pmocFormatMeasurement(220), '220');
+    });
+
+    test('lê o tipo de cada item; servidor antigo é tudo de marcar', () {
+      final grupo = PmocProcedureGroupContract.fromJson({
+        'group': 'Split',
+        'items': ['Filtro', 'Tensão (V)', 'Vazamento', 'Seleção vazia'],
+        'fields': [
+          {'type': 'CHECK', 'required': true},
+          {'type': 'NUMBER', 'required': false},
+          {
+            'type': 'SELECT',
+            'options': ['Nenhum', 'Suspeita'],
+            'required': true,
+          },
+          {'type': 'SELECT', 'options': <String>[]},
+        ],
+      });
+      expect(grupo.fieldAt(0).isCheck, isTrue);
+      expect(grupo.fieldAt(1).type, PmocProcedureFieldType.number);
+      expect(grupo.fieldAt(1).mayBeBlank, isTrue);
+      expect(grupo.fieldAt(2).options, ['Nenhum', 'Suspeita']);
+      expect(grupo.fieldAt(3).isCheck, isTrue);
+      final antigo = PmocProcedureGroupContract.fromJson({
+        'group': 'Split',
+        'items': ['Filtro'],
+      });
+      expect(antigo.fieldAt(0).isCheck, isTrue);
+    });
+
     test('legado: "sim" vira Realizado e "não" fica em branco', () {
       final inicio = pmocCorrectionStart(
         PmocEquipmentExecutionContract.fromJson({

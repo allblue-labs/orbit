@@ -5,9 +5,14 @@
  * evita mandar o que não mudou e explica o que falta antes de enviar.
  */
 import type {
+  PmocProcedureField,
   PmocProcedureResult,
   PmocProcedureResults,
 } from "@/types/contracts/modules/pmoc/pmoc.read-models";
+import {
+  isProcedureAnswered,
+  parseMeasurement,
+} from "../attendance/attendance.model";
 import type { CorrectPmocReportInput } from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
 
 export const RETURN_REASON_MIN = 10;
@@ -31,9 +36,21 @@ export function initialResults(execution: {
   );
 }
 
+/** "12,5" digitado é o mesmo 12.5 que o servidor devolveu. */
+const sameValue = (a: unknown, b: unknown) => {
+  if (typeof a === "string" && typeof b === "string")
+    return a.trim() === b.trim();
+  if (typeof a === "number" || typeof b === "number")
+    return parseMeasurement(a) === parseMeasurement(b);
+  return a === b;
+};
+
 const same = (a?: PmocProcedureResult, b?: PmocProcedureResult) =>
   a?.status === b?.status &&
-  (a?.reason ?? "").trim() === (b?.reason ?? "").trim();
+  (a?.reason ?? "").trim() === (b?.reason ?? "").trim() &&
+  sameValue(a?.value, b?.value);
+
+const CHECK: PmocProcedureField = { type: "CHECK", required: true };
 
 /**
  * O que enviar, ou a frase que explica por que ainda não.
@@ -43,6 +60,8 @@ const same = (a?: PmocProcedureResult, b?: PmocProcedureResult) =>
  */
 export function correctionPayload(input: {
   keys: readonly string[];
+  /** O tipo de cada chave; ausente é de marcar. */
+  fields?: Readonly<Record<string, PmocProcedureField>>;
   originalResults: PmocProcedureResults;
   originalNotes: string | null;
   results: PmocProcedureResults;
@@ -56,23 +75,36 @@ export function correctionPayload(input: {
     (key) => !same(input.originalResults[key], input.results[key]),
   );
   if (resultsChanged) {
-    const faltando = input.keys.filter((key) => !input.results[key]);
+    const field = (key: string) => input.fields?.[key] ?? CHECK;
+    const faltando = input.keys.filter(
+      (key) =>
+        !input.results[key] &&
+        !(field(key).type !== "CHECK" && !field(key).required),
+    );
     if (faltando.length)
       return "Informe o resultado de todas as atividades do roteiro.";
-    const semMotivo = input.keys.filter((key) => {
-      const r = input.results[key]!;
-      return r.status !== "PERFORMED" && !(r.reason ?? "").trim();
-    });
-    if (semMotivo.length)
-      return "Justifique as atividades não realizadas ou não aplicáveis.";
+    const incompletas = input.keys.filter(
+      (key) => !isProcedureAnswered(input.results[key], field(key)),
+    );
+    if (incompletas.length)
+      return "Justifique as atividades não realizadas ou não aplicáveis e preencha as medições e anotações.";
     payload.procedureResults = Object.fromEntries(
-      input.keys.map((key) => {
-        const r = input.results[key]!;
+      input.keys.flatMap((key) => {
+        const r = input.results[key];
+        if (!r) return [];
         return [
-          key,
-          r.status === "PERFORMED"
-            ? { status: r.status }
-            : { status: r.status, reason: (r.reason ?? "").trim() },
+          [
+            key,
+            r.status !== "PERFORMED"
+              ? { status: r.status, reason: (r.reason ?? "").trim() }
+              : r.value === undefined
+                ? { status: r.status }
+                : {
+                    status: r.status,
+                    value:
+                      typeof r.value === "string" ? r.value.trim() : r.value,
+                  },
+          ],
         ];
       }),
     );

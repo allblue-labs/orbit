@@ -52,6 +52,7 @@ import {
   pmocProcedureAnswers,
   pmocProcedureItems,
   pmocProcedureResults,
+  pmocProcedureFields,
   validatePmocProcedureResults,
 } from './pmoc-procedure';
 import {
@@ -3016,7 +3017,15 @@ export class PmocRepository {
       const results =
         input.procedureResults === undefined
           ? undefined
-          : validatePmocProcedureResults(procedure, input.procedureResults);
+          : validatePmocProcedureResults(
+              procedure,
+              input.procedureResults,
+              pmocProcedureFields(procedure, {
+                snapshot: execution.procedureSnapshot,
+                planProcedure: execution.plan.procedure,
+                units: execution.plan.units,
+              }),
+            );
       const data = (execution.operation?.data ??
         null) as Prisma.JsonObject | null;
       const changes = correctionChanges({
@@ -3581,7 +3590,15 @@ export class PmocRepository {
       const results =
         input.procedureResults === undefined
           ? undefined
-          : validatePmocProcedureResults(procedure, input.procedureResults);
+          : validatePmocProcedureResults(
+              procedure,
+              input.procedureResults,
+              pmocProcedureFields(procedure, {
+                snapshot: execution.procedureSnapshot,
+                planProcedure: execution.plan.procedure,
+                units: execution.plan.units,
+              }),
+            );
       const answers = input.answers;
       if (!results) {
         const items = pmocProcedureItems(procedure);
@@ -3867,6 +3884,11 @@ export class PmocRepository {
         input.procedureResults === undefined
           ? pmocProcedureResults(row.operation?.data)
           : input.procedureResults,
+        pmocProcedureFields(procedure, {
+          snapshot: row.procedureSnapshot,
+          planProcedure: row.plan.procedure,
+          units: row.plan.units,
+        }),
       );
       if (
         !Object.keys(pmocProcedure(row.procedureSnapshot)).length &&

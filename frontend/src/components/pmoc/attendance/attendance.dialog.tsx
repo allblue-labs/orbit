@@ -26,6 +26,7 @@
 import { useState } from "react";
 import { AttendanceEvidence } from "./attendance-evidence";
 import { AttendanceReport } from "./attendance-report";
+import { ProcedureResultField } from "./procedure-result-field";
 import {
   ArrowLeft,
   ArrowRight,
@@ -71,16 +72,16 @@ import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { notifySuccess } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { zonedParts } from "@/lib/scheduling/timezone";
-import type { PmocProcedureResult } from "@/types/contracts/modules/pmoc/pmoc.read-models";
 import type { PmocExecutionPreparation } from "@/types/pmoc";
 import {
   ATTENDANCE_STEPS,
-  PROCEDURE_RESULT_LABELS,
   STEP_TITLES,
   completePayload,
   currentStep,
   emptyDraft,
   isFinished,
+  procedureFieldAt,
+  procedureOutcomeLabel,
   startPayload,
   stepIssues,
   type AttendanceDraft,
@@ -635,53 +636,23 @@ function ProcedureStep({
                 {grupo.items.map((item, itemIndex) => {
                   const key = `${groupIndex}:${itemIndex}`;
                   const result = draft.procedureResults[key];
-                  const updateResult = (next: PmocProcedureResult) =>
-                    onChange({
-                      procedureResults: {
-                        ...draft.procedureResults,
-                        [key]: next,
-                      },
-                    });
                   return (
                     <li key={key} className="space-y-2 rounded-lg border p-3">
-                      <Label htmlFor={`pmoc-result-${key}`}>{item}</Label>
-                      <Select
-                        value={result?.status ?? ""}
-                        onValueChange={(
-                          status: PmocProcedureResult["status"],
-                        ) => updateResult({ status })}
-                      >
-                        <SelectTrigger id={`pmoc-result-${key}`}>
-                          <SelectValue placeholder="Pendente" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(PROCEDURE_RESULT_LABELS).map(
-                            ([status, label]) => (
-                              <SelectItem key={status} value={status}>
-                                {label}
-                              </SelectItem>
-                            ),
-                          )}
-                        </SelectContent>
-                      </Select>
-                      {result && result.status !== "PERFORMED" ? (
-                        <>
-                          <Label htmlFor={`pmoc-reason-${key}`}>
-                            Justificativa obrigatória
-                          </Label>
-                          <Input
-                            id={`pmoc-reason-${key}`}
-                            value={result.reason ?? ""}
-                            maxLength={500}
-                            onChange={(event) =>
-                              updateResult({
-                                ...result,
-                                reason: event.target.value,
-                              })
-                            }
-                          />
-                        </>
-                      ) : null}
+                      <ProcedureResultField
+                        id={`pmoc-result-${key}`}
+                        label={item}
+                        field={procedureFieldAt(grupo, itemIndex)}
+                        result={result}
+                        onChange={(next) => {
+                          const { [key]: _anterior, ...demais } =
+                            draft.procedureResults;
+                          onChange({
+                            procedureResults: next
+                              ? { ...demais, [key]: next }
+                              : demais,
+                          });
+                        }}
+                      />
                     </li>
                   );
                 })}
@@ -917,8 +888,7 @@ function SummaryStep({
                 draft.procedureResults[`${groupIndex}:${itemIndex}`];
               return (
                 <li key={item} className="break-words">
-                  {item} ·{" "}
-                  {result ? PROCEDURE_RESULT_LABELS[result.status] : "Pendente"}
+                  {item} · {procedureOutcomeLabel(result)}
                   {result?.reason?.trim() ? ` · ${result.reason.trim()}` : ""}
                 </li>
               );
