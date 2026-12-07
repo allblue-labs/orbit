@@ -53,11 +53,18 @@ import {
   reportSections,
   reportResponses,
   reportTitle,
+  credentialLine,
   type ReportEnvironmentFacts,
+  type ReportTechnicalResponsible,
   type ReportTemplateSection,
 } from './pmoc-air-quality-report';
 import { pmocLocationLabel } from './pmoc-location';
-import { credentialTypesFor, pmocRecord } from './pmoc-responsibility';
+import {
+  credentialTypesFor,
+  pmocRecord,
+  responsibilityRecordFor,
+} from './pmoc-responsibility';
+import { OWNER_ROLE_KEY } from '../organizations/team-roles';
 import type {
   PmocAirQualityAssessmentReadModel,
   PmocAirQualityAttachmentKind,
@@ -93,6 +100,7 @@ export class PmocAirQualityService {
         planId,
         technicalResponsibleUserId: plan.technicalResponsibleUserId,
         canDefineLimits: plan.technicalResponsibleUserId === actor.actorId,
+        canApproveReport: await this.canApproveReport(tx, plan, actor),
         environments: planEnvironments(plan.technicalDocumentation),
         summary: summaryOf(assessments),
         assessments,
@@ -521,6 +529,7 @@ export class PmocAirQualityService {
           name: true,
           customerId: true,
           technicalResponsibleUserId: true,
+          responsibilityRecord: true,
           technicalDocumentation: true,
           serviceLocation: true,
           businessUnit: { select: { timezone: true } },
@@ -549,6 +558,11 @@ export class PmocAirQualityService {
         address: pmocLocationLabel(plan.serviceLocation) ?? null,
         environments: environmentFacts(plan.technicalDocumentation),
         timezone: plan.businessUnit.timezone ?? 'America/Recife',
+        technicalResponsible: await this.reportTechnicalResponsible(
+          tx,
+          actor.organizationId,
+          plan,
+        ),
       };
       const facts = reportFacts(source);
       const responses = reportResponses(source, sections);
@@ -771,9 +785,9 @@ export class PmocAirQualityService {
           responsibilityRecord: true,
         },
       });
-      if (plan.technicalResponsibleUserId !== actor.actorId)
+      if (!(await this.canApproveReport(tx, plan, actor)))
         throw new ForbiddenException(
-          'Somente o responsável técnico do plano aprova o laudo de qualidade do ar.',
+          'Somente o responsável técnico do plano, ou o proprietário com a responsabilidade técnica ativa, aprova o laudo de qualidade do ar.',
           'PMOC_AIR_QUALITY_REPORT_FORBIDDEN',
         );
 
@@ -825,7 +839,7 @@ export class PmocAirQualityService {
           active: true,
           revokedAt: null,
         },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { createdAt: 'desc' },
         select: {
           type: true,
           registrationNumber: true,
@@ -1033,6 +1047,81 @@ export class PmocAirQualityService {
       include: assessmentInclude,
     });
     return toAssessmentReadModel(row, today());
+  }
+
+  /**
+   * Quem aprova (assina) o laudo: o RT do plano, ou o proprietário que também
+   * é responsável técnico — perfil profissional ativo com a responsabilidade
+   * ligada. A assinatura e o registro que entram no laudo são de quem aprova.
+   */
+  private async canApproveReport(
+    tx: PrismaTransactionClient,
+    plan: { technicalResponsibleUserId: string | null },
+    actor: PmocAirQualityActor,
+  ): Promise<boolean> {
+    if (plan.technicalResponsibleUserId === actor.actorId) return true;
+    const membership = await tx.organizationMembership.findFirst({
+      where: {
+        organizationId: actor.organizationId,
+        userId: actor.actorId,
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
+      select: { role: { select: { key: true } } },
+    });
+    if (membership?.role.key !== OWNER_ROLE_KEY) return false;
+    const profile = await tx.professionalProfile.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: actor.organizationId,
+          userId: actor.actorId,
+        },
+      },
+      select: { active: true, technicalResponsibleEnabled: true },
+    });
+    return Boolean(profile?.active && profile.technicalResponsibleEnabled);
+  }
+
+  /**
+   * O RT do plano como o laudo o apresenta: nome, registro de conselho
+   * compatível com a ART/TRT do plano (o mais recente ativo) e o documento
+   * de responsabilidade — só o que foi registrado para este RT.
+   */
+  private async reportTechnicalResponsible(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+    plan: {
+      technicalResponsibleUserId: string | null;
+      responsibilityRecord: Prisma.JsonValue;
+    },
+  ): Promise<ReportTechnicalResponsible | null> {
+    const userId = plan.technicalResponsibleUserId;
+    if (!userId) return null;
+    const record = responsibilityRecordFor(plan.responsibilityRecord, userId);
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { displayName: true },
+    });
+    if (!user) return null;
+    const credential = await tx.professionalCredential.findFirst({
+      where: {
+        organizationId,
+        userId,
+        type: { in: credentialTypesFor(record?.type) },
+        active: true,
+        revokedAt: null,
+        profile: { active: true },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { type: true, region: true, registrationNumber: true },
+    });
+    return {
+      name: user.displayName,
+      credential: credential ? credentialLine(credential) : null,
+      responsibilityRecord: record
+        ? { type: record.type, number: record.number }
+        : null,
+    };
   }
 
   private assertTechnicalResponsible(

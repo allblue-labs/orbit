@@ -4386,6 +4386,150 @@ describe('PMOC (e2e)', () => {
       });
     });
 
+    it('o laudo traz o RT do plano com o CRT e a TRT; o proprietário só aprova se também for RT', async () => {
+      /* O gestor é o RT deste plano, com a carteira CRT e a TRT do contrato. */
+      const perfilGerente = await prisma.professionalProfile.upsert({
+        where: { organizationId_userId: { organizationId, userId: gerenteId } },
+        create: {
+          organizationId,
+          userId: gerenteId,
+          technicalResponsibleEnabled: true,
+        },
+        update: { technicalResponsibleEnabled: true, active: true },
+      });
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfilGerente.id,
+          userId: gerenteId,
+          type: 'CRT',
+          registrationNumber: '0851653642',
+          region: '03',
+        },
+      });
+      const plano = await createPlan({
+        technicalResponsibleUserId: gerenteId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-2026-77' },
+        technicalDocumentation: {
+          establishmentName: 'Sede',
+          environments: [{ name: 'Recepção' }],
+        },
+      });
+      const ambiente = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      ).environments[0]!;
+      const avaliacao = corpo<Avaliacao>(
+        await auth(
+          http().post(`/api/v1/pmoc/plans/${plano.id}/air-quality/assessments`),
+        )
+          .send({
+            collectedAt: horasAtras(2),
+            collectorName: 'Equipe interna',
+            measurements: [
+              {
+                environmentId: ambiente.id,
+                parameter: 'CO2',
+                value: 700,
+                unit: 'ppm',
+                method: 'Sensor NDIR',
+              },
+            ],
+          })
+          .expect(201),
+      );
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao.id}/report`;
+      const { artifactExecutionId: laudoId } = corpo<{
+        artifactExecutionId: string;
+      }>(await auth(http().post(rota)).expect(201));
+
+      const snapshot = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: laudoId },
+        include: { snapshot: true },
+      });
+      expect(
+        (
+          snapshot.snapshot.metadata as {
+            pmocAirQuality: { technicalResponsible: unknown };
+          }
+        ).pmocAirQuality.technicalResponsible,
+      ).toEqual({
+        name: expect.any(String),
+        credential: 'CRT-03-0851653642',
+        responsibilityRecord: { type: 'TRT', number: 'TRT-2026-77' },
+      });
+      await auth(http().put(`/api/v1/artifact-executions/${laudoId}/responses`))
+        .send({
+          sectionId: 'parecer',
+          fieldId: 'parecer',
+          value: 'Parâmetros dentro do adequado.',
+        })
+        .expect(200);
+
+      /* O proprietário sem a responsabilidade técnica ligada não aprova. */
+      await prisma.professionalProfile.update({
+        where: {
+          organizationId_userId: { organizationId, userId: ownerUserId },
+        },
+        data: { technicalResponsibleEnabled: false },
+      });
+      const visaoSem = corpo<Visao & { canApproveReport: boolean }>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      );
+      expect(visaoSem.canApproveReport).toBe(false);
+      expect(
+        codigo(await auth(http().post(`${rota}/approve`)).expect(403)),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_FORBIDDEN');
+
+      /* Com a flag, aprova — com o próprio registro, compatível com a TRT. */
+      const perfilDono = await prisma.professionalProfile.update({
+        where: {
+          organizationId_userId: { organizationId, userId: ownerUserId },
+        },
+        data: { technicalResponsibleEnabled: true, active: true },
+      });
+      const visaoCom = corpo<Visao & { canApproveReport: boolean }>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      );
+      expect(visaoCom.canApproveReport).toBe(true);
+      expect(visaoCom.canDefineLimits).toBe(false);
+      await prisma.professionalCredential.updateMany({
+        where: { userId: ownerUserId, type: { in: ['CRT', 'CFT'] } },
+        data: { active: false, revokedAt: new Date() },
+      });
+      expect(
+        codigo(await auth(http().post(`${rota}/approve`)).expect(409)),
+      ).toBe('PMOC_REVIEW_CREDENTIAL_REQUIRED');
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfilDono.id,
+          userId: ownerUserId,
+          type: 'CFT',
+          registrationNumber: `CFT-${digits(6)}`,
+        },
+      });
+      await ensureOwnerSignature();
+      await auth(http().post(`${rota}/approve`)).expect(201);
+      const assinado = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: laudoId },
+        include: { signatures: true },
+      });
+      expect(assinado.signatures).toEqual([
+        expect.objectContaining({ userId: ownerUserId, credentialType: 'CFT' }),
+      ]);
+
+      /* Aprovado, quem gere o PMOC pede o PDF — o RT do plano também. */
+      await auth(http().post(`/api/v1/artifact-executions/${laudoId}/render`))
+        .send({})
+        .expect(202);
+    });
+
     it('recusa ambiente fora do plano, coleta no futuro e coletor ausente', async () => {
       const base = {
         collectedAt: horasAtras(1),
