@@ -3,6 +3,11 @@ import type { Prisma } from '@prisma/client';
 import { RlsTransaction } from '../../database';
 import { ASSISTANT_TECHNICIAN_ROLE_KEY } from '../organizations/team-roles';
 import { assistsFieldWork, grantedAccessOf } from './field-eligibility';
+import {
+  councilRegistrationOf,
+  sameCouncilRegistration,
+  type CouncilRegistration,
+} from './council-registration';
 
 const specialtyView = {
   id: true,
@@ -221,27 +226,161 @@ export class WorkforceRepository {
     );
   }
 
-  createCertification(data: Prisma.MemberCertificationUncheckedCreateInput) {
-    return this.rls.run((transaction) =>
-      transaction.memberCertification.create({ data }),
-    );
+  /**
+   * Gravar a certificação também mantém o registro profissional.
+   *
+   * Certificação de conselho (CRT, CFT, CREA com número) é a carteira do
+   * técnico; o perfil profissional e o PMOC leem `professional_credentials`.
+   * As três escritas abaixo sincronizam os dois na mesma transação — ver
+   * `council-registration.ts`.
+   */
+  createCertification(
+    data: Prisma.MemberCertificationUncheckedCreateInput,
+    actorId: string,
+  ) {
+    return this.rls.run(async (transaction) => {
+      const certification = await transaction.memberCertification.create({
+        data,
+      });
+      await this.syncCouncilRegistration(
+        transaction,
+        certification,
+        null,
+        councilRegistrationOf(certification),
+        actorId,
+      );
+      return certification;
+    });
   }
 
-  updateCertification(id: string, data: Prisma.MemberCertificationUpdateInput) {
-    return this.rls.run((transaction) =>
-      transaction.memberCertification.update({ where: { id }, data }),
-    );
+  updateCertification(
+    id: string,
+    data: Prisma.MemberCertificationUpdateInput,
+    actorId: string,
+  ) {
+    return this.rls.run(async (transaction) => {
+      const before = await transaction.memberCertification.findUniqueOrThrow({
+        where: { id },
+      });
+      const certification = await transaction.memberCertification.update({
+        where: { id },
+        data,
+      });
+      await this.syncCouncilRegistration(
+        transaction,
+        certification,
+        councilRegistrationOf(before),
+        councilRegistrationOf(certification),
+        actorId,
+      );
+      return certification;
+    });
   }
 
-  softDeleteCertification(id: string): Promise<void> {
-    return this.rls
-      .run((transaction) =>
-        transaction.memberCertification.update({
-          where: { id },
-          data: { deletedAt: new Date() },
-        }),
-      )
-      .then(() => undefined);
+  softDeleteCertification(id: string, actorId: string): Promise<void> {
+    return this.rls.run(async (transaction) => {
+      const certification = await transaction.memberCertification.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      });
+      await this.syncCouncilRegistration(
+        transaction,
+        certification,
+        councilRegistrationOf(certification),
+        null,
+        actorId,
+      );
+    });
+  }
+
+  /**
+   * Leva a troca de registro da certificação para `professional_credentials`.
+   *
+   * O registro que saiu é revogado (não apagado — fica no histórico); o que
+   * entrou é criado, ou reativado se já existiu. Sem perfil profissional, um
+   * perfil sem papéis é criado para guardar o registro: a credencial nunca
+   * concede papel, só o acompanha.
+   */
+  private async syncCouncilRegistration(
+    tx: Prisma.TransactionClient,
+    certification: { organizationId: string; userId: string },
+    before: CouncilRegistration | null,
+    after: CouncilRegistration | null,
+    actorId: string,
+  ) {
+    if (!before && !after) return;
+    const { organizationId, userId } = certification;
+
+    if (before && !sameCouncilRegistration(before, after)) {
+      const profile = await tx.professionalProfile.findUnique({
+        where: { organizationId_userId: { organizationId, userId } },
+      });
+      const current = profile
+        ? await tx.professionalCredential.findFirst({
+            where: {
+              professionalProfileId: profile.id,
+              type: before.type,
+              registrationNumber: before.registrationNumber,
+              active: true,
+            },
+          })
+        : null;
+      if (current) {
+        await tx.professionalCredential.update({
+          where: { id: current.id },
+          data: { active: false, revokedAt: new Date() },
+        });
+        await this.audit(
+          tx,
+          organizationId,
+          actorId,
+          'professional.credential.updated',
+          current.id,
+          { active: true },
+          { active: false },
+        );
+      }
+    }
+
+    if (!after) return;
+    const profile = await tx.professionalProfile.upsert({
+      where: { organizationId_userId: { organizationId, userId } },
+      create: { organizationId, userId },
+      update: {},
+    });
+    const credential = await tx.professionalCredential.upsert({
+      where: {
+        professionalProfileId_type_registrationNumber: {
+          professionalProfileId: profile.id,
+          type: after.type,
+          registrationNumber: after.registrationNumber,
+        },
+      },
+      create: {
+        organizationId,
+        userId,
+        professionalProfileId: profile.id,
+        type: after.type,
+        registrationNumber: after.registrationNumber,
+        region: after.region,
+        issuingAuthority: after.issuingAuthority,
+      },
+      update: {
+        active: true,
+        revokedAt: null,
+        region: after.region,
+        issuingAuthority: after.issuingAuthority,
+      },
+    });
+    await this.audit(
+      tx,
+      organizationId,
+      actorId,
+      'professional.credential.updated',
+      credential.id,
+      null,
+      { type: credential.type, active: true, source: 'certification' },
+    );
   }
 
   /* ---------------------------------------------------------------- */

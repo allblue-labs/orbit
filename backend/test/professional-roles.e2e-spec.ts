@@ -350,4 +350,101 @@ describe('Professional roles, signatures and tenant isolation (e2e)', () => {
       signatureAssetHash: 'a'.repeat(64),
     });
   });
+  it('a certificação de conselho vira o registro profissional do perfil e do RT', async () => {
+    type Credencial = {
+      type: string;
+      registrationNumber: string;
+      region: string | null;
+      active: boolean;
+    };
+    const perfil = async () =>
+      (
+        (
+          await auth(
+            http().get(
+              `/api/v1/workforce/members/${userA}/professional-profile`,
+            ),
+          ).expect(200)
+        ).body as Envelope<{ professionalCredentials: Credencial[] }>
+      ).data.professionalCredentials;
+
+    // O teste anterior desligou o RT; o registro não religa papel nenhum.
+    await auth(
+      http().patch(`/api/v1/workforce/members/${userA}/professional-profile`),
+    )
+      .send({
+        fieldTechnicianEnabled: false,
+        technicalResponsibleEnabled: true,
+        active: true,
+      })
+      .expect(200);
+
+    const criada = await auth(
+      http().post(`/api/v1/workforce/members/${userA}/certifications`),
+    )
+      .send({ name: 'CRT-03', issuer: 'SENAI', credentialId: ' 9876543210 ' })
+      .expect(201);
+    const certificationId = (criada.body as Envelope<{ id: string }>).data.id;
+    expect(await perfil()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'CRT',
+          registrationNumber: '9876543210',
+          region: '03',
+          active: true,
+        }),
+      ]),
+    );
+    const elegiveis = await auth(
+      http().get(
+        `/api/v1/workforce/eligible-technical-responsibles?businessUnitId=${unitA}`,
+      ),
+    ).expect(200);
+    const rt = (
+      elegiveis.body as Envelope<
+        { id: string; professionalCredential: Credencial | null }[]
+      >
+    ).data.find((item) => item.id === userA);
+    expect(rt?.professionalCredential).toMatchObject({
+      type: 'CRT',
+      registrationNumber: '9876543210',
+    });
+
+    // Certificação comum não mexe no registro.
+    await auth(http().post(`/api/v1/workforce/members/${userA}/certifications`))
+      .send({ name: 'NR-35', credentialId: 'NR35-1' })
+      .expect(201);
+    expect(
+      (await perfil()).filter((item) => item.registrationNumber === 'NR35-1'),
+    ).toHaveLength(0);
+
+    // Corrigir o número revoga o antigo e ativa o novo.
+    await auth(
+      http().patch(`/api/v1/workforce/certifications/${certificationId}`),
+    )
+      .send({ credentialId: '9876543211' })
+      .expect(200);
+    const corrigido = await perfil();
+    expect(
+      corrigido.find((item) => item.registrationNumber === '9876543210'),
+    ).toBeUndefined();
+    expect(
+      corrigido.find((item) => item.registrationNumber === '9876543211'),
+    ).toMatchObject({ type: 'CRT', active: true });
+
+    // Remover a certificação revoga o registro — sem apagar.
+    await auth(
+      http().delete(`/api/v1/workforce/certifications/${certificationId}`),
+    ).expect(204);
+    expect(
+      (await perfil()).find((item) => item.registrationNumber === '9876543211'),
+    ).toBeUndefined();
+    const revogados = await prisma.professionalCredential.findMany({
+      where: { userId: userA, type: 'CRT' },
+    });
+    expect(revogados).toHaveLength(2);
+    expect(revogados.every((item) => !item.active && item.revokedAt)).toBe(
+      true,
+    );
+  });
 });
