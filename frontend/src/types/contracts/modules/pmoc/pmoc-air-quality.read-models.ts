@@ -146,6 +146,11 @@ export interface PmocAirQualityOverviewReadModel {
   technicalResponsibleUserId: string | null;
   /** Se quem pede é o RT atual do plano. */
   canDefineLimits: boolean;
+  /**
+   * Se quem pede aprova e assina o laudo: o RT do plano, ou o proprietário
+   * com a responsabilidade técnica ativa no perfil profissional.
+   */
+  canApproveReport: boolean;
   environments: { id: string; name: string }[];
   summary: PmocAirQualitySummaryReadModel;
   assessments: PmocAirQualityAssessmentReadModel[];

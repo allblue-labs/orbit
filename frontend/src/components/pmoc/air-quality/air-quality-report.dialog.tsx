@@ -7,7 +7,10 @@
  * ```text
  * 1. Dados da avaliação  → congelados no laudo; "Atualizar" refaz com o atual
  * 2. Parecer técnico     → texto do RT (obrigatório) e recomendações
- * 3. Aprovação do RT     → assinatura salva + registro profissional do RT
+ * 3. Aprovação do RT     → assinatura salva + registro profissional de quem
+ *                          aprova: o RT do plano, ou o proprietário que
+ *                          também é RT
+ *    Depois de aprovado, qualquer um com acesso emite, baixa e compartilha.
  * 4. PDF                 → pré-visualizar antes; emitir, baixar, compartilhar
  * ```
  *
@@ -81,14 +84,17 @@ function resposta(
 export function AirQualityReportDialog({
   planId,
   assessment,
-  isTechnicalResponsible,
+  canApprove,
   canIssueReport,
   onClose,
 }: {
   planId: string;
   assessment: PmocAirQualityAssessmentReadModel;
-  /** Quem pede é o RT atual do plano — só ele aprova. */
-  isTechnicalResponsible: boolean;
+  /**
+   * Quem pede aprova e assina: o RT do plano, ou o proprietário com a
+   * responsabilidade técnica ligada no perfil profissional.
+   */
+  canApprove: boolean;
   canIssueReport: boolean;
   onClose: () => void;
 }) {
@@ -305,7 +311,7 @@ export function AirQualityReportDialog({
                     : ""}
                   .
                 </p>
-              ) : isTechnicalResponsible ? (
+              ) : canApprove ? (
                 <>
                   <p className="text-sm text-muted-foreground">
                     Ao aprovar, sua assinatura salva em Minha Conta e seu
@@ -337,8 +343,11 @@ export function AirQualityReportDialog({
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Aguardando o responsável técnico do plano aprovar e assinar.
-                  Você pode deixar o parecer escrito para ele revisar.
+                  Aguardando o responsável técnico do plano aprovar e assinar —
+                  com a conta dele. Você pode deixar o parecer escrito para ele
+                  revisar. O proprietário também aprova quando tem a
+                  responsabilidade técnica ligada no perfil profissional (Equipe
+                  › membro), com registro de conselho e assinatura salvos.
                 </p>
               )}
               <MutationError error={aprovar.error} />

@@ -145,6 +145,7 @@ export function PmocAirQualityPanel({ planId }: { planId: string }) {
               canManage={canManage}
               canIssueReport={canIssueReport}
               canDefineLimits={data.canDefineLimits}
+              canApproveReport={data.canApproveReport}
               onDialog={setDialogo}
             />
           ))}
@@ -254,6 +255,7 @@ function AssessmentCard({
   canManage,
   canIssueReport,
   canDefineLimits,
+  canApproveReport,
   onDialog,
 }: {
   planId: string;
@@ -261,6 +263,8 @@ function AssessmentCard({
   canManage: boolean;
   canIssueReport: boolean;
   canDefineLimits: boolean;
+  /** RT do plano, ou proprietário com a responsabilidade técnica ligada. */
+  canApproveReport: boolean;
   onDialog: (dialogo: Dialogo) => void;
 }) {
   const { formatDateTime, formatDate } = useDateFormatters();
@@ -411,7 +415,7 @@ function AssessmentCard({
         <AirQualityReportDialog
           planId={planId}
           assessment={assessment}
-          isTechnicalResponsible={canDefineLimits}
+          canApprove={canApproveReport}
           canIssueReport={canIssueReport}
           onClose={() => setLaudoAberto(false)}
         />
