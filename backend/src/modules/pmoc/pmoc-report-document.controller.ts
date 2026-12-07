@@ -17,6 +17,7 @@ import {
 } from '../subscription-plans/plan-access';
 import { PmocReportDocumentService } from './pmoc-report-document.service';
 import type { PmocActor } from './pmoc.service';
+import { isResponsibleScoped } from './pmoc-responsible-scope';
 
 @ApiTags('PMOC')
 @Controller('pmoc/report-documents')
@@ -64,6 +65,7 @@ export class PmocReportDocumentController {
       permissions: request.identity?.permissions ?? [],
       businessUnitIds: request.identity?.businessUnitIds ?? [],
       isOrganizationOwner: request.identity?.isOrganizationOwner ?? false,
+      responsibleScope: isResponsibleScoped(request.identity),
     };
   }
 }

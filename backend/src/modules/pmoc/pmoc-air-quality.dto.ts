@@ -232,3 +232,20 @@ export class UploadPmocAirQualityAttachmentDto {
   @MaxLength(300)
   caption?: string;
 }
+
+/** Parecer e recomendações do laudo, escritos no aplicativo. */
+export class PmocAirQualityReportOpinionDto {
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(8000)
+  opinion!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(8000)
+  recommendations?: string;
+}

@@ -39,6 +39,7 @@ import {
   Capabilities,
   RequiresActivePlan,
 } from '../../subscription-plans/plan-access';
+import { isResponsibleScoped } from '../../pmoc/pmoc-responsible-scope';
 import { FIELD_TECHNICIAN_ROLE_KEY } from '../team-roles';
 
 class UpdateMobileDelegationsDto {
@@ -77,6 +78,16 @@ export class MobileManagementController {
   @Get('access')
   async access(@Req() request: IdentityRequest) {
     this.organizationId(request);
+    /* O RT por papel de acesso não tem Área do proprietário: o PMOC dele
+       aparece em Atendimentos, restrito aos planos em que é o RT. */
+    if (isResponsibleScoped(request.identity))
+      return {
+        areas: [],
+        requiresAuthorization: false,
+        technicalResponsiblePmoc: (
+          request.mobileManagementAreas ?? []
+        ).includes('pmoc'),
+      };
     const areas = request.mobileManagementAreas ?? [];
     if (!areas.includes('authorization'))
       return { areas, requiresAuthorization: false };

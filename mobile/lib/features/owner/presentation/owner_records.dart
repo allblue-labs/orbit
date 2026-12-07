@@ -33,6 +33,7 @@ class OwnerRecords extends StatefulWidget {
     this.badge,
     this.amount,
     this.emptyMessage,
+    this.embedded = false,
   });
 
   final String title;
@@ -60,6 +61,9 @@ class OwnerRecords extends StatefulWidget {
 
   /// O que dizer quando a lista está vazia.
   final String? emptyMessage;
+
+  /// Dentro de outra tela (uma aba): sem barra de título nem fundo próprios.
+  final bool embedded;
 
   @override
   State<OwnerRecords> createState() => _OwnerRecordsState();
@@ -176,134 +180,133 @@ class _OwnerRecordsState extends State<OwnerRecords> {
   @override
   Widget build(BuildContext context) {
     final palette = context.orbit;
+    final conteudo = Column(
+      children: [
+        if (widget.search)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.gutter,
+              OrbitSpacing.sm,
+              OrbitSpacing.gutter,
+              OrbitSpacing.xs,
+            ),
+            child: ValueListenableBuilder(
+              valueListenable: _query,
+              builder: (context, value, _) => TextField(
+                controller: _query,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _refresh(),
+                decoration: InputDecoration(
+                  hintText: widget.searchLabel,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: value.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Limpar busca',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _query.clear();
+                            _refresh();
+                          },
+                        ),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: FutureBuilder(
+            future: _first,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: ownerPadding,
+                  child: SectionLoading(lines: 5),
+                );
+              }
+              if (snapshot.hasError) {
+                return Center(
+                  child: SingleChildScrollView(
+                    child: OrbitEmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: ownerError(snapshot.error!),
+                      action: OutlinedButton.icon(
+                        onPressed: _refresh,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Tentar novamente'),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              final first = snapshot.data ?? const OwnerPage([]);
+              final current = _last ?? first;
+              final items = [...first.rows, ..._extra];
+              return RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: ownerPadding,
+                  children: [
+                    if (items.isEmpty)
+                      OrbitEmptyState(
+                        icon: _search.isEmpty
+                            ? widget.icon
+                            : Icons.search_off_rounded,
+                        title: _search.isEmpty
+                            ? 'Nada por aqui ainda'
+                            : 'Nenhum resultado',
+                        description: _search.isNotEmpty
+                            ? 'Nada encontrado para "$_search".'
+                            : widget.emptyMessage ??
+                                  (widget.create == null
+                                      ? 'Nenhum registro encontrado.'
+                                      : 'Toque em "${widget.createLabel}" para começar.'),
+                      ),
+                    for (final (indice, row) in items.indexed) ...[
+                      if (indice > 0) const SizedBox(height: OrbitSpacing.sm),
+                      _item(row),
+                    ],
+                    if (current.hasMore) ...[
+                      const SizedBox(height: OrbitSpacing.md),
+                      OutlinedButton(
+                        onPressed: _loadingMore ? null : () => _next(current),
+                        child: Text(
+                          _loadingMore ? 'Carregando…' : 'Carregar mais',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.create != null)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              border: Border(top: BorderSide(color: palette.border)),
+            ),
+            child: Padding(
+              padding: ownerPadding,
+              child: FilledButton.icon(
+                onPressed: _acting
+                    ? null
+                    : () => _run(() => widget.create!(context)),
+                icon: const Icon(Icons.add),
+                label: Text(widget.createLabel),
+              ),
+            ),
+          ),
+      ],
+    );
+    /* Numa aba (o PMOC do RT em Atendimentos), a tela de fora já tem
+       título e fundo. */
+    if (widget.embedded) return conteudo;
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(title: Text(widget.title), actions: widget.actions),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (widget.search)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.gutter,
-                  OrbitSpacing.sm,
-                  OrbitSpacing.gutter,
-                  OrbitSpacing.xs,
-                ),
-                child: ValueListenableBuilder(
-                  valueListenable: _query,
-                  builder: (context, value, _) => TextField(
-                    controller: _query,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _refresh(),
-                    decoration: InputDecoration(
-                      hintText: widget.searchLabel,
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: value.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Limpar busca',
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () {
-                                _query.clear();
-                                _refresh();
-                              },
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: FutureBuilder(
-                future: _first,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: ownerPadding,
-                      child: SectionLoading(lines: 5),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: SingleChildScrollView(
-                        child: OrbitEmptyState(
-                          icon: Icons.cloud_off_outlined,
-                          title: ownerError(snapshot.error!),
-                          action: OutlinedButton.icon(
-                            onPressed: _refresh,
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Tentar novamente'),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  final first = snapshot.data ?? const OwnerPage([]);
-                  final current = _last ?? first;
-                  final items = [...first.rows, ..._extra];
-                  return RefreshIndicator(
-                    onRefresh: _refresh,
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: ownerPadding,
-                      children: [
-                        if (items.isEmpty)
-                          OrbitEmptyState(
-                            icon: _search.isEmpty
-                                ? widget.icon
-                                : Icons.search_off_rounded,
-                            title: _search.isEmpty
-                                ? 'Nada por aqui ainda'
-                                : 'Nenhum resultado',
-                            description: _search.isNotEmpty
-                                ? 'Nada encontrado para "$_search".'
-                                : widget.emptyMessage ??
-                                      (widget.create == null
-                                          ? 'Nenhum registro encontrado.'
-                                          : 'Toque em "${widget.createLabel}" para começar.'),
-                          ),
-                        for (final (indice, row) in items.indexed) ...[
-                          if (indice > 0)
-                            const SizedBox(height: OrbitSpacing.sm),
-                          _item(row),
-                        ],
-                        if (current.hasMore) ...[
-                          const SizedBox(height: OrbitSpacing.md),
-                          OutlinedButton(
-                            onPressed: _loadingMore
-                                ? null
-                                : () => _next(current),
-                            child: Text(
-                              _loadingMore ? 'Carregando…' : 'Carregar mais',
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (widget.create != null)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  border: Border(top: BorderSide(color: palette.border)),
-                ),
-                child: Padding(
-                  padding: ownerPadding,
-                  child: FilledButton.icon(
-                    onPressed: _acting
-                        ? null
-                        : () => _run(() => widget.create!(context)),
-                    icon: const Icon(Icons.add),
-                    label: Text(widget.createLabel),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      body: SafeArea(child: conteudo),
     );
   }
 }

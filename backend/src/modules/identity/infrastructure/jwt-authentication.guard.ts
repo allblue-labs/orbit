@@ -194,6 +194,15 @@ export class JwtAuthenticationGuard implements CanActivate {
               areas.some((area) =>
                 request.mobileManagementAreas!.includes(area),
               )) ||
+            /* O RT acompanha pelo app o PMOC — só essa área, só com as
+               permissões que o papel já tem, e só os planos dele (o escopo
+               do PMOC filtra). */
+            (role === 'TECHNICAL_RESPONSIBLE' &&
+              areas.includes('pmoc') &&
+              request.mobileManagementAreas.includes('pmoc') &&
+              required.every((permission) =>
+                tenantPermissions.includes(permission),
+              )) ||
             delegated;
           if (delegated) {
             // These additional permissions live only on this allowlisted request.

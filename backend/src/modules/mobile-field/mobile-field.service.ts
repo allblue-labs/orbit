@@ -185,7 +185,12 @@ export class MobileFieldService {
     query: MobileDocumentsQueryDto,
   ): Promise<MobileDocumentsPageReadModel> {
     const limit = query.limit ?? 20;
-    let positions: { fieldId?: string; quoteId?: string; pmocId?: string } = {};
+    let positions: {
+      fieldId?: string;
+      quoteId?: string;
+      pmocId?: string;
+      airId?: string;
+    } = {};
     const validId = (id: unknown): id is string =>
       typeof id === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -200,13 +205,14 @@ export class MobileFieldService {
           fieldId?: unknown;
           quoteId?: unknown;
           pmocId?: unknown;
+          airId?: unknown;
           id?: unknown;
         };
         if (parsed.v === 1 && validId(parsed.id)) positions.fieldId = parsed.id;
         else {
           if (
             parsed.v !== 2 ||
-            [parsed.fieldId, parsed.quoteId, parsed.pmocId].some(
+            [parsed.fieldId, parsed.quoteId, parsed.pmocId, parsed.airId].some(
               (id) => id !== undefined && !validId(id),
             )
           )
@@ -215,6 +221,7 @@ export class MobileFieldService {
             fieldId: parsed.fieldId as string | undefined,
             quoteId: parsed.quoteId as string | undefined,
             pmocId: parsed.pmocId as string | undefined,
+            airId: parsed.airId as string | undefined,
           };
         }
       } catch {
@@ -228,8 +235,8 @@ export class MobileFieldService {
       ...(query.from ? { from: new Date(`${query.from}T00:00:00.000Z`) } : {}),
       ...(query.to ? { to: new Date(`${query.to}T23:59:59.999Z`) } : {}),
     };
-    const [fields, quotes, pmocs] = await Promise.all([
-      query.type === 'QUOTE'
+    const [fields, quotes, pmocs, laudos] = await Promise.all([
+      query.type === 'QUOTE' || query.type === 'AIR_QUALITY'
         ? Promise.resolve([])
         : this.repository.documentsPage(
             actor.organizationId,
@@ -257,6 +264,13 @@ export class MobileFieldService {
             artifactId: query.artifactId,
             cursorId: positions.pmocId,
           }),
+      query.type && query.type !== 'AIR_QUALITY'
+        ? Promise.resolve([])
+        : this.repository.airQualityDocumentsPage(actor, {
+            ...options,
+            artifactId: query.artifactId,
+            cursorId: positions.airId,
+          }),
     ]);
     const rows = [
       ...fields.map((field) => ({
@@ -273,6 +287,19 @@ export class MobileFieldService {
             pmoc.customer?.tradeName ?? pmoc.customer?.legalName ?? null,
           createdAt: pmoc.createdAt.toISOString(),
           manifestId: pmoc.manifests[0]?.id,
+          state: 'AVAILABLE' as const,
+        },
+      })),
+      ...laudos.map((laudo) => ({
+        kind: 'air' as const,
+        document: {
+          artifactId: laudo.id,
+          documentType: 'AIR_QUALITY',
+          label: laudo.title,
+          customerName:
+            laudo.customer?.tradeName ?? laudo.customer?.legalName ?? null,
+          createdAt: laudo.createdAt.toISOString(),
+          manifestId: laudo.manifests[0]?.id,
           state: 'AVAILABLE' as const,
         },
       })),
@@ -300,6 +327,7 @@ export class MobileFieldService {
     for (const row of selected) {
       if (row.kind === 'quote') positions.quoteId = row.document.artifactId;
       else if (row.kind === 'pmoc') positions.pmocId = row.document.artifactId;
+      else if (row.kind === 'air') positions.airId = row.document.artifactId;
       else positions.fieldId = row.document.artifactId;
     }
     const hasNextPage = rows.length > limit;

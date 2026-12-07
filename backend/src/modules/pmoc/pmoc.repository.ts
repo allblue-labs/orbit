@@ -3290,6 +3290,7 @@ export class PmocRepository {
           id: true,
           responsibleFieldTechnicianId: true,
           technicalResponsibleSnapshot: true,
+          plan: { select: { technicalResponsibleUserId: true } },
           operation: {
             select: {
               auxiliaryTechnicians: {
@@ -3300,7 +3301,33 @@ export class PmocRepository {
           },
         },
       });
-      return execution ? { artifactExecutionId, execution } : null;
+      if (execution)
+        return {
+          kind: 'execution' as const,
+          artifactExecutionId,
+          execution,
+          planTechnicalResponsibleUserId:
+            execution.plan.technicalResponsibleUserId,
+        };
+      /* O laudo de qualidade do ar não nasce de um atendimento: pende da
+         avaliação, e a avaliação, do plano. */
+      const assessment = await tx.pmocAirQualityAssessment.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          reportArtifactExecutionId: artifactExecutionId,
+        },
+        select: { plan: { select: { technicalResponsibleUserId: true } } },
+      });
+      return assessment
+        ? {
+            kind: 'airQuality' as const,
+            artifactExecutionId,
+            execution: null,
+            planTechnicalResponsibleUserId:
+              assessment.plan.technicalResponsibleUserId,
+          }
+        : null;
     });
   }
 

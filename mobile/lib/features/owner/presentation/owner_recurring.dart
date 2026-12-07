@@ -14,25 +14,33 @@ import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../../core/contracts/pmoc_contracts.dart';
 import '../../pmoc/presentation/pmoc_entry.dart';
 
-OwnerRecords ownerPmoc(OwnerTools tools) => OwnerRecords(
-  title: 'Planos de PMOC',
-  search: true,
-  createLabel: 'Novo PMOC',
-  create: tools.can('pmoc', 'pmoc.manage') && tools.unitId != null
-      ? (context) async {
-          final customer = await tools.customer(context);
-          if (customer == null || !context.mounted) return false;
-          return _pmocForm(context, tools, customer: customer);
-        }
-      : null,
-  load: (search, page, _) => tools.repo.list(
-    '/pmoc/plans',
-    query: ownerPageQuery(search, page, unitId: tools.unitId),
-  ),
-  icon: Icons.event_repeat_outlined,
-  subtitle: (row) => _planCaption(row, 'compliance', 'nextDueOn'),
-  open: (context, row) => _pmocActions(context, tools, row),
-);
+OwnerRecords ownerPmoc(OwnerTools tools, {bool embedded = false}) =>
+    OwnerRecords(
+      title: 'Planos de PMOC',
+      embedded: embedded,
+      search: true,
+      createLabel: 'Novo PMOC',
+      emptyMessage: tools.responsibleOnly
+          ? 'Nenhum PMOC com você como responsável técnico.'
+          : null,
+      create:
+          !tools.responsibleOnly &&
+              tools.can('pmoc', 'pmoc.manage') &&
+              tools.unitId != null
+          ? (context) async {
+              final customer = await tools.customer(context);
+              if (customer == null || !context.mounted) return false;
+              return _pmocForm(context, tools, customer: customer);
+            }
+          : null,
+      load: (search, page, _) => tools.repo.list(
+        '/pmoc/plans',
+        query: ownerPageQuery(search, page, unitId: tools.unitId),
+      ),
+      icon: Icons.event_repeat_outlined,
+      subtitle: (row) => _planCaption(row, 'compliance', 'nextDueOn'),
+      open: (context, row) => _pmocActions(context, tools, row),
+    );
 
 String _planCaption(OwnerRow row, [String? dates, String? key]) => [
   ownerText(row, ['code']),
@@ -191,10 +199,9 @@ Future<bool> _pmocForm(
         'Unidades e roteiros do PMOC',
         many: true,
         initial: ownerRows(row['units']),
-        pick: (search) async =>
-            (await tools.repo.options('/pmoc/units'))
-                .where((row) => matches(row, search))
-                .toList(),
+        pick: (search) async => (await tools.repo.options(
+          '/pmoc/units',
+        )).where((row) => matches(row, search)).toList(),
       ),
       OwnerFormField(
         'address',
@@ -482,7 +489,8 @@ Future<bool> _pmocActions(
   final row = await tools.repo.read(path);
   if (!context.mounted) return false;
   final transitions = ownerValues(row['allowedTransitions']);
-  final manage = tools.can('pmoc', 'pmoc.manage');
+  /* O RT acompanha; editar e encerrar o contrato é de quem o administra. */
+  final manage = !tools.responsibleOnly && tools.can('pmoc', 'pmoc.manage');
   return ownerActions(
     context,
     ownerText(row),
@@ -595,7 +603,9 @@ Future<bool> _pmocTransition(
 
 OwnerRecords _pmocEquipment(OwnerTools tools, String path, OwnerRow plan) {
   final manage =
-      tools.can('pmoc', 'pmoc.manage') && plan['status'] != 'CANCELLED';
+      !tools.responsibleOnly &&
+      tools.can('pmoc', 'pmoc.manage') &&
+      plan['status'] != 'CANCELLED';
   final customerId = ownerId(ownerRow(plan['customer']));
   return OwnerRecords(
     title: 'Equipamentos cobertos',
@@ -726,7 +736,10 @@ OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
     open: (context, row) {
       final equipment = ownerRow(row['equipment']);
       final permissions = ownerRow(row['management']);
-      final actions = ownerValues(permissions['allowedActions']);
+      /* O RT acompanha a execução; agendar e cancelar é de quem escala. */
+      final actions = tools.responsibleOnly
+          ? const <String>[]
+          : ownerValues(permissions['allowedActions']);
       final schedule = ownerRow(row['schedule']);
       final path = '$cycle/equipment/${ownerId(equipment)}';
       final version = permissions['version'];
@@ -909,10 +922,9 @@ Future<bool> _rvtForm(
         'Tipo de manutenção',
         initial: rowOrNull(row['maintenanceType']),
         required: true,
-        pick: (search) async =>
-            (await tools.repo.options('/rvt/maintenance-types'))
-                .where((row) => matches(row, search))
-                .toList(),
+        pick: (search) async => (await tools.repo.options(
+          '/rvt/maintenance-types',
+        )).where((row) => matches(row, search)).toList(),
       ),
       if (current == null)
         const OwnerFormField(
@@ -1223,9 +1235,9 @@ Future<bool> _visitForm(
             ? choices
             : choices
                   .where(
-                    (asset) =>
-                        ownerValues(row['equipmentIds'])
-                            .contains(ownerId(asset)),
+                    (asset) => ownerValues(
+                      row['equipmentIds'],
+                    ).contains(ownerId(asset)),
                   )
                   .toList(),
         pick: (search) async =>

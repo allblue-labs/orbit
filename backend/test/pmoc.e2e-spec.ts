@@ -5863,7 +5863,7 @@ describe('PMOC (e2e)', () => {
   /* Responsável técnico pelo papel de acesso                          */
   /* ================================================================ */
   describe('responsável técnico pelo papel de acesso', () => {
-    it('vê só os PMOCs em que é o RT e aprova, emite e baixa os documentos deles', async () => {
+    async function criarRt() {
       const papel = await prisma.role.findFirstOrThrow({
         where: { organizationId, key: 'TECHNICAL_RESPONSIBLE' },
       });
@@ -5927,6 +5927,11 @@ describe('PMOC (e2e)', () => {
           sha256: 'b'.repeat(64),
         },
       });
+      return rt;
+    }
+
+    it('vê só os PMOCs em que é o RT e aprova, emite e baixa os documentos deles', async () => {
+      const rt = await criarRt();
 
       const documentacao = {
         establishmentName: 'Sede',
@@ -6056,6 +6061,182 @@ describe('PMOC (e2e)', () => {
         ).body as Envelope<{ planId: string }[]>
       ).data;
       expect(proximos.every((item) => item.planId === meu.id)).toBe(true);
+    }, 240000);
+
+    it('no aplicativo: PMOC do RT em Atendimentos, laudo pelo app e Documentos só do proprietário e do RT', async () => {
+      const rt = await criarRt();
+      const documentacao = {
+        establishmentName: 'Sede',
+        environments: [{ name: 'Recepção' }],
+      };
+      const meu = await createPlan({
+        technicalResponsibleUserId: rt.userId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-APP-01' },
+        technicalDocumentation: documentacao,
+      });
+      const alheio = await createPlan({ technicalDocumentation: documentacao });
+      const loginMobile = async (email: string) =>
+        (
+          (
+            await http()
+              .post('/api/v1/identity/login')
+              .send({ email, password: PASSWORD, client: 'MOBILE' })
+              .expect(200)
+          ).body as Envelope<{ accessToken: string }>
+        ).data.accessToken;
+      const gestao = (test: request.Test, tok: string) =>
+        auth(test, tok).set('x-orbit-mobile-management', '1');
+      const rtApp = await loginMobile(rt.email);
+      const dono = await prisma.user.findUniqueOrThrow({
+        where: { id: ownerUserId },
+        select: { email: true },
+      });
+      const donoApp = await loginMobile(dono.email);
+      const gestor = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: [
+          'operations.read',
+          'operations.manage',
+          'artifact_executions.read',
+          'pmoc.read',
+        ],
+        password: PASSWORD,
+      });
+      const gestorApp = await loginMobile(gestor.email);
+
+      /* O RT não tem Área do proprietário; tem o PMOC dele. */
+      const acesso = (
+        (
+          await gestao(http().get('/api/v1/mobile/owner/access'), rtApp).expect(
+            200,
+          )
+        ).body as Envelope<{
+          areas: string[];
+          technicalResponsiblePmoc?: boolean;
+        }>
+      ).data;
+      expect(acesso.areas).toEqual([]);
+      expect(acesso.technicalResponsiblePmoc).toBe(true);
+      const planos = (
+        (
+          await gestao(
+            http().get('/api/v1/pmoc/plans?limit=100'),
+            rtApp,
+          ).expect(200)
+        ).body as Envelope<Page<Plan>>
+      ).data.data.map((plano) => plano.id);
+      expect(planos).toContain(meu.id);
+      expect(planos).not.toContain(alheio.id);
+      await gestao(http().get(`/api/v1/pmoc/plans/${alheio.id}`), rtApp).expect(
+        404,
+      );
+
+      /* O proprietário registra a coleta e prepara o laudo pelo app. */
+      const ambiente = (
+        (
+          await gestao(
+            http().get(`/api/v1/pmoc/plans/${meu.id}/air-quality`),
+            donoApp,
+          ).expect(200)
+        ).body as Envelope<{ environments: { id: string }[] }>
+      ).data.environments[0]!;
+      const avaliacao = (
+        (
+          await gestao(
+            http().post(`/api/v1/pmoc/plans/${meu.id}/air-quality/assessments`),
+            donoApp,
+          )
+            .send({
+              collectedAt: new Date(Date.now() - 3_600_000).toISOString(),
+              collectorName: 'Equipe interna',
+              measurements: [
+                {
+                  environmentId: ambiente.id,
+                  parameter: 'CO2',
+                  value: 640,
+                  unit: 'ppm',
+                  method: 'Sensor NDIR',
+                },
+              ],
+            })
+            .expect(201)
+        ).body as Envelope<{ id: string }>
+      ).data.id;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao}/report`;
+      await gestao(http().post(rota), donoApp).expect(201);
+
+      /* O RT escreve o parecer, aprova e emite — tudo pelo app. */
+      await gestao(http().put(`${rota}/opinion`), rtApp)
+        .send({ opinion: 'Dentro do adequado.', recommendations: '' })
+        .expect(204);
+      type Estado = {
+        canApprove: boolean;
+        report: {
+          artifactExecutionId: string;
+          status: string;
+          opinion: string;
+          manifestId: string | null;
+        } | null;
+      };
+      const estado = async (tok: string) =>
+        (
+          (await gestao(http().get(rota), tok).expect(200))
+            .body as Envelope<Estado>
+        ).data;
+      const antes = await estado(rtApp);
+      expect(antes.canApprove).toBe(true);
+      expect(antes.report).toMatchObject({ opinion: 'Dentro do adequado.' });
+      expect(
+        (
+          (await gestao(http().post(`${rota}/render`), rtApp).expect(409))
+            .body as ErrorEnvelope
+        ).error.code,
+      ).toBe('PMOC_AIR_QUALITY_REPORT_NOT_APPROVED');
+      await gestao(http().post(`${rota}/approve`), rtApp).expect(201);
+      await gestao(http().post(`${rota}/render`), rtApp).expect(202);
+      const manifestId = await drainUntil(
+        async () => (await estado(rtApp)).report?.manifestId ?? null,
+      );
+
+      /* Documentos: o laudo aparece para o RT e para o dono, não para o gestor. */
+      const laudos = async (tok: string) =>
+        (
+          (
+            await auth(
+              http().get('/api/v1/mobile/field/documents?type=AIR_QUALITY'),
+              tok,
+            ).expect(200)
+          ).body as Envelope<{
+            data: {
+              artifactId: string;
+              documentType: string;
+              manifestId?: string;
+            }[];
+          }>
+        ).data.data;
+      const laudoId = antes.report!.artifactExecutionId;
+      expect(await laudos(rtApp)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            artifactId: laudoId,
+            documentType: 'AIR_QUALITY',
+            manifestId,
+          }),
+        ]),
+      );
+      expect((await laudos(donoApp)).map((d) => d.artifactId)).toContain(
+        laudoId,
+      );
+      expect((await laudos(gestorApp)).map((d) => d.artifactId)).not.toContain(
+        laudoId,
+      );
+
+      /* Baixar: o RT e o dono, sim; o gestor, não. */
+      const baixar = `/api/v1/pmoc/report-documents/manifests/${manifestId}/download`;
+      await auth(http().get(baixar), rtApp).expect(200);
+      await auth(http().get(baixar), donoApp).expect(200);
+      await auth(http().get(baixar), gestorApp).expect(403);
     }, 240000);
   });
 });
