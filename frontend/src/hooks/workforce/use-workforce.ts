@@ -463,6 +463,11 @@ function useMemberInvalidation() {
       queryClient.invalidateQueries({
         queryKey: workforceService.keys.roles(),
       }),
+      /* O papel de acesso liga papéis profissionais (RT, técnico de campo):
+         o perfil e as listas de RT e técnicos mudam junto. */
+      queryClient.invalidateQueries({
+        queryKey: workforceService.keys.workforceModule(),
+      }),
       queryClient.invalidateQueries({
         queryKey: billingService.keys.overview(),
       }),

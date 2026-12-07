@@ -225,6 +225,59 @@ describe('Team members, temporary password and recovery (e2e)', () => {
     expect(operacional.permissions).toContain('artifact_manifests.issue');
   });
 
+  it('o papel Responsável técnico liga o perfil de RT, no cadastro e na edição', async () => {
+    const roles = await auth(
+      http().get('/api/v1/organizations/current/roles'),
+    ).expect(200);
+    const responsavel = (roles.body as Envelope<Papel[]>).data.find(
+      (papel) => papel.key === 'TECHNICAL_RESPONSIBLE',
+    )!;
+    const elegiveis = async () =>
+      (
+        (
+          await auth(
+            http().get('/api/v1/workforce/eligible-technical-responsibles'),
+          ).expect(200)
+        ).body as Envelope<{ id: string }[]>
+      ).data.map((pessoa) => pessoa.id);
+
+    /* Cadastrado já como RT: aparece para PMOC e RVT. */
+    const cadastrado = await criarMembro({
+      firstName: 'Rita',
+      roleId: responsavel.id,
+    });
+    expect(await elegiveis()).toContain(cadastrado.data.member.userId);
+
+    /* Cadastrado como técnico e depois trocado para RT: também aparece, e o
+       perfil de técnico de campo que ele já tinha continua. */
+    const trocado = await criarMembro({ firstName: 'Tiago' });
+    const id = trocado.data.member.userId;
+    expect(await elegiveis()).not.toContain(id);
+    await auth(http().patch(`/api/v1/organizations/current/members/${id}`))
+      .send({ roleId: responsavel.id })
+      .expect(200);
+    expect(await elegiveis()).toContain(id);
+    expect(
+      await prisma.professionalProfile.findUniqueOrThrow({
+        where: {
+          organizationId_userId: {
+            organizationId: ownerOrganizationId,
+            userId: id,
+          },
+        },
+        select: {
+          fieldTechnicianEnabled: true,
+          technicalResponsibleEnabled: true,
+          active: true,
+        },
+      }),
+    ).toEqual({
+      fieldTechnicianEnabled: true,
+      technicalResponsibleEnabled: true,
+      active: true,
+    });
+  });
+
   it('publica todos os presets atribuíveis sem transformar Owner em opção', async () => {
     const response = await auth(
       http().get('/api/v1/organizations/current/roles'),

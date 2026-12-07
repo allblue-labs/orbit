@@ -110,6 +110,9 @@ export function MemberProfessionalSection({
             />
 
             <ProfessionalRolesEditor
+              /* Recomeça quando o servidor muda o perfil — a troca de papel de
+                 acesso liga o RT sem passar por este formulário. */
+              key={`${profile.data.professionalRoles.join(",")}:${profile.data.active}`}
               userId={userId}
               profile={profile.data}
               canManage={canManage}
