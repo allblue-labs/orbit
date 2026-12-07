@@ -36,6 +36,7 @@ import { PmocReportDocumentService } from './pmoc-report-document.service';
 import { PmocReportDocumentController } from './pmoc-report-document.controller';
 import { ArtifactManifestModule } from '../artifact-manifests/artifact-manifest.module';
 
+import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
 @Module({
   imports: [
     PrismaModule,
@@ -56,6 +57,7 @@ import { ArtifactManifestModule } from '../artifact-manifests/artifact-manifest.
     PmocReportDocumentController,
   ],
   providers: [
+    PmocResponsibleScopeInterceptor,
     PmocRepository,
     PmocMapper,
     PmocService,

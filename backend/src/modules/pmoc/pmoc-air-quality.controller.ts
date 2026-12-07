@@ -53,11 +53,13 @@ import {
   PmocAirQualityService,
   type PmocAirQualityActor,
 } from './pmoc-air-quality.service';
+import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
 
 const ACCEPTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
 @ApiTags('PMOC')
 @Controller('pmoc')
+@UseInterceptors(PmocResponsibleScopeInterceptor)
 @RequiresActivePlan()
 export class PmocAirQualityController {
   constructor(

@@ -163,6 +163,11 @@ export interface PmocActor {
    * dono, que responde pela operação quando ninguém mais pode.
    */
   isOrganizationOwner: boolean;
+  /**
+   * Acesso pelo papel "Responsável técnico": só os planos em que a pessoa é o
+   * RT. Ver `pmoc-responsible-scope.ts`.
+   */
+  responsibleScope?: boolean;
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -1324,10 +1329,16 @@ export class PmocService {
   }
 
   list(actor: PmocActor, query: PmocPlanQueryDto) {
-    return this.repository.list(actor.organizationId, query).then((result) => ({
-      data: result.data.map((plan) => this.mapper.summary(plan)),
-      meta: result.meta,
-    }));
+    return this.repository
+      .list(
+        actor.organizationId,
+        query,
+        actor.responsibleScope ? actor.actorId : undefined,
+      )
+      .then((result) => ({
+        data: result.data.map((plan) => this.mapper.summary(plan)),
+        meta: result.meta,
+      }));
   }
 
   /**
@@ -3136,6 +3147,7 @@ export class PmocService {
     const summary = await this.repository.complianceSummary(
       actor.organizationId,
       query,
+      actor.responsibleScope ? actor.actorId : undefined,
     );
 
     const upToDate = Number(summary.plans?.up_to_date ?? 0);
@@ -3256,7 +3268,11 @@ export class PmocService {
     actor: PmocActor,
     query: PmocUpcomingQueryDto,
   ): Promise<PmocUpcomingReadModel[]> {
-    const rows = await this.repository.upcoming(actor.organizationId, query);
+    const rows = await this.repository.upcoming(
+      actor.organizationId,
+      query,
+      actor.responsibleScope ? actor.actorId : undefined,
+    );
     const now = new Date();
 
     return rows.map((row) => {

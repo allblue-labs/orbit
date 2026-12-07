@@ -122,6 +122,7 @@ export function RequireGuest({ children }: { children: ReactNode }) {
                 platformMfaRequired:
                   session.session.authenticated &&
                   session.session.platformMfaRequired,
+                canSeeDashboard: session.hasPermission("dashboard.read"),
               }),
             }
           : ALLOW

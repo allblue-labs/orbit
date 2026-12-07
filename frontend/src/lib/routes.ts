@@ -197,14 +197,38 @@ export function allowsAuthenticatedGuest(pathname: string): boolean {
   return startsWith(pathname, GUEST_ALLOWED_WHEN_AUTHENTICATED);
 }
 
-/** Destino padrão após autenticar, conforme o tipo de conta. */
+/**
+ * Destino padrão após autenticar, conforme o tipo de conta.
+ *
+ * A Visão geral é a porta de entrada de quem administra. Quem não tem
+ * `dashboard.read` — o Responsável técnico, por exemplo — entra por Operações:
+ * abrir o dashboard só para ele recusar cada leitura era a primeira coisa que
+ * a pessoa via.
+ */
 export function homeRouteFor(options: {
   isPlatformAdmin: boolean;
   platformMfaRequired?: boolean;
+  /** `false` quando a sessão não pode ver a Visão geral. */
+  canSeeDashboard?: boolean;
 }): string {
-  return options.isPlatformAdmin || options.platformMfaRequired
-    ? ROUTES.platform
+  if (options.isPlatformAdmin || options.platformMfaRequired)
+    return ROUTES.platform;
+  return options.canSeeDashboard === false
+    ? ROUTES.operations
     : ROUTES.dashboard;
+}
+
+/** Se a sessão vê a Visão geral: dono, coringa ou `dashboard.read`. */
+export function canSeeDashboard(session: {
+  isOwner?: boolean;
+  permissions?: readonly string[];
+}): boolean {
+  return (
+    Boolean(session.isOwner) ||
+    (session.permissions ?? []).some(
+      (permission) => permission === "*" || permission === "dashboard.read",
+    )
+  );
 }
 
 /** Motivo do redirecionamento para o login, exibido na tela. */

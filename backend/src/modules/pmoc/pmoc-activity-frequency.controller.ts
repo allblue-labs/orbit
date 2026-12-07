@@ -5,7 +5,16 @@
  * - definir e revogar: `pmoc.read` **e** ser o responsável técnico atual do
  *   plano (conferido no serviço), como os limites de qualidade do ar.
  */
-import { Body, Controller, Get, Param, Post, Put, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Put,
+  Req,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MobileManagement } from '../../common/mobile-management';
 import { Permissions } from '../../decorators';
@@ -21,9 +30,11 @@ import {
   PmocActivityFrequencyService,
   type PmocActivityActor,
 } from './pmoc-activity-frequency.service';
+import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
 
 @ApiTags('PMOC')
 @Controller('pmoc')
+@UseInterceptors(PmocResponsibleScopeInterceptor)
 @RequiresActivePlan()
 export class PmocActivityFrequencyController {
   constructor(private readonly frequencies: PmocActivityFrequencyService) {}

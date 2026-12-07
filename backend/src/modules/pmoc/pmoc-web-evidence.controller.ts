@@ -24,9 +24,11 @@ import {
   STORAGE_NAMESPACES,
 } from '../storage/file-object.service';
 import { PmocRepository } from './pmoc.repository';
+import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
 
 @ApiTags('PMOC')
 @Controller('pmoc/equipment-executions')
+@UseInterceptors(PmocResponsibleScopeInterceptor)
 @Surfaces('WEB')
 @RequiresActivePlan()
 export class PmocWebEvidenceController {

@@ -963,7 +963,12 @@ export class PmocRepository {
    * exigiria trazer todos os planos para descartar a maioria — e a página
    * devolvida seria a errada.
    */
-  list(organizationId: string, query: PmocPlanQueryDto) {
+  list(
+    organizationId: string,
+    query: PmocPlanQueryDto,
+    /** RT por papel de acesso: só os planos em que ele é o responsável. */
+    technicalResponsibleUserId?: string,
+  ) {
     const pagination = PaginationHelper.normalize(query.page, query.limit);
 
     return this.rls.run(async (tx) => {
@@ -972,6 +977,7 @@ export class PmocRepository {
       const filters = Prisma.sql`
         p.organization_id = ${organizationId}::uuid
         AND p.deleted_at IS NULL
+        ${technicalResponsibleUserId ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid` : Prisma.empty}
         ${query.status ? Prisma.sql`AND p.status = ${query.status}` : Prisma.empty}
         ${query.businessUnitId ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid` : Prisma.empty}
         ${query.customerId ? Prisma.sql`AND p.customer_id = ${query.customerId}::uuid` : Prisma.empty}
@@ -4415,16 +4421,26 @@ export class PmocRepository {
    * filtro de listagem. Duas fórmulas para "vencido" divergiriam no primeiro
    * caso de borda, e o painel discordaria da lista logo abaixo dele.
    */
-  complianceSummary(organizationId: string, query: PmocAnalyticsQueryDto) {
+  complianceSummary(
+    organizationId: string,
+    query: PmocAnalyticsQueryDto,
+    technicalResponsibleUserId?: string,
+  ) {
     const from = query.from ?? new Date(Date.now() - 30 * 24 * 3600_000);
     const to = query.to ?? new Date();
 
     return this.rls.run(async (tx) => {
       await this.expireStale(tx, organizationId);
 
-      const unit = query.businessUnitId
-        ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid`
-        : Prisma.empty;
+      const unit = Prisma.sql`${
+        query.businessUnitId
+          ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid`
+          : Prisma.empty
+      } ${
+        technicalResponsibleUserId
+          ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid`
+          : Prisma.empty
+      }`;
 
       const [plans] = await tx.$queryRaw<
         {
@@ -4501,7 +4517,11 @@ export class PmocRepository {
   }
 
   /** As próximas manutenções, em ordem de vencimento. */
-  upcoming(organizationId: string, query: PmocUpcomingQueryDto) {
+  upcoming(
+    organizationId: string,
+    query: PmocUpcomingQueryDto,
+    technicalResponsibleUserId?: string,
+  ) {
     return this.rls.run(async (tx) => {
       await this.expireStale(tx, organizationId);
       return tx.$queryRaw<
@@ -4546,6 +4566,7 @@ export class PmocRepository {
            AND p.next_due_on IS NOT NULL
            AND p.next_due_on <= current_date + (${query.days} || ' days')::interval
            ${query.businessUnitId ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid` : Prisma.empty}
+           ${technicalResponsibleUserId ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid` : Prisma.empty}
          ORDER BY p.next_due_on ASC
          LIMIT ${query.limit}
       `;
