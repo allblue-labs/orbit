@@ -4,6 +4,7 @@ import {
   avisoDoResponsavelTecnico,
   responsavelTecnicoPadrao,
   type CandidatoRT,
+  documentoDoRegistro,
 } from "./pmoc-technical-responsible";
 
 const pessoa = (
@@ -109,5 +110,32 @@ describe("o aviso do Responsável Técnico", () => {
     const aviso = avisoDoResponsavelTecnico([dono], "fantasma");
     expect(aviso?.bloqueia).toBe(true);
     expect(aviso?.texto).toContain("não está habilitado");
+  });
+});
+
+describe("documento sugerido pelo registro do RT", () => {
+  it("técnico com CRT ou CFT sugere TRT com o número da carteira", () => {
+    expect(
+      documentoDoRegistro({ type: "CRT", registrationNumber: " 12345-PE " }),
+    ).toEqual({ type: "TRT", number: "12345-PE" });
+    expect(
+      documentoDoRegistro({ type: "CFT", registrationNumber: "998" }),
+    ).toEqual({ type: "TRT", number: "998" });
+  });
+
+  it("engenheiro com CREA sugere ART", () => {
+    expect(
+      documentoDoRegistro({ type: "CREA", registrationNumber: "PE-1" }),
+    ).toEqual({ type: "ART", number: "PE-1" });
+  });
+
+  it("sem registro compatível, o campo continua opcional", () => {
+    expect(documentoDoRegistro(null)).toBeNull();
+    expect(
+      documentoDoRegistro({ type: "OTHER", registrationNumber: "X" }),
+    ).toBeNull();
+    expect(
+      documentoDoRegistro({ type: "CRT", registrationNumber: "  " }),
+    ).toBeNull();
   });
 });

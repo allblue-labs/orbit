@@ -42,6 +42,21 @@ String _planCaption(OwnerRow row, [String? dates, String? key]) => [
     ownerDateLabel(ownerString(ownerRow(row[dates]), key)),
 ].where((part) => part.isNotEmpty).join(' · ');
 
+/// O documento sugerido pelo registro profissional do RT.
+///
+/// Engenheiro (CREA) responde por ART; técnico (CRT ou CFT) por TRT. Sem
+/// registro compatível, `null`: o documento continua opcional.
+({String type, String number})? pmocSuggestedResponsibility(OwnerRow? rt) {
+  final credential = ownerRow(rt?['professionalCredential']);
+  final number = ownerString(credential, 'registrationNumber')?.trim();
+  if (number == null || number.isEmpty) return null;
+  return switch (ownerString(credential, 'type')) {
+    'CREA' => (type: 'ART', number: number),
+    'CRT' || 'CFT' => (type: 'TRT', number: number),
+    _ => null,
+  };
+}
+
 Future<bool> _pmocForm(
   BuildContext context,
   OwnerTools tools, {
@@ -113,6 +128,17 @@ Future<bool> _pmocForm(
         required: true,
         initial: rowOrNull(row['technicalResponsible']),
         pick: (search) => tools.technicians(search, responsible: true),
+        /* O registro do RT sugere o documento; a pessoa troca pelo número
+           da ART/TRT do contrato quando houver. */
+        fills: (picked) {
+          final record = pmocSuggestedResponsibility(
+            picked is OwnerRow ? picked : null,
+          );
+          return {
+            'responsibilityType': record?.type ?? 'UNSPECIFIED',
+            'responsibilityNumber': record?.number,
+          };
+        },
       ),
       OwnerFormField(
         'responsibilityType',
@@ -121,17 +147,20 @@ Future<bool> _pmocForm(
         choices: const {
           'UNSPECIFIED': 'Não informado',
           'ART': 'ART — engenheiro (CREA)',
-          'TRT': 'TRT — técnico (CFT)',
+          'TRT': 'TRT — técnico (CRT/CFT)',
         },
         help:
             'O documento que o responsável técnico emitiu no conselho dele '
-            'para este PMOC. Se ainda não tiver, deixe «Não informado».',
+            'para este PMOC. Ao escolher o RT, vem preenchido com o registro '
+            'dele (CREA, CRT ou CFT); troque pelo número da ART ou do TRT '
+            'quando houver, ou deixe «Não informado».',
       ),
       OwnerFormField(
         'responsibilityNumber',
         'Número da ART ou do TRT',
         initial: responsibilityRecord['number'],
         maxLength: 100,
+        fillable: true,
         help: 'Como está impresso no documento.',
       ),
       OwnerFormField(
@@ -162,9 +191,10 @@ Future<bool> _pmocForm(
         'Unidades e roteiros do PMOC',
         many: true,
         initial: ownerRows(row['units']),
-        pick: (search) async => (await tools.repo.options(
-          '/pmoc/units',
-        )).where((row) => matches(row, search)).toList(),
+        pick: (search) async =>
+            (await tools.repo.options('/pmoc/units'))
+                .where((row) => matches(row, search))
+                .toList(),
       ),
       OwnerFormField(
         'address',
@@ -879,9 +909,10 @@ Future<bool> _rvtForm(
         'Tipo de manutenção',
         initial: rowOrNull(row['maintenanceType']),
         required: true,
-        pick: (search) async => (await tools.repo.options(
-          '/rvt/maintenance-types',
-        )).where((row) => matches(row, search)).toList(),
+        pick: (search) async =>
+            (await tools.repo.options('/rvt/maintenance-types'))
+                .where((row) => matches(row, search))
+                .toList(),
       ),
       if (current == null)
         const OwnerFormField(
@@ -1192,9 +1223,9 @@ Future<bool> _visitForm(
             ? choices
             : choices
                   .where(
-                    (asset) => ownerValues(
-                      row['equipmentIds'],
-                    ).contains(ownerId(asset)),
+                    (asset) =>
+                        ownerValues(row['equipmentIds'])
+                            .contains(ownerId(asset)),
                   )
                   .toList(),
         pick: (search) async =>

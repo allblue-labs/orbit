@@ -85,6 +85,7 @@ import {
 } from "./pmoc-review";
 import { Package } from "lucide-react";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import { documentoDoRegistro } from "./pmoc-technical-responsible";
 import {
   PmocReportFields,
   pmocReportChanges,
@@ -207,8 +208,14 @@ export function PmocPlanWizard({
   /** As unidades que este plano atende — ids de `PmocUnit`. */
   const [unidades, setUnidades] = useState<readonly string[]>([]);
   const [report, setReport] = useState(pmocReportDraft);
-  const [responsibility, setResponsibility] =
-    useState<PmocResponsibilityRecord | null>(null);
+  /*
+   * `undefined` é "segue o registro do RT": o documento sugerido muda junto
+   * com a escolha do RT. Qualquer edição da pessoa — inclusive «Não
+   * informado» — passa a valer no lugar da sugestão.
+   */
+  const [responsibilityChoice, setResponsibility] = useState<
+    PmocResponsibilityRecord | null | undefined
+  >(undefined);
   const [reviewRequired, setReviewRequired] = useState(false);
 
   const sugestao = usePmocCodeSuggestion(customerId || null);
@@ -329,6 +336,13 @@ export function PmocPlanWizard({
   const rtId =
     rtEscolhido ??
     responsavelTecnicoPadrao(candidatosRT, session.user?.id ?? null);
+  const registroDoRT =
+    candidatosRT.find((person) => person.id === rtId)?.professionalCredential ??
+    null;
+  const responsibility =
+    responsibilityChoice === undefined
+      ? documentoDoRegistro(registroDoRT)
+      : responsibilityChoice;
   const rtValido =
     !responsaveisTecnicos.isPending &&
     !responsaveisTecnicos.error &&
@@ -400,8 +414,8 @@ export function PmocPlanWizard({
     /* Volta ao padrão: `null` é "ainda não houve escolha", e é o que faz o dono
        ser pré-selecionado de novo no próximo plano. */
     setRtEscolhido(null);
-    setResponsibility(null);
-    setReviewRequired(true);
+    setResponsibility(undefined);
+    setReviewRequired(false);
     setCriadoSemAtivar(null);
     onOpenChange(false);
   };
@@ -855,7 +869,7 @@ export function PmocPlanWizard({
                 id="pmoc-rt"
                 value={rtId}
                 onChange={(id) => {
-                  if (id !== rtId) setResponsibility(null);
+                  if (id !== rtId) setResponsibility(undefined);
                   setRtEscolhido(id);
                 }}
                 candidates={candidatosRT}
@@ -867,6 +881,11 @@ export function PmocPlanWizard({
                 id="pmoc-technical-review"
                 record={responsibility}
                 onRecordChange={setResponsibility}
+                suggestedFrom={
+                  responsibilityChoice === undefined && responsibility
+                    ? registroDoRT
+                    : null
+                }
                 reviewRequired={reviewRequired}
                 onReviewChange={setReviewRequired}
               />
