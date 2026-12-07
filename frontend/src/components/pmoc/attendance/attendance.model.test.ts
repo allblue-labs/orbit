@@ -13,6 +13,10 @@ import { describe, expect, it } from "vitest";
 
 import type { PmocExecutionPreparation } from "@/types/pmoc";
 import {
+  isProcedureAnswered,
+  parseMeasurement,
+  procedureFieldAt,
+  procedureOutcomeLabel,
   completePayload,
   currentStep,
   emptyDraft,
@@ -29,7 +33,12 @@ function preparacao(
   overrides: Partial<PmocExecutionPreparation> = {},
 ): PmocExecutionPreparation {
   return {
-    plan: { id: "plan-1", code: "PMOC-001", name: "Anual", reviewRequired: false },
+    plan: {
+      id: "plan-1",
+      code: "PMOC-001",
+      name: "Anual",
+      reviewRequired: false,
+    },
     cycle: { id: "cycle-1", dueOn: "2026-10-01", status: "PENDING" },
     customer: { id: "cust-1", name: "Edifício Aurora" },
     equipment: { id: "asset-1", name: "Split Cassete 01" },
@@ -48,7 +57,9 @@ function preparacao(
       { id: TECNICO, name: "João", signatureAvailable: true },
       { id: "tec-2", name: "Maria", signatureAvailable: false },
     ],
-    auxiliaryTechnicians: [{ id: "tec-2", name: "Maria", signatureAvailable: false }],
+    auxiliaryTechnicians: [
+      { id: "tec-2", name: "Maria", signatureAvailable: false },
+    ],
     eligibility: { ready: true, blockedReasons: [] },
     evidencePolicy: {
       minimumPhotos: 0,
@@ -63,7 +74,9 @@ function preparacao(
   } as PmocExecutionPreparation;
 }
 
-const rascunho = (overrides: Partial<AttendanceDraft> = {}): AttendanceDraft => ({
+const rascunho = (
+  overrides: Partial<AttendanceDraft> = {},
+): AttendanceDraft => ({
   ...emptyDraft(TECNICO),
   performedAt: "2026-09-30T08:30",
   ...overrides,
@@ -78,9 +91,7 @@ describe("o passo de entrada vem do servidor", () => {
 
   it("em andamento abre no roteiro", () => {
     expect(
-      currentStep(
-        preparacao({ allowedActions: ["COMPLETE", "ADD_EVIDENCE"] }),
-      ),
+      currentStep(preparacao({ allowedActions: ["COMPLETE", "ADD_EVIDENCE"] })),
     ).toBe("roteiro");
   });
 
@@ -263,9 +274,7 @@ describe("a data no futuro", () => {
 describe("o que vai no pedido", () => {
   it("abrir leva o responsável e os auxiliares", () => {
     expect(
-      startPayload(
-        rascunho({ auxiliaryTechnicianIds: ["tec-2", "tec-3"] }),
-      ),
+      startPayload(rascunho({ auxiliaryTechnicianIds: ["tec-2", "tec-3"] })),
     ).toEqual({
       responsibleFieldTechnicianId: TECNICO,
       auxiliaryTechnicianIds: ["tec-2", "tec-3"],
@@ -293,5 +302,44 @@ describe("o que vai no pedido", () => {
     expect(completePayload(rascunho({ notes: "Dreno limpo" })).notes).toBe(
       "Dreno limpo",
     );
+  });
+});
+
+describe("roteiro com itens tipados", () => {
+  it("cada tipo tem sua resposta completa", () => {
+    const numero = { type: "NUMBER" as const, required: true };
+    expect(
+      isProcedureAnswered({ status: "PERFORMED", value: "12,5" }, numero),
+    ).toBe(true);
+    expect(isProcedureAnswered({ status: "PERFORMED" }, numero)).toBe(false);
+    expect(
+      isProcedureAnswered({ status: "PERFORMED", value: "abc" }, numero),
+    ).toBe(false);
+    expect(isProcedureAnswered(undefined, numero)).toBe(false);
+    expect(isProcedureAnswered(undefined, { ...numero, required: false })).toBe(
+      true,
+    );
+    expect(
+      isProcedureAnswered(
+        { status: "PERFORMED", value: "Talvez" },
+        { type: "SELECT", options: ["Nenhum"], required: true },
+      ),
+    ).toBe(false);
+    expect(
+      isProcedureAnswered(
+        { status: "NOT_PERFORMED", reason: "Sem alicate" },
+        numero,
+      ),
+    ).toBe(true);
+    expect(procedureFieldAt({}, 3)).toEqual({ type: "CHECK", required: true });
+  });
+
+  it("o resumo mostra o valor medido", () => {
+    expect(procedureOutcomeLabel({ status: "PERFORMED", value: 12.5 })).toBe(
+      "12,5",
+    );
+    expect(procedureOutcomeLabel({ status: "PERFORMED" })).toBe("Realizado");
+    expect(procedureOutcomeLabel(undefined)).toBe("Pendente");
+    expect(parseMeasurement("1.234,5")).toBe(1234.5);
   });
 });

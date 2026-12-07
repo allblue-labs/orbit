@@ -21,6 +21,7 @@ import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { instantFromLocalInput } from "@/lib/scheduling/timezone";
 import type { PmocExecutionPreparation } from "@/types/pmoc";
 import type {
+  PmocProcedureField,
   PmocProcedureResults,
   PmocProcedureResult,
 } from "@/types/contracts/modules/pmoc/pmoc.read-models";
@@ -30,6 +31,76 @@ export const PROCEDURE_RESULT_LABELS = {
   NOT_PERFORMED: "Não realizado",
   NOT_APPLICABLE: "Não aplicável",
 } satisfies Record<PmocProcedureResult["status"], string>;
+
+const CHECK: PmocProcedureField = { type: "CHECK", required: true };
+
+/** Como responder o item `index` do grupo. Servidor antigo: tudo de marcar. */
+export function procedureFieldAt(
+  group: { fields?: readonly PmocProcedureField[] },
+  index: number,
+): PmocProcedureField {
+  return group.fields?.[index] ?? CHECK;
+}
+
+/** O número de uma medição como se digita: "12,5", "1.234,5", "220". */
+export function parseMeasurement(value: unknown): number | undefined {
+  let parsed = Number.NaN;
+  if (typeof value === "number") parsed = value;
+  else if (typeof value === "string" && value.trim()) {
+    const text = value.trim().replace(/\s/g, "");
+    parsed = Number(
+      text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text,
+    );
+  }
+  return Number.isFinite(parsed) && Math.abs(parsed) < 1e9 ? parsed : undefined;
+}
+
+/** "12,5" — a medição gravada de volta no formato do campo. */
+export function formatMeasurement(value: unknown): string {
+  if (typeof value === "number")
+    return new Intl.NumberFormat("pt-BR", {
+      maximumFractionDigits: 4,
+      useGrouping: false,
+    }).format(value);
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * A atividade foi respondida do jeito que o tipo pede: marcada, medida,
+ * anotada ou escolhida — ou justificada. Medição opcional pode ficar vazia.
+ */
+export function isProcedureAnswered(
+  result: PmocProcedureResult | undefined,
+  field: PmocProcedureField,
+): boolean {
+  if (!result) return field.type !== "CHECK" && !field.required;
+  if (result.status !== "PERFORMED") return Boolean(result.reason?.trim());
+  switch (field.type) {
+    case "CHECK":
+      return true;
+    case "NUMBER":
+      return parseMeasurement(result.value) !== undefined;
+    case "TEXT":
+      return typeof result.value === "string" && Boolean(result.value.trim());
+    case "SELECT":
+      return (
+        typeof result.value === "string" &&
+        (field.options ?? []).includes(result.value.trim())
+      );
+  }
+}
+
+/** O que o resumo mostra: o valor, quando houver; senão o status. */
+export function procedureOutcomeLabel(
+  result: PmocProcedureResult | undefined,
+): string {
+  if (!result) return "Pendente";
+  if (result.status === "PERFORMED" && result.value !== undefined)
+    return typeof result.value === "number"
+      ? formatMeasurement(result.value)
+      : result.value;
+  return PROCEDURE_RESULT_LABELS[result.status];
+}
 
 /**
  * Os passos do atendimento.
@@ -162,18 +233,18 @@ export function stepIssues(
 
     case "roteiro":
       if (
-        (preparation.procedureGroups ?? []).some(({ items }, group) =>
-          items.some((_, item) => {
-            const result = draft.procedureResults[`${group}:${item}`];
-            return (
-              !result ||
-              (result.status !== "PERFORMED" && !result.reason?.trim())
-            );
-          }),
+        (preparation.procedureGroups ?? []).some((grupo, group) =>
+          grupo.items.some(
+            (_, item) =>
+              !isProcedureAnswered(
+                draft.procedureResults[`${group}:${item}`],
+                procedureFieldAt(grupo, item),
+              ),
+          ),
         )
       ) {
         issues.push(
-          "Registre o resultado de cada atividade e justifique as exceções.",
+          "Registre o resultado de cada atividade — marque, meça ou preencha — e justifique as exceções.",
         );
       }
       break;

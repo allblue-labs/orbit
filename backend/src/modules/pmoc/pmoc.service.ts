@@ -35,7 +35,11 @@ import {
 } from '../../common/signature-evidence';
 import type { UUID } from '../../contracts';
 import { RequestContext, RequestContextStorage } from '../../context';
-import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
+import {
+  pmocProcedure,
+  executionPmocProcedure,
+  pmocProcedureFields,
+} from './pmoc-procedure';
 import {
   readProcedureSchedule,
   scheduleProcedure,
@@ -106,6 +110,7 @@ import type {
 import { PmocMapper } from './pmoc.mapper';
 import type {
   PmocComplianceSummaryReadModel,
+  PmocProcedureField,
   PmocUpcomingReadModel,
   PmocCursorPageReadModel,
   PmocCoverageReadModel,
@@ -275,6 +280,27 @@ function roteiroDoPlano(
   return Object.entries(pmocProcedure(procedure, units)).map(
     ([group, items]) => ({ group, items }),
   );
+}
+
+/**
+ * O roteiro do atendimento em grupos, com o jeito de responder cada item.
+ *
+ * `fields` é paralelo a `items` (mesmo índice): marcar, medir (número),
+ * anotar (texto) ou escolher uma opção. Cliente antigo ignora e continua
+ * mostrando tudo como de marcar.
+ */
+function roteiroComCampos(
+  procedure: Record<string, string[]>,
+  fields: Record<string, PmocProcedureField>,
+) {
+  return Object.entries(procedure).map(([group, items], g) => ({
+    group,
+    items,
+    fields: items.map(
+      (_, i): PmocProcedureField =>
+        fields[`${g}:${i}`] ?? { type: 'CHECK', required: true },
+    ),
+  }));
 }
 
 @Injectable()
@@ -2023,7 +2049,14 @@ export class PmocService {
        * leitor no navegador — e garante que a tela mostre exatamente os itens que
        * o PDF vai imprimir, que é o que o técnico confere em campo.
        */
-      procedureGroups: roteiroDoPlano(roteiro.procedure),
+      procedureGroups: roteiroComCampos(
+        roteiro.procedure,
+        pmocProcedureFields(roteiro.procedure, {
+          snapshot: data.existing?.procedureSnapshot,
+          planProcedure: data.plan.procedure,
+          units: data.plan.units,
+        }),
+      ),
       /*
        * Atividades que a periodicidade definida pelo RT não exige neste ciclo,
        * com o ciclo em que voltam. Vazio quando o plano não tem periodicidade

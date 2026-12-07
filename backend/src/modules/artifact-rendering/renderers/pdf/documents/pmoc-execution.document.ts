@@ -295,7 +295,10 @@ function roteiro(
           return [
             campo.label,
             result
-              ? pmocProcedureOutcome({ status: result.status }, undefined)
+              ? pmocProcedureOutcome(
+                  { status: result.status, value: result.value },
+                  undefined,
+                )
               : formatAnswer(campo.value),
             result?.reason ?? campo.notes ?? '—',
           ];

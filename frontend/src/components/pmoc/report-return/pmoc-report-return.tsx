@@ -22,15 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useCorrectPmocReport,
@@ -47,7 +39,8 @@ import type {
   PmocProcedureResults,
 } from "@/types/contracts/modules/pmoc/pmoc.read-models";
 import type { PmocCorrectionChange } from "@/types/contracts/modules/pmoc/pmoc-report-return.read-models";
-import { PROCEDURE_RESULT_LABELS } from "../attendance/attendance.model";
+import { procedureFieldAt } from "../attendance/attendance.model";
+import { ProcedureResultField } from "../attendance/procedure-result-field";
 import {
   RETURN_REASON_MIN,
   correctionPayload,
@@ -210,8 +203,15 @@ function CorrectionDialog({
   const keys = grupos.flatMap((grupo, g) =>
     grupo.items.map((_, i) => `${g}:${i}`),
   );
-  const atualizar = (key: string, next: PmocProcedureResult) =>
-    setResults({ ...results, [key]: next });
+  const fields = Object.fromEntries(
+    grupos.flatMap((grupo, g) =>
+      grupo.items.map((_, i) => [`${g}:${i}`, procedureFieldAt(grupo, i)]),
+    ),
+  );
+  const atualizar = (key: string, next: PmocProcedureResult | undefined) => {
+    const { [key]: _anterior, ...demais } = results;
+    setResults(next ? { ...demais, [key]: next } : demais);
+  };
 
   return (
     <Dialog open onOpenChange={(aberto) => (!aberto ? onClose() : null)}>
@@ -237,37 +237,13 @@ function CorrectionDialog({
                   const r = results[key];
                   return (
                     <div key={key} className="space-y-2 rounded-lg border p-3">
-                      <Label htmlFor={`pmoc-fix-${key}`}>{item}</Label>
-                      <Select
-                        value={r?.status ?? ""}
-                        onValueChange={(
-                          status: PmocProcedureResult["status"],
-                        ) => atualizar(key, { status, reason: r?.reason })}
-                      >
-                        <SelectTrigger id={`pmoc-fix-${key}`}>
-                          <SelectValue placeholder="Pendente" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(PROCEDURE_RESULT_LABELS).map(
-                            ([status, label]) => (
-                              <SelectItem key={status} value={status}>
-                                {label}
-                              </SelectItem>
-                            ),
-                          )}
-                        </SelectContent>
-                      </Select>
-                      {r && r.status !== "PERFORMED" ? (
-                        <Input
-                          aria-label={`Justificativa — ${item}`}
-                          placeholder="Justificativa obrigatória"
-                          maxLength={500}
-                          value={r.reason ?? ""}
-                          onChange={(event) =>
-                            atualizar(key, { ...r, reason: event.target.value })
-                          }
-                        />
-                      ) : null}
+                      <ProcedureResultField
+                        id={`pmoc-fix-${key}`}
+                        label={item}
+                        field={procedureFieldAt(grupo, i)}
+                        result={r}
+                        onChange={(next) => atualizar(key, next)}
+                      />
                     </div>
                   );
                 })}
@@ -294,6 +270,7 @@ function CorrectionDialog({
               onClick={() => {
                 const payload = correctionPayload({
                   keys,
+                  fields,
                   originalResults: original,
                   originalNotes: execution.notes,
                   results,
