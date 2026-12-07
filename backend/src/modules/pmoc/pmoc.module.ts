@@ -32,6 +32,9 @@ import { PmocAirQualityController } from './pmoc-air-quality.controller';
 import { PmocAirQualityService } from './pmoc-air-quality.service';
 import { PmocActivityFrequencyController } from './pmoc-activity-frequency.controller';
 import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service';
+import { PmocReportDocumentService } from './pmoc-report-document.service';
+import { PmocReportDocumentController } from './pmoc-report-document.controller';
+import { ArtifactManifestModule } from '../artifact-manifests/artifact-manifest.module';
 
 @Module({
   imports: [
@@ -41,6 +44,7 @@ import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service'
     WorkforceModule,
     ArtifactRenderingModule,
     CustomerPortalModule,
+    ArtifactManifestModule,
   ],
   controllers: [
     PmocController,
@@ -49,6 +53,7 @@ import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service'
     PmocWebEvidenceController,
     PmocAirQualityController,
     PmocActivityFrequencyController,
+    PmocReportDocumentController,
   ],
   providers: [
     PmocRepository,
@@ -60,6 +65,7 @@ import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service'
     PmocDossierExports,
     PmocAirQualityService,
     PmocActivityFrequencyService,
+    PmocReportDocumentService,
   ],
   exports: [PmocService, PmocRepository],
 })
