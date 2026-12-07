@@ -148,6 +148,9 @@ function Body({
         </DialogTitle>
         <DialogDescription>
           A situação é atualizada automaticamente conforme a data de validade.
+          Registro em conselho (CREA, CRT, CFT) vai no perfil profissional da
+          pessoa, na aba Membros — é ele que o PMOC usa para o responsável
+          técnico.
         </DialogDescription>
       </DialogHeader>
 

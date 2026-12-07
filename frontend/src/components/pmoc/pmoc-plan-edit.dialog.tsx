@@ -45,6 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUpdatePmocPlan } from "@/hooks/pmoc/use-pmoc";
 import { useTechnicalResponsibles } from "@/hooks/workforce/use-workforce";
 import { PmocTechnicalResponsibleField } from "./pmoc-technical-responsible.field";
+import { documentoDoRegistro } from "./pmoc-technical-responsible";
 import { PmocResponsibilityFields } from "./pmoc-responsibility-fields";
 import type { PmocResponsibilityRecord } from "@/types/contracts/modules/pmoc/pmoc.read-models";
 import { documentationIsValid } from "./pmoc-documentation-fields";
@@ -104,10 +105,20 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
     plan.technicalResponsible?.id ?? "",
   );
 
-  const [responsibility, setResponsibility] = useState(
-    plan.configuration.responsibilityRecord ??
-      (null as PmocResponsibilityRecord | null),
-  );
+  /*
+   * O documento salvo vale até a troca de RT. Trocando, `undefined` faz o
+   * campo seguir o registro do novo RT (ver `documentoDoRegistro`).
+   */
+  const [responsibilityChoice, setResponsibility] = useState<
+    PmocResponsibilityRecord | null | undefined
+  >(plan.configuration.responsibilityRecord ?? null);
+  const registroDoRT =
+    (responsibles.data ?? []).find((person) => person.id === responsibleId)
+      ?.professionalCredential ?? null;
+  const responsibility =
+    responsibilityChoice === undefined
+      ? documentoDoRegistro(registroDoRT)
+      : responsibilityChoice;
   const [reviewRequired, setReviewRequired] = useState(
     plan.configuration.reviewRequired,
   );
@@ -148,7 +159,7 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
           id="pmoc-edit-rt"
           value={responsibleId}
           onChange={(id) => {
-            if (id !== responsibleId) setResponsibility(null);
+            if (id !== responsibleId) setResponsibility(undefined);
             setResponsibleId(id);
           }}
           candidates={responsibles.data ?? []}
@@ -230,6 +241,11 @@ function EditForm({ plan, onDone }: { plan: PmocPlan; onDone: () => void }) {
           id="pmoc-edit-technical-review"
           record={responsibility}
           onRecordChange={setResponsibility}
+          suggestedFrom={
+            responsibilityChoice === undefined && responsibility
+              ? registroDoRT
+              : null
+          }
           reviewRequired={reviewRequired}
           onReviewChange={setReviewRequired}
         />

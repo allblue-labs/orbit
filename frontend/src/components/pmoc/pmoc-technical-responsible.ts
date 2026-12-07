@@ -24,6 +24,8 @@
  * deixar a pessoa descobrir no dia do atendimento.
  */
 
+import type { PmocResponsibilityRecord } from "@/types/contracts/modules/pmoc/pmoc.read-models";
+
 /** O mínimo que a escolha precisa saber de cada candidato. */
 export interface CandidatoRT {
   readonly id: string;
@@ -105,5 +107,30 @@ export function avisoDoResponsavelTecnico(
     };
   }
 
+  return null;
+}
+
+/** O registro profissional do RT, como a lista de elegíveis o publica. */
+export interface RegistroDoRT {
+  readonly type: string;
+  readonly registrationNumber: string;
+}
+
+/**
+ * O documento de responsabilidade sugerido pelo registro do RT.
+ *
+ * Engenheiro (CREA) responde por ART; técnico (CRT ou CFT) por TRT. O número
+ * sugerido é o do registro — a carteira —, e a pessoa troca pelo número da
+ * ART/TRT deste contrato quando ela existir. Sem registro compatível, nada é
+ * sugerido e o campo continua opcional.
+ */
+export function documentoDoRegistro(
+  registro: RegistroDoRT | null | undefined,
+): PmocResponsibilityRecord | null {
+  const numero = registro?.registrationNumber.trim();
+  if (!registro || !numero) return null;
+  if (registro.type === "CREA") return { type: "ART", number: numero };
+  if (registro.type === "CRT" || registro.type === "CFT")
+    return { type: "TRT", number: numero };
   return null;
 }

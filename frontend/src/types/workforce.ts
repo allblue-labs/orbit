@@ -272,6 +272,15 @@ export type ProfessionalProfile = ProfessionalProfileReadModel;
  * Os dois papéis viajam juntos porque o contrato os substitui: enviar só um
  * apagaria o outro. Quem monta a requisição parte do estado atual.
  */
+/** `POST /workforce/members/:userId/professional-credentials`. */
+export interface CreateProfessionalCredentialInput {
+  type: ProfessionalCredential["type"];
+  registrationNumber: string;
+  /** UF do conselho regional, ex.: "PE". */
+  region?: string;
+  issuingAuthority?: string;
+}
+
 export interface UpdateProfessionalProfileInput {
   fieldTechnicianEnabled: boolean;
   technicalResponsibleEnabled: boolean;

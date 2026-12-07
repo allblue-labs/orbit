@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { PmocResponsibilityRecord } from "@/types/contracts/modules/pmoc/pmoc.read-models";
+import type { RegistroDoRT } from "./pmoc-technical-responsible";
 
 export function PmocResponsibilityFields({
   id,
@@ -16,9 +17,15 @@ export function PmocResponsibilityFields({
   onRecordChange,
   reviewRequired,
   onReviewChange,
+  suggestedFrom,
 }: {
   id: string;
   record: PmocResponsibilityRecord | null;
+  /**
+   * O registro do RT que preencheu o documento, quando o que está no campo é
+   * a sugestão. A tela diz de onde veio o número.
+   */
+  suggestedFrom?: RegistroDoRT | null;
   onRecordChange: (record: PmocResponsibilityRecord | null) => void;
   reviewRequired: boolean;
   onReviewChange: (required: boolean) => void;
@@ -48,12 +55,13 @@ export function PmocResponsibilityFields({
             <SelectContent>
               <SelectItem value="none">Não informado</SelectItem>
               <SelectItem value="ART">ART — engenheiro (CREA)</SelectItem>
-              <SelectItem value="TRT">TRT — técnico (CFT)</SelectItem>
+              <SelectItem value="TRT">TRT — técnico (CRT/CFT)</SelectItem>
             </SelectContent>
           </Select>
           <p id={`${id}-kind-hint`} className="text-xs text-muted-foreground">
-            O documento que o responsável técnico emitiu no conselho dele para
-            este PMOC. Se ainda não tiver, deixe «Não informado».
+            {suggestedFrom
+              ? `Preenchido com o registro ${suggestedFrom.type} nº ${suggestedFrom.registrationNumber} do responsável técnico. Troque pelo número da ${record?.type ?? "ART/TRT"} deste contrato quando houver, ou deixe «Não informado».`
+              : "O documento que o responsável técnico emitiu no conselho dele para este PMOC. Se ainda não tiver, deixe «Não informado»."}
           </p>
         </div>
         {record ? (
