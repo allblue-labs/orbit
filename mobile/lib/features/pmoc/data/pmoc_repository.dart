@@ -8,8 +8,8 @@
 /// POST /pmoc/plans/:planId/cycles/:cycleId/equipment/:assetId/executions/mine
 /// POST /pmoc/plans/:planId/cycles/:cycleId/equipment-executions/:id/complete/mine
 /// POST /pmoc/equipment-executions/:id/artifact/generate/mine
-/// GET  /artifact-executions/:id/manifests
-/// GET  /artifact-manifests/:id/download
+/// GET  /pmoc/report-documents/:artifactExecutionId/manifests
+/// GET  /pmoc/report-documents/manifests/:id/download
 /// ```
 ///
 /// ## Por que o documento vem de outras duas rotas
@@ -21,8 +21,9 @@
 /// divergentes para a mesma manutenção.
 ///
 /// O arquivo, então, se busca onde ele mora: a revisão emitida da execução, e a
-/// URL assinada dela. Duas rotas que o papel de campo já pode ler
-/// (`artifact_manifests.read`).
+/// URL assinada dela — pelas rotas do relatório PMOC, que conferem o
+/// atendimento. As rotas genéricas de manifesto são só do painel (WEB/API), e
+/// o técnico de campo, que só tem a superfície MOBILE, recebia 403 nelas.
 ///
 /// ## Por que as três escritas terminam em `mine`
 ///
@@ -293,7 +294,7 @@ class PmocRepository {
     String artifactExecutionId,
   ) async {
     final data = await _client.get<Map<String, dynamic>>(
-      '/artifact-executions/${Uri.encodeComponent(artifactExecutionId)}'
+      '/pmoc/report-documents/${Uri.encodeComponent(artifactExecutionId)}'
       '/manifests',
     );
     final rows = data['data'] as List<dynamic>? ?? const [];
@@ -314,7 +315,8 @@ class PmocRepository {
     bool preview = false,
   }) async {
     final data = await _client.get<Map<String, dynamic>>(
-      '/artifact-manifests/${Uri.encodeComponent(manifestId)}/download',
+      '/pmoc/report-documents/manifests/'
+      '${Uri.encodeComponent(manifestId)}/download',
       query: {'operation': preview ? 'preview' : 'download'},
     );
     return FieldArtifactAccess(

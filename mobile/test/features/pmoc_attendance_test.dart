@@ -773,7 +773,7 @@ void main() {
 
       expect(
         backend.manifestLists.single,
-        endsWith('/artifact-executions/art-1/manifests'),
+        endsWith('/pmoc/report-documents/art-1/manifests'),
       );
       expect(revisoes.single.isDownloadable, isTrue);
     });
@@ -786,7 +786,7 @@ void main() {
 
       expect(
         backend.manifestDownloads.single,
-        contains('/artifact-manifests/manifest-1/download'),
+        contains('/pmoc/report-documents/manifests/manifest-1/download'),
       );
 
       /// `download`, não `preview`: o servidor distingue os dois na assinatura, e

@@ -3247,6 +3247,57 @@ export class PmocRepository {
     });
   }
 
+  /**
+   * O atendimento PMOC dono de um documento — pela execução de artefato ou
+   * por um manifesto dela —, dentro das unidades de quem pergunta.
+   *
+   * Vale a revisão atual e as devolvidas (`pmoc_report_returns`). `null` quando
+   * o documento não é de um relatório PMOC visível: o chamador responde 404,
+   * sem dizer se o documento existe em outro lugar.
+   */
+  reportDocumentOwner(input: {
+    organizationId: string;
+    businessUnitIds: readonly string[];
+    artifactExecutionId?: string;
+    manifestId?: string;
+  }) {
+    return this.rls.run(async (tx) => {
+      let artifactExecutionId = input.artifactExecutionId;
+      if (input.manifestId) {
+        const manifest = await tx.artifactManifest.findFirst({
+          where: { id: input.manifestId, organizationId: input.organizationId },
+          select: { executionId: true },
+        });
+        artifactExecutionId = manifest?.executionId;
+      }
+      if (!artifactExecutionId) return null;
+      const execution = await tx.pmocEquipmentExecution.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          OR: [
+            { artifactExecutionId },
+            { reportReturns: { some: { artifactExecutionId } } },
+          ],
+        },
+        select: {
+          id: true,
+          responsibleFieldTechnicianId: true,
+          technicalResponsibleSnapshot: true,
+          operation: {
+            select: {
+              auxiliaryTechnicians: {
+                where: { removedAt: null },
+                select: { user: { select: { id: true } } },
+              },
+            },
+          },
+        },
+      });
+      return execution ? { artifactExecutionId, execution } : null;
+    });
+  }
+
   /** Devoluções abertas das execuções escaladas para o técnico. */
   openReportReturns(
     input: Omit<TechnicalReviewScope, 'executionId'>,

@@ -42,7 +42,7 @@ class Backend {
   final pedidos = <Map<String, dynamic>>[];
 
   Future<ResponseBody> call(RequestOptions options) async {
-    if (options.path.endsWith('/artifact-manifests/pmoc-manifest/download')) {
+    if (options.path.endsWith('/pmoc/report-documents/manifests/pmoc-manifest/download')) {
       pmocDownloads.add(options.queryParameters['operation'] as String?);
       return jsonResponse({'success': false}, status: 503);
     }

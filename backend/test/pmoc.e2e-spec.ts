@@ -2464,6 +2464,47 @@ describe('PMOC (e2e)', () => {
       http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
     ).expect(200);
 
+    /*
+     * O técnico de campo só tem a superfície MOBILE. As rotas genéricas de
+     * manifesto são do painel e continuam fechadas para ele; o relatório
+     * PMOC sai pelas rotas do PMOC, que conferem o atendimento.
+     */
+    const campo = await memberFixture(prisma, {
+      organizationId,
+      businessUnitIds: [unitA],
+      permissions: ['pmoc.read', 'artifact_manifests.read'],
+      password: PASSWORD,
+    });
+    await prisma.role.update({
+      where: { id: campo.roleId },
+      data: { allowedSurfaces: ['MOBILE'] },
+    });
+    const campoToken = (
+      (
+        await http()
+          .post('/api/v1/identity/login')
+          .send({ email: campo.email, password: PASSWORD, client: 'MOBILE' })
+          .expect(200)
+      ).body as Envelope<{ accessToken: string }>
+    ).data.accessToken;
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
+      campoToken,
+    ).expect(403);
+    const revisoes = await auth(
+      http().get(`/api/v1/pmoc/report-documents/${artifactId}/manifests`),
+      campoToken,
+    ).expect(200);
+    expect(JSON.stringify(revisoes.body)).toContain(pdfManifest.id);
+    const baixar = `/api/v1/pmoc/report-documents/manifests/${pdfManifest.id}/download`;
+    const assinado = await auth(http().get(baixar), campoToken).expect(200);
+    expect((assinado.body as Envelope<{ url: string }>).data.url).toBeTruthy();
+    await auth(http().get(`${baixar}?operation=preview`), campoToken).expect(
+      200,
+    );
+    /* Outra empresa não descobre nem que o documento existe. */
+    await auth(http().get(baixar), neighbourToken).expect(404);
+
     const physical = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
       where: { id: firstExecutionId },
       select: {
