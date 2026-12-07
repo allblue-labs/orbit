@@ -887,8 +887,11 @@ export class MobileFieldArtifactService {
     signatureStorageFileId: string | null;
     signatureSha256: string | null;
     capturedByUserId: string;
+    signatureEvidence?: unknown;
   }): Record<string, unknown> {
     return {
+      /* A prova de origem (aparelho, IP, local) vai impressa sob o aceite. */
+      evidence: value.signatureEvidence ?? null,
       signerName: value.signerName,
       acknowledgedAt: value.acknowledgedAt.toISOString(),
       contentVersion: value.contentVersion,

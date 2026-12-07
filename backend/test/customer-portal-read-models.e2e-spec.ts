@@ -438,8 +438,23 @@ describe('Customer Portal operational Read Models (e2e)', () => {
         signerDocument: '123.456.789-09',
         signatureBase64: pngBase64,
         accepted: true,
+        evidence: {
+          device: { id: 'f0e1d2c3b4a59687', platform: 'android' },
+          location: { status: 'DENIED' },
+        },
       })
       .expect(201);
+    /* A prova de origem fica com o envio assinado. */
+    const gravado = await prisma.pmocPlanSignatureLink.findUniqueOrThrow({
+      where: { id: contrato.id },
+      select: { signatureEvidence: true },
+    });
+    expect(gravado.signatureEvidence).toMatchObject({
+      version: 1,
+      channel: 'CUSTOMER_APP',
+      device: { id: 'f0e1d2c3b4a59687', platform: 'android' },
+      location: { status: 'DENIED' },
+    });
     expect((assinado.body as Envelope<any>).data).toMatchObject({
       reason: null,
     });

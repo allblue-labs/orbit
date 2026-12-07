@@ -3,8 +3,6 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
-  Ip,
   Param,
   Post,
   Req,
@@ -20,6 +18,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 import { ApiPublicErrors } from '../../common/public-errors';
 import { Public } from '../../decorators';
 import { UnauthorizedException } from '../../exceptions';
@@ -80,15 +79,15 @@ export class PmocPortalContractController {
     @Req() request: CustomerPortalRequest,
     @Param('id', ParseUUIDv7Pipe) id: string,
     @Body() input: SignPortalPmocContractDto,
-    @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
   ) {
+    const origin = signatureRequestOrigin(request);
     return this.contracts.sign(this.actor(request), id, {
       signerName: input.signerName,
       signerDocument: input.signerDocument,
       signature: decodePng(input.signatureBase64),
-      ip,
-      userAgent,
+      ip: origin.ip ?? undefined,
+      userAgent: origin.userAgent ?? undefined,
+      evidence: { channel: 'CUSTOMER_APP', origin, declared: input.evidence },
     });
   }
 

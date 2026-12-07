@@ -42,6 +42,9 @@ const FORWARDED_REQUEST_HEADERS: readonly string[] = [
   "x-orbit-security-confirmation",
   "if-none-match",
   "if-modified-since",
+  /* O navegador de quem chama: vai para a prova de origem das assinaturas
+     pelo link, que antes registrava "node" — o próprio BFF. */
+  "user-agent",
 ];
 
 /**

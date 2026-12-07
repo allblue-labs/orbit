@@ -1,6 +1,7 @@
 import { attendanceSummary } from './attendance-summary';
 import { requiresAssignmentAuthorization } from '../operations/operation-authorization';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { SignatureRequestOrigin } from '../../common/signature-evidence';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import {
   ConflictException,
@@ -264,6 +265,7 @@ export class MobileSignatureService {
     actor: MobileFieldActor,
     operationId: string,
     input: CustomerAcknowledgementInputDto,
+    origin: SignatureRequestOrigin | null = null,
   ): Promise<CustomerAcknowledgementResultReadModel> {
     const operation = await this.visibleOperation(actor, operationId);
     const summary = this.summary(operation);
@@ -336,6 +338,10 @@ export class MobileSignatureService {
       payloadHash,
       actorId: actor.id,
       occurredAt: input.occurredAt,
+      evidence: {
+        origin,
+        declared: input.evidence,
+      },
     });
     this.logger.log(
       JSON.stringify({

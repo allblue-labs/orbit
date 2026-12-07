@@ -47,6 +47,8 @@ export interface CustomerAcceptance {
   originalSha256: string;
   signature: Buffer;
   labels?: AcceptanceLabels;
+  /** Prova de origem (IP, aparelho, local), impressa sob a assinatura. */
+  identityLines?: readonly string[];
 }
 
 /** Mantém todas as páginas da proposta congelada e acrescenta seu aceite. */
@@ -112,6 +114,7 @@ export class QuoteAcceptedDocumentService {
                 timeStyle: 'long',
                 timeZone: 'UTC',
               }).format(acceptance.signedAt)} (UTC)`,
+              identityLines: acceptance.identityLines,
             },
           ],
           theme,

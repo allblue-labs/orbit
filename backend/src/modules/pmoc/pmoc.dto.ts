@@ -869,6 +869,16 @@ export class SignPmocContractDto {
   @MinLength(64)
   @MaxLength(700_000)
   signatureBase64!: string;
+
+  /**
+   * Prova de origem declarada pelo aparelho/navegador: identificador da
+   * instalação e localização (ou o motivo de não haver). Conferida no
+   * servidor; o que não passar é descartado.
+   */
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
 }
 
 /**
@@ -904,6 +914,16 @@ export class SignPortalPmocContractDto {
     message: 'Confirme que leu o contrato e concorda com ele.',
   })
   accepted!: true;
+
+  /**
+   * Prova de origem declarada pelo aparelho/navegador: identificador da
+   * instalação e localização (ou o motivo de não haver). Conferida no
+   * servidor; o que não passar é descartado.
+   */
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
 }
 
 export class ApprovePmocArtifactDto {

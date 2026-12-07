@@ -12,6 +12,7 @@ import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
 import '../../field/application/execution_controller.dart' show newCommandId;
 import '../../../core/contracts/mobile_offline_sync_contracts.dart';
+import '../../../core/location/signature_evidence.dart';
 import '../../sync/application/sync_controller.dart';
 import '../../sync/application/sync_providers.dart';
 import '../../sync/presentation/widgets/pending_badge.dart';
@@ -156,6 +157,14 @@ class _CustomerAcknowledgementScreenState
             );
       }
 
+      /// A prova de origem: aparelho do técnico e onde ele está agora.
+      /// Coletada na hora da assinatura e levada na fila — se o envio for
+      /// depois, o local continua sendo o do atendimento.
+      final evidence = await ref
+          .read(signatureEvidenceCollectorProvider)
+          .collect();
+      if (!mounted || widget.operationId != operationId) return;
+
       final commandId = newCommandId();
       _ackCommandId = commandId;
       if (!mounted || widget.operationId != operationId) return;
@@ -172,6 +181,7 @@ class _CustomerAcknowledgementScreenState
             'contentHash': preparation.contentHash,
             if (signatureFileId != null)
               'signatureStorageFileId': signatureFileId,
+            'evidence': evidence,
           },
           deviceInstanceId: ref.read(deviceInstanceIdProvider).valueOrNull,
         ),
@@ -443,6 +453,14 @@ class _Form extends StatelessWidget {
                     preparation.signatureRequired
                         ? 'Assine para confirmar o resumo deste atendimento.'
                         : 'A assinatura é opcional. Sem ela, fica registrado o nome de quem recebeu o serviço.',
+                    style: OrbitType.caption.copyWith(
+                      color: context.orbit.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: OrbitSpacing.xs),
+                  Text(
+                    'Ao confirmar, registramos este aparelho, o IP e a '
+                    'localização do atendimento como prova da assinatura.',
                     style: OrbitType.caption.copyWith(
                       color: context.orbit.inkMuted,
                     ),

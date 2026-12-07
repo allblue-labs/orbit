@@ -59,6 +59,8 @@ export interface RenderSignatureInput {
   readonly signatureImageRecorded?: boolean;
   readonly signatureImage?: Buffer;
   readonly signatureImageMimeType?: string;
+  /** Prova de origem impressa sob a assinatura (aparelho, IP, local). */
+  readonly identityLines?: readonly string[];
 }
 
 /**

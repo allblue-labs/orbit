@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ForbiddenException } from '../../exceptions';
 import { Surfaces } from '../../decorators';
@@ -47,7 +48,11 @@ export class MobileOfflineSyncController {
     @Req() request: IdentityRequest,
     @Body() input: MobileSyncPushRequestDto,
   ) {
-    return this.service.push(this.actor(request), input.commands);
+    return this.service.push(
+      this.actor(request),
+      input.commands,
+      signatureRequestOrigin(request),
+    );
   }
 
   @Post('sync/pull')

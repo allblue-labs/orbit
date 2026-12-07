@@ -21,6 +21,7 @@ import '../application/portal_session.dart';
 import '../data/portal_contracts.dart';
 import 'portal_common.dart';
 import 'portal_widgets.dart';
+import '../../../core/location/signature_evidence.dart';
 
 class PortalContractsPage extends ConsumerWidget {
   const PortalContractsPage({super.key});
@@ -399,11 +400,18 @@ class _PortalContractSignScreenState
         if (useStored && mounted) setState(() => _useStored = false);
         return;
       }
+
+      /// Prova de origem: este aparelho e, se permitido, onde ele está.
+      final evidence = await ref
+          .read(signatureEvidenceCollectorProvider)
+          .collect();
+      if (!mounted) return;
       final result = await repository.signContract(
         widget.contract.id,
         signerName: _name.text.trim(),
         signerDocument: _document.text.trim(),
         signaturePng: png,
+        evidence: evidence,
       );
       ref
         ..invalidate(portalContractsProvider)
@@ -579,8 +587,10 @@ class _PortalContractSignScreenState
             ),
             const SizedBox(height: OrbitSpacing.sm),
             Text(
-              'A assinatura é registrada com data, hora e o aparelho usado, '
-              'e o contrato assinado fica disponível para baixar aqui no app.',
+              'A assinatura é registrada com data, hora, IP e o aparelho '
+              'usado. Também pedimos sua localização (opcional) para comprovar '
+              'a origem. O contrato assinado fica disponível para baixar aqui '
+              'no app.',
               style: OrbitType.caption.copyWith(color: palette.inkSubtle),
               textAlign: TextAlign.center,
             ),

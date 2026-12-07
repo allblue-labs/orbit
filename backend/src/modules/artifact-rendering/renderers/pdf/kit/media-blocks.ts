@@ -118,6 +118,31 @@ export interface SignatureItem {
   readonly signedAtLabel?: string;
   readonly image?: Buffer;
   readonly imageMimeType?: string;
+  /**
+   * Prova de origem, em letra miúda sob a assinatura: aparelho, IP e local
+   * de onde ela veio. Assinatura sem prova (antiga, ou de quem não é
+   * cliente) não ganha linha.
+   */
+  readonly identityLines?: readonly string[];
+}
+
+/** Corpo da prova de origem. */
+const IDENTIDADE_FONTE = 6.5;
+
+function alturaDaIdentidade(
+  document: Doc,
+  assinatura: SignatureItem,
+  largura: number,
+): number {
+  const linhas = assinatura.identityLines ?? [];
+  if (linhas.length === 0) return 0;
+  document.font(FONTS.regular).fontSize(IDENTIDADE_FONTE);
+  return (
+    document.heightOfString(linhas.join('\n'), {
+      width: largura,
+      align: 'center',
+    }) + 4
+  );
 }
 
 /**
@@ -143,7 +168,14 @@ export function signatureBlock(
   const alturaDoBloco = alturaDaAssinatura + 52;
 
   for (let indice = 0; indice < assinaturas.length; indice += colunas) {
-    ensureSpace(document, alturaDoBloco + 10);
+    /* A linha cresce com a prova de origem mais longa entre as suas. */
+    const extra = Math.max(
+      0,
+      ...assinaturas
+        .slice(indice, indice + colunas)
+        .map((item) => alturaDaIdentidade(document, item, larguraDoBloco)),
+    );
+    ensureSpace(document, alturaDoBloco + extra + 10);
     const topo = document.y;
     const itensDaLinha = Math.min(colunas, assinaturas.length - indice);
     const larguraDaLinha =
@@ -210,9 +242,21 @@ export function signatureBlock(
             align: 'center',
           });
       }
+
+      const identidade = assinatura.identityLines ?? [];
+      if (identidade.length > 0) {
+        document
+          .font(FONTS.regular)
+          .fontSize(IDENTIDADE_FONTE)
+          .fillColor(theme.inkMuted)
+          .text(identidade.join('\n'), x, document.y + 2, {
+            width: larguraDoBloco,
+            align: 'center',
+          });
+      }
     }
 
-    document.y = topo + alturaDoBloco;
+    document.y = topo + alturaDoBloco + extra;
   }
 
   document.x = esquerda;

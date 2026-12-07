@@ -53,6 +53,7 @@ dependencies:
   sentry_flutter: ^10.6.0
   cryptography: ^2.9.0
   open_filex: ^5.0.0
+  geocoding: ^5.0.1
 
 dev_dependencies:
   flutter_test:

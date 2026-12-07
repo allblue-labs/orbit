@@ -3696,6 +3696,7 @@ model CustomerAcknowledgement {
   invalidatedAt          DateTime? @map("invalidated_at") @db.Timestamptz(3)
   invalidationReason     String?   @map("invalidation_reason") @db.VarChar(120)
   metadata               Json      @default("{}") @db.JsonB
+  signatureEvidence      Json?     @map("signature_evidence") @db.JsonB
   createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([organizationId, capturedByUserId, commandId])
@@ -4730,6 +4731,7 @@ model PmocPlanSignatureLink {
   /// sobra para contestar uma assinatura meses depois.
   signedIp          String?   @map("signed_ip") @db.VarChar(64)
   signedUserAgent   String?   @map("signed_user_agent") @db.VarChar(400)
+  signatureEvidence Json?    @map("signature_evidence") @db.JsonB
 
   /// A imagem da assinatura, no storage — como as assinaturas profissionais.
   signatureFileId String? @map("signature_file_id") @db.Uuid
@@ -5553,6 +5555,7 @@ model QuoteAcceptanceLink {
   reason            String?   @db.VarChar(2000)
   responseIp        String?   @map("response_ip") @db.VarChar(64)
   responseUserAgent String?   @map("response_user_agent") @db.VarChar(400)
+  signatureEvidence Json?    @map("signature_evidence") @db.JsonB
   consentAccepted   Boolean   @default(false) @map("consent_accepted")
   createdById       String    @map("created_by_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)

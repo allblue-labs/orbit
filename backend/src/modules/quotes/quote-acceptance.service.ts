@@ -1,6 +1,11 @@
 import type { DocumentExportService } from '../document-exports/document-export.service';
 import { TenantOperationPolicy } from '../tenant-operations/tenant-operation.policy';
 import { Injectable } from '@nestjs/common';
+import {
+  buildSignatureEvidence,
+  signatureEvidenceLines,
+  type SignatureRequestOrigin,
+} from '../../common/signature-evidence';
 import { Prisma, type QuoteAcceptanceLink } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
@@ -309,6 +314,7 @@ export class QuoteAcceptanceService {
         signedAt: link.respondedAt,
         originalSha256: file.sha256,
         signature,
+        identityLines: signatureEvidenceLines(link.signatureEvidence),
       });
     }
     return {
@@ -320,7 +326,11 @@ export class QuoteAcceptanceService {
   async respond(
     token: string,
     input: QuoteAcceptanceResponseDto,
-    evidence: { ip?: string; userAgent?: string },
+    evidence: {
+      ip?: string;
+      userAgent?: string;
+      origin?: SignatureRequestOrigin;
+    },
   ) {
     if (input.decision !== 'APPROVE' && (input.reason?.trim().length ?? 0) < 5)
       throw new ValidationException(
@@ -437,6 +447,17 @@ export class QuoteAcceptanceService {
           consentAccepted: input.consentAccepted === true,
           responseIp: evidence.ip?.slice(0, 64),
           responseUserAgent: evidence.userAgent?.slice(0, 400),
+          /* Só a aprovação leva assinatura, e só ela leva a prova de origem. */
+          ...(input.decision === 'APPROVE' && evidence.origin
+            ? {
+                signatureEvidence: buildSignatureEvidence({
+                  channel: 'PUBLIC_LINK',
+                  origin: evidence.origin,
+                  declared: input.evidence,
+                  receivedAt: now,
+                }) as unknown as Prisma.InputJsonValue,
+              }
+            : {}),
         },
       });
       return this.view(response, tx);

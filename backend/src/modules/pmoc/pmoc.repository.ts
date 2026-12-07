@@ -491,6 +491,7 @@ export class PmocRepository {
           signerName: true,
           signerDocument: true,
           signedAt: true,
+          signatureEvidence: true,
           signatureFile: {
             select: { bucket: true, objectKey: true, mimeType: true },
           },
@@ -568,6 +569,20 @@ export class PmocRepository {
       { organization_id: string; business_unit_id: string; plan_id: string }[]
     >`SELECT * FROM app_pmoc_signed_contract_scope(${tokenHash})`;
     return rows[0] ?? null;
+  }
+
+  /** Grava a prova de origem num link recém-assinado (uma vez só). */
+  async setSignatureEvidence(tokenHash: string, evidence: unknown) {
+    const rows = await this.prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT app_pmoc_signature_link_set_evidence(${tokenHash}, ${JSON.stringify(evidence)}::jsonb) AS ok`;
+    return rows[0]?.ok === true;
+  }
+
+  /** A prova de origem de um link assinado, para o PDF. */
+  async signatureEvidence(tokenHash: string): Promise<unknown> {
+    const rows = await this.prisma.$queryRaw<{ evidence: unknown }[]>`
+      SELECT app_pmoc_signature_evidence(${tokenHash}) AS evidence`;
+    return rows[0]?.evidence ?? null;
   }
 
   /** Registra a assinatura do contratante — arquivo e marca, na mesma transação. */
@@ -2743,6 +2758,8 @@ export class PmocRepository {
           signatureData: {
             acknowledgementId: acknowledgement.id,
             contentHash: acknowledgement.contentHash,
+            /* A prova de origem do aceite vai impressa sob a assinatura. */
+            evidence: acknowledgement.signatureEvidence ?? null,
           },
           signatureHash:
             acknowledgement.signatureSha256 ?? acknowledgement.contentHash,
