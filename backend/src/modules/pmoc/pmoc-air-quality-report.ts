@@ -49,6 +49,33 @@ export interface AirQualityReportSource {
   address: string | null;
   environments: readonly ReportEnvironmentFacts[];
   timezone: string;
+  /** O RT do plano quando o laudo foi preparado — ver `ReportTechnicalResponsible`. */
+  technicalResponsible?: ReportTechnicalResponsible | null;
+}
+
+/**
+ * O responsável técnico do plano, como o laudo o apresenta antes da
+ * assinatura: nome, registro de conselho compatível com o documento de
+ * responsabilidade (CRT/CFT para TRT, CREA para ART) e o próprio documento.
+ * Depois da aprovação, a assinatura traz o registro de quem assinou.
+ */
+export interface ReportTechnicalResponsible {
+  name: string;
+  /** "CRT-03-0123456789", no formato da assinatura. */
+  credential: string | null;
+  responsibilityRecord: { type: 'ART' | 'TRT'; number: string } | null;
+}
+
+/** Registro de conselho em uma linha, igual ao bloco de assinatura. */
+export function credentialLine(credential: {
+  type: string;
+  region: string | null;
+  registrationNumber: string;
+}): string {
+  return [credential.type, credential.region, credential.registrationNumber]
+    .map((parte) => parte?.trim())
+    .filter(Boolean)
+    .join('-');
 }
 
 export interface ReportResponse {
@@ -83,6 +110,7 @@ export interface PmocAirQualityReportFacts {
   reportNumber: string | null;
   referenceStandard: string | null;
   notes: string | null;
+  technicalResponsible: ReportTechnicalResponsible | null;
   environments: {
     name: string;
     areaM2: number | null;
@@ -246,6 +274,7 @@ export function reportFacts(
     reportNumber: a.reportNumber,
     referenceStandard: a.referenceStandard,
     notes: a.notes,
+    technicalResponsible: source.technicalResponsible ?? null,
     environments: ambientes,
     measurements: a.measurements.map((m) => ({
       environment: m.environmentName,

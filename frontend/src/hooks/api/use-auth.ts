@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
 import { queryKeys } from "@/api/query-keys";
-import { ROUTES, homeRouteFor } from "@/lib/routes";
+import { ROUTES, canSeeDashboard, homeRouteFor } from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 import {
   authService,
@@ -64,7 +64,13 @@ export function useAuthenticatedRedirect(redirectTo?: string) {
       ? ROUTES.platform
       : !isPlatformAdmin && requiresInitialPayment(state)
         ? ROUTE_ASSINATURA
-        : (redirectTo ?? homeRouteFor({ isPlatformAdmin }));
+        : (redirectTo ??
+          homeRouteFor({
+            isPlatformAdmin,
+            canSeeDashboard: state.authenticated
+              ? canSeeDashboard(state)
+              : undefined,
+          }));
     router.replace(destination);
     router.refresh();
   }, [queryClient, redirectTo, router]);

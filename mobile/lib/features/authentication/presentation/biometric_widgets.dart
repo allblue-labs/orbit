@@ -207,23 +207,38 @@ class _BiometricOfferGateState extends ConsumerState<BiometricOfferGate> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOffer());
   }
 
-  Future<void> _maybeOffer() async {
-    final service = ref.read(biometricLoginProvider);
-    if (!await service.takeOffer(widget.audience) || !mounted) return;
-    final accepted = await showBiometricOffer(
-      context,
-      settingsHint: widget.settingsHint,
-    );
-    if (!mounted) return;
-    if (accepted == true) {
-      await toggleBiometric(context, ref, widget.audience, enable: true);
-    } else {
-      await service.dismissOffer(widget.audience);
-    }
-  }
+  Future<void> _maybeOffer() => maybeOfferBiometric(
+    context,
+    ref,
+    audience: widget.audience,
+    settingsHint: widget.settingsHint,
+  );
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// O convite em si, para quem já decidiu que é a hora de oferecê-lo.
+///
+/// Consome a marca do login com senha: aparece no máximo uma vez por login.
+Future<void> maybeOfferBiometric(
+  BuildContext context,
+  WidgetRef ref, {
+  required BiometricAudience audience,
+  required String settingsHint,
+}) async {
+  final service = ref.read(biometricLoginProvider);
+  if (!await service.takeOffer(audience) || !context.mounted) return;
+  final accepted = await showBiometricOffer(
+    context,
+    settingsHint: settingsHint,
+  );
+  if (!context.mounted) return;
+  if (accepted == true) {
+    await toggleBiometric(context, ref, audience, enable: true);
+  } else {
+    await service.dismissOffer(audience);
+  }
 }
 
 /// O diálogo do convite. `true` = ativar; `false`/`null` = agora não.

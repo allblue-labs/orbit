@@ -23,14 +23,23 @@ final ownerAccessProvider = FutureProvider.autoDispose<OwnerAccess>((
   return OwnerAccess(
     ownerValues(payload['areas']).toSet(),
     payload['requiresAuthorization'] == true,
+    technicalResponsiblePmoc: payload['technicalResponsiblePmoc'] == true,
   );
 });
 
 class OwnerAccess {
-  const OwnerAccess(this.areas, this.requiresAuthorization);
+  const OwnerAccess(
+    this.areas,
+    this.requiresAuthorization, {
+    this.technicalResponsiblePmoc = false,
+  });
 
   final Set<String> areas;
   final bool requiresAuthorization;
+
+  /// Responsável técnico sem Área do proprietário: o PMOC dele aparece em
+  /// Atendimentos, e o servidor só devolve os planos em que ele é o RT.
+  final bool technicalResponsiblePmoc;
 }
 
 OwnerRow ownerRow(Object? value) => value is OwnerRow ? value : {};
@@ -89,6 +98,10 @@ class OwnerRepository {
 
   Future<void> update(String path, OwnerRow input) async {
     await _client.patch<Object?>(path, body: input);
+  }
+
+  Future<void> put(String path, OwnerRow input) async {
+    await _client.put<Object?>(path, body: input);
   }
 
   Future<void> remove(String path) async {

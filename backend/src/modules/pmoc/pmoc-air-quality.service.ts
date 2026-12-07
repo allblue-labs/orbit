@@ -53,11 +53,18 @@ import {
   reportSections,
   reportResponses,
   reportTitle,
+  credentialLine,
   type ReportEnvironmentFacts,
+  type ReportTechnicalResponsible,
   type ReportTemplateSection,
 } from './pmoc-air-quality-report';
 import { pmocLocationLabel } from './pmoc-location';
-import { credentialTypesFor, pmocRecord } from './pmoc-responsibility';
+import {
+  credentialTypesFor,
+  pmocRecord,
+  responsibilityRecordFor,
+} from './pmoc-responsibility';
+import { OWNER_ROLE_KEY } from '../organizations/team-roles';
 import type {
   PmocAirQualityAssessmentReadModel,
   PmocAirQualityAttachmentKind,
@@ -93,6 +100,7 @@ export class PmocAirQualityService {
         planId,
         technicalResponsibleUserId: plan.technicalResponsibleUserId,
         canDefineLimits: plan.technicalResponsibleUserId === actor.actorId,
+        canApproveReport: await this.canApproveReport(tx, plan, actor),
         environments: planEnvironments(plan.technicalDocumentation),
         summary: summaryOf(assessments),
         assessments,
@@ -521,6 +529,7 @@ export class PmocAirQualityService {
           name: true,
           customerId: true,
           technicalResponsibleUserId: true,
+          responsibilityRecord: true,
           technicalDocumentation: true,
           serviceLocation: true,
           businessUnit: { select: { timezone: true } },
@@ -549,6 +558,11 @@ export class PmocAirQualityService {
         address: pmocLocationLabel(plan.serviceLocation) ?? null,
         environments: environmentFacts(plan.technicalDocumentation),
         timezone: plan.businessUnit.timezone ?? 'America/Recife',
+        technicalResponsible: await this.reportTechnicalResponsible(
+          tx,
+          actor.organizationId,
+          plan,
+        ),
       };
       const facts = reportFacts(source);
       const responses = reportResponses(source, sections);
@@ -771,9 +785,9 @@ export class PmocAirQualityService {
           responsibilityRecord: true,
         },
       });
-      if (plan.technicalResponsibleUserId !== actor.actorId)
+      if (!(await this.canApproveReport(tx, plan, actor)))
         throw new ForbiddenException(
-          'Somente o responsável técnico do plano aprova o laudo de qualidade do ar.',
+          'Somente o responsável técnico do plano, ou o proprietário com a responsabilidade técnica ativa, aprova o laudo de qualidade do ar.',
           'PMOC_AIR_QUALITY_REPORT_FORBIDDEN',
         );
 
@@ -825,7 +839,7 @@ export class PmocAirQualityService {
           active: true,
           revokedAt: null,
         },
-        orderBy: { createdAt: 'asc' },
+        orderBy: { createdAt: 'desc' },
         select: {
           type: true,
           registrationNumber: true,
@@ -949,6 +963,219 @@ export class PmocAirQualityService {
   }
 
   /**
+   * `GET /pmoc/air-quality/assessments/:id/report` — o laudo como o app o
+   * mostra: etapa, parecer, se quem pede aprova e o PDF emitido.
+   *
+   * O painel lê o mesmo pelas rotas genéricas de documento; o aplicativo não
+   * as tem (são do painel, de qualquer documento da empresa), e por isso o
+   * laudo ganha as suas, presas à avaliação.
+   */
+  async reportState(assessmentId: string, actor: PmocAirQualityActor) {
+    return this.rls.run(async (tx) => {
+      const row = await tx.pmocAirQualityAssessment.findFirst({
+        where: { id: assessmentId, organizationId: actor.organizationId },
+        select: {
+          plan: { select: { technicalResponsibleUserId: true } },
+          reportArtifactExecution: {
+            select: {
+              id: true,
+              code: true,
+              title: true,
+              status: true,
+              renderStatus: true,
+              renderError: true,
+              approvedAt: true,
+              deletedAt: true,
+              snapshot: { select: { metadata: true } },
+              responses: {
+                where: { fieldId: { in: [...OPINION_FIELDS] } },
+                select: { fieldId: true, value: true },
+              },
+              manifests: {
+                where: {
+                  isActive: true,
+                  status: 'ISSUED',
+                  format: 'PDF',
+                  deletedAt: null,
+                },
+                orderBy: { revision: 'desc' },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          },
+        },
+      });
+      if (!row)
+        throw new EntityNotFoundException(
+          'PmocAirQualityAssessment',
+          assessmentId,
+        );
+      const laudo =
+        row.reportArtifactExecution?.deletedAt === null
+          ? row.reportArtifactExecution
+          : null;
+      const texto = (campo: string) => {
+        const valor = laudo?.responses.find((r) => r.fieldId === campo)?.value;
+        return typeof valor === 'string' ? valor : '';
+      };
+      return {
+        canApprove: await this.canApproveReport(tx, row.plan, actor),
+        report: laudo
+          ? {
+              artifactExecutionId: laudo.id,
+              code: laudo.code,
+              title: laudo.title,
+              status: laudo.status,
+              renderStatus: laudo.renderStatus,
+              renderError: laudo.renderError,
+              approvedAt: laudo.approvedAt?.toISOString() ?? null,
+              outdated: !isCurrentReport(laudo.snapshot.metadata),
+              opinion: texto('parecer'),
+              recommendations: texto('recomendacoes'),
+              manifestId: laudo.manifests[0]?.id ?? null,
+            }
+          : null,
+      };
+    });
+  }
+
+  /**
+   * `PUT /pmoc/air-quality/assessments/:id/report/opinion` — o parecer e as
+   * recomendações do laudo, antes da aprovação. Depois dela o laudo não muda.
+   */
+  async saveReportOpinion(
+    assessmentId: string,
+    actor: PmocAirQualityActor,
+    input: { opinion: string; recommendations?: string | null },
+  ): Promise<void> {
+    await this.rls.run(async (tx) => {
+      const row = await tx.pmocAirQualityAssessment.findFirst({
+        where: { id: assessmentId, organizationId: actor.organizationId },
+        select: {
+          status: true,
+          reportArtifactExecution: {
+            select: {
+              id: true,
+              status: true,
+              deletedAt: true,
+              snapshot: { select: { sections: true, metadata: true } },
+            },
+          },
+        },
+      });
+      if (!row)
+        throw new EntityNotFoundException(
+          'PmocAirQualityAssessment',
+          assessmentId,
+        );
+      this.assertRecorded(row.status);
+      const laudo =
+        row.reportArtifactExecution?.deletedAt === null
+          ? row.reportArtifactExecution
+          : null;
+      if (!laudo)
+        throw new ConflictException(
+          'Prepare o laudo desta avaliação antes de escrever o parecer.',
+          'PMOC_AIR_QUALITY_REPORT_MISSING',
+        );
+      if (REPORT_LOCKED_STATUSES.has(laudo.status))
+        throw new ConflictException(
+          'Este laudo já foi aprovado pelo responsável técnico e não pode ser refeito.',
+          'PMOC_AIR_QUALITY_REPORT_APPROVED',
+        );
+      if (!isCurrentReport(laudo.snapshot.metadata))
+        throw new ConflictException(
+          'Este laudo foi preparado no modelo anterior. Atualize-o com a avaliação antes de aprovar.',
+          'PMOC_AIR_QUALITY_REPORT_OUTDATED',
+        );
+      const secoes = Array.isArray(laudo.snapshot.sections)
+        ? (laudo.snapshot.sections as unknown as {
+            id: string;
+            fields?: { id: string; type?: string }[];
+          }[])
+        : [];
+      const campoDe = (campo: string) => {
+        for (const secao of secoes) {
+          const achado = (secao.fields ?? []).find((f) => f.id === campo);
+          if (achado)
+            return { sectionId: secao.id, type: achado.type ?? 'LONG_TEXT' };
+        }
+        return undefined;
+      };
+      const valores: [string, string][] = [
+        ['parecer', input.opinion.trim()],
+        ['recomendacoes', (input.recommendations ?? '').trim()],
+      ];
+      for (const [campo, valor] of valores) {
+        const alvo = campoDe(campo);
+        if (!alvo) continue;
+        const { sectionId } = alvo;
+        const chave = {
+          executionId_sectionId_fieldId: {
+            executionId: laudo.id,
+            sectionId,
+            fieldId: campo,
+          },
+        };
+        if (!valor) {
+          await tx.artifactExecutionResponse.deleteMany({
+            where: { executionId: laudo.id, sectionId, fieldId: campo },
+          });
+          continue;
+        }
+        await tx.artifactExecutionResponse.upsert({
+          where: chave,
+          create: {
+            organizationId: actor.organizationId,
+            executionId: laudo.id,
+            sectionId,
+            fieldId: campo,
+            value: valor,
+            valueType: alvo.type,
+            provenance: 'USER',
+            answeredById: actor.actorId,
+          },
+          update: {
+            value: valor,
+            answeredById: actor.actorId,
+            answeredAt: new Date(),
+          },
+        });
+      }
+    });
+  }
+
+  /** O laudo aprovado, para o pedido do PDF: id da execução. */
+  async approvedReportId(
+    assessmentId: string,
+    actor: PmocAirQualityActor,
+  ): Promise<string> {
+    const row = await this.rls.run((tx) =>
+      tx.pmocAirQualityAssessment.findFirst({
+        where: { id: assessmentId, organizationId: actor.organizationId },
+        select: {
+          reportArtifactExecution: {
+            select: { id: true, status: true, deletedAt: true },
+          },
+        },
+      }),
+    );
+    if (!row)
+      throw new EntityNotFoundException(
+        'PmocAirQualityAssessment',
+        assessmentId,
+      );
+    const laudo = row.reportArtifactExecution;
+    if (!laudo || laudo.deletedAt || !REPORT_LOCKED_STATUSES.has(laudo.status))
+      throw new ConflictException(
+        'O PDF é emitido depois da aprovação do responsável técnico.',
+        'PMOC_AIR_QUALITY_REPORT_NOT_APPROVED',
+      );
+    return laudo.id;
+  }
+
+  /**
    * O template de qualidade do ar em uso: o da organização, se ela tiver um
    * ativo, senão o oficial. Sempre a versão corrente.
    */
@@ -1033,6 +1260,81 @@ export class PmocAirQualityService {
       include: assessmentInclude,
     });
     return toAssessmentReadModel(row, today());
+  }
+
+  /**
+   * Quem aprova (assina) o laudo: o RT do plano, ou o proprietário que também
+   * é responsável técnico — perfil profissional ativo com a responsabilidade
+   * ligada. A assinatura e o registro que entram no laudo são de quem aprova.
+   */
+  private async canApproveReport(
+    tx: PrismaTransactionClient,
+    plan: { technicalResponsibleUserId: string | null },
+    actor: PmocAirQualityActor,
+  ): Promise<boolean> {
+    if (plan.technicalResponsibleUserId === actor.actorId) return true;
+    const membership = await tx.organizationMembership.findFirst({
+      where: {
+        organizationId: actor.organizationId,
+        userId: actor.actorId,
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
+      select: { role: { select: { key: true } } },
+    });
+    if (membership?.role.key !== OWNER_ROLE_KEY) return false;
+    const profile = await tx.professionalProfile.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: actor.organizationId,
+          userId: actor.actorId,
+        },
+      },
+      select: { active: true, technicalResponsibleEnabled: true },
+    });
+    return Boolean(profile?.active && profile.technicalResponsibleEnabled);
+  }
+
+  /**
+   * O RT do plano como o laudo o apresenta: nome, registro de conselho
+   * compatível com a ART/TRT do plano (o mais recente ativo) e o documento
+   * de responsabilidade — só o que foi registrado para este RT.
+   */
+  private async reportTechnicalResponsible(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+    plan: {
+      technicalResponsibleUserId: string | null;
+      responsibilityRecord: Prisma.JsonValue;
+    },
+  ): Promise<ReportTechnicalResponsible | null> {
+    const userId = plan.technicalResponsibleUserId;
+    if (!userId) return null;
+    const record = responsibilityRecordFor(plan.responsibilityRecord, userId);
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { displayName: true },
+    });
+    if (!user) return null;
+    const credential = await tx.professionalCredential.findFirst({
+      where: {
+        organizationId,
+        userId,
+        type: { in: credentialTypesFor(record?.type) },
+        active: true,
+        revokedAt: null,
+        profile: { active: true },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { type: true, region: true, registrationNumber: true },
+    });
+    return {
+      name: user.displayName,
+      credential: credential ? credentialLine(credential) : null,
+      responsibilityRecord: record
+        ? { type: record.type, number: record.number }
+        : null,
+    };
   }
 
   private assertTechnicalResponsible(

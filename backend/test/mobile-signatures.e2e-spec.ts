@@ -285,6 +285,16 @@ describe('Mobile signatures and customer acknowledgement (e2e)', () => {
         contentHash: preparation.contentHash,
         commandId: generateUuidV7(),
         occurredAt: new Date().toISOString(),
+        evidence: {
+          device: { id: 'a1b2c3d4e5f60718', platform: 'ios' },
+          location: {
+            status: 'CAPTURED',
+            latitude: -8.1192,
+            longitude: -34.9047,
+            accuracyM: 15,
+            place: 'Boa Viagem, Recife/PE',
+          },
+        },
       })
       .expect(201);
     const stored = await prisma.customerAcknowledgement.findFirstOrThrow({
@@ -299,6 +309,19 @@ describe('Mobile signatures and customer acknowledgement (e2e)', () => {
       contentVersion: preparation.contentVersion,
     });
     expect(stored.signatureSha256).toMatch(/^[a-f0-9]{64}$/);
+    /* A prova de origem: o aparelho e o GPS do técnico, e quem coletou. */
+    expect(stored.signatureEvidence).toMatchObject({
+      version: 1,
+      channel: 'FIELD_DEVICE',
+      device: { id: 'a1b2c3d4e5f60718', platform: 'ios' },
+      location: {
+        status: 'CAPTURED',
+        latitude: -8.1192,
+        longitude: -34.9047,
+        place: 'Boa Viagem, Recife/PE',
+      },
+      collectedBy: { userId: actorId },
+    });
     const after = await prisma.customer.findUniqueOrThrow({
       where: { id: customer.id },
     });

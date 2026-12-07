@@ -29,8 +29,15 @@
  * Hoje todos os planos concedem as três, mas a que sai de um plano no futuro
  * será uma delas — e aí a aba precisa **desaparecer**, não abrir para dar erro.
  * A página inteira continua exigindo `operations.read`, que é a regra dela.
+ *
+ * ## PMOC tem realce
+ *
+ * Como Orçamentos no Financeiro: é uma feature principal do produto, não a
+ * segunda aba de Operações. O realce é o mesmo — ícone e cor de marca só no
+ * texto enquanto inativa — para as duas páginas falarem a mesma língua.
  */
 import { Suspense } from "react";
+import { CalendarClock } from "lucide-react";
 
 import { PanelLoading } from "@/components/panels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -103,7 +110,18 @@ function Sections() {
           Atendimentos
         </TabsTrigger>
         {canPmoc ? (
-          <TabsTrigger value={OPERATIONS_SECTIONS.pmoc}>PMOC</TabsTrigger>
+          /*
+            Realce discreto, igual ao de Orçamentos no Financeiro: sem borda nem
+            fundo, que somariam altura à faixa de abas. Ativa, ela é igual às
+            outras — ali já está onde a pessoa olha.
+          */
+          <TabsTrigger
+            value={OPERATIONS_SECTIONS.pmoc}
+            className="gap-1.5 text-primary data-[state=active]:text-foreground"
+          >
+            <CalendarClock className="size-3.5" />
+            PMOC
+          </TabsTrigger>
         ) : null}
         {canRvt ? (
           <TabsTrigger value={OPERATIONS_SECTIONS.rvt}>RVT</TabsTrigger>

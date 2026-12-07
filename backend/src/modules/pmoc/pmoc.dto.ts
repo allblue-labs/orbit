@@ -403,7 +403,7 @@ export class CreatePmocPlanDto {
   @IsBoolean()
   schedulingPaused?: boolean;
 
-  @ApiPropertyOptional({ default: true })
+  @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
   reviewRequired?: boolean;
@@ -869,6 +869,61 @@ export class SignPmocContractDto {
   @MinLength(64)
   @MaxLength(700_000)
   signatureBase64!: string;
+
+  /**
+   * Prova de origem declarada pelo aparelho/navegador: identificador da
+   * instalação e localização (ou o motivo de não haver). Conferida no
+   * servidor; o que não passar é descartado.
+   */
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
+}
+
+/**
+ * A assinatura pela área do cliente.
+ *
+ * Sem e-mail: quem assina já está identificado pela sessão do portal. O aceite
+ * é explícito — o app só envia depois de a pessoa marcar que leu e concorda.
+ */
+export class SignPortalPmocContractDto {
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(3)
+  @MaxLength(180)
+  signerName!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(40)
+  signerDocument?: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(64)
+  @MaxLength(700_000)
+  signatureBase64!: string;
+
+  @ApiProperty({ enum: [true] })
+  @IsDefined()
+  @Equals(true, {
+    message: 'Confirme que leu o contrato e concorda com ele.',
+  })
+  accepted!: true;
+
+  /**
+   * Prova de origem declarada pelo aparelho/navegador: identificador da
+   * instalação e localização (ou o motivo de não haver). Conferida no
+   * servidor; o que não passar é descartado.
+   */
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
 }
 
 export class ApprovePmocArtifactDto {

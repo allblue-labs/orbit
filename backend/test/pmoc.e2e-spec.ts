@@ -2464,6 +2464,47 @@ describe('PMOC (e2e)', () => {
       http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
     ).expect(200);
 
+    /*
+     * O técnico de campo só tem a superfície MOBILE. As rotas genéricas de
+     * manifesto são do painel e continuam fechadas para ele; o relatório
+     * PMOC sai pelas rotas do PMOC, que conferem o atendimento.
+     */
+    const campo = await memberFixture(prisma, {
+      organizationId,
+      businessUnitIds: [unitA],
+      permissions: ['pmoc.read', 'artifact_manifests.read'],
+      password: PASSWORD,
+    });
+    await prisma.role.update({
+      where: { id: campo.roleId },
+      data: { allowedSurfaces: ['MOBILE'] },
+    });
+    const campoToken = (
+      (
+        await http()
+          .post('/api/v1/identity/login')
+          .send({ email: campo.email, password: PASSWORD, client: 'MOBILE' })
+          .expect(200)
+      ).body as Envelope<{ accessToken: string }>
+    ).data.accessToken;
+    await auth(
+      http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
+      campoToken,
+    ).expect(403);
+    const revisoes = await auth(
+      http().get(`/api/v1/pmoc/report-documents/${artifactId}/manifests`),
+      campoToken,
+    ).expect(200);
+    expect(JSON.stringify(revisoes.body)).toContain(pdfManifest.id);
+    const baixar = `/api/v1/pmoc/report-documents/manifests/${pdfManifest.id}/download`;
+    const assinado = await auth(http().get(baixar), campoToken).expect(200);
+    expect((assinado.body as Envelope<{ url: string }>).data.url).toBeTruthy();
+    await auth(http().get(`${baixar}?operation=preview`), campoToken).expect(
+      200,
+    );
+    /* Outra empresa não descobre nem que o documento existe. */
+    await auth(http().get(baixar), neighbourToken).expect(404);
+
     const physical = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
       where: { id: firstExecutionId },
       select: {
@@ -2666,6 +2707,7 @@ describe('PMOC (e2e)', () => {
     const plan = await createPlan({
       assetIds: [assetA],
       responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-88' },
+      reviewRequired: true,
     });
     await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
       201,
@@ -2768,6 +2810,96 @@ describe('PMOC (e2e)', () => {
       http().get(`/api/v1/artifact-manifests/${manifest.id}/download`),
     ).expect(200);
   });
+
+  it('sem a aprovação técnica, o plano nasce desligado e desligar libera o relatório que esperava o RT', async () => {
+    await ensureOwnerSignature();
+    const padrao = await createPlan({ assetIds: [assetA] });
+    expect(
+      (
+        await prisma.pmocPlan.findUniqueOrThrow({
+          where: { id: padrao.id },
+          select: { reviewRequired: true },
+        })
+      ).reviewRequired,
+    ).toBe(false);
+
+    const plan = await createPlan({
+      assetIds: [assetA],
+      responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-77' },
+      reviewRequired: true,
+    });
+    await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+      201,
+    );
+    const cycleId = (await detail(plan.id)).currentExecution!.id;
+    const cyclePath = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+    const started = await auth(
+      http().post(`${cyclePath}/equipment/${assetA}/executions`),
+    )
+      .send({ responsibleFieldTechnicianId: ownerUserId })
+      .expect(201);
+    const executionId = (
+      started.body as Envelope<{ execution: { id: string } }>
+    ).data.execution.id;
+    await auth(
+      http().post(`${cyclePath}/equipment-executions/${executionId}/complete`),
+    )
+      .send({ performedAt: new Date().toISOString() })
+      .expect(201);
+
+    const artifactPath = `/api/v1/pmoc/equipment-executions/${executionId}/artifact`;
+    type Generated = { artifactExecutionId: string; status: string };
+    const generate = async () =>
+      (
+        (
+          await auth(http().post(`${artifactPath}/generate`))
+            .send({})
+            .expect(201)
+        ).body as Envelope<Generated>
+      ).data;
+    const emRevisao = await generate();
+    expect(emRevisao.status).toBe('UNDER_REVIEW');
+
+    /* O dono desliga a aprovação depois de o relatório ir para o RT. */
+    await auth(http().patch(`/api/v1/pmoc/plans/${plan.id}`))
+      .send({ reviewRequired: false })
+      .expect(200);
+
+    const liberado = await generate();
+    expect(liberado.artifactExecutionId).not.toBe(
+      emRevisao.artifactExecutionId,
+    );
+    expect(liberado.status).toBe('COMPLETED');
+
+    /* O documento que foi ao RT continua lá, arquivado. */
+    expect(
+      await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: emRevisao.artifactExecutionId },
+        select: { status: true, deletedAt: true },
+      }),
+    ).toEqual({ status: 'ARCHIVED', deletedAt: null });
+    const atual = await prisma.artifactExecution.findUniqueOrThrow({
+      where: { id: liberado.artifactExecutionId },
+      select: { code: true, snapshot: { select: { signatureSlots: true } } },
+    });
+    expect(atual.code).toMatch(/-L1$/);
+    expect(JSON.stringify(atual.snapshot.signatureSlots)).not.toContain(
+      'technical_responsible',
+    );
+    expect(
+      (
+        await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+          where: { id: executionId },
+          select: { artifactExecutionId: true },
+        })
+      ).artifactExecutionId,
+    ).toBe(liberado.artifactExecutionId);
+
+    /* Emitir de novo é idempotente: o liberado é o documento da execução. */
+    expect((await generate()).artifactExecutionId).toBe(
+      liberado.artifactExecutionId,
+    );
+  }, 300_000);
 
   it('PR-29.1 Final Closure Gate · fecha 5 ciclos independentes sob concorrência real', async () => {
     await ensureOwnerSignature();
@@ -4254,6 +4386,150 @@ describe('PMOC (e2e)', () => {
       });
     });
 
+    it('o laudo traz o RT do plano com o CRT e a TRT; o proprietário só aprova se também for RT', async () => {
+      /* O gestor é o RT deste plano, com a carteira CRT e a TRT do contrato. */
+      const perfilGerente = await prisma.professionalProfile.upsert({
+        where: { organizationId_userId: { organizationId, userId: gerenteId } },
+        create: {
+          organizationId,
+          userId: gerenteId,
+          technicalResponsibleEnabled: true,
+        },
+        update: { technicalResponsibleEnabled: true, active: true },
+      });
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfilGerente.id,
+          userId: gerenteId,
+          type: 'CRT',
+          registrationNumber: '0851653642',
+          region: '03',
+        },
+      });
+      const plano = await createPlan({
+        technicalResponsibleUserId: gerenteId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-2026-77' },
+        technicalDocumentation: {
+          establishmentName: 'Sede',
+          environments: [{ name: 'Recepção' }],
+        },
+      });
+      const ambiente = corpo<Visao>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      ).environments[0]!;
+      const avaliacao = corpo<Avaliacao>(
+        await auth(
+          http().post(`/api/v1/pmoc/plans/${plano.id}/air-quality/assessments`),
+        )
+          .send({
+            collectedAt: horasAtras(2),
+            collectorName: 'Equipe interna',
+            measurements: [
+              {
+                environmentId: ambiente.id,
+                parameter: 'CO2',
+                value: 700,
+                unit: 'ppm',
+                method: 'Sensor NDIR',
+              },
+            ],
+          })
+          .expect(201),
+      );
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao.id}/report`;
+      const { artifactExecutionId: laudoId } = corpo<{
+        artifactExecutionId: string;
+      }>(await auth(http().post(rota)).expect(201));
+
+      const snapshot = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: laudoId },
+        include: { snapshot: true },
+      });
+      expect(
+        (
+          snapshot.snapshot.metadata as {
+            pmocAirQuality: { technicalResponsible: unknown };
+          }
+        ).pmocAirQuality.technicalResponsible,
+      ).toEqual({
+        name: expect.any(String),
+        credential: 'CRT-03-0851653642',
+        responsibilityRecord: { type: 'TRT', number: 'TRT-2026-77' },
+      });
+      await auth(http().put(`/api/v1/artifact-executions/${laudoId}/responses`))
+        .send({
+          sectionId: 'parecer',
+          fieldId: 'parecer',
+          value: 'Parâmetros dentro do adequado.',
+        })
+        .expect(200);
+
+      /* O proprietário sem a responsabilidade técnica ligada não aprova. */
+      await prisma.professionalProfile.update({
+        where: {
+          organizationId_userId: { organizationId, userId: ownerUserId },
+        },
+        data: { technicalResponsibleEnabled: false },
+      });
+      const visaoSem = corpo<Visao & { canApproveReport: boolean }>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      );
+      expect(visaoSem.canApproveReport).toBe(false);
+      expect(
+        codigo(await auth(http().post(`${rota}/approve`)).expect(403)),
+      ).toBe('PMOC_AIR_QUALITY_REPORT_FORBIDDEN');
+
+      /* Com a flag, aprova — com o próprio registro, compatível com a TRT. */
+      const perfilDono = await prisma.professionalProfile.update({
+        where: {
+          organizationId_userId: { organizationId, userId: ownerUserId },
+        },
+        data: { technicalResponsibleEnabled: true, active: true },
+      });
+      const visaoCom = corpo<Visao & { canApproveReport: boolean }>(
+        await auth(
+          http().get(`/api/v1/pmoc/plans/${plano.id}/air-quality`),
+        ).expect(200),
+      );
+      expect(visaoCom.canApproveReport).toBe(true);
+      expect(visaoCom.canDefineLimits).toBe(false);
+      await prisma.professionalCredential.updateMany({
+        where: { userId: ownerUserId, type: { in: ['CRT', 'CFT'] } },
+        data: { active: false, revokedAt: new Date() },
+      });
+      expect(
+        codigo(await auth(http().post(`${rota}/approve`)).expect(409)),
+      ).toBe('PMOC_REVIEW_CREDENTIAL_REQUIRED');
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfilDono.id,
+          userId: ownerUserId,
+          type: 'CFT',
+          registrationNumber: `CFT-${digits(6)}`,
+        },
+      });
+      await ensureOwnerSignature();
+      await auth(http().post(`${rota}/approve`)).expect(201);
+      const assinado = await prisma.artifactExecution.findUniqueOrThrow({
+        where: { id: laudoId },
+        include: { signatures: true },
+      });
+      expect(assinado.signatures).toEqual([
+        expect.objectContaining({ userId: ownerUserId, credentialType: 'CFT' }),
+      ]);
+
+      /* Aprovado, quem gere o PMOC pede o PDF — o RT do plano também. */
+      await auth(http().post(`/api/v1/artifact-executions/${laudoId}/render`))
+        .send({})
+        .expect(202);
+    });
+
     it('recusa ambiente fora do plano, coleta no futuro e coletor ausente', async () => {
       const base = {
         collectedAt: horasAtras(1),
@@ -4643,6 +4919,102 @@ describe('PMOC (e2e)', () => {
     const FILTRO = 'Limpar filtros';
     const BANDEJA = 'Limpar bandeja de condensado';
 
+    it('itens de medição, anotação e seleção pedem o valor, não um check', async () => {
+      await ensureOwnerSignature();
+      const asset = await createAsset(unitA, 'Split roteiro tipado');
+      const CORRENTE = 'Corrente (A)';
+      const TENSAO = 'Tensão de alimentação (V)';
+      const VAZAMENTO = 'Sinais de vazamento';
+      const GABINETE = 'Condição do gabinete';
+      const plan = await createPlan({
+        assetIds: [asset],
+        frequencyAmount: 1,
+        frequencyUnit: 'MONTHS',
+        procedure: {
+          Evaporadora: [
+            FILTRO,
+            { label: CORRENTE, type: 'NUMBER', required: true },
+            { label: TENSAO, type: 'NUMBER', required: false },
+            {
+              label: VAZAMENTO,
+              type: 'SELECT',
+              options: ['Nenhum', 'Suspeita', 'Confirmado'],
+            },
+            { label: GABINETE, type: 'TEXT' },
+          ],
+        },
+      });
+      await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
+        201,
+      );
+      const cycleId = (await detail(plan.id)).currentExecution!.id;
+      const base = `/api/v1/pmoc/plans/${plan.id}/cycles/${cycleId}`;
+      const preparo = corpo<Preparacao & { procedureGroups: unknown[] }>(
+        await auth(
+          http().get(`${base}/equipment/${asset}/execution-preparation`),
+        ).expect(200),
+      );
+      expect(preparo.procedureGroups).toEqual([
+        {
+          group: 'Evaporadora',
+          items: [FILTRO, CORRENTE, TENSAO, VAZAMENTO, GABINETE],
+          fields: [
+            { type: 'CHECK', required: true },
+            { type: 'NUMBER', required: true },
+            { type: 'NUMBER', required: false },
+            {
+              type: 'SELECT',
+              options: ['Nenhum', 'Suspeita', 'Confirmado'],
+              required: true,
+            },
+            { type: 'TEXT', required: true },
+          ],
+        },
+      ]);
+
+      const execucao = corpo<{ execution: { id: string; version: string } }>(
+        await auth(http().post(`${base}/equipment/${asset}/executions`))
+          .send({ responsibleFieldTechnicianId: ownerUserId })
+          .expect(201),
+      ).execution;
+      const concluir = (procedureResults: Record<string, unknown>) =>
+        auth(
+          http().post(`${base}/equipment-executions/${execucao.id}/complete`),
+        ).send({
+          performedAt: new Date().toISOString(),
+          expectedVersion: execucao.version,
+          procedureResults,
+        });
+      const certo = {
+        '0:0': { status: 'PERFORMED' },
+        '0:1': { status: 'PERFORMED', value: '12,5' },
+        '0:3': { status: 'PERFORMED', value: 'Nenhum' },
+        '0:4': { status: 'PERFORMED', value: 'Sem corrosão' },
+      };
+      /* "Realizado" numa medição, sem o número, é o bug que o app tinha. */
+      for (const errado of [
+        { ...certo, '0:1': { status: 'PERFORMED' } },
+        { ...certo, '0:3': { status: 'PERFORMED', value: 'Talvez' } },
+        { ...certo, '0:4': { status: 'PERFORMED', value: '  ' } },
+      ])
+        await concluir(errado).expect(400);
+
+      await concluir(certo).expect(201);
+      const gravada = await prisma.pmocEquipmentExecution.findUniqueOrThrow({
+        where: { id: execucao.id },
+        select: { operation: { select: { data: true } } },
+      });
+      expect(
+        (gravada.operation?.data as { pmocProcedureResults: unknown })
+          .pmocProcedureResults,
+      ).toEqual({
+        '0:0': { status: 'PERFORMED' },
+        '0:1': { status: 'PERFORMED', value: 12.5 },
+        '0:3': { status: 'PERFORMED', value: 'Nenhum' },
+        '0:4': { status: 'PERFORMED', value: 'Sem corrosão' },
+      });
+    }, 240000);
+
     it('o RT define, o atendimento obedece ciclo a ciclo e o histórico fica', async () => {
       await ensureOwnerSignature();
       const a1 = await createAsset(unitA, 'Split periodicidade 1');
@@ -4789,7 +5161,13 @@ describe('PMOC (e2e)', () => {
       expect(ciclo2).not.toBe(ciclo1);
       expect(await preparacao(ciclo2, a1)).toEqual(
         expect.objectContaining({
-          procedureGroups: [{ group: 'Evaporadora', items: [FILTRO] }],
+          procedureGroups: [
+            {
+              group: 'Evaporadora',
+              items: [FILTRO],
+              fields: [{ type: 'CHECK', required: true }],
+            },
+          ],
           deferredActivities: [
             expect.objectContaining({
               label: BANDEJA,
@@ -4935,6 +5313,7 @@ describe('PMOC (e2e)', () => {
         assetIds: [asset],
         procedure: { Evaporadora: [FILTRO, DRENO] },
         responsibilityRecord: { type: 'ART', number: 'ART-EXEMPLO-PE-99' },
+        reviewRequired: true,
       });
       planoDevolvido = plan.id;
       await auth(http().post(`/api/v1/pmoc/plans/${plan.id}/activate`)).expect(
@@ -5479,5 +5858,385 @@ describe('PMOC (e2e)', () => {
         to: hoje,
       });
     }, 180_000);
+  });
+  /* ================================================================ */
+  /* Responsável técnico pelo papel de acesso                          */
+  /* ================================================================ */
+  describe('responsável técnico pelo papel de acesso', () => {
+    async function criarRt() {
+      const papel = await prisma.role.findFirstOrThrow({
+        where: { organizationId, key: 'TECHNICAL_RESPONSIBLE' },
+      });
+      const rt = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: [],
+        password: PASSWORD,
+      });
+      await prisma.organizationMembership.updateMany({
+        where: { organizationId, userId: rt.userId },
+        data: { roleId: papel.id },
+      });
+      await prisma.businessUnitMembership.updateMany({
+        where: { organizationId, userId: rt.userId },
+        data: { roleId: papel.id },
+      });
+      const perfil = await prisma.professionalProfile.create({
+        data: {
+          organizationId,
+          userId: rt.userId,
+          technicalResponsibleEnabled: true,
+        },
+      });
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfil.id,
+          userId: rt.userId,
+          type: 'CRT',
+          registrationNumber: `RT-${digits(8)}`,
+          region: '03',
+        },
+      });
+      const arquivo = await prisma.storageFile.create({
+        data: {
+          organizationId,
+          businessUnitId: unitA,
+          provider: 'LOCAL',
+          bucket: 'e2e',
+          objectKey: `signatures/${rt.userId}/${digits(8)}.png`,
+          fileName: 'rt.png',
+          mimeType: 'image/png',
+          sizeBytes: MB05_PNG.length,
+          sha256: 'b'.repeat(64),
+          status: 'AVAILABLE',
+          createdById: rt.userId,
+        },
+      });
+      await storage.put({
+        bucket: arquivo.bucket,
+        objectKey: arquivo.objectKey,
+        body: MB05_PNG,
+        mimeType: 'image/png',
+      });
+      await prisma.userSignature.create({
+        data: {
+          organizationId,
+          userId: rt.userId,
+          storageObjectId: arquivo.id,
+          sha256: 'b'.repeat(64),
+        },
+      });
+      return rt;
+    }
+
+    it('vê só os PMOCs em que é o RT e aprova, emite e baixa os documentos deles', async () => {
+      const rt = await criarRt();
+
+      const documentacao = {
+        establishmentName: 'Sede',
+        environments: [{ name: 'Recepção' }],
+      };
+      const meu = await createPlan({
+        technicalResponsibleUserId: rt.userId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-RT-01' },
+        technicalDocumentation: documentacao,
+      });
+      const alheio = await createPlan({
+        technicalDocumentation: documentacao,
+      });
+      const rtToken = await login(rt.email);
+
+      /* Lista e detalhe: só o dele; o do outro RT é como se não existisse. */
+      const lista = (
+        (
+          await auth(
+            http().get('/api/v1/pmoc/plans?limit=100'),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<Page<Plan>>
+      ).data.data.map((plano) => plano.id);
+      expect(lista).toContain(meu.id);
+      expect(lista).not.toContain(alheio.id);
+      await auth(http().get(`/api/v1/pmoc/plans/${meu.id}`), rtToken).expect(
+        200,
+      );
+      await auth(http().get(`/api/v1/pmoc/plans/${alheio.id}`), rtToken).expect(
+        404,
+      );
+      await auth(
+        http().get(`/api/v1/pmoc/plans/${alheio.id}/air-quality`),
+        rtToken,
+      ).expect(404);
+
+      /* O contrato do plano dele sai; o do outro, não. */
+      await auth(
+        http().post(`/api/v1/pmoc/plans/${meu.id}/document/exports`),
+        rtToken,
+      ).expect(202);
+      await auth(
+        http().post(`/api/v1/pmoc/plans/${alheio.id}/document/exports`),
+        rtToken,
+      ).expect(404);
+
+      /* Qualidade do ar: prepara, escreve o parecer, aprova e emite. */
+      const avaliar = async (planId: string) => {
+        const visao = (
+          (
+            await auth(
+              http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+            ).expect(200)
+          ).body as Envelope<{ environments: { id: string }[] }>
+        ).data;
+        return (
+          (
+            await auth(
+              http().post(
+                `/api/v1/pmoc/plans/${planId}/air-quality/assessments`,
+              ),
+            )
+              .send({
+                collectedAt: new Date(Date.now() - 3_600_000).toISOString(),
+                collectorName: 'Equipe interna',
+                measurements: [
+                  {
+                    environmentId: visao.environments[0]!.id,
+                    parameter: 'CO2',
+                    value: 650,
+                    unit: 'ppm',
+                    method: 'Sensor NDIR',
+                  },
+                ],
+              })
+              .expect(201)
+          ).body as Envelope<{ id: string }>
+        ).data.id;
+      };
+      const minha = await avaliar(meu.id);
+      const outra = await avaliar(alheio.id);
+      const visaoRt = (
+        (
+          await auth(
+            http().get(`/api/v1/pmoc/plans/${meu.id}/air-quality`),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<{ canApproveReport: boolean }>
+      ).data;
+      expect(visaoRt.canApproveReport).toBe(true);
+      const rota = `/api/v1/pmoc/air-quality/assessments/${minha}/report`;
+      const laudoId = (
+        (await auth(http().post(rota), rtToken).expect(201)).body as Envelope<{
+          artifactExecutionId: string;
+        }>
+      ).data.artifactExecutionId;
+      await auth(
+        http().put(`/api/v1/artifact-executions/${laudoId}/responses`),
+        rtToken,
+      )
+        .send({
+          sectionId: 'parecer',
+          fieldId: 'parecer',
+          value: 'Dentro do adequado.',
+        })
+        .expect(200);
+      await auth(http().post(`${rota}/approve`), rtToken).expect(201);
+      await auth(
+        http().post(`/api/v1/artifact-executions/${laudoId}/render`),
+        rtToken,
+      )
+        .send({})
+        .expect(202);
+      await auth(
+        http().post(`/api/v1/pmoc/air-quality/assessments/${outra}/report`),
+        rtToken,
+      ).expect(404);
+
+      /* Próximos vencimentos também só dele. */
+      const proximos = (
+        (
+          await auth(
+            http().get('/api/v1/pmoc/upcoming?days=90&limit=50'),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<{ planId: string }[]>
+      ).data;
+      expect(proximos.every((item) => item.planId === meu.id)).toBe(true);
+    }, 240000);
+
+    it('no aplicativo: PMOC do RT em Atendimentos, laudo pelo app e Documentos só do proprietário e do RT', async () => {
+      const rt = await criarRt();
+      const documentacao = {
+        establishmentName: 'Sede',
+        environments: [{ name: 'Recepção' }],
+      };
+      const meu = await createPlan({
+        technicalResponsibleUserId: rt.userId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-APP-01' },
+        technicalDocumentation: documentacao,
+      });
+      const alheio = await createPlan({ technicalDocumentation: documentacao });
+      const loginMobile = async (email: string) =>
+        (
+          (
+            await http()
+              .post('/api/v1/identity/login')
+              .send({ email, password: PASSWORD, client: 'MOBILE' })
+              .expect(200)
+          ).body as Envelope<{ accessToken: string }>
+        ).data.accessToken;
+      const gestao = (test: request.Test, tok: string) =>
+        auth(test, tok).set('x-orbit-mobile-management', '1');
+      const rtApp = await loginMobile(rt.email);
+      const dono = await prisma.user.findUniqueOrThrow({
+        where: { id: ownerUserId },
+        select: { email: true },
+      });
+      const donoApp = await loginMobile(dono.email);
+      const gestor = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: [
+          'operations.read',
+          'operations.manage',
+          'artifact_executions.read',
+          'pmoc.read',
+        ],
+        password: PASSWORD,
+      });
+      const gestorApp = await loginMobile(gestor.email);
+
+      /* O RT não tem Área do proprietário; tem o PMOC dele. */
+      const acesso = (
+        (
+          await gestao(http().get('/api/v1/mobile/owner/access'), rtApp).expect(
+            200,
+          )
+        ).body as Envelope<{
+          areas: string[];
+          technicalResponsiblePmoc?: boolean;
+        }>
+      ).data;
+      expect(acesso.areas).toEqual([]);
+      expect(acesso.technicalResponsiblePmoc).toBe(true);
+      const planos = (
+        (
+          await gestao(
+            http().get('/api/v1/pmoc/plans?limit=100'),
+            rtApp,
+          ).expect(200)
+        ).body as Envelope<Page<Plan>>
+      ).data.data.map((plano) => plano.id);
+      expect(planos).toContain(meu.id);
+      expect(planos).not.toContain(alheio.id);
+      await gestao(http().get(`/api/v1/pmoc/plans/${alheio.id}`), rtApp).expect(
+        404,
+      );
+
+      /* O proprietário registra a coleta e prepara o laudo pelo app. */
+      const ambiente = (
+        (
+          await gestao(
+            http().get(`/api/v1/pmoc/plans/${meu.id}/air-quality`),
+            donoApp,
+          ).expect(200)
+        ).body as Envelope<{ environments: { id: string }[] }>
+      ).data.environments[0]!;
+      const avaliacao = (
+        (
+          await gestao(
+            http().post(`/api/v1/pmoc/plans/${meu.id}/air-quality/assessments`),
+            donoApp,
+          )
+            .send({
+              collectedAt: new Date(Date.now() - 3_600_000).toISOString(),
+              collectorName: 'Equipe interna',
+              measurements: [
+                {
+                  environmentId: ambiente.id,
+                  parameter: 'CO2',
+                  value: 640,
+                  unit: 'ppm',
+                  method: 'Sensor NDIR',
+                },
+              ],
+            })
+            .expect(201)
+        ).body as Envelope<{ id: string }>
+      ).data.id;
+      const rota = `/api/v1/pmoc/air-quality/assessments/${avaliacao}/report`;
+      await gestao(http().post(rota), donoApp).expect(201);
+
+      /* O RT escreve o parecer, aprova e emite — tudo pelo app. */
+      await gestao(http().put(`${rota}/opinion`), rtApp)
+        .send({ opinion: 'Dentro do adequado.', recommendations: '' })
+        .expect(204);
+      type Estado = {
+        canApprove: boolean;
+        report: {
+          artifactExecutionId: string;
+          status: string;
+          opinion: string;
+          manifestId: string | null;
+        } | null;
+      };
+      const estado = async (tok: string) =>
+        (
+          (await gestao(http().get(rota), tok).expect(200))
+            .body as Envelope<Estado>
+        ).data;
+      const antes = await estado(rtApp);
+      expect(antes.canApprove).toBe(true);
+      expect(antes.report).toMatchObject({ opinion: 'Dentro do adequado.' });
+      expect(
+        (
+          (await gestao(http().post(`${rota}/render`), rtApp).expect(409))
+            .body as ErrorEnvelope
+        ).error.code,
+      ).toBe('PMOC_AIR_QUALITY_REPORT_NOT_APPROVED');
+      await gestao(http().post(`${rota}/approve`), rtApp).expect(201);
+      await gestao(http().post(`${rota}/render`), rtApp).expect(202);
+      const manifestId = await drainUntil(
+        async () => (await estado(rtApp)).report?.manifestId ?? null,
+      );
+
+      /* Documentos: o laudo aparece para o RT e para o dono, não para o gestor. */
+      const laudos = async (tok: string) =>
+        (
+          (
+            await auth(
+              http().get('/api/v1/mobile/field/documents?type=AIR_QUALITY'),
+              tok,
+            ).expect(200)
+          ).body as Envelope<{
+            data: {
+              artifactId: string;
+              documentType: string;
+              manifestId?: string;
+            }[];
+          }>
+        ).data.data;
+      const laudoId = antes.report!.artifactExecutionId;
+      expect(await laudos(rtApp)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            artifactId: laudoId,
+            documentType: 'AIR_QUALITY',
+            manifestId,
+          }),
+        ]),
+      );
+      expect((await laudos(donoApp)).map((d) => d.artifactId)).toContain(
+        laudoId,
+      );
+      expect((await laudos(gestorApp)).map((d) => d.artifactId)).not.toContain(
+        laudoId,
+      );
+
+      /* Baixar: o RT e o dono, sim; o gestor, não. */
+      const baixar = `/api/v1/pmoc/report-documents/manifests/${manifestId}/download`;
+      await auth(http().get(baixar), rtApp).expect(200);
+      await auth(http().get(baixar), donoApp).expect(200);
+      await auth(http().get(baixar), gestorApp).expect(403);
+    }, 240000);
   });
 });

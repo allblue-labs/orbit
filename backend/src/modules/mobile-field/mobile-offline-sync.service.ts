@@ -10,6 +10,7 @@ import { MobileFieldService } from './mobile-field.service';
 import { MobileFieldOperationService } from './mobile-field-operation.service';
 import { MobileSignatureService } from './mobile-signature.service';
 import type { CustomerAcknowledgementInputDto } from './mobile-signature.dto';
+import type { SignatureRequestOrigin } from '../../common/signature-evidence';
 import type {
   FieldOperationChecklistUpdateDto,
   FieldOperationNoteDto,
@@ -181,6 +182,7 @@ export class MobileOfflineSyncService {
   async push(
     actor: MobileFieldActor,
     commands: readonly OfflineCommandEnvelopeDto[],
+    origin: SignatureRequestOrigin | null = null,
   ): Promise<MobileSyncPushResponseReadModel> {
     await this.ensureCleanup(actor);
     const results: OfflineCommandResultReadModel[] = [];
@@ -203,6 +205,7 @@ export class MobileOfflineSyncService {
         command,
         blocked.has(`${command.aggregateType}:${command.aggregateId}`),
         scopes.get(command.aggregateId),
+        origin,
       );
       results.push(result);
       if (result.status === 'CONFLICT' || result.status === 'REJECTED')
@@ -327,6 +330,7 @@ export class MobileOfflineSyncService {
     command: OfflineCommandEnvelopeDto,
     blocked: boolean,
     businessUnitId?: string,
+    origin: SignatureRequestOrigin | null = null,
   ): Promise<OfflineCommandResultReadModel> {
     const payloadHash = this.hash({
       commandType: command.commandType,
@@ -391,7 +395,7 @@ export class MobileOfflineSyncService {
     try {
       if (!businessUnitId)
         throw new EntityNotFoundException('Operation', command.aggregateId);
-      const value = await this.dispatch(actor, command);
+      const value = await this.dispatch(actor, command, origin);
       const serverVersion = this.serverVersion(value);
       const result: OfflineCommandResultReadModel = {
         commandId: command.commandId,
@@ -436,6 +440,7 @@ export class MobileOfflineSyncService {
   private dispatch(
     actor: MobileFieldActor,
     command: OfflineCommandEnvelopeDto,
+    origin: SignatureRequestOrigin | null = null,
   ): Promise<unknown> {
     const base = {
       commandId: command.commandId,
@@ -525,15 +530,23 @@ export class MobileOfflineSyncService {
       case 'CUSTOMER_ACKNOWLEDGEMENT':
         this.assertString(command.payload, 'signerName');
         this.assertString(command.payload, 'contentHash');
-        return this.signatures.acknowledge(actor, command.aggregateId, {
-          signerName: command.payload.signerName,
-          signatureStorageFileId: command.payload.signatureStorageFileId,
-          contactId: command.payload.contactId,
-          expectedVersion: command.expectedVersion,
-          contentHash: command.payload.contentHash,
-          commandId: command.commandId,
-          occurredAt: command.occurredAt,
-        } as CustomerAcknowledgementInputDto);
+        /* A prova de origem foi coletada no aparelho na hora da assinatura e
+           viaja na fila; o IP é o do envio, que pode ser depois. */
+        return this.signatures.acknowledge(
+          actor,
+          command.aggregateId,
+          {
+            signerName: command.payload.signerName,
+            signatureStorageFileId: command.payload.signatureStorageFileId,
+            contactId: command.payload.contactId,
+            expectedVersion: command.expectedVersion,
+            contentHash: command.payload.contentHash,
+            commandId: command.commandId,
+            occurredAt: command.occurredAt,
+            evidence: command.payload.evidence,
+          } as CustomerAcknowledgementInputDto,
+          origin,
+        );
       default:
         throw new ValidationException('Tipo de comando offline não suportado');
     }

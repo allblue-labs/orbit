@@ -19,6 +19,8 @@ import type {
   UpdateOrganizationDto,
 } from './dto/organization.dto';
 import { OrganizationRepository } from './organization.repository';
+import { TECHNICAL_RESPONSIBLE_ROLE_KEY } from './team-roles';
+import { executesFieldWork } from '../workforce/field-eligibility';
 import {
   DEFAULT_ROLE_SURFACES,
   PERMISSION_GROUPS,
@@ -245,6 +247,21 @@ export class OrganizationService {
             : []
           : undefined,
         businessUnitIds: unitIds,
+        /*
+         * O papel de acesso e o perfil profissional andam juntos: trocar para
+         * "Responsável técnico" liga a responsabilidade técnica — sem isso o
+         * membro não aparecia para PMOC e RVT —, e um acesso de campo liga o
+         * técnico de campo, como no cadastro.
+         */
+        enableProfessional: accessChanged
+          ? {
+              fieldTechnician: executesFieldWork({
+                permissions,
+                allowedSurfaces,
+              }),
+              technicalResponsible: role.key === TECHNICAL_RESPONSIBLE_ROLE_KEY,
+            }
+          : undefined,
       },
     );
     const unitMemberships = (

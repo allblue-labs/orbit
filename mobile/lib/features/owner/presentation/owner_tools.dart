@@ -17,8 +17,13 @@ class OwnerTools {
   String? get unitId => repo.unitId;
   DateTime get now => zone.at(DateTime.now());
 
+  /// O PMOC do Responsável técnico, fora da Área do proprietário: só os
+  /// planos dele, sem criar, editar ou encerrar plano — isso é do contrato.
+  bool get responsibleOnly => access.technicalResponsiblePmoc;
+
   bool can(String area, String permission) =>
-      access.areas.contains(area) &&
+      (access.areas.contains(area) ||
+          (area == 'pmoc' && access.technicalResponsiblePmoc)) &&
       (session.isOwner ||
           session.hasPermission(permission) ||
           (area != 'team' && session.roles.contains('FIELD_TECHNICIAN')));

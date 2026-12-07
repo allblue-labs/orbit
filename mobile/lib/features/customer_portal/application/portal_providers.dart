@@ -91,3 +91,8 @@ final portalAllAssetsProvider =
     FutureProvider.autoDispose<PortalPage<PortalAsset>>(
       (ref) => ref.watch(portalRepositoryProvider).assets(),
     );
+
+/// Contratos de PMOC: os que aguardam assinatura e os assinados.
+final portalContractsProvider = FutureProvider.autoDispose<PortalContracts>(
+  (ref) => ref.watch(portalRepositoryProvider).contracts(),
+);

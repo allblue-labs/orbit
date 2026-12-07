@@ -9,6 +9,7 @@
  * layout. Campo sem resposta chega sem `value`, e é o renderer que decide como
  * mostrar ausência.
  */
+import { signatureEvidenceLines } from '../../common/signature-evidence';
 import { Injectable } from '@nestjs/common';
 import type {
   RenderBranding,
@@ -89,6 +90,8 @@ export interface AssembleSource {
     revokedAt: Date | null;
     signatureImage?: Buffer;
     signatureImageMimeType?: string;
+    /** O JSON gravado com a assinatura; pode trazer a prova de origem. */
+    signatureData?: unknown;
   }[];
   evidence?: NonNullable<RenderInput['evidence']>;
   organizationName: string;
@@ -264,6 +267,7 @@ export class ArtifactRenderAssembler {
         signatureImageRecorded: Boolean(assetId),
         signatureImage: asset?.bytes,
         signatureImageMimeType: asset?.mimeType,
+        identityLines: signatureEvidenceLines(acknowledgement.evidence),
       });
     }
     const evidence = rawEvidence.map((raw, index) => {
@@ -428,6 +432,9 @@ export class ArtifactRenderAssembler {
           signatureImage: signature?.signatureImage,
           signatureImageMimeType: signature?.signatureImageMimeType,
           signatureImageRecorded: Boolean(signature?.signatureAssetId),
+          identityLines: signatureEvidenceLines(
+            record(signature?.signatureData).evidence,
+          ),
         };
       })
       .sort((left, right) => left.order - right.order);

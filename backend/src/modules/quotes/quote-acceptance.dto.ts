@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -46,4 +47,8 @@ export class QuoteAcceptanceResponseDto {
   @IsOptional()
   @IsBoolean({ message: 'Confirme que leu e autoriza esta proposta.' })
   consentAccepted?: boolean;
+  /** Prova de origem declarada pelo navegador (localização, se permitida). */
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
 }

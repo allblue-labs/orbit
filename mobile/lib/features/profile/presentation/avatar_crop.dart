@@ -109,7 +109,6 @@ Rect recorteNaImagem({
 /// enquadrado — o pior momento para descobrir um limite.
 const ladoDoAvatar = 512;
 
-
 /// Grava o enquadramento como PNG.
 ///
 /// ## Por que PNG, e por que aqui

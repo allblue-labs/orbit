@@ -43,6 +43,7 @@ export class TeamRepository {
       passwordHash: string;
       /** O acesso concedido já disse que esta pessoa executa em campo. */
       fieldTechnicianEnabled: boolean;
+      technicalResponsibleEnabled?: boolean;
     },
     assertQuota: (transaction: PrismaTransactionClient) => Promise<void>,
     queueWelcome?: (
@@ -119,17 +120,18 @@ export class TeamRepository {
        * invisível para a operação — exatamente o estado que esta linha existe
        * para não acontecer mais.
        *
-       * `technical_responsible_enabled` fica falso: responsabilidade técnica é
-       * designação legal com credencial de conselho atrás, e deduzi-la de
-       * permissões afirmaria o que o RBAC não sabe. Liga-se no perfil do membro.
+       * A responsabilidade técnica não é deduzida de permissões: liga só
+       * quando o papel escolhido é o de Responsável técnico, que é a
+       * designação explícita de quem cadastra.
        */
-      if (input.fieldTechnicianEnabled) {
+      if (input.fieldTechnicianEnabled || input.technicalResponsibleEnabled) {
         await transaction.professionalProfile.create({
           data: {
             organizationId: input.organizationId,
             userId: user.id,
-            fieldTechnicianEnabled: true,
-            technicalResponsibleEnabled: false,
+            fieldTechnicianEnabled: input.fieldTechnicianEnabled,
+            technicalResponsibleEnabled:
+              input.technicalResponsibleEnabled ?? false,
             active: true,
           },
         });
@@ -148,6 +150,8 @@ export class TeamRepository {
             unitCount: input.businessUnitIds.length,
             usesCustomAccess: input.usesCustomAccess,
             fieldTechnicianEnabled: input.fieldTechnicianEnabled,
+            technicalResponsibleEnabled:
+              input.technicalResponsibleEnabled ?? false,
           },
         },
       });

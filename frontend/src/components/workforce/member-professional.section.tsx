@@ -29,19 +29,19 @@
  * não ganha comissão. Dava para cadastrar um membro com papel de acesso
  * "Técnico Operacional" e ele continuar invisível para a operação.
  *
- * Credencial e assinatura continuam em leitura: a credencial tem endpoint
- * próprio com validação de conselho, e a assinatura é pessoal — quem assina é
- * quem cadastra, no próprio perfil.
+ * O registro de conselho (CREA, CRT, CFT) também é editável aqui: é ele que o
+ * PMOC usa para o Responsável Técnico. A assinatura continua em leitura — é
+ * pessoal, e quem assina é quem cadastra, no próprio perfil.
  */
 import { PanelError } from "@/components/panels";
 import {
-  ProfessionalCredentialSummary,
   ProfessionalRoles,
   ProfessionalSignatureStatus,
   ProfessionalStatus,
 } from "@/components/professional/professional-presentation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfessionalProfile } from "@/hooks/workforce/use-workforce";
+import { ProfessionalCredentialsEditor } from "./professional-credentials.editor";
 import { ProfessionalRolesEditor } from "./professional-roles.editor";
 
 export function MemberProfessionalSection({
@@ -103,26 +103,16 @@ export function MemberProfessionalSection({
               available={profile.data.signatureAvailable}
             />
 
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">
-                Registros profissionais
-              </p>
-              {profile.data.professionalCredentials.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Nenhum registro cadastrado.
-                </p>
-              ) : (
-                <ul className="space-y-1">
-                  {profile.data.professionalCredentials.map((credential) => (
-                    <li key={credential.id}>
-                      <ProfessionalCredentialSummary credential={credential} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <ProfessionalCredentialsEditor
+              userId={userId}
+              credentials={profile.data.professionalCredentials}
+              canManage={canManage}
+            />
 
             <ProfessionalRolesEditor
+              /* Recomeça quando o servidor muda o perfil — a troca de papel de
+                 acesso liga o RT sem passar por este formulário. */
+              key={`${profile.data.professionalRoles.join(",")}:${profile.data.active}`}
               userId={userId}
               profile={profile.data}
               canManage={canManage}

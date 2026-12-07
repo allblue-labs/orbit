@@ -20,6 +20,9 @@ import { WorkforceModule } from '../workforce/workforce.module';
 import { ArtifactRenderingModule } from '../artifact-rendering/artifact-rendering.module';
 import { PmocDueProcessor } from './pmoc-due.processor';
 import { PmocPublicContractController } from './pmoc-public-contract.controller';
+import { PmocPortalContractController } from './pmoc-portal-contract.controller';
+import { PmocPortalContractService } from './pmoc-portal-contract.service';
+import { CustomerPortalModule } from '../customer-portal/customer-portal.module';
 import { PmocController } from './pmoc.controller';
 import { PmocMapper } from './pmoc.mapper';
 import { PmocRepository } from './pmoc.repository';
@@ -29,7 +32,11 @@ import { PmocAirQualityController } from './pmoc-air-quality.controller';
 import { PmocAirQualityService } from './pmoc-air-quality.service';
 import { PmocActivityFrequencyController } from './pmoc-activity-frequency.controller';
 import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service';
+import { PmocReportDocumentService } from './pmoc-report-document.service';
+import { PmocReportDocumentController } from './pmoc-report-document.controller';
+import { ArtifactManifestModule } from '../artifact-manifests/artifact-manifest.module';
 
+import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
 @Module({
   imports: [
     PrismaModule,
@@ -37,23 +44,30 @@ import { PmocActivityFrequencyService } from './pmoc-activity-frequency.service'
     SubscriptionPlansModule,
     WorkforceModule,
     ArtifactRenderingModule,
+    CustomerPortalModule,
+    ArtifactManifestModule,
   ],
   controllers: [
     PmocController,
     PmocPublicContractController,
+    PmocPortalContractController,
     PmocWebEvidenceController,
     PmocAirQualityController,
     PmocActivityFrequencyController,
+    PmocReportDocumentController,
   ],
   providers: [
+    PmocResponsibleScopeInterceptor,
     PmocRepository,
     PmocMapper,
     PmocService,
+    PmocPortalContractService,
     PmocDueProcessor,
     PmocDocumentExports,
     PmocDossierExports,
     PmocAirQualityService,
     PmocActivityFrequencyService,
+    PmocReportDocumentService,
   ],
   exports: [PmocService, PmocRepository],
 })

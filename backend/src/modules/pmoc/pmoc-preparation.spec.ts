@@ -34,7 +34,10 @@ function setup(
           unit: {
             name: 'Evaporadora',
             checklistTemplate: {
-              items: [{ label: 'Limpar filtro' }, { title: 'Verificar dreno' }],
+              items: [
+                { label: 'Limpar filtro' },
+                { title: 'Verificar dreno', type: 'NUMBER', required: false },
+              ],
             },
           },
         },
@@ -95,7 +98,15 @@ describe('preparação e escala do atendimento PMOC', () => {
       { ...actor, isOrganizationOwner: true },
     );
     expect(result.procedureGroups).toEqual([
-      { group: 'Evaporadora', items: ['Limpar filtro', 'Verificar dreno'] },
+      {
+        group: 'Evaporadora',
+        items: ['Limpar filtro', 'Verificar dreno'],
+        /* O tipo do item do modelo chega ao app junto do rótulo. */
+        fields: [
+          { type: 'CHECK', required: true },
+          { type: 'NUMBER', required: false },
+        ],
+      },
     ]);
     expect(result.auxiliaryTechnicians).toEqual([
       { id: 'assistant', name: 'Auxiliar' },

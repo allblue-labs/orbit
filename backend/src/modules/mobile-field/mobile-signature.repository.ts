@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  buildSignatureEvidence,
+  type SignatureRequestOrigin,
+} from '../../common/signature-evidence';
 import { Prisma } from '@prisma/client';
 import { RlsTransaction } from '../../database';
 import {
@@ -240,6 +244,7 @@ export class MobileSignatureRepository {
     payloadHash: string;
     actorId: string;
     occurredAt?: Date;
+    evidence?: { origin: SignatureRequestOrigin | null; declared: unknown };
   }) {
     return this.rls.run(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`customer-ack:${input.organizationId}:OPERATION:${input.executionId}`}))`;
@@ -313,8 +318,24 @@ export class MobileSignatureRepository {
         },
         data: { invalidatedAt: new Date(), invalidationReason: 'REPLACED' },
       });
+      /* O cliente assina no aparelho do técnico: a prova diz quem coletou. */
+      const collector = await tx.user.findUnique({
+        where: { id: input.actorId },
+        select: { displayName: true },
+      });
+      const signatureEvidence = buildSignatureEvidence({
+        channel: 'FIELD_DEVICE',
+        origin: input.evidence?.origin ?? null,
+        declared: input.evidence?.declared,
+        collectedBy: {
+          userId: input.actorId,
+          name: collector?.displayName ?? null,
+        },
+      });
       const acknowledgement = await tx.customerAcknowledgement.create({
         data: {
+          signatureEvidence:
+            signatureEvidence as unknown as Prisma.InputJsonValue,
           organizationId: input.organizationId,
           businessUnitId: input.businessUnitId,
           executionType: 'OPERATION',
@@ -347,6 +368,7 @@ export class MobileSignatureRepository {
             hash: input.signatureSha256 ?? input.contentHash,
             signedAt: acknowledgement.acknowledgedAt.toISOString(),
             capturedBy: input.actorId,
+            evidence: signatureEvidence as unknown as Prisma.InputJsonValue,
           },
         },
       });

@@ -336,6 +336,15 @@ export class OrganizationRepository {
       customPermissions?: string[];
       customAllowedSurfaces?: string[];
       businessUnitIds?: readonly string[];
+      /**
+       * Papéis profissionais que o novo acesso liga. Só liga — desligar é
+       * decisão explícita no perfil do membro, porque o RT pode estar
+       * designado em planos e documentos.
+       */
+      enableProfessional?: {
+        fieldTechnician: boolean;
+        technicalResponsible: boolean;
+      };
     },
   ) {
     return this.rls.runAmbient(async (transaction) => {
@@ -402,6 +411,26 @@ export class OrganizationRepository {
             },
           });
         }
+      }
+      const enable = data.enableProfessional;
+      if (enable && (enable.fieldTechnician || enable.technicalResponsible)) {
+        await transaction.professionalProfile.upsert({
+          where: { organizationId_userId: { organizationId, userId } },
+          create: {
+            organizationId,
+            userId,
+            fieldTechnicianEnabled: enable.fieldTechnician,
+            technicalResponsibleEnabled: enable.technicalResponsible,
+            active: true,
+          },
+          update: {
+            ...(enable.fieldTechnician ? { fieldTechnicianEnabled: true } : {}),
+            ...(enable.technicalResponsible
+              ? { technicalResponsibleEnabled: true }
+              : {}),
+            active: true,
+          },
+        });
       }
       await transaction.session.updateMany({
         where: { userId, revokedAt: null },

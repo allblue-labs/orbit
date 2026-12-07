@@ -37,6 +37,8 @@ import '../../../core/presentation/orbit_format.dart';
 import '../../../core/time/orbit_timezone.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
+import '../../../app/providers.dart';
+import '../../owner/data/owner_repository.dart';
 import '../application/documents_providers.dart';
 import '../data/documents_repository.dart';
 import 'document_open_sheet.dart';
@@ -220,6 +222,10 @@ class _Cabecalho extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.orbit;
+    final veLaudos =
+        (ref.watch(sessionProvider)?.isOwner ?? false) ||
+        (ref.watch(ownerAccessProvider).valueOrNull?.technicalResponsiblePmoc ??
+            false);
 
     return Container(
       decoration: BoxDecoration(
@@ -286,16 +292,19 @@ class _Cabecalho extends ConsumerWidget {
               ),
               children: [
                 for (final opcao in DocumentFilter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: OrbitSpacing.sm),
-                    child: _Chip(
-                      rotulo: documentFilterLabels[opcao]!,
-                      ativo: opcao == query.filter,
-                      onTap: () =>
-                          ref.read(documentQueryProvider.notifier).state = query
-                              .copyWith(filter: opcao),
+                  /* Laudo de qualidade do ar: só o proprietário e o RT o
+                     recebem; para os demais o filtro estaria sempre vazio. */
+                  if (opcao != DocumentFilter.qualidadeAr || veLaudos)
+                    Padding(
+                      padding: const EdgeInsets.only(right: OrbitSpacing.sm),
+                      child: _Chip(
+                        rotulo: documentFilterLabels[opcao]!,
+                        ativo: opcao == query.filter,
+                        onTap: () =>
+                            ref.read(documentQueryProvider.notifier).state =
+                                query.copyWith(filter: opcao),
+                      ),
                     ),
-                  ),
               ],
             ),
 
@@ -732,6 +741,7 @@ Widget documentStateBadge(MobileRecentDocumentContract document) {
 ({IconData icone, OrbitTone tom}) _marcaDoTipo(String tipo) => switch (tipo) {
   'SERVICE_ORDER' => (icone: Icons.assignment_outlined, tom: OrbitTone.info),
   'PMOC' => (icone: Icons.event_repeat_outlined, tom: OrbitTone.intelligence),
+  'AIR_QUALITY' => (icone: Icons.air_outlined, tom: OrbitTone.info),
   'RVT' => (icone: Icons.fact_check_outlined, tom: OrbitTone.success),
   'RECEIPT' => (icone: Icons.receipt_long_outlined, tom: OrbitTone.warning),
   'QUOTE' => (icone: Icons.request_quote_outlined, tom: OrbitTone.warning),

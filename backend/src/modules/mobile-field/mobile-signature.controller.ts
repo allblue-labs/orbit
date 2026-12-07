@@ -11,6 +11,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ForbiddenException } from '../../exceptions';
@@ -111,7 +112,12 @@ export class MobileSignatureController {
     @Param('operationId', ParseUUIDv7Pipe) id: string,
     @Body() input: CustomerAcknowledgementInputDto,
   ) {
-    return this.service.acknowledge(this.actor(request), id, input);
+    return this.service.acknowledge(
+      this.actor(request),
+      id,
+      input,
+      signatureRequestOrigin(request),
+    );
   }
 
   private actor(request: IdentityRequest): MobileFieldActor {

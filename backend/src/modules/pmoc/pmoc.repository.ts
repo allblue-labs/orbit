@@ -52,6 +52,7 @@ import {
   pmocProcedureAnswers,
   pmocProcedureItems,
   pmocProcedureResults,
+  pmocProcedureFields,
   validatePmocProcedureResults,
 } from './pmoc-procedure';
 import {
@@ -491,6 +492,7 @@ export class PmocRepository {
           signerName: true,
           signerDocument: true,
           signedAt: true,
+          signatureEvidence: true,
           signatureFile: {
             select: { bucket: true, objectKey: true, mimeType: true },
           },
@@ -556,6 +558,32 @@ export class PmocRepository {
       }[]
     >`SELECT * FROM app_pmoc_signature_acceptance(${tokenHash})`;
     return rows[0] ?? null;
+  }
+
+  /**
+   * O escopo de um contrato assinado e vigente — organização, unidade e plano —
+   * para reemitir o PDF com a assinatura no lugar. `null` quando o link não
+   * está assinado, foi substituído ou há uma assinatura mais recente.
+   */
+  async signedContractScope(tokenHash: string) {
+    const rows = await this.prisma.$queryRaw<
+      { organization_id: string; business_unit_id: string; plan_id: string }[]
+    >`SELECT * FROM app_pmoc_signed_contract_scope(${tokenHash})`;
+    return rows[0] ?? null;
+  }
+
+  /** Grava a prova de origem num link recém-assinado (uma vez só). */
+  async setSignatureEvidence(tokenHash: string, evidence: unknown) {
+    const rows = await this.prisma.$queryRaw<{ ok: boolean }[]>`
+      SELECT app_pmoc_signature_link_set_evidence(${tokenHash}, ${JSON.stringify(evidence)}::jsonb) AS ok`;
+    return rows[0]?.ok === true;
+  }
+
+  /** A prova de origem de um link assinado, para o PDF. */
+  async signatureEvidence(tokenHash: string): Promise<unknown> {
+    const rows = await this.prisma.$queryRaw<{ evidence: unknown }[]>`
+      SELECT app_pmoc_signature_evidence(${tokenHash}) AS evidence`;
+    return rows[0]?.evidence ?? null;
   }
 
   /** Registra a assinatura do contratante — arquivo e marca, na mesma transação. */
@@ -935,7 +963,12 @@ export class PmocRepository {
    * exigiria trazer todos os planos para descartar a maioria — e a página
    * devolvida seria a errada.
    */
-  list(organizationId: string, query: PmocPlanQueryDto) {
+  list(
+    organizationId: string,
+    query: PmocPlanQueryDto,
+    /** RT por papel de acesso: só os planos em que ele é o responsável. */
+    technicalResponsibleUserId?: string,
+  ) {
     const pagination = PaginationHelper.normalize(query.page, query.limit);
 
     return this.rls.run(async (tx) => {
@@ -944,6 +977,7 @@ export class PmocRepository {
       const filters = Prisma.sql`
         p.organization_id = ${organizationId}::uuid
         AND p.deleted_at IS NULL
+        ${technicalResponsibleUserId ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid` : Prisma.empty}
         ${query.status ? Prisma.sql`AND p.status = ${query.status}` : Prisma.empty}
         ${query.businessUnitId ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid` : Prisma.empty}
         ${query.customerId ? Prisma.sql`AND p.customer_id = ${query.customerId}::uuid` : Prisma.empty}
@@ -2262,10 +2296,9 @@ export class PmocRepository {
         },
       });
       if (!execution) return null;
-      const requiresReview =
-        pmocRecord(execution.technicalResponsibleSnapshot).reviewRequired ??
-        execution.plan.reviewRequired;
-      if (requiresReview === true || execution.artifactExecutionId)
+      /* A flag vigente do plano decide, não a congelada no início do
+         atendimento: desligar a aprovação vale para o que ainda não saiu. */
+      if (execution.plan.reviewRequired || execution.artifactExecutionId)
         return {
           invalidArtifact:
             execution.artifactExecutionId !== artifactExecutionId,
@@ -2334,8 +2367,22 @@ export class PmocRepository {
       if (physical.artifactExecutionId) {
         const current = await tx.artifactExecution.findUniqueOrThrow({
           where: { id: physical.artifactExecutionId },
-          select: { id: true, renderStatus: true, status: true },
+          select: { id: true, code: true, renderStatus: true, status: true },
         });
+        if (
+          current.status === 'UNDER_REVIEW' &&
+          !physical.cycle.plan.reviewRequired &&
+          !(await tx.pmocReportReturn.count({
+            where: { organizationId, equipmentExecutionId: physical.id },
+          }))
+        )
+          return this.releaseWithoutReview(
+            tx,
+            organizationId,
+            physical,
+            current,
+            actorId,
+          );
         return {
           artifactExecutionId: current.id,
           renderStatus: current.renderStatus,
@@ -2345,6 +2392,59 @@ export class PmocRepository {
       }
       return this.writeEquipmentArtifact(tx, organizationId, physical, actorId);
     });
+  }
+
+  /**
+   * Libera o relatório que ficou aguardando o RT depois que o plano deixou de
+   * exigir aprovação.
+   *
+   * O documento em revisão não é apagado nem reescrito: fica ARCHIVED, como
+   * registro do que foi enviado ao RT, e um novo documento — já sem a etapa de
+   * aprovação — passa a ser o da execução. Uma revisão aberta por devolução não
+   * chega aqui: quem pediu a correção continua decidindo.
+   */
+  private async releaseWithoutReview(
+    tx: PrismaTransactionClient,
+    organizationId: string,
+    physical: ArtifactSource,
+    current: { id: string; code: string },
+    actorId: string,
+  ) {
+    const archived = await tx.artifactExecution.updateMany({
+      where: { id: current.id, organizationId, status: 'UNDER_REVIEW' },
+      data: { status: 'ARCHIVED' },
+    });
+    if (!archived.count) return null;
+    const released = await tx.artifactExecution.count({
+      where: {
+        organizationId,
+        code: { startsWith: `${current.code}-L` },
+      },
+    });
+    const result = await this.writeEquipmentArtifact(
+      tx,
+      organizationId,
+      physical,
+      actorId,
+      null,
+      `-L${released + 1}`,
+    );
+    if (result)
+      await this.audit(
+        tx,
+        physical.cycle.plan.id,
+        organizationId,
+        actorId,
+        'PMOC_REPORT_REVIEW_WAIVED',
+        { artifactExecutionId: current.id, status: 'UNDER_REVIEW' },
+        {
+          equipmentExecutionId: physical.id,
+          archivedArtifactExecutionId: current.id,
+          artifactExecutionId: result.artifactExecutionId,
+          status: 'ARCHIVED',
+        },
+      );
+    return result;
   }
 
   /**
@@ -2360,6 +2460,7 @@ export class PmocRepository {
     physical: ArtifactSource,
     actorId: string,
     revision: PmocReportRevisionContext | null = null,
+    codeSuffix = '',
   ) {
     const template = await tx.artifactTemplate.findFirst({
       where: {
@@ -2377,11 +2478,10 @@ export class PmocRepository {
     const version = template?.versions[0];
     if (!template || !version) return null;
     const technical = pmocRecord(physical.technicalResponsibleSnapshot);
+    /* A flag vigente do plano decide. A revisão depois de uma devolução
+       sempre volta ao RT: foi ele quem pediu a correção. */
     const reviewRequired =
-      revision !== null ||
-      (typeof technical.reviewRequired === 'boolean'
-        ? technical.reviewRequired
-        : physical.cycle.plan.reviewRequired);
+      revision !== null || physical.cycle.plan.reviewRequired;
     // A identidade é histórica. A imagem fica reservada ao consentimento explícito do RT.
     const technicalContext = { ...technical };
     delete technicalContext.signature;
@@ -2610,7 +2710,7 @@ export class PmocRepository {
         responsibleUserId:
           typeof technical.userId === 'string' ? technical.userId : null,
         createdById: actorId,
-        code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}${revision ? `-R${revision.number}` : ''}`,
+        code: `PMOC-${physical.id.replaceAll('-', '').slice(0, 20).toUpperCase()}${revision ? `-R${revision.number}` : ''}${codeSuffix}`,
         /* A contagem do **equipamento**, não a do ciclo: era o número do ciclo
              aqui, e o documento de um aparelho que entrou no meio da vigência
              saía intitulado "Execução 7" na sua primeira manutenção. */
@@ -2665,6 +2765,8 @@ export class PmocRepository {
           signatureData: {
             acknowledgementId: acknowledgement.id,
             contentHash: acknowledgement.contentHash,
+            /* A prova de origem do aceite vai impressa sob a assinatura. */
+            evidence: acknowledgement.signatureEvidence ?? null,
           },
           signatureHash:
             acknowledgement.signatureSha256 ?? acknowledgement.contentHash,
@@ -2921,7 +3023,15 @@ export class PmocRepository {
       const results =
         input.procedureResults === undefined
           ? undefined
-          : validatePmocProcedureResults(procedure, input.procedureResults);
+          : validatePmocProcedureResults(
+              procedure,
+              input.procedureResults,
+              pmocProcedureFields(procedure, {
+                snapshot: execution.procedureSnapshot,
+                planProcedure: execution.plan.procedure,
+                units: execution.plan.units,
+              }),
+            );
       const data = (execution.operation?.data ??
         null) as Prisma.JsonObject | null;
       const changes = correctionChanges({
@@ -3140,6 +3250,84 @@ export class PmocRepository {
         orderBy: { revisionNumber: 'asc' },
       });
       return { execution, returns };
+    });
+  }
+
+  /**
+   * O atendimento PMOC dono de um documento — pela execução de artefato ou
+   * por um manifesto dela —, dentro das unidades de quem pergunta.
+   *
+   * Vale a revisão atual e as devolvidas (`pmoc_report_returns`). `null` quando
+   * o documento não é de um relatório PMOC visível: o chamador responde 404,
+   * sem dizer se o documento existe em outro lugar.
+   */
+  reportDocumentOwner(input: {
+    organizationId: string;
+    businessUnitIds: readonly string[];
+    artifactExecutionId?: string;
+    manifestId?: string;
+  }) {
+    return this.rls.run(async (tx) => {
+      let artifactExecutionId = input.artifactExecutionId;
+      if (input.manifestId) {
+        const manifest = await tx.artifactManifest.findFirst({
+          where: { id: input.manifestId, organizationId: input.organizationId },
+          select: { executionId: true },
+        });
+        artifactExecutionId = manifest?.executionId;
+      }
+      if (!artifactExecutionId) return null;
+      const execution = await tx.pmocEquipmentExecution.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          OR: [
+            { artifactExecutionId },
+            { reportReturns: { some: { artifactExecutionId } } },
+          ],
+        },
+        select: {
+          id: true,
+          responsibleFieldTechnicianId: true,
+          technicalResponsibleSnapshot: true,
+          plan: { select: { technicalResponsibleUserId: true } },
+          operation: {
+            select: {
+              auxiliaryTechnicians: {
+                where: { removedAt: null },
+                select: { user: { select: { id: true } } },
+              },
+            },
+          },
+        },
+      });
+      if (execution)
+        return {
+          kind: 'execution' as const,
+          artifactExecutionId,
+          execution,
+          planTechnicalResponsibleUserId:
+            execution.plan.technicalResponsibleUserId,
+        };
+      /* O laudo de qualidade do ar não nasce de um atendimento: pende da
+         avaliação, e a avaliação, do plano. */
+      const assessment = await tx.pmocAirQualityAssessment.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          businessUnitId: { in: [...input.businessUnitIds] },
+          reportArtifactExecutionId: artifactExecutionId,
+        },
+        select: { plan: { select: { technicalResponsibleUserId: true } } },
+      });
+      return assessment
+        ? {
+            kind: 'airQuality' as const,
+            artifactExecutionId,
+            execution: null,
+            planTechnicalResponsibleUserId:
+              assessment.plan.technicalResponsibleUserId,
+          }
+        : null;
     });
   }
 
@@ -3486,7 +3674,15 @@ export class PmocRepository {
       const results =
         input.procedureResults === undefined
           ? undefined
-          : validatePmocProcedureResults(procedure, input.procedureResults);
+          : validatePmocProcedureResults(
+              procedure,
+              input.procedureResults,
+              pmocProcedureFields(procedure, {
+                snapshot: execution.procedureSnapshot,
+                planProcedure: execution.plan.procedure,
+                units: execution.plan.units,
+              }),
+            );
       const answers = input.answers;
       if (!results) {
         const items = pmocProcedureItems(procedure);
@@ -3772,6 +3968,11 @@ export class PmocRepository {
         input.procedureResults === undefined
           ? pmocProcedureResults(row.operation?.data)
           : input.procedureResults,
+        pmocProcedureFields(procedure, {
+          snapshot: row.procedureSnapshot,
+          planProcedure: row.plan.procedure,
+          units: row.plan.units,
+        }),
       );
       if (
         !Object.keys(pmocProcedure(row.procedureSnapshot)).length &&
@@ -4247,16 +4448,26 @@ export class PmocRepository {
    * filtro de listagem. Duas fórmulas para "vencido" divergiriam no primeiro
    * caso de borda, e o painel discordaria da lista logo abaixo dele.
    */
-  complianceSummary(organizationId: string, query: PmocAnalyticsQueryDto) {
+  complianceSummary(
+    organizationId: string,
+    query: PmocAnalyticsQueryDto,
+    technicalResponsibleUserId?: string,
+  ) {
     const from = query.from ?? new Date(Date.now() - 30 * 24 * 3600_000);
     const to = query.to ?? new Date();
 
     return this.rls.run(async (tx) => {
       await this.expireStale(tx, organizationId);
 
-      const unit = query.businessUnitId
-        ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid`
-        : Prisma.empty;
+      const unit = Prisma.sql`${
+        query.businessUnitId
+          ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid`
+          : Prisma.empty
+      } ${
+        technicalResponsibleUserId
+          ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid`
+          : Prisma.empty
+      }`;
 
       const [plans] = await tx.$queryRaw<
         {
@@ -4333,7 +4544,11 @@ export class PmocRepository {
   }
 
   /** As próximas manutenções, em ordem de vencimento. */
-  upcoming(organizationId: string, query: PmocUpcomingQueryDto) {
+  upcoming(
+    organizationId: string,
+    query: PmocUpcomingQueryDto,
+    technicalResponsibleUserId?: string,
+  ) {
     return this.rls.run(async (tx) => {
       await this.expireStale(tx, organizationId);
       return tx.$queryRaw<
@@ -4378,6 +4593,7 @@ export class PmocRepository {
            AND p.next_due_on IS NOT NULL
            AND p.next_due_on <= current_date + (${query.days} || ' days')::interval
            ${query.businessUnitId ? Prisma.sql`AND p.business_unit_id = ${query.businessUnitId}::uuid` : Prisma.empty}
+           ${technicalResponsibleUserId ? Prisma.sql`AND p.technical_responsible_user_id = ${technicalResponsibleUserId}::uuid` : Prisma.empty}
          ORDER BY p.next_due_on ASC
          LIMIT ${query.limit}
       `;

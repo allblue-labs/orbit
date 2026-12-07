@@ -91,6 +91,8 @@ export interface PmocPlanDocumentInput {
     /** Quem declarou assinar, e quando. Substitui o nome do cliente na linha. */
     readonly signedBy?: string;
     readonly signedAtLabel?: string;
+    /** Prova de origem da assinatura do contratante. */
+    readonly signedIdentity?: readonly string[];
   };
   readonly equipment: readonly {
     readonly sector?: string;
@@ -453,6 +455,7 @@ function responsabilidade(
           input.customer.name,
         roleLabel: 'Contratante',
         signedAtLabel: input.customer.signedAtLabel,
+        identityLines: input.customer.signedIdentity,
         image: input.customer.signature,
         imageMimeType: input.customer.signatureMimeType,
       },

@@ -54,6 +54,7 @@ import {
   etapaDoContrato,
   podeAssinar,
 } from "./contract-signing.model";
+import { collectSignatureEvidence } from "@/lib/signature-evidence";
 
 export function PmocContractSigning({ token }: { token: string }) {
   /**
@@ -324,6 +325,8 @@ function FormularioDeAssinatura({
         signerDocument: signerDocument.trim() || undefined,
         signerEmail: signerEmail.trim() || undefined,
         signatureBase64: await blobParaBase64(png),
+        /* Pedida só no envio: o navegador pergunta, e negar não impede. */
+        evidence: await collectSignatureEvidence(),
       });
     },
     onSuccess: (resultado) => {
@@ -432,9 +435,13 @@ function FormularioDeAssinatura({
       <MutationError error={assinatura.error} />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
-          Este link vale até {formatDateTime(expiresAt)}.
-        </p>
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>Este link vale até {formatDateTime(expiresAt)}.</p>
+          <p>
+            Ao assinar, registramos o IP e o navegador e pedimos sua localização
+            (opcional) para comprovar a origem da assinatura.
+          </p>
+        </div>
         <div className="flex gap-2">
           <Button
             type="button"

@@ -126,12 +126,16 @@ function attendanceSignatures(input: RenderInput): RenderInput {
   ) {
     return { ...input, signatures };
   }
+  /* Sem o desenho, a prova de origem (aparelho, IP, local) continua valendo:
+     vai na própria nota de recebimento. */
+  const identity = acknowledgement?.identityLines ?? [];
+  const note = name ? `Atendimento recebido por ${name}. ${status}` : status;
   return {
     ...input,
     signatures,
-    customerAttendanceNote: name
-      ? `Atendimento recebido por ${name}. ${status}`
-      : status,
+    customerAttendanceNote: identity.length
+      ? `${note}\n${identity.join('\n')}`
+      : note,
   };
 }
 

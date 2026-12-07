@@ -1,3 +1,4 @@
+import type { SignatureEvidenceInput } from "@/lib/signature-evidence";
 /**
  * Contratos do PMOC V2.
  *
@@ -17,6 +18,7 @@
  * garantiria a confusão que este domínio existe para evitar.
  */
 import type { PmocDeferredActivityReadModel } from "@/types/contracts/modules/pmoc/pmoc-activity-frequency.read-models";
+import type { PmocProcedureField } from "@/types/contracts/modules/pmoc/pmoc.read-models";
 import type {
   PmocCodeSuggestionReadModel,
   PmocContractSignatureResultReadModel,
@@ -70,6 +72,8 @@ export interface SignPmocContractInput {
   signerDocument?: string;
   signerEmail?: string;
   signatureBase64: string;
+  /** Localização de quem assina, se o navegador permitir. */
+  evidence?: SignatureEvidenceInput;
 }
 
 /**
@@ -251,7 +255,15 @@ export interface PmocExecutionPreparation {
    * um segundo leitor, e no dia em que divergissem a tela mostraria um roteiro e
    * o PDF imprimiria outro.
    */
-  procedureGroups: readonly { group: string; items: readonly string[] }[];
+  procedureGroups: readonly {
+    group: string;
+    items: readonly string[];
+    /**
+     * Paralelo a `items`: marcar, medir, anotar ou escolher. Ausente em
+     * servidores anteriores — então tudo é de marcar.
+     */
+    fields?: readonly PmocProcedureField[];
+  }[];
   /**
    * Atividades do roteiro que a periodicidade definida pelo RT não exige neste
    * ciclo. Ausente em servidores anteriores à periodicidade por atividade.

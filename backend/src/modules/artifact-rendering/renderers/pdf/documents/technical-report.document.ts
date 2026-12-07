@@ -282,6 +282,7 @@ function responsabilidadeTecnica(
           : undefined,
         image: assinatura.signatureImage,
         imageMimeType: assinatura.signatureImageMimeType,
+        identityLines: assinatura.identityLines,
       })),
     theme,
   );

@@ -98,7 +98,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O Orbit usa o microfone ao gravar vídeos de evidência das operações.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>O Orbit usa sua localização para calcular a distância até o local do atendimento.</string>
+	<string>O Orbit usa sua localização para calcular a distância até o local do atendimento e para registrar onde uma assinatura foi feita, como prova da sua origem.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>O Orbit acessa a rede local para falar com o servidor da sua empresa quando ele está na mesma rede.</string>
 	<!--

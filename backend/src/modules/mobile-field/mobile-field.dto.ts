@@ -87,6 +87,7 @@ export const MOBILE_DOCUMENT_TYPES = [
   'PMOC',
   'RVT',
   'QUOTE',
+  'AIR_QUALITY',
 ] as const;
 
 export class MobileDocumentsQueryDto {

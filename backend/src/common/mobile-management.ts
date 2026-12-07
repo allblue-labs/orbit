@@ -82,6 +82,14 @@ export function mobileManagementAreas(
         MOBILE_MANAGEMENT_PERMISSIONS[area].every((permission) =>
           permissions.includes(permission),
         )) ||
-      (field && area !== 'team' && delegations.includes(area)),
+      (field && area !== 'team' && delegations.includes(area)) ||
+      /* O Responsável técnico acompanha no aplicativo os PMOCs em que é o RT —
+         só os dele: ver `PmocResponsibleScopeInterceptor`. Não é a Área do
+         proprietário: `/mobile/owner/access` o publica à parte. */
+      (role === 'TECHNICAL_RESPONSIBLE' &&
+        area === 'pmoc' &&
+        MOBILE_MANAGEMENT_PERMISSIONS.pmoc.every((permission) =>
+          permissions.includes(permission),
+        )),
   );
 }

@@ -3,8 +3,6 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
-  Ip,
   Param,
   Post,
   Req,
@@ -13,7 +11,8 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 import { Permissions, Public } from '../../decorators';
 import { ParseUUIDv7Pipe } from '../../pipes';
 import { ForbiddenException } from '../../exceptions';
@@ -76,10 +75,16 @@ export class QuotePublicAcceptanceController {
   respond(
     @Param('token') token: string,
     @Body() input: QuoteAcceptanceResponseDto,
-    @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Req() request: Request,
   ) {
-    return this.acceptance.respond(token, input, { ip, userAgent });
+    /* O IP vem do cabeçalho que só o proxy interno atesta: `@Ip()` aqui era
+       o endereço do proxy, não o do cliente. */
+    const origin = signatureRequestOrigin(request);
+    return this.acceptance.respond(token, input, {
+      ip: origin.ip ?? undefined,
+      userAgent: origin.userAgent ?? undefined,
+      origin,
+    });
   }
   /**
    * Exportação assíncrona do documento do link (202). O token abre o

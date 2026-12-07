@@ -27,7 +27,19 @@ import { pdfImage } from '../storage/pdf-image';
  */
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
+import {
+  buildSignatureEvidence,
+  signatureEvidenceLines,
+  type SignatureChannel,
+  type SignatureRequestOrigin,
+} from '../../common/signature-evidence';
+import type { UUID } from '../../contracts';
+import { RequestContext, RequestContextStorage } from '../../context';
+import {
+  pmocProcedure,
+  executionPmocProcedure,
+  pmocProcedureFields,
+} from './pmoc-procedure';
 import {
   readProcedureSchedule,
   scheduleProcedure,
@@ -98,6 +110,7 @@ import type {
 import { PmocMapper } from './pmoc.mapper';
 import type {
   PmocComplianceSummaryReadModel,
+  PmocProcedureField,
   PmocUpcomingReadModel,
   PmocCursorPageReadModel,
   PmocCoverageReadModel,
@@ -128,6 +141,13 @@ import type {
 } from './pmoc-report-return.read-models';
 
 /** Quem pediu, e o que ele pode. */
+/** O que o controller apura da requisição para a prova de origem. */
+export interface ContractSignatureEvidenceInput {
+  channel: Extract<SignatureChannel, 'PUBLIC_LINK' | 'CUSTOMER_APP'>;
+  origin: SignatureRequestOrigin;
+  declared: unknown;
+}
+
 export interface PmocActor {
   mobile?: boolean;
   organizationId: string;
@@ -143,6 +163,11 @@ export interface PmocActor {
    * dono, que responde pela operação quando ninguém mais pode.
    */
   isOrganizationOwner: boolean;
+  /**
+   * Acesso pelo papel "Responsável técnico": só os planos em que a pessoa é o
+   * RT. Ver `pmoc-responsible-scope.ts`.
+   */
+  responsibleScope?: boolean;
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -262,6 +287,27 @@ function roteiroDoPlano(
   );
 }
 
+/**
+ * O roteiro do atendimento em grupos, com o jeito de responder cada item.
+ *
+ * `fields` é paralelo a `items` (mesmo índice): marcar, medir (número),
+ * anotar (texto) ou escolher uma opção. Cliente antigo ignora e continua
+ * mostrando tudo como de marcar.
+ */
+function roteiroComCampos(
+  procedure: Record<string, string[]>,
+  fields: Record<string, PmocProcedureField>,
+) {
+  return Object.entries(procedure).map(([group, items], g) => ({
+    group,
+    items,
+    fields: items.map(
+      (_, i): PmocProcedureField =>
+        fields[`${g}:${i}`] ?? { type: 'CHECK', required: true },
+    ),
+  }));
+}
+
 @Injectable()
 export class PmocService {
   private readonly logger = new Logger(PmocService.name);
@@ -279,6 +325,10 @@ export class PmocService {
     private readonly mobileNotifications: MobileNotificationService | undefined,
     private readonly brands: BrandImageService,
     private readonly images: ImageOptimizationService = new ImageOptimizationService(),
+    /* Para reemitir o contrato assinado fora de uma sessão da empresa (link
+       público e área do cliente). Sem ele, o PDF sai como antes: o enviado
+       mais a página de aceite. */
+    @Optional() private readonly contexts?: RequestContextStorage,
   ) {}
 
   /* ---------------------------------------------------------------- */
@@ -412,7 +462,14 @@ export class PmocService {
    * então o que se assinou é exatamente o que foi lido.
    */
   async publicContractDocument(token: string) {
-    const tokenHash = HashHelper.sha256(token);
+    return this.contractDocumentByHash(HashHelper.sha256(token));
+  }
+
+  /**
+   * O PDF de um link pelo hash do token — o caminho comum do link público e da
+   * área do cliente, que localiza o link pela sessão e nunca vê o token.
+   */
+  async contractDocumentByHash(tokenHash: string) {
     const file = await this.repository.publicSignatureDocument(tokenHash);
     if (!file) throw new EntityNotFoundException('Contrato');
     const original = await this.storage.get({
@@ -440,7 +497,15 @@ export class PmocService {
       throw new ConflictException(
         'Não foi possível conferir a assinatura do contrato.',
       );
-    const bytes = await this.acceptedDocuments.render(original, {
+    /* O contrato com a assinatura do contratante no próprio quadro de
+       assinaturas; a página de aceite continua ao final, com o hash do PDF
+       que foi enviado. Sem o contrato vigente, o enviado serve de base. */
+    const base = (await this.signedContractInPlace(tokenHash)) ?? original;
+    const identityLines = signatureEvidenceLines(
+      await this.repository.signatureEvidence(tokenHash),
+    );
+    const bytes = await this.acceptedDocuments.render(base, {
+      identityLines,
       code: file.plan_code,
       signerName: aceite.signer_name,
       signerDocument: aceite.signer_document,
@@ -458,6 +523,54 @@ export class PmocService {
       },
     });
     return { bytes, fileName: `contrato-${nome}-assinado.pdf` };
+  }
+
+  /**
+   * O contrato reemitido com a assinatura coletada, quando este link é o
+   * aceite vigente do plano.
+   *
+   * Quem pede é o contratante (link público ou área do cliente), que não
+   * enxerga o plano pelo RLS. A reemissão roda num contexto de sistema
+   * recortado na organização do link — o mesmo escopo que o worker usa para
+   * exportar este documento —, e só depois de o banco confirmar que o link
+   * está assinado e não foi substituído: qualquer mudança no plano revoga o
+   * link, então o contrato reemitido é o que foi assinado.
+   *
+   * Falhar aqui não derruba o download: volta o PDF enviado.
+   */
+  private async signedContractInPlace(
+    tokenHash: string,
+  ): Promise<Buffer | null> {
+    if (!this.contexts) return null;
+    const scope = await this.repository.signedContractScope(tokenHash);
+    if (!scope) return null;
+    const context = new RequestContext({
+      requestId: generateUuidV7(),
+      actorType: 'SYSTEM',
+      userId: null,
+      organizationId: scope.organization_id as UUID,
+      businessUnitId: scope.business_unit_id as UUID,
+      businessUnitIds: [scope.business_unit_id as UUID],
+      roles: [],
+      permissions: [],
+      ip: null,
+      userAgent: 'orbit-pmoc-contract',
+      locale: 'pt-BR',
+    });
+    try {
+      const document = await this.contexts.run(context, () =>
+        this.document(scope.plan_id, {
+          organizationId: scope.organization_id,
+          actorId: '',
+          permissions: [],
+          businessUnitIds: [scope.business_unit_id],
+          isOrganizationOwner: false,
+        }),
+      );
+      return Buffer.from(document.bytes);
+    } catch {
+      return null;
+    }
   }
 
   /** A página de aceite sobre o PDF congelado — a mesma do orçamento. */
@@ -491,9 +604,29 @@ export class PmocService {
       mimeType: string;
       ip?: string;
       userAgent?: string;
+      evidence?: ContractSignatureEvidenceInput;
     },
   ) {
-    const tokenHash = HashHelper.sha256(token);
+    return this.signContractByHash(HashHelper.sha256(token), input);
+  }
+
+  /**
+   * A assinatura do contratante pelo hash do token: o link público e a área do
+   * cliente gravam pelo mesmo caminho, com as mesmas recusas e a mesma prova.
+   */
+  async signContractByHash(
+    tokenHash: string,
+    input: {
+      signerName: string;
+      signerDocument?: string;
+      signerEmail?: string;
+      signature: Buffer;
+      mimeType: string;
+      ip?: string;
+      userAgent?: string;
+      evidence?: ContractSignatureEvidenceInput;
+    },
+  ) {
     const linha = await this.repository.signatureLinkByToken(tokenHash);
     if (!linha) throw new EntityNotFoundException('PmocContract');
 
@@ -545,6 +678,19 @@ export class PmocService {
      * diria "contrato assinado" sem nada ter sido gravado.
      */
     if (!resultado.signed) await this.storage.remove({ bucket, objectKey });
+    /* A prova de origem entra depois da assinatura gravada. Falhar aqui não
+       desfaz o aceite: a assinatura vale, só fica sem a linha de identidade. */
+    if (resultado.signed && input.evidence)
+      await this.repository
+        .setSignatureEvidence(
+          tokenHash,
+          buildSignatureEvidence({
+            channel: input.evidence.channel,
+            origin: input.evidence.origin,
+            declared: input.evidence.declared,
+          }),
+        )
+        .catch(() => false);
     if (resultado.state === 'INEXISTENTE') {
       throw new EntityNotFoundException('PmocContract');
     }
@@ -575,6 +721,7 @@ export class PmocService {
     mimeType?: string;
     signerName?: string;
     signedAtLabel?: string;
+    identityLines?: string[];
   }> {
     const coletada = await this.repository.latestSignature(
       planId,
@@ -601,6 +748,7 @@ export class PmocService {
         )),
         signerName: coletada.signerName,
         signedAtLabel: assinadoEm ? `Assinado em ${assinadoEm}` : undefined,
+        identityLines: signatureEvidenceLines(coletada.signatureEvidence),
       };
     } catch {
       /* Sem os bytes, ainda vale dizer quem assinou e quando: é informação que o
@@ -608,6 +756,7 @@ export class PmocService {
       return {
         signerName: coletada.signerName,
         signedAtLabel: assinadoEm ? `Assinado em ${assinadoEm}` : undefined,
+        identityLines: signatureEvidenceLines(coletada.signatureEvidence),
       };
     }
   }
@@ -815,7 +964,7 @@ export class PmocService {
           serviceTypes: input.serviceTypes ?? [],
           procedure: (input.procedure ?? {}) as never,
           schedulingPaused: input.schedulingPaused ?? false,
-          reviewRequired: input.reviewRequired ?? true,
+          reviewRequired: input.reviewRequired ?? false,
           responsibilityRecord: input.responsibilityRecord
             ? {
                 ...input.responsibilityRecord,
@@ -1180,10 +1329,16 @@ export class PmocService {
   }
 
   list(actor: PmocActor, query: PmocPlanQueryDto) {
-    return this.repository.list(actor.organizationId, query).then((result) => ({
-      data: result.data.map((plan) => this.mapper.summary(plan)),
-      meta: result.meta,
-    }));
+    return this.repository
+      .list(
+        actor.organizationId,
+        query,
+        actor.responsibleScope ? actor.actorId : undefined,
+      )
+      .then((result) => ({
+        data: result.data.map((plan) => this.mapper.summary(plan)),
+        meta: result.meta,
+      }));
   }
 
   /**
@@ -1303,6 +1458,7 @@ export class PmocService {
           signatureMimeType: assinaturaDoContratante.mimeType,
           signedBy: assinaturaDoContratante.signerName,
           signedAtLabel: assinaturaDoContratante.signedAtLabel,
+          signedIdentity: assinaturaDoContratante.identityLines,
         },
         equipment: coverages.map((coverage) => ({
           name: coverage.asset?.name ?? undefined,
@@ -1883,9 +2039,8 @@ export class PmocService {
         id: data.plan.id,
         code: data.plan.code,
         name: data.plan.name,
-        reviewRequired:
-          (pmocRecord(data.existing?.technicalResponsibleSnapshot)
-            .reviewRequired as boolean | undefined) ?? data.plan.reviewRequired,
+        /* A flag vigente: é ela que decide na emissão do relatório. */
+        reviewRequired: data.plan.reviewRequired,
       },
       cycle: { ...data.cycle, dueOn: toDateOnly(data.cycle.dueOn) },
       customer: {
@@ -1905,7 +2060,14 @@ export class PmocService {
        * leitor no navegador — e garante que a tela mostre exatamente os itens que
        * o PDF vai imprimir, que é o que o técnico confere em campo.
        */
-      procedureGroups: roteiroDoPlano(roteiro.procedure),
+      procedureGroups: roteiroComCampos(
+        roteiro.procedure,
+        pmocProcedureFields(roteiro.procedure, {
+          snapshot: data.existing?.procedureSnapshot,
+          planProcedure: data.plan.procedure,
+          units: data.plan.units,
+        }),
+      ),
       /*
        * Atividades que a periodicidade definida pelo RT não exige neste ciclo,
        * com o ciclo em que voltam. Vazio quando o plano não tem periodicidade
@@ -2985,6 +3147,7 @@ export class PmocService {
     const summary = await this.repository.complianceSummary(
       actor.organizationId,
       query,
+      actor.responsibleScope ? actor.actorId : undefined,
     );
 
     const upToDate = Number(summary.plans?.up_to_date ?? 0);
@@ -3105,7 +3268,11 @@ export class PmocService {
     actor: PmocActor,
     query: PmocUpcomingQueryDto,
   ): Promise<PmocUpcomingReadModel[]> {
-    const rows = await this.repository.upcoming(actor.organizationId, query);
+    const rows = await this.repository.upcoming(
+      actor.organizationId,
+      query,
+      actor.responsibleScope ? actor.actorId : undefined,
+    );
     const now = new Date();
 
     return rows.map((row) => {

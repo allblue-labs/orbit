@@ -62,14 +62,102 @@ enum PmocProcedureStatus {
   final String label;
 }
 
+/// Como o técnico responde uma atividade do roteiro.
+///
+/// Espelha `PmocProcedureFieldType`: marcar, medir (número), anotar (texto)
+/// ou escolher uma das opções do modelo de checklist.
+enum PmocProcedureFieldType {
+  check('CHECK'),
+  number('NUMBER'),
+  text('TEXT'),
+  select('SELECT');
+
+  const PmocProcedureFieldType(this.code);
+  final String code;
+}
+
+class PmocProcedureField {
+  const PmocProcedureField(
+    this.type, {
+    this.options = const [],
+    this.required = true,
+  });
+
+  static const check = PmocProcedureField(PmocProcedureFieldType.check);
+
+  /// Tipo desconhecido, ou seleção sem opções, vira de marcar — como no
+  /// servidor.
+  factory PmocProcedureField.fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return check;
+    final options = (json['options'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toList(growable: false);
+    final required = json['required'] != false;
+    return switch (json['type']) {
+      'NUMBER' => PmocProcedureField(
+        PmocProcedureFieldType.number,
+        required: required,
+      ),
+      'TEXT' => PmocProcedureField(
+        PmocProcedureFieldType.text,
+        required: required,
+      ),
+      'SELECT' when options.isNotEmpty => PmocProcedureField(
+        PmocProcedureFieldType.select,
+        options: options,
+        required: required,
+      ),
+      _ => check,
+    };
+  }
+
+  final PmocProcedureFieldType type;
+  final List<String> options;
+  final bool required;
+
+  bool get isCheck => type == PmocProcedureFieldType.check;
+
+  /// Medição ou anotação opcional pode ficar em branco.
+  bool get mayBeBlank => !isCheck && !required;
+}
+
+/// O número de uma medição como o técnico digita: "12,5", "1.234,5", "220".
+num? pmocParseMeasurement(Object? value) {
+  if (value is num) return value.isFinite ? value : null;
+  if (value is! String) return null;
+  final text = value.trim().replaceAll(RegExp(r'\s'), '');
+  if (text.isEmpty) return null;
+  final normalized = text.contains(',')
+      ? text.replaceAll('.', '').replaceFirst(',', '.')
+      : text;
+  final parsed = num.tryParse(normalized);
+  return parsed != null && parsed.isFinite && parsed.abs() < 1e9
+      ? parsed
+      : null;
+}
+
+/// "12,5" — o número gravado de volta no formato do campo.
+String pmocFormatMeasurement(Object? value) {
+  if (value is! num) return value is String ? value : '';
+  final text = value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
+  return text.replaceFirst('.', ',');
+}
+
 class PmocProcedureResult {
-  const PmocProcedureResult(this.status, {this.reason});
+  const PmocProcedureResult(this.status, {this.reason, this.value});
 
   static PmocProcedureResult? fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return null;
     for (final status in PmocProcedureStatus.values) {
       if (value['status'] == status.code) {
-        return PmocProcedureResult(status, reason: value['reason'] as String?);
+        final recorded = value['value'];
+        return PmocProcedureResult(
+          status,
+          reason: value['reason'] as String?,
+          value: recorded is num || recorded is String ? recorded : null,
+        );
       }
     }
     return null;
@@ -78,15 +166,55 @@ class PmocProcedureResult {
   final PmocProcedureStatus status;
   final String? reason;
 
-  bool get isComplete =>
-      status == PmocProcedureStatus.performed ||
-      (reason?.trim().isNotEmpty ?? false);
+  /// O que foi medido, anotado ou escolhido — só quando realizado num item
+  /// que não é de marcar.
+  final Object? value;
+
+  /// Completo para um item de marcar. Itens tipados usam [isCompleteFor].
+  bool get isComplete => isCompleteFor(PmocProcedureField.check);
+
+  bool isCompleteFor(PmocProcedureField field) {
+    if (status != PmocProcedureStatus.performed) {
+      return reason?.trim().isNotEmpty ?? false;
+    }
+    return switch (field.type) {
+      PmocProcedureFieldType.check => true,
+      PmocProcedureFieldType.number => pmocParseMeasurement(value) != null,
+      PmocProcedureFieldType.text =>
+        value is String && (value as String).trim().isNotEmpty,
+      PmocProcedureFieldType.select =>
+        value is String && field.options.contains((value as String).trim()),
+    };
+  }
 
   PmocJson toJson() => {
     'status': status.code,
     if (status != PmocProcedureStatus.performed) 'reason': reason?.trim(),
+    if (status == PmocProcedureStatus.performed && value != null)
+      'value': value is String ? (value as String).trim() : value,
   };
+
+  /// A mesma resposta — "12,5" digitado é o 12.5 que o servidor devolveu.
+  static bool same(PmocProcedureResult? a, PmocProcedureResult? b) =>
+      a?.status == b?.status &&
+      (a?.reason ?? '').trim() == (b?.reason ?? '').trim() &&
+      _sameValue(a?.value, b?.value);
+
+  static bool _sameValue(Object? a, Object? b) {
+    if (a is String && b is String) return a.trim() == b.trim();
+    final x = pmocParseMeasurement(a);
+    final y = pmocParseMeasurement(b);
+    if (x != null && y != null && (a is num || b is num)) return x == y;
+    return a == b;
+  }
 }
+
+/// Uma atividade respondida do jeito que o tipo dela pede — ou uma medição
+/// opcional deixada em branco.
+bool pmocProcedureAnswered(
+  PmocProcedureResult? result,
+  PmocProcedureField field,
+) => result == null ? field.mayBeBlank : result.isCompleteFor(field);
 
 class PmocEquipmentExecutionContract {
   const PmocEquipmentExecutionContract({
@@ -326,7 +454,11 @@ class PmocDeferredActivityContract {
 
 /// Um grupo do roteiro — "Evaporadora", "Condensadora", "Dutos".
 class PmocProcedureGroupContract {
-  const PmocProcedureGroupContract({required this.group, required this.items});
+  const PmocProcedureGroupContract({
+    required this.group,
+    required this.items,
+    this.fields = const [],
+  });
 
   factory PmocProcedureGroupContract.fromJson(PmocJson json) =>
       PmocProcedureGroupContract(
@@ -334,10 +466,19 @@ class PmocProcedureGroupContract {
         items: (json['items'] as List<dynamic>? ?? const [])
             .whereType<String>()
             .toList(growable: false),
+        fields: (json['fields'] as List<dynamic>? ?? const [])
+            .map(PmocProcedureField.fromJson)
+            .toList(growable: false),
       );
 
   final String group;
   final List<String> items;
+
+  /// Paralelo a [items]. Servidor antigo não manda: tudo é de marcar.
+  final List<PmocProcedureField> fields;
+
+  PmocProcedureField fieldAt(int index) =>
+      index < fields.length ? fields[index] : PmocProcedureField.check;
 }
 
 /// Um plano de PMOC como a lista o publica.

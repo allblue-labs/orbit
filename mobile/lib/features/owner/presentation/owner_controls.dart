@@ -162,6 +162,8 @@ class OwnerFormField {
     this.suggestion,
     this.help,
     this.visible,
+    this.fills,
+    this.fillable = false,
   });
 
   final String key;
@@ -188,6 +190,14 @@ class OwnerFormField {
   /// Mostra o campo só quando os valores atuais pedem. Escondido, o campo não
   /// valida e quem salva decide o que fazer com o valor que ficou.
   final bool Function(OwnerRow values)? visible;
+
+  /// Ao escolher um valor neste campo, preenche outros — a escolha do RT, por
+  /// exemplo, sugere o documento de responsabilidade. Recebe o valor escolhido
+  /// e devolve `chave → novo valor` dos campos a preencher.
+  final Map<String, Object?> Function(Object? value)? fills;
+
+  /// Campo de texto que outro campo pode preencher ([fills]).
+  final bool fillable;
 }
 
 Future<bool> ownerForm(
@@ -259,7 +269,7 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
   @override
   void dispose() {
     _scroll.dispose();
-    for (final controller in _suggestions.values) {
+    for (final controller in [..._suggestions.values, ..._fillable.values]) {
       controller.dispose();
     }
     super.dispose();
@@ -272,6 +282,11 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
     for (final field in widget.fields)
       if (field.suggestion case final suggest?)
         field.key: TextEditingController(text: suggest(_values)),
+  };
+  late final _fillable = {
+    for (final field in widget.fields)
+      if (field.fillable)
+        field.key: TextEditingController(text: field.initial?.toString()),
   };
   final _editedSuggestions = <String>{};
   bool _saving = false;
@@ -460,6 +475,8 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
     }
     if (field.choices case final choices?) {
       return DropdownButtonFormField<String>(
+        /* Outro campo pode trocar o valor ([OwnerFormField.fills]). */
+        key: ValueKey('${field.key}:$value'),
         initialValue: choices.containsKey(value) ? value as String : null,
         isExpanded: true,
         decoration: decoration,
@@ -511,11 +528,10 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
         ),
       );
     }
+    final controller = _suggestions[field.key] ?? _fillable[field.key];
     return TextFormField(
-      controller: _suggestions[field.key],
-      initialValue: _suggestions.containsKey(field.key)
-          ? null
-          : value?.toString(),
+      controller: controller,
+      initialValue: controller != null ? null : value?.toString(),
       enabled: !_saving,
       /* O contador só ajuda em texto longo; num nome, é ruído. */
       decoration: field.lines > 1
@@ -557,6 +573,16 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
     );
   }
 
+  /// Aplica o que [OwnerFormField.fills] pede, dentro de um `setState`.
+  void _fill(OwnerFormField field) {
+    final fills = field.fills?.call(_values[field.key]);
+    if (fills == null) return;
+    for (final MapEntry(:key, :value) in fills.entries) {
+      _values[key] = value;
+      _fillable[key]?.text = value?.toString() ?? '';
+    }
+  }
+
   Future<void> _choose(OwnerFormField field) async {
     if (field.select case final select?) {
       final result = await select(context);
@@ -575,9 +601,10 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
         allowClear: !field.required,
       );
       if (mounted && result != null) {
-        setState(
-          () => _values[field.key] = field.many ? result : result.firstOrNull,
-        );
+        setState(() {
+          _values[field.key] = field.many ? result : result.firstOrNull;
+          _fill(field);
+        });
       }
       return;
     }
@@ -1005,9 +1032,8 @@ Future<bool> ownerActions(
     return await selected.run();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(ownerError(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(ownerError(error))));
     }
     return false;
   }

@@ -20,7 +20,11 @@ import { OrganizationRepository } from '../organization.repository';
 import { TeamRepository } from './team.repository';
 import { generateTemporaryPassword } from './temporary-password';
 import { AuthorizationService } from '../../../common';
-import { isKnownPermission, ROLE_SURFACES } from '../team-roles';
+import {
+  isKnownPermission,
+  ROLE_SURFACES,
+  TECHNICAL_RESPONSIBLE_ROLE_KEY,
+} from '../team-roles';
 import { executesFieldWork } from '../../workforce/field-eligibility';
 import { EmailVerificationService } from '../../identity/application/email-verification.service';
 
@@ -134,6 +138,8 @@ export class TeamService {
           permissions,
           allowedSurfaces,
         }),
+        technicalResponsibleEnabled:
+          papel.key === TECHNICAL_RESPONSIBLE_ROLE_KEY,
         businessUnitIds,
         roleId: papel.id,
         usesCustomAccess,

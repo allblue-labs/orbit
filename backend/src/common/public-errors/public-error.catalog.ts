@@ -279,12 +279,17 @@ const entries = [
   [
     'PMOC_AIR_QUALITY_REPORT_FORBIDDEN',
     HttpStatus.FORBIDDEN,
-    'Somente o responsável técnico do plano aprova o laudo de qualidade do ar.',
+    'Somente o responsável técnico do plano, ou o proprietário com a responsabilidade técnica ativa, aprova o laudo de qualidade do ar.',
   ],
   [
     'PMOC_AIR_QUALITY_REPORT_INCOMPLETE',
     HttpStatus.CONFLICT,
     'Escreva o parecer técnico (e os demais campos obrigatórios) antes de aprovar o laudo.',
+  ],
+  [
+    'PMOC_AIR_QUALITY_REPORT_NOT_APPROVED',
+    HttpStatus.CONFLICT,
+    'O PDF do laudo é emitido depois da aprovação do responsável técnico.',
   ],
   [
     'PMOC_AIR_QUALITY_REPORT_MANAGED',

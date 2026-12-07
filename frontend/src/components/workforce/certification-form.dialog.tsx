@@ -53,6 +53,9 @@ import {
 } from "@/hooks/workforce/use-workforce";
 import type { MemberCertification } from "@/types/workforce";
 
+/** Mesmo critério da API (`council-registration.ts`): a sigla no início. */
+const CONSELHO = /^\s*(CRT|CFT|CREA)(?![A-Z])/i;
+
 /** `<input type="date">` só aceita `aaaa-mm-dd`; o servidor manda ISO. */
 function paraCampoDeData(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 10) : "";
@@ -148,6 +151,9 @@ function Body({
         </DialogTitle>
         <DialogDescription>
           A situação é atualizada automaticamente conforme a data de validade.
+          Carteira de conselho (nome começando com CRT, CFT ou CREA, com o
+          número em Registro) também entra no perfil profissional da pessoa — é
+          ela que o PMOC usa para o responsável técnico.
         </DialogDescription>
       </DialogHeader>
 
@@ -191,9 +197,20 @@ function Body({
             id="certification-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Ex.: NR-35 Trabalho em Altura"
+            placeholder="Ex.: NR-35 Trabalho em Altura, CRT-03"
             required
+            aria-describedby="certification-name-hint"
           />
+          {CONSELHO.test(name) ? (
+            <p
+              id="certification-name-hint"
+              className="text-xs text-muted-foreground"
+            >
+              {credentialId.trim()
+                ? "Registro de conselho: vai para o perfil profissional e sugere a TRT/ART no PMOC."
+                : "Registro de conselho: informe o número da carteira em Registro para ele valer no perfil profissional e no PMOC."}
+            </p>
+          ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -212,7 +229,7 @@ function Body({
               id="certification-credential"
               value={credentialId}
               onChange={(event) => setCredentialId(event.target.value)}
-              placeholder="Número do certificado"
+              placeholder="Número do certificado ou da carteira"
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">

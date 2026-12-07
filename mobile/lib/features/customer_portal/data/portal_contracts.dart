@@ -679,3 +679,108 @@ class ServiceRequest {
     contactPhone: contactPhone ?? '',
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Contratos de PMOC                                                   */
+/* ------------------------------------------------------------------ */
+
+enum PortalContractStatus { pending, signed }
+
+/// Um contrato de PMOC enviado ao cliente — aguardando assinatura ou assinado.
+class PortalContract {
+  const PortalContract({
+    required this.id,
+    required this.status,
+    required this.superseded,
+    required this.planCode,
+    required this.planName,
+    required this.startsOn,
+    required this.endsOn,
+    required this.frequency,
+    required this.coveredEquipment,
+    required this.technicalResponsible,
+    required this.emitterName,
+    required this.sentAt,
+    required this.expiresAt,
+    required this.signedAt,
+    required this.signerName,
+  });
+
+  factory PortalContract.fromJson(Map<String, dynamic> json) {
+    final plan = _map(json['plan']);
+    return PortalContract(
+      id: _str(json['id']),
+      status: json['status'] == 'SIGNED'
+          ? PortalContractStatus.signed
+          : PortalContractStatus.pending,
+      superseded: json['superseded'] == true,
+      planCode: _str(plan['code']),
+      planName: _str(plan['name']),
+      startsOn: _date(plan['startsOn']),
+      endsOn: _date(plan['endsOn']),
+      frequency: _str(plan['frequency']),
+      coveredEquipment: _int(plan['coveredEquipment']),
+      technicalResponsible: _strOrNull(plan['technicalResponsible']),
+      emitterName: _str(json['emitterName']),
+      sentAt: _date(json['sentAt']),
+      expiresAt: _date(json['expiresAt']),
+      signedAt: _date(json['signedAt']),
+      signerName: _strOrNull(json['signerName']),
+    );
+  }
+
+  final String id;
+  final PortalContractStatus status;
+
+  /// Assinado, mas o plano mudou depois: continua valendo como registro do
+  /// que foi assinado naquela versão.
+  final bool superseded;
+  final String planCode;
+  final String planName;
+  final DateTime? startsOn;
+  final DateTime? endsOn;
+  final String frequency;
+  final int coveredEquipment;
+  final String? technicalResponsible;
+  final String emitterName;
+  final DateTime? sentAt;
+  final DateTime? expiresAt;
+  final DateTime? signedAt;
+  final String? signerName;
+
+  bool get isPending => status == PortalContractStatus.pending;
+}
+
+class PortalContracts {
+  const PortalContracts({required this.pending, required this.signed});
+
+  factory PortalContracts.fromJson(Map<String, dynamic> json) =>
+      PortalContracts(
+        pending: _list(
+          json['pending'],
+        ).map(PortalContract.fromJson).toList(growable: false),
+        signed: _list(
+          json['signed'],
+        ).map(PortalContract.fromJson).toList(growable: false),
+      );
+
+  final List<PortalContract> pending;
+  final List<PortalContract> signed;
+}
+
+/// O que a assinatura devolveu. `reason` preenchido = recusada, com a frase
+/// para mostrar (prazo vencido, contrato substituído, já assinado).
+class PortalContractSignResult {
+  const PortalContractSignResult({required this.state, required this.reason});
+
+  factory PortalContractSignResult.fromJson(Map<String, dynamic> json) =>
+      PortalContractSignResult(
+        state: _str(json['state']),
+        reason: _strOrNull(json['reason']),
+      );
+
+  final String state;
+  final String? reason;
+
+  bool get signed => reason == null;
+}

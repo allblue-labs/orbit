@@ -37,6 +37,7 @@ import type { ArtifactExecutionQuery } from "@/types/artifact-executions";
 import type { OperationQuery } from "@/types/operations";
 import type {
   AddTeamMemberInput,
+  CreateProfessionalCredentialInput,
   AssignSpecialtyInput,
   CertificationQuery,
   CreateCertificationInput,
@@ -203,6 +204,24 @@ export function useUpdateProfessionalProfile(userId: string) {
       },
       scope: { id: "professional-profile" },
     },
+  );
+}
+
+/** Registro no conselho: cadastrar e revogar. */
+export function useAddProfessionalCredential(userId: string) {
+  const invalidate = useWorkforceInvalidation();
+  return useApiMutation(
+    (input: CreateProfessionalCredentialInput) =>
+      workforceService.addProfessionalCredential(userId, input),
+    { onSuccess: invalidate, scope: { id: "professional-credential" } },
+  );
+}
+
+export function useRevokeProfessionalCredential() {
+  const invalidate = useWorkforceInvalidation();
+  return useApiMutation(
+    (id: string) => workforceService.revokeProfessionalCredential(id),
+    { onSuccess: invalidate, scope: { id: "professional-credential" } },
   );
 }
 
@@ -443,6 +462,11 @@ function useMemberInvalidation() {
       }),
       queryClient.invalidateQueries({
         queryKey: workforceService.keys.roles(),
+      }),
+      /* O papel de acesso liga papéis profissionais (RT, técnico de campo):
+         o perfil e as listas de RT e técnicos mudam junto. */
+      queryClient.invalidateQueries({
+        queryKey: workforceService.keys.workforceModule(),
       }),
       queryClient.invalidateQueries({
         queryKey: billingService.keys.overview(),

@@ -82,4 +82,54 @@ describe("correção do relatório devolvido · modelo", () => {
       }),
     ).toEqual({ notes: null });
   });
+
+  it("medição e opção pedem valor; a medição opcional pode ficar vazia", () => {
+    const fields = {
+      "0:0": { type: "NUMBER" as const, required: true },
+      "0:1": { type: "NUMBER" as const, required: false },
+      "0:2": {
+        type: "SELECT" as const,
+        options: ["Nenhum", "Suspeita"],
+        required: true,
+      },
+    };
+    const base = {
+      keys: ["0:0", "0:1", "0:2"],
+      fields,
+      originalResults: {},
+      originalNotes: null,
+      notes: "",
+    };
+    expect(
+      correctionPayload({
+        ...base,
+        results: {
+          "0:0": { status: "PERFORMED", value: "abc" },
+          "0:2": { status: "PERFORMED", value: "Nenhum" },
+        },
+      }),
+    ).toContain("medições");
+    expect(
+      correctionPayload({
+        ...base,
+        results: {
+          "0:0": { status: "PERFORMED", value: " 12,5 " },
+          "0:2": { status: "PERFORMED", value: "Nenhum" },
+        },
+      }),
+    ).toEqual({
+      procedureResults: {
+        "0:0": { status: "PERFORMED", value: "12,5" },
+        "0:2": { status: "PERFORMED", value: "Nenhum" },
+      },
+    });
+    /* "12,5" é o 12.5 que o servidor devolveu: nada mudou. */
+    expect(
+      correctionPayload({
+        ...base,
+        originalResults: { "0:0": { status: "PERFORMED", value: 12.5 } },
+        results: { "0:0": { status: "PERFORMED", value: "12,5" } },
+      }),
+    ).toContain("Nada mudou");
+  });
 });

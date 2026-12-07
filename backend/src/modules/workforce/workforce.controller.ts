@@ -322,6 +322,7 @@ export class WorkforceController {
         this.org(request),
         userId,
         input,
+        this.actor(request),
       ),
     );
   }
@@ -335,7 +336,12 @@ export class WorkforceController {
     @Body() input: UpdateCertificationDto,
   ) {
     return this.mapper.certification(
-      await this.workforce.updateCertification(id, this.org(request), input),
+      await this.workforce.updateCertification(
+        id,
+        this.org(request),
+        input,
+        this.actor(request),
+      ),
     );
   }
 
@@ -347,7 +353,11 @@ export class WorkforceController {
     @Param('id', ParseUUIDv7Pipe) id: string,
     @Req() request: IdentityRequest,
   ) {
-    return this.workforce.removeCertification(id, this.org(request));
+    return this.workforce.removeCertification(
+      id,
+      this.org(request),
+      this.actor(request),
+    );
   }
 
   /* ---------------------------------------------------------------- */

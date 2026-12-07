@@ -112,14 +112,26 @@ function identificacao(
       full: true,
     },
     { label: 'Atendimento relacionado', value: context.operation?.code },
+    /* Assinado, vale quem assinou; antes, o RT do plano como estava ao
+       preparar o laudo — nome, registro e ART/TRT já aparecem no rascunho. */
     {
       label: 'Responsável técnico',
       value:
-        responsavel?.signerName ?? (pmoc ? 'Aguardando aprovação' : undefined),
+        responsavel?.signerName ??
+        pmoc?.technicalResponsible?.name ??
+        (pmoc ? 'Aguardando aprovação' : undefined),
     },
     {
       label: 'Registro profissional',
-      value: responsavel?.professionalCredential,
+      value: responsavel
+        ? responsavel.professionalCredential
+        : (pmoc?.technicalResponsible?.credential ?? undefined),
+    },
+    {
+      label: 'Documento de responsabilidade',
+      value: pmoc?.technicalResponsible?.responsibilityRecord
+        ? `${pmoc.technicalResponsible.responsibilityRecord.type} nº ${pmoc.technicalResponsible.responsibilityRecord.number}`
+        : undefined,
     },
   ];
 
@@ -302,6 +314,7 @@ function responsabilidadeTecnica(
           : undefined,
         image: assinatura.signatureImage,
         imageMimeType: assinatura.signatureImageMimeType,
+        identityLines: assinatura.identityLines,
       })),
     theme,
   );
@@ -377,6 +390,14 @@ interface AvaliacaoDoPmoc {
   readonly reportNumber: string | null;
   readonly referenceStandard: string | null;
   readonly notes: string | null;
+  readonly technicalResponsible: {
+    readonly name: string;
+    readonly credential: string | null;
+    readonly responsibilityRecord: {
+      readonly type: string;
+      readonly number: string;
+    } | null;
+  } | null;
   readonly environments: readonly {
     readonly name: string;
     readonly areaM2: number | null;
@@ -417,6 +438,16 @@ function avaliacaoDoPmoc(input: RenderInput): AvaliacaoDoPmoc | undefined {
     reportNumber: dados.reportNumber ?? null,
     referenceStandard: dados.referenceStandard ?? null,
     notes: dados.notes ?? null,
+    technicalResponsible:
+      dados.technicalResponsible &&
+      typeof dados.technicalResponsible.name === 'string'
+        ? {
+            name: dados.technicalResponsible.name,
+            credential: dados.technicalResponsible.credential ?? null,
+            responsibilityRecord:
+              dados.technicalResponsible.responsibilityRecord ?? null,
+          }
+        : null,
     environments: Array.isArray(dados.environments) ? dados.environments : [],
     measurements: dados.measurements.map((m) => ({
       environment: m.environment ?? '',

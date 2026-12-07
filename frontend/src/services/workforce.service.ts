@@ -16,6 +16,8 @@ import { organizationService } from "@/services/organization.service";
 import type { QueryParams, RequestOptions } from "@/types/api";
 import type { PaginatedResult } from "@/types/api";
 import type {
+  CreateProfessionalCredentialInput,
+  ProfessionalCredential,
   AddTeamMemberInput,
   AccessCatalog,
   EligibleProfessional,
@@ -399,6 +401,31 @@ export const workforceService = {
     apiClient.patch<ProfessionalProfile>(
       `/workforce/members/${userId}/professional-profile`,
       input,
+      options,
+    ),
+
+  /**
+   * Registro no conselho (CREA, CRT, CFT). É ele que habilita o RT a
+   * responder por ART/TRT no PMOC e que o documento imprime.
+   */
+  addProfessionalCredential: (
+    userId: string,
+    input: CreateProfessionalCredentialInput,
+    options?: RequestOptions,
+  ): Promise<ProfessionalCredential> =>
+    apiClient.post<ProfessionalCredential>(
+      `/workforce/members/${userId}/professional-credentials`,
+      input,
+      options,
+    ),
+
+  /** Revoga — o registro fica no histórico, mas deixa de valer. */
+  revokeProfessionalCredential: (
+    id: string,
+    options?: RequestOptions,
+  ): Promise<ProfessionalCredential> =>
+    apiClient.delete<ProfessionalCredential>(
+      `/workforce/professional-credentials/${id}`,
       options,
     ),
 

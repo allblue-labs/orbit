@@ -6,6 +6,7 @@ import '../../../core/contracts/pmoc_contracts.dart';
 import '../../../core/errors/orbit_exception.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../application/pmoc_providers.dart';
+import 'pmoc_procedure_checklist.dart';
 
 /// Relatórios de PMOC que o RT devolveu para correção, nas execuções do
 /// técnico logado. A execução continua concluída: corrigem-se os resultados do
@@ -143,14 +144,17 @@ class _PmocReportCorrectionState extends ConsumerState<PmocReportCorrection> {
     }
   }
 
-  List<String> get _keys => [
+  Map<String, PmocProcedureField> get _fields => {
     for (final (g, grupo) in (_preparation?.procedureGroups ?? []).indexed)
-      for (var i = 0; i < grupo.items.length; i++) '$g:$i',
-  ];
+      for (var i = 0; i < grupo.items.length; i++) '$g:$i': grupo.fieldAt(i),
+  };
+
+  List<String> get _keys => _fields.keys.toList(growable: false);
 
   Future<void> _save() async {
     final plan = pmocCorrectionPlan(
       keys: _keys,
+      fields: _fields,
       original: _original,
       results: _results,
       originalNotes: _originalNotes,
@@ -219,11 +223,17 @@ class _PmocReportCorrectionState extends ConsumerState<PmocReportCorrection> {
             for (var i = 0; i < grupo.items.length; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-                child: _ResultField(
+                child: PmocProcedureChecklistItem(
                   label: grupo.items[i],
+                  field: grupo.fieldAt(i),
                   result: _results['$g:$i'],
-                  onChange: (value) =>
-                      setState(() => _results = {..._results, '$g:$i': value}),
+                  onChange: (value) => setState(
+                    () => _results = {
+                      for (final entry in _results.entries)
+                        if (entry.key != '$g:$i') entry.key: entry.value,
+                      '$g:$i': ?value,
+                    },
+                  ),
                 ),
               ),
           ],
@@ -260,53 +270,6 @@ class _PmocReportCorrectionState extends ConsumerState<PmocReportCorrection> {
   }
 }
 
-class _ResultField extends StatelessWidget {
-  const _ResultField({
-    required this.label,
-    required this.onChange,
-    this.result,
-  });
-
-  final String label;
-  final PmocProcedureResult? result;
-  final ValueChanged<PmocProcedureResult> onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = result;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButtonFormField<PmocProcedureStatus>(
-          isExpanded: true,
-          initialValue: current?.status,
-          decoration: InputDecoration(labelText: label),
-          hint: const Text('Pendente'),
-          items: [
-            for (final status in PmocProcedureStatus.values)
-              DropdownMenuItem(value: status, child: Text(status.label)),
-          ],
-          onChanged: (status) {
-            if (status != null) {
-              onChange(PmocProcedureResult(status, reason: current?.reason));
-            }
-          },
-        ),
-        if (current != null && current.status != PmocProcedureStatus.performed)
-          TextFormField(
-            initialValue: current.reason,
-            maxLength: 500,
-            decoration: const InputDecoration(
-              labelText: 'Justificativa obrigatória',
-            ),
-            onChanged: (value) =>
-                onChange(PmocProcedureResult(current.status, reason: value)),
-          ),
-      ],
-    );
-  }
-}
-
 /// O ponto de partida: o que o RT leu. Legado "sim" vira Realizado; "não"
 /// fica em branco, porque o resultado atual exige justificativa.
 Map<String, PmocProcedureResult> pmocCorrectionStart(
@@ -332,18 +295,20 @@ Map<String, PmocProcedureResult> pmocCorrectionStart(
 })
 pmocCorrectionPlan({
   required List<String> keys,
+  Map<String, PmocProcedureField> fields = const {},
   required Map<String, PmocProcedureResult> original,
   required Map<String, PmocProcedureResult> results,
   required String originalNotes,
   required String notes,
 }) {
-  bool same(PmocProcedureResult? a, PmocProcedureResult? b) =>
-      a?.status == b?.status &&
-      (a?.reason ?? '').trim() == (b?.reason ?? '').trim();
-  final changed = keys.any((key) => !same(original[key], results[key]));
+  PmocProcedureField field(String key) =>
+      fields[key] ?? PmocProcedureField.check;
+  final changed = keys.any(
+    (key) => !PmocProcedureResult.same(original[key], results[key]),
+  );
   Map<String, PmocProcedureResult>? send;
   if (changed) {
-    if (keys.any((key) => results[key] == null)) {
+    if (keys.any((key) => results[key] == null && !field(key).mayBeBlank)) {
       return (
         results: null,
         notes: null,
@@ -351,15 +316,20 @@ pmocCorrectionPlan({
         problem: 'Informe o resultado de todas as atividades do roteiro.',
       );
     }
-    if (keys.any((key) => !results[key]!.isComplete)) {
+    if (keys.any((key) => !pmocProcedureAnswered(results[key], field(key)))) {
       return (
         results: null,
         notes: null,
         clearNotes: false,
-        problem: 'Justifique as atividades não realizadas ou não aplicáveis.',
+        problem:
+            'Justifique as atividades não realizadas ou não aplicáveis e '
+            'preencha as medições e anotações.',
       );
     }
-    send = {for (final key in keys) key: results[key]!};
+    send = {
+      for (final key in keys)
+        if (results[key] case final result?) key: result,
+    };
   }
   final novo = notes.trim();
   final notesChanged = novo != originalNotes.trim();

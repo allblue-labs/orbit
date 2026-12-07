@@ -3,8 +3,7 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
-  Ip,
+  Req,
   Param,
   Post,
   Res,
@@ -15,7 +14,8 @@ import { Public } from '../../decorators';
 import { ValidationException } from '../../exceptions';
 import { SignPmocContractDto } from './pmoc.dto';
 import { PmocService } from './pmoc.service';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 
 /**
  * O contrato do PMOC visto por quem vai assiná-lo.
@@ -81,17 +81,20 @@ export class PmocPublicContractController {
   sign(
     @Param('token') token: string,
     @Body() input: SignPmocContractDto,
-    @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Req() request: Request,
   ) {
+    /* O IP vem do cabeçalho que só o proxy interno atesta: `@Ip()` aqui era
+       o endereço do proxy, não o do contratante. */
+    const origin = signatureRequestOrigin(request);
     return this.pmoc.signPublicContract(token, {
       signerName: input.signerName,
       signerDocument: input.signerDocument,
       signerEmail: input.signerEmail,
       signature: decodePng(input.signatureBase64),
       mimeType: 'image/png',
-      ip,
-      userAgent,
+      ip: origin.ip ?? undefined,
+      userAgent: origin.userAgent ?? undefined,
+      evidence: { channel: 'PUBLIC_LINK', origin, declared: input.evidence },
     });
   }
 }
@@ -114,7 +117,7 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
  * assinatura do formato. O compositor do documento só desenha PNG e JPEG, e aceitar
  * outra coisa aqui seria aceitar uma assinatura que nunca vai sair impressa.
  */
-function decodePng(base64: string): Buffer {
+export function decodePng(base64: string): Buffer {
   /* O prefixo `data:` é o que o `canvas.toDataURL` do navegador produz; aceitá-lo
      evita exigir que a tela o remova — e exigir isso é como se esquece. */
   const limpo = base64.replace(/^data:image\/png;base64,/, '');

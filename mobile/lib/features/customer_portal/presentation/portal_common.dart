@@ -80,10 +80,28 @@ Future<void> openPortalDocument(
   required String documentId,
   required String fileName,
   String? subject,
+}) => openPortalPdf(
+  context,
+  ref,
+  download: () =>
+      ref.read(portalRepositoryProvider).downloadDocument(documentId),
+  fileName: fileName,
+  subject: subject,
+);
+
+/// O mesmo, para qualquer PDF que a área do cliente baixa — documentos
+/// emitidos e contratos.
+Future<void> openPortalPdf(
+  BuildContext context,
+  WidgetRef ref, {
+  required Future<({List<int> bytes, String? contentType, String? fileName})>
+  Function()
+  download,
+  required String fileName,
+  String? subject,
 }) async {
   final mensageiro = ScaffoldMessenger.maybeOf(context);
   final origem = _origem(context);
-  final repository = ref.read(portalRepositoryProvider);
   final me = ref.read(portalMeProvider);
   final files = TemporaryDocumentFileStore(
     scopeKey: 'portal-${me?.identityId ?? 'anonimo'}',
@@ -95,18 +113,15 @@ Future<void> openPortalDocument(
     ),
   );
   try {
-    final download = await repository.downloadDocument(documentId);
-    if (checkDocumentBytes(download.bytes) != null) {
+    final baixado = await download();
+    if (checkDocumentBytes(baixado.bytes) != null) {
       throw const OrbitException(
         kind: OrbitErrorKind.parse,
         publicMessage: 'Não foi possível abrir este documento agora.',
         code: 'INVALID_DOCUMENT',
       );
     }
-    final path = await files.write(
-      download.fileName ?? fileName,
-      download.bytes,
-    );
+    final path = await files.write(baixado.fileName ?? fileName, baixado.bytes);
     mensageiro?.hideCurrentSnackBar();
     await SharePlus.instance.share(
       ShareParams(
