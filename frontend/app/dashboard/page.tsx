@@ -1,3 +1,4 @@
+import { DashboardEntry } from "@/components/dashboard-widgets/dashboard-entry";
 import { DashboardView } from "@/components/dashboard-widgets/dashboard-view";
 import { WorkspacePage } from "@/workspace";
 
@@ -23,7 +24,9 @@ export default function DashboardPage() {
       breadcrumb={<span>Dashboard</span>}
       suspense={false}
     >
-      <DashboardView />
+      <DashboardEntry>
+        <DashboardView />
+      </DashboardEntry>
     </WorkspacePage>
   );
 }

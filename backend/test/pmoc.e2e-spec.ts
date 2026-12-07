@@ -5859,4 +5859,203 @@ describe('PMOC (e2e)', () => {
       });
     }, 180_000);
   });
+  /* ================================================================ */
+  /* Responsável técnico pelo papel de acesso                          */
+  /* ================================================================ */
+  describe('responsável técnico pelo papel de acesso', () => {
+    it('vê só os PMOCs em que é o RT e aprova, emite e baixa os documentos deles', async () => {
+      const papel = await prisma.role.findFirstOrThrow({
+        where: { organizationId, key: 'TECHNICAL_RESPONSIBLE' },
+      });
+      const rt = await memberFixture(prisma, {
+        organizationId,
+        businessUnitIds: [unitA],
+        permissions: [],
+        password: PASSWORD,
+      });
+      await prisma.organizationMembership.updateMany({
+        where: { organizationId, userId: rt.userId },
+        data: { roleId: papel.id },
+      });
+      await prisma.businessUnitMembership.updateMany({
+        where: { organizationId, userId: rt.userId },
+        data: { roleId: papel.id },
+      });
+      const perfil = await prisma.professionalProfile.create({
+        data: {
+          organizationId,
+          userId: rt.userId,
+          technicalResponsibleEnabled: true,
+        },
+      });
+      await prisma.professionalCredential.create({
+        data: {
+          organizationId,
+          professionalProfileId: perfil.id,
+          userId: rt.userId,
+          type: 'CRT',
+          registrationNumber: `RT-${digits(8)}`,
+          region: '03',
+        },
+      });
+      const arquivo = await prisma.storageFile.create({
+        data: {
+          organizationId,
+          businessUnitId: unitA,
+          provider: 'LOCAL',
+          bucket: 'e2e',
+          objectKey: `signatures/${rt.userId}/${digits(8)}.png`,
+          fileName: 'rt.png',
+          mimeType: 'image/png',
+          sizeBytes: MB05_PNG.length,
+          sha256: 'b'.repeat(64),
+          status: 'AVAILABLE',
+          createdById: rt.userId,
+        },
+      });
+      await storage.put({
+        bucket: arquivo.bucket,
+        objectKey: arquivo.objectKey,
+        body: MB05_PNG,
+        mimeType: 'image/png',
+      });
+      await prisma.userSignature.create({
+        data: {
+          organizationId,
+          userId: rt.userId,
+          storageObjectId: arquivo.id,
+          sha256: 'b'.repeat(64),
+        },
+      });
+
+      const documentacao = {
+        establishmentName: 'Sede',
+        environments: [{ name: 'Recepção' }],
+      };
+      const meu = await createPlan({
+        technicalResponsibleUserId: rt.userId,
+        responsibilityRecord: { type: 'TRT', number: 'TRT-RT-01' },
+        technicalDocumentation: documentacao,
+      });
+      const alheio = await createPlan({
+        technicalDocumentation: documentacao,
+      });
+      const rtToken = await login(rt.email);
+
+      /* Lista e detalhe: só o dele; o do outro RT é como se não existisse. */
+      const lista = (
+        (
+          await auth(
+            http().get('/api/v1/pmoc/plans?limit=100'),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<Page<Plan>>
+      ).data.data.map((plano) => plano.id);
+      expect(lista).toContain(meu.id);
+      expect(lista).not.toContain(alheio.id);
+      await auth(http().get(`/api/v1/pmoc/plans/${meu.id}`), rtToken).expect(
+        200,
+      );
+      await auth(http().get(`/api/v1/pmoc/plans/${alheio.id}`), rtToken).expect(
+        404,
+      );
+      await auth(
+        http().get(`/api/v1/pmoc/plans/${alheio.id}/air-quality`),
+        rtToken,
+      ).expect(404);
+
+      /* O contrato do plano dele sai; o do outro, não. */
+      await auth(
+        http().post(`/api/v1/pmoc/plans/${meu.id}/document/exports`),
+        rtToken,
+      ).expect(202);
+      await auth(
+        http().post(`/api/v1/pmoc/plans/${alheio.id}/document/exports`),
+        rtToken,
+      ).expect(404);
+
+      /* Qualidade do ar: prepara, escreve o parecer, aprova e emite. */
+      const avaliar = async (planId: string) => {
+        const visao = (
+          (
+            await auth(
+              http().get(`/api/v1/pmoc/plans/${planId}/air-quality`),
+            ).expect(200)
+          ).body as Envelope<{ environments: { id: string }[] }>
+        ).data;
+        return (
+          (
+            await auth(
+              http().post(
+                `/api/v1/pmoc/plans/${planId}/air-quality/assessments`,
+              ),
+            )
+              .send({
+                collectedAt: new Date(Date.now() - 3_600_000).toISOString(),
+                collectorName: 'Equipe interna',
+                measurements: [
+                  {
+                    environmentId: visao.environments[0]!.id,
+                    parameter: 'CO2',
+                    value: 650,
+                    unit: 'ppm',
+                    method: 'Sensor NDIR',
+                  },
+                ],
+              })
+              .expect(201)
+          ).body as Envelope<{ id: string }>
+        ).data.id;
+      };
+      const minha = await avaliar(meu.id);
+      const outra = await avaliar(alheio.id);
+      const visaoRt = (
+        (
+          await auth(
+            http().get(`/api/v1/pmoc/plans/${meu.id}/air-quality`),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<{ canApproveReport: boolean }>
+      ).data;
+      expect(visaoRt.canApproveReport).toBe(true);
+      const rota = `/api/v1/pmoc/air-quality/assessments/${minha}/report`;
+      const laudoId = (
+        (await auth(http().post(rota), rtToken).expect(201)).body as Envelope<{
+          artifactExecutionId: string;
+        }>
+      ).data.artifactExecutionId;
+      await auth(
+        http().put(`/api/v1/artifact-executions/${laudoId}/responses`),
+        rtToken,
+      )
+        .send({
+          sectionId: 'parecer',
+          fieldId: 'parecer',
+          value: 'Dentro do adequado.',
+        })
+        .expect(200);
+      await auth(http().post(`${rota}/approve`), rtToken).expect(201);
+      await auth(
+        http().post(`/api/v1/artifact-executions/${laudoId}/render`),
+        rtToken,
+      )
+        .send({})
+        .expect(202);
+      await auth(
+        http().post(`/api/v1/pmoc/air-quality/assessments/${outra}/report`),
+        rtToken,
+      ).expect(404);
+
+      /* Próximos vencimentos também só dele. */
+      const proximos = (
+        (
+          await auth(
+            http().get('/api/v1/pmoc/upcoming?days=90&limit=50'),
+            rtToken,
+          ).expect(200)
+        ).body as Envelope<{ planId: string }[]>
+      ).data;
+      expect(proximos.every((item) => item.planId === meu.id)).toBe(true);
+    }, 240000);
+  });
 });

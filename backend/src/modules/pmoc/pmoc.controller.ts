@@ -36,6 +36,7 @@ import {
   Req,
   Res,
   StreamableFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -77,9 +78,14 @@ import {
   CancelPmocEquipmentScheduleDto,
 } from './pmoc.dto';
 import { PmocService, type PmocActor } from './pmoc.service';
+import {
+  PmocResponsibleScopeInterceptor,
+  isResponsibleScoped,
+} from './pmoc-responsible-scope';
 
 @ApiTags('PMOC')
 @Controller('pmoc')
+@UseInterceptors(PmocResponsibleScopeInterceptor)
 @RequiresActivePlan()
 export class PmocController {
   constructor(
@@ -997,6 +1003,7 @@ export class PmocController {
       permissions: request.identity?.permissions ?? [],
       businessUnitIds: request.identity?.businessUnitIds ?? [],
       isOrganizationOwner: request.identity?.isOrganizationOwner ?? false,
+      responsibleScope: isResponsibleScoped(request.identity),
     };
   }
 }
