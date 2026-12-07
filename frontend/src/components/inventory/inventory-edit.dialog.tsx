@@ -88,6 +88,7 @@ export function InventoryEditDialog({
               ) : (
                 <InventoryMovementForm
                   kind={operation.value}
+                  showCurrentStockBelowQuantity={operation.value === "ENTRY"}
                   item={balance.item}
                   businessUnitId={balance.businessUnit.id}
                   currentOnHand={balance.onHand}

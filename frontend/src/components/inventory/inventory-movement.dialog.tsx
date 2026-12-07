@@ -108,6 +108,7 @@ export function InventoryMovementForm({
   operationId,
   onOpenChange,
   onSuccess,
+  showCurrentStockBelowQuantity = false,
 }: {
   kind: MovementKind;
   item: InventoryItemRef | { id: string; name: string; unit: string };
@@ -116,6 +117,7 @@ export function InventoryMovementForm({
   operationId?: string;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  showCurrentStockBelowQuantity?: boolean;
 }) {
   const { businessUnits, businessUnitId: activeUnit } = useActiveScope();
 
@@ -198,7 +200,7 @@ export function InventoryMovementForm({
       <div className="space-y-4">
         <div className="rounded-lg border border-border px-3 py-2 text-sm">
           <p className="font-medium">{item.name}</p>
-          {currentOnHand !== undefined ? (
+          {currentOnHand !== undefined && !showCurrentStockBelowQuantity ? (
             <p className="text-xs text-muted-foreground">
               Em estoque agora:{" "}
               <Quantity value={currentOnHand} unit={item.unit} />
@@ -219,6 +221,16 @@ export function InventoryMovementForm({
               placeholder="0"
               required
             />
+            {showCurrentStockBelowQuantity && currentOnHand !== undefined ? (
+              <p className="text-xs text-muted-foreground">
+                Estoque atual:{" "}
+                <Quantity
+                  value={currentOnHand}
+                  unit={item.unit}
+                  className="font-semibold text-foreground"
+                />
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
