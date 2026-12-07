@@ -3,7 +3,10 @@ import { RlsTransaction } from '../../database';
 import { EntityNotFoundException } from '../../exceptions';
 import type { CustomerPortalActor } from '../customer-portal/customer-portal.types';
 import { frequencyLabel, toDateOnly, type FrequencyUnit } from './pmoc.domain';
-import { PmocService } from './pmoc.service';
+import {
+  PmocService,
+  type ContractSignatureEvidenceInput,
+} from './pmoc.service';
 
 /** Um contrato de PMOC como o cliente o vê na área dele. */
 export interface PortalPmocContractReadModel {
@@ -167,6 +170,7 @@ export class PmocPortalContractService {
       signature: Buffer;
       ip?: string;
       userAgent?: string;
+      evidence?: ContractSignatureEvidenceInput;
     },
   ) {
     return this.pmoc.signContractByHash(await this.tokenHash(actor, id), {
@@ -176,6 +180,7 @@ export class PmocPortalContractService {
       mimeType: 'image/png',
       ip: input.ip,
       userAgent: input.userAgent,
+      evidence: input.evidence,
     });
   }
 

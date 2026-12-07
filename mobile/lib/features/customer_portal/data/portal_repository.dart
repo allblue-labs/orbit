@@ -246,6 +246,7 @@ class PortalRepository {
     required String signerName,
     String? signerDocument,
     required Uint8List signaturePng,
+    Map<String, Object?>? evidence,
   }) async => PortalContractSignResult.fromJson(
     await _client.post<Map<String, dynamic>>(
       '/portal/me/contracts/${Uri.encodeComponent(id)}/signature',
@@ -255,6 +256,7 @@ class PortalRepository {
           'signerDocument': signerDocument,
         'signatureBase64': base64Encode(signaturePng),
         'accepted': true,
+        if (evidence != null) 'evidence': evidence,
       },
     ),
   );

@@ -34,6 +34,7 @@ import 'package:orbit_operator/features/sync/data/sync_repository.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
+import 'package:orbit_operator/core/location/signature_evidence.dart';
 
 /// O backend do atendimento, com a memória do que foi pedido.
 class Backend {
@@ -193,6 +194,15 @@ Cenario cenario(
 
   final widget = ProviderScope(
     overrides: [
+      /* Sem GPS nem canal de plataforma no teste: a prova vem pronta. */
+      signatureEvidenceCollectorProvider.overrideWithValue(
+        SignatureEvidenceCollector(
+          probe: const _SemLocalizacao(),
+          deviceId: () async => 'a1b2c3d4e5f60718',
+          platform: 'ios',
+          appVersion: () async => '1.0.0+1',
+        ),
+      ),
       signatureRepositoryProvider.overrideWithValue(
         SignatureRepository(client: client),
       ),
@@ -451,6 +461,15 @@ void main() {
     final comando = backend.acknowledgements.single;
     expect(comando['signerName'], 'Maria Zeladora');
     expect(comando['signatureStorageFileId'], 'file-cliente-1');
+    /// A prova de origem vai junto: aparelho e o status da localização.
+    expect(comando['evidence'], {
+      'device': {
+        'id': 'a1b2c3d4e5f60718',
+        'platform': 'ios',
+        'appVersion': '1.0.0+1',
+      },
+      'location': {'status': 'DENIED'},
+    });
 
     /// O hash do resumo viaja verbatim: é ele que amarra o aceite ao texto
     /// que o cliente leu.
@@ -551,4 +570,15 @@ void main() {
       expect(layoutError, isNull);
     });
   }
+}
+
+class _SemLocalizacao implements SignatureLocationProbe {
+  const _SemLocalizacao();
+
+  @override
+  Future<SignatureLocationReading> read() async =>
+      const SignatureLocationDenied();
+
+  @override
+  Future<String?> place(double latitude, double longitude) async => null;
 }

@@ -1,3 +1,4 @@
+import type { SignatureEvidenceInput } from "@/lib/signature-evidence";
 /**
  * Contratos do PMOC V2.
  *
@@ -70,6 +71,8 @@ export interface SignPmocContractInput {
   signerDocument?: string;
   signerEmail?: string;
   signatureBase64: string;
+  /** Localização de quem assina, se o navegador permitir. */
+  evidence?: SignatureEvidenceInput;
 }
 
 /**

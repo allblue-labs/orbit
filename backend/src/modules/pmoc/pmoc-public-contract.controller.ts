@@ -3,8 +3,7 @@ import {
   Controller,
   Get,
   Header,
-  Headers,
-  Ip,
+  Req,
   Param,
   Post,
   Res,
@@ -15,7 +14,8 @@ import { Public } from '../../decorators';
 import { ValidationException } from '../../exceptions';
 import { SignPmocContractDto } from './pmoc.dto';
 import { PmocService } from './pmoc.service';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { signatureRequestOrigin } from '../../common/signature-evidence';
 
 /**
  * O contrato do PMOC visto por quem vai assiná-lo.
@@ -81,17 +81,20 @@ export class PmocPublicContractController {
   sign(
     @Param('token') token: string,
     @Body() input: SignPmocContractDto,
-    @Ip() ip: string,
-    @Headers('user-agent') userAgent?: string,
+    @Req() request: Request,
   ) {
+    /* O IP vem do cabeçalho que só o proxy interno atesta: `@Ip()` aqui era
+       o endereço do proxy, não o do contratante. */
+    const origin = signatureRequestOrigin(request);
     return this.pmoc.signPublicContract(token, {
       signerName: input.signerName,
       signerDocument: input.signerDocument,
       signerEmail: input.signerEmail,
       signature: decodePng(input.signatureBase64),
       mimeType: 'image/png',
-      ip,
-      userAgent,
+      ip: origin.ip ?? undefined,
+      userAgent: origin.userAgent ?? undefined,
+      evidence: { channel: 'PUBLIC_LINK', origin, declared: input.evidence },
     });
   }
 }

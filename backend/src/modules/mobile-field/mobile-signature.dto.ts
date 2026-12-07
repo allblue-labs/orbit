@@ -11,6 +11,7 @@ import {
   Matches,
   MinLength,
   Min,
+  IsObject,
 } from 'class-validator';
 import { IsUUIDv7 } from '../../validators';
 
@@ -120,4 +121,14 @@ export class CustomerAcknowledgementInputDto {
   @Type(() => Date)
   @IsDate()
   occurredAt?: Date;
+
+  /**
+   * Prova de origem coletada no aparelho: identificador da instalação e
+   * localização (ou o motivo de não haver). Conferida no servidor por
+   * `parseSignatureEvidenceInput`; o que não passar é descartado.
+   */
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  evidence?: Record<string, unknown>;
 }

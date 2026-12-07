@@ -369,6 +369,46 @@ describe('documento do plano de PMOC', () => {
     expect(texto).toContain('Maria Contratante');
   });
 
+  /** A prova de origem sai logo abaixo da assinatura do contratante. */
+  it('imprime IP, aparelho e local sob a assinatura do contratante', async () => {
+    const { service } = servico(
+      fonte(),
+      { get: jest.fn().mockResolvedValue(PNG_DE_UM_PIXEL) },
+      {
+        ...assinaturaDoContratante,
+        signatureEvidence: {
+          version: 1,
+          channel: 'CUSTOMER_APP',
+          receivedAt: '2026-10-04T14:30:00.000Z',
+          ip: '189.40.12.7',
+          userAgent: 'Dart/3.13 (dart:io)',
+          device: {
+            id: 'a1b2c3d4e5f60718',
+            platform: 'ios',
+            model: null,
+            appVersion: '1.4.0',
+          },
+          location: {
+            status: 'CAPTURED',
+            latitude: -8.1192,
+            longitude: -34.9047,
+            accuracyM: 15,
+            capturedAt: null,
+            place: 'Boa Viagem, Recife/PE',
+          },
+          collectedBy: null,
+        },
+      },
+    );
+
+    const texto = pdfText((await service.document('plan-1', ATOR)).bytes);
+
+    expect(texto).toContain('IP 189.40.12.7');
+    expect(texto).toContain('Aparelho A1B2C3D4 (iOS)');
+    expect(texto).toContain('Boa Viagem, Recife/PE');
+    expect(texto).toContain('-8.11920, -34.90470');
+  });
+
   it('registra quando foi assinado, no fuso da unidade', async () => {
     const { service } = servico(
       fonte(),

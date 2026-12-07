@@ -84,6 +84,8 @@ describe('assinatura pública do contrato de PMOC', () => {
         ),
       publicSignatureDocument: jest.fn(),
       signatureAcceptance: jest.fn().mockResolvedValue(null),
+      signatureEvidence: jest.fn().mockResolvedValue(null),
+      setSignatureEvidence: jest.fn().mockResolvedValue(true),
     };
     const storage = {
       defaultBucket: 'orbit',
@@ -247,6 +249,53 @@ describe('assinatura pública do contrato de PMOC', () => {
       expect(storage.put.mock.invocationCallOrder[0]).toBeLessThan(
         repository.signByToken.mock.invocationCallOrder[0]!,
       );
+    });
+
+    it('grava a prova de origem depois da assinatura', async () => {
+      const { service, repository } = montar();
+
+      await service.signPublicContract('token', {
+        signerName: 'Maria Contratante',
+        signature: PNG,
+        mimeType: 'image/png',
+        evidence: {
+          channel: 'PUBLIC_LINK',
+          origin: { ip: '203.0.113.7', userAgent: 'Mozilla/5.0' },
+          declared: { location: { status: 'DENIED' } },
+        },
+      });
+
+      expect(repository.setSignatureEvidence).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          version: 1,
+          channel: 'PUBLIC_LINK',
+          ip: '203.0.113.7',
+          location: { status: 'DENIED' },
+        }),
+      );
+      expect(repository.signByToken.mock.invocationCallOrder[0]).toBeLessThan(
+        repository.setSignatureEvidence.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('link recusado não grava prova de origem', async () => {
+      const { service, repository } = montar({
+        assinatura: { state: 'JA_ASSINADO', signed: false },
+      });
+
+      await service.signPublicContract('token', {
+        signerName: 'Maria',
+        signature: PNG,
+        mimeType: 'image/png',
+        evidence: {
+          channel: 'PUBLIC_LINK',
+          origin: { ip: '203.0.113.7', userAgent: null },
+          declared: undefined,
+        },
+      });
+
+      expect(repository.setSignatureEvidence).not.toHaveBeenCalled();
     });
 
     it('registra o hash do conteúdo e o tamanho', async () => {

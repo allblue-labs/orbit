@@ -176,6 +176,28 @@ describe.each(['SERVICE_ORDER', 'RVT', 'PMOC'])(
   },
 );
 
+it.each(renderers)(
+  '$id leva a prova de origem para a nota de recebimento sem assinatura',
+  async (renderer) => {
+    const report = {
+      ...input('SERVICE_ORDER'),
+      signatures: [
+        technician,
+        {
+          ...acknowledgement,
+          identityLines: [
+            'Coletada no aparelho do técnico Rui Oliveira',
+            'IP 189.40.12.7 · Aparelho A1B2C3D4 (iOS)',
+          ],
+        },
+      ],
+    };
+    const text = await textOf(renderer, report);
+    expect(text).toContain('Atendimento recebido por Ana Pereira.');
+    expect(text).toContain('IP 189.40.12.7');
+  },
+);
+
 it('mantém a assinatura do cliente quando a imagem foi coletada', () => {
   const signed = { ...acknowledgement, signatureImage: Buffer.from([1]) };
   const report = { ...input('RVT'), signatures: [technician, signed] };

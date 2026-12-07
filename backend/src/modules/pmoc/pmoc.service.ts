@@ -27,6 +27,12 @@ import { pdfImage } from '../storage/pdf-image';
  */
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  buildSignatureEvidence,
+  signatureEvidenceLines,
+  type SignatureChannel,
+  type SignatureRequestOrigin,
+} from '../../common/signature-evidence';
 import type { UUID } from '../../contracts';
 import { RequestContext, RequestContextStorage } from '../../context';
 import { pmocProcedure, executionPmocProcedure } from './pmoc-procedure';
@@ -130,6 +136,13 @@ import type {
 } from './pmoc-report-return.read-models';
 
 /** Quem pediu, e o que ele pode. */
+/** O que o controller apura da requisição para a prova de origem. */
+export interface ContractSignatureEvidenceInput {
+  channel: Extract<SignatureChannel, 'PUBLIC_LINK' | 'CUSTOMER_APP'>;
+  origin: SignatureRequestOrigin;
+  declared: unknown;
+}
+
 export interface PmocActor {
   mobile?: boolean;
   organizationId: string;
@@ -457,7 +470,11 @@ export class PmocService {
        assinaturas; a página de aceite continua ao final, com o hash do PDF
        que foi enviado. Sem o contrato vigente, o enviado serve de base. */
     const base = (await this.signedContractInPlace(tokenHash)) ?? original;
+    const identityLines = signatureEvidenceLines(
+      await this.repository.signatureEvidence(tokenHash),
+    );
     const bytes = await this.acceptedDocuments.render(base, {
+      identityLines,
       code: file.plan_code,
       signerName: aceite.signer_name,
       signerDocument: aceite.signer_document,
@@ -556,6 +573,7 @@ export class PmocService {
       mimeType: string;
       ip?: string;
       userAgent?: string;
+      evidence?: ContractSignatureEvidenceInput;
     },
   ) {
     return this.signContractByHash(HashHelper.sha256(token), input);
@@ -575,6 +593,7 @@ export class PmocService {
       mimeType: string;
       ip?: string;
       userAgent?: string;
+      evidence?: ContractSignatureEvidenceInput;
     },
   ) {
     const linha = await this.repository.signatureLinkByToken(tokenHash);
@@ -628,6 +647,19 @@ export class PmocService {
      * diria "contrato assinado" sem nada ter sido gravado.
      */
     if (!resultado.signed) await this.storage.remove({ bucket, objectKey });
+    /* A prova de origem entra depois da assinatura gravada. Falhar aqui não
+       desfaz o aceite: a assinatura vale, só fica sem a linha de identidade. */
+    if (resultado.signed && input.evidence)
+      await this.repository
+        .setSignatureEvidence(
+          tokenHash,
+          buildSignatureEvidence({
+            channel: input.evidence.channel,
+            origin: input.evidence.origin,
+            declared: input.evidence.declared,
+          }),
+        )
+        .catch(() => false);
     if (resultado.state === 'INEXISTENTE') {
       throw new EntityNotFoundException('PmocContract');
     }
@@ -658,6 +690,7 @@ export class PmocService {
     mimeType?: string;
     signerName?: string;
     signedAtLabel?: string;
+    identityLines?: string[];
   }> {
     const coletada = await this.repository.latestSignature(
       planId,
@@ -684,6 +717,7 @@ export class PmocService {
         )),
         signerName: coletada.signerName,
         signedAtLabel: assinadoEm ? `Assinado em ${assinadoEm}` : undefined,
+        identityLines: signatureEvidenceLines(coletada.signatureEvidence),
       };
     } catch {
       /* Sem os bytes, ainda vale dizer quem assinou e quando: é informação que o
@@ -691,6 +725,7 @@ export class PmocService {
       return {
         signerName: coletada.signerName,
         signedAtLabel: assinadoEm ? `Assinado em ${assinadoEm}` : undefined,
+        identityLines: signatureEvidenceLines(coletada.signatureEvidence),
       };
     }
   }
@@ -1386,6 +1421,7 @@ export class PmocService {
           signatureMimeType: assinaturaDoContratante.mimeType,
           signedBy: assinaturaDoContratante.signerName,
           signedAtLabel: assinaturaDoContratante.signedAtLabel,
+          signedIdentity: assinaturaDoContratante.identityLines,
         },
         equipment: coverages.map((coverage) => ({
           name: coverage.asset?.name ?? undefined,

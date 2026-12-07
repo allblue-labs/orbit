@@ -28,6 +28,7 @@ import {
   type QuoteCustomerDecision,
 } from "@/services/quote-acceptance.service";
 import type { QuoteAcceptanceReadModel } from "@/types/contracts/modules/quotes/quote-acceptance.read-models";
+import { collectSignatureEvidence } from "@/lib/signature-evidence";
 
 export function QuotePublicAcceptance({ token }: { token: string }) {
   const key = ["public-quote-acceptance", token];
@@ -314,6 +315,9 @@ function ReplyForm({
         reason: decision === "APPROVE" ? undefined : reason.trim(),
         signatureBase64,
         consentAccepted: consent,
+        /* Só a aprovação leva assinatura, e só ela pede a localização. */
+        evidence:
+          decision === "APPROVE" ? await collectSignatureEvidence() : undefined,
       });
     },
     onSuccess: onAnswered,
@@ -437,6 +441,10 @@ function ReplyForm({
                 execução. Confirmo que esta assinatura representa meu aceite.
               </span>
             </label>
+            <p className="text-xs text-muted-foreground">
+              Ao confirmar, registramos o IP e o navegador e pedimos sua
+              localização (opcional) para comprovar a origem da assinatura.
+            </p>
           </>
         ) : (
           <div className="space-y-2">

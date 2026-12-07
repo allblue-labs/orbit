@@ -74,6 +74,7 @@ export function composeGeneric(
           credential: assinatura.professionalCredential,
           image: assinatura.signatureImage,
           imageMimeType: assinatura.signatureImageMimeType,
+          identityLines: assinatura.identityLines,
         })),
       theme,
     );

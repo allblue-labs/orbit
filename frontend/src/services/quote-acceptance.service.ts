@@ -1,4 +1,5 @@
 import { apiClient } from "@/api/client";
+import type { SignatureEvidenceInput } from "@/lib/signature-evidence";
 import { exportAndSave } from "@/services/document-export.service";
 import type {
   QuoteAcceptanceReadModel,
@@ -17,6 +18,8 @@ export interface QuoteCustomerReply {
   reason?: string;
   consentAccepted?: boolean;
   signatureBase64?: string;
+  /** Localização de quem aprova, se o navegador permitir. */
+  evidence?: SignatureEvidenceInput;
 }
 export const quoteAcceptanceService = {
   create: (id: string) =>
