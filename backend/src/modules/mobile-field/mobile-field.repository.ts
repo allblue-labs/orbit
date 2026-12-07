@@ -447,6 +447,8 @@ export class MobileFieldRepository {
                     OR: [
                       { responsibleFieldTechnicianId: actor.id },
                       { completedById: actor.id },
+                      /* O RT do plano acompanha os relatórios dele. */
+                      { plan: { technicalResponsibleUserId: actor.id } },
                       {
                         operation: {
                           is: {
@@ -459,6 +461,86 @@ export class MobileFieldRepository {
                       },
                     ],
                   }),
+            },
+          },
+          ...(options.artifactId && { id: options.artifactId }),
+          ...(options.customerId && { customerId: options.customerId }),
+          ...((options.from || options.to) && {
+            createdAt: { gte: options.from, lte: options.to },
+          }),
+          ...(term && {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' } },
+              {
+                customer: {
+                  legalName: { contains: term, mode: 'insensitive' },
+                },
+              },
+              {
+                customer: {
+                  tradeName: { contains: term, mode: 'insensitive' },
+                },
+              },
+            ],
+          }),
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: options.take,
+        ...(options.cursorId && { cursor: { id: options.cursorId }, skip: 1 }),
+        select: {
+          id: true,
+          title: true,
+          createdAt: true,
+          customer: { select: { legalName: true, tradeName: true } },
+          manifests: {
+            where: issuedPdf,
+            orderBy: { revision: 'desc' },
+            take: 1,
+            select: { id: true },
+          },
+        },
+      }),
+    );
+  }
+
+  /**
+   * Os laudos de qualidade do ar emitidos: só para o proprietário e para o
+   * RT do plano — nem quem gere a operação os vê aqui.
+   */
+  airQualityDocumentsPage(
+    actor: MobileFieldActor,
+    options: {
+      take: number;
+      cursorId?: string;
+      artifactId?: string;
+      search?: string;
+      customerId?: string;
+      from?: Date;
+      to?: Date;
+    },
+  ) {
+    if (!actor.businessUnitIds.length) return Promise.resolve([]);
+    const term = options.search?.trim();
+    const issuedPdf = {
+      isActive: true,
+      status: 'ISSUED',
+      format: 'PDF',
+      deletedAt: null,
+      file: { is: { deletedAt: null } },
+    } satisfies Prisma.ArtifactManifestWhereInput;
+    return this.rls.run((tx) =>
+      tx.artifactExecution.findMany({
+        where: {
+          organizationId: actor.organizationId,
+          businessUnitId: { in: [...actor.businessUnitIds] },
+          deletedAt: null,
+          manifests: { some: issuedPdf },
+          pmocAirQualityAssessment: {
+            is: {
+              organizationId: actor.organizationId,
+              ...(actor.isOrganizationOwner
+                ? {}
+                : { plan: { technicalResponsibleUserId: actor.id } }),
             },
           },
           ...(options.artifactId && { id: options.artifactId }),

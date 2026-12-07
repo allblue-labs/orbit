@@ -13,12 +13,13 @@ import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../../core/network/orbit_api_client.dart';
 
 /// O recorte da lista. `todos` não manda filtro nenhum.
-enum DocumentFilter { todos, ordemServico, pmoc, rvt, orcamentos }
+enum DocumentFilter { todos, ordemServico, pmoc, qualidadeAr, rvt, orcamentos }
 
 const _filterCodes = <DocumentFilter, String?>{
   DocumentFilter.todos: null,
   DocumentFilter.ordemServico: 'SERVICE_ORDER',
   DocumentFilter.pmoc: 'PMOC',
+  DocumentFilter.qualidadeAr: 'AIR_QUALITY',
   DocumentFilter.rvt: 'RVT',
   DocumentFilter.orcamentos: 'QUOTE',
 };
@@ -27,6 +28,7 @@ const documentFilterLabels = <DocumentFilter, String>{
   DocumentFilter.todos: 'Todos',
   DocumentFilter.ordemServico: 'OS',
   DocumentFilter.pmoc: 'PMOC',
+  DocumentFilter.qualidadeAr: 'Qualidade do ar',
   DocumentFilter.rvt: 'RVT',
   DocumentFilter.orcamentos: 'Orçamentos',
 };

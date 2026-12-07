@@ -21,6 +21,9 @@ import '../../../core/presentation/field_registry.dart';
 import '../../../core/routing/orbit_router.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
+import '../../owner/data/owner_repository.dart';
+import '../../owner/presentation/owner_recurring.dart';
+import '../../owner/presentation/owner_tools.dart';
 import '../application/field_providers.dart';
 import 'widgets/work_item_row.dart';
 import 'widgets/work_item_sheet.dart';
@@ -35,6 +38,9 @@ class WorkQueueScreen extends ConsumerStatefulWidget {
 
 class _WorkQueueScreenState extends ConsumerState<WorkQueueScreen> {
   final _scroll = ScrollController();
+
+  /// Atendimentos ou o PMOC do Responsável técnico.
+  bool _pmoc = false;
 
   @override
   void initState() {
@@ -73,6 +79,38 @@ class _WorkQueueScreenState extends ConsumerState<WorkQueueScreen> {
     /// depois do formulário inteiro preenchido.
     final podeAbrir = session?.canCreateWalkIn ?? false;
 
+    /* O Responsável técnico não tem Área do proprietário; os PMOCs em que ele
+       é o RT aparecem aqui, numa aba — e o servidor só devolve esses. */
+    final consultaRt =
+        session != null &&
+        !session.isOwner &&
+        session.hasPermission('pmoc.read');
+    final access = consultaRt
+        ? ref.watch(ownerAccessProvider).valueOrNull
+        : null;
+    final rtPmoc = consultaRt && (access?.technicalResponsiblePmoc ?? false);
+    if (rtPmoc && _pmoc) {
+      return Scaffold(
+        backgroundColor: context.orbit.background,
+        body: Column(
+          children: [
+            _Abas(pmoc: true, onChanged: (v) => setState(() => _pmoc = v)),
+            Expanded(
+              child: ownerPmoc(
+                OwnerTools(
+                  ref.watch(ownerRepositoryProvider),
+                  session,
+                  access!,
+                  ref.watch(userTimezoneProvider),
+                ),
+                embedded: true,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: context.orbit.background,
 
@@ -93,6 +131,8 @@ class _WorkQueueScreenState extends ConsumerState<WorkQueueScreen> {
           : null,
       body: Column(
         children: [
+          if (rtPmoc)
+            _Abas(pmoc: false, onChanged: (v) => setState(() => _pmoc = v)),
           WorkQueueFilterBar(
             filter: filter,
             resultCount: queue.valueOrNull?.items.length ?? 0,
@@ -132,6 +172,48 @@ class _WorkQueueScreenState extends ConsumerState<WorkQueueScreen> {
       ),
     );
   }
+}
+
+/// Atendimentos | PMOC, para o Responsável técnico.
+class _Abas extends StatelessWidget {
+  const _Abas({required this.pmoc, required this.onChanged});
+
+  final bool pmoc;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.gutter,
+        OrbitSpacing.sm,
+        OrbitSpacing.gutter,
+        0,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          key: const Key('work-queue.tabs'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+              value: false,
+              label: Text('Atendimentos'),
+              icon: Icon(Icons.assignment_outlined),
+            ),
+            ButtonSegment(
+              value: true,
+              label: Text('PMOC'),
+              icon: Icon(Icons.event_repeat_outlined),
+            ),
+          ],
+          selected: {pmoc},
+          onSelectionChanged: (selecao) => onChanged(selecao.first),
+        ),
+      ),
+    ),
+  );
 }
 
 String _queueGroup(MobileWorkItemContract? item) {

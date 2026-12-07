@@ -13,6 +13,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Put,
@@ -45,6 +47,7 @@ import {
   CreatePmocAirQualityActionDto,
   CreatePmocAirQualityAssessmentDto,
   PmocAirQualityLimitDto,
+  PmocAirQualityReportOpinionDto,
   ResolvePmocAirQualityActionDto,
   UploadPmocAirQualityAttachmentDto,
   VoidPmocAirQualityAssessmentDto,
@@ -54,6 +57,7 @@ import {
   type PmocAirQualityActor,
 } from './pmoc-air-quality.service';
 import { PmocResponsibleScopeInterceptor } from './pmoc-responsible-scope';
+import { ArtifactRenderService } from '../artifact-rendering/artifact-render.service';
 
 const ACCEPTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
@@ -66,6 +70,7 @@ export class PmocAirQualityController {
     private readonly airQuality: PmocAirQualityService,
     private readonly files: FileObjectService,
     private readonly mapper: StorageFileMapper,
+    private readonly rendering: ArtifactRenderService,
   ) {}
 
   @Get('plans/:planId/air-quality')
@@ -129,6 +134,7 @@ export class PmocAirQualityController {
    * um laudo ainda não aprovado com a avaliação como está agora.
    */
   @Post('air-quality/assessments/:assessmentId/report')
+  @MobileManagement('pmoc')
   @Capabilities('pmoc.manage', 'artifact_executions.manage')
   @Permissions('pmoc.manage', 'artifact_executions.create')
   @ApiOperation({
@@ -144,8 +150,60 @@ export class PmocAirQualityController {
     });
   }
 
+  /**
+   * O laudo no aplicativo: etapa, parecer, quem aprova e o PDF emitido. O
+   * painel lê o mesmo pelas rotas de documento, que o aplicativo não tem.
+   */
+  @Get('air-quality/assessments/:assessmentId/report')
+  @MobileManagement('pmoc')
+  @Capabilities('pmoc.read')
+  @Permissions('pmoc.read')
+  @ApiOperation({ summary: 'Estado do laudo de qualidade do ar' })
+  reportState(
+    @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.airQuality.reportState(assessmentId, this.actor(request));
+  }
+
+  /** Parecer e recomendações do laudo, antes da aprovação. */
+  @Put('air-quality/assessments/:assessmentId/report/opinion')
+  @MobileManagement('pmoc')
+  @Capabilities('pmoc.manage', 'artifact_executions.manage')
+  @Permissions('pmoc.manage', 'artifact_executions.update')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Parecer do laudo de qualidade do ar' })
+  saveReportOpinion(
+    @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
+    @Req() request: IdentityRequest,
+    @Body() input: PmocAirQualityReportOpinionDto,
+  ) {
+    return this.airQuality.saveReportOpinion(
+      assessmentId,
+      this.actor(request),
+      input,
+    );
+  }
+
+  /** O PDF do laudo aprovado: aceito agora, pronto quando o worker termina. */
+  @Post('air-quality/assessments/:assessmentId/report/render')
+  @MobileManagement('pmoc')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Capabilities('artifact_rendering.render')
+  @Permissions('artifact_rendering.render')
+  @ApiOperation({ summary: 'Emite o PDF do laudo de qualidade do ar' })
+  async renderReport(
+    @Param('assessmentId', ParseUUIDv7Pipe) assessmentId: string,
+    @Req() request: IdentityRequest,
+  ) {
+    const actor = this.actor(request);
+    const id = await this.airQuality.approvedReportId(assessmentId, actor);
+    return this.rendering.request(id, actor, { metadata: {} });
+  }
+
   /** O RT do plano aprova e assina o laudo; depois disso ele é emitido. */
   @Post('air-quality/assessments/:assessmentId/report/approve')
+  @MobileManagement('pmoc')
   @Capabilities('pmoc.manage')
   @Permissions('pmoc.manage')
   @ApiOperation({ summary: 'O RT aprova e assina o laudo de qualidade do ar' })

@@ -8,8 +8,9 @@
  *
  * Aqui o acesso é o do relatório: o documento precisa ser de um atendimento
  * PMOC das unidades de quem pede, e quem pede precisa ser o técnico escalado,
- * um auxiliar, o RT daquele relatório, o proprietário ou alguém com
- * `pmoc.read` — a mesma regra do histórico de revisões.
+ * um auxiliar, o RT daquele relatório ou do plano, o proprietário ou alguém
+ * com `pmoc.read` — a mesma regra do histórico de revisões. O laudo de
+ * qualidade do ar é mais estrito: só o proprietário e o RT do plano.
  */
 import { Injectable } from '@nestjs/common';
 import { EntityNotFoundException, ForbiddenException } from '../../exceptions';
@@ -59,6 +60,18 @@ export class PmocReportDocumentService {
         'Relatório PMOC',
         document.artifactExecutionId ?? document.manifestId ?? '',
       );
+    const planResponsible =
+      owner.planTechnicalResponsibleUserId === actor.actorId;
+
+    /* Laudo de qualidade do ar: só o proprietário e o RT do plano. */
+    if (owner.kind === 'airQuality') {
+      if (!actor.isOrganizationOwner && !planResponsible)
+        throw new ForbiddenException(
+          'Somente o proprietário e o responsável técnico do plano abrem este laudo.',
+        );
+      return owner;
+    }
+
     const { execution } = owner;
     const snapshot = execution.technicalResponsibleSnapshot;
     const technicalResponsibleId =
@@ -67,16 +80,19 @@ export class PmocReportDocumentService {
         : undefined;
     const involved =
       actor.isOrganizationOwner ||
+      planResponsible ||
       execution.responsibleFieldTechnicianId === actor.actorId ||
       technicalResponsibleId === actor.actorId ||
       (execution.operation?.auxiliaryTechnicians ?? []).some(
         (item) => item.user.id === actor.actorId,
       );
-    if (
-      !involved &&
-      !actor.permissions.includes('*') &&
-      !actor.permissions.includes('pmoc.read')
-    )
+    /* O RT por papel de acesso tem `pmoc.read`, mas só responde pelos planos
+       dele: a permissão não abre o relatório de outro RT. */
+    const acompanha =
+      !actor.responsibleScope &&
+      (actor.permissions.includes('*') ||
+        actor.permissions.includes('pmoc.read'));
+    if (!involved && !acompanha)
       throw new ForbiddenException(
         'Somente quem participa do atendimento ou acompanha o PMOC pode abrir este relatório.',
       );

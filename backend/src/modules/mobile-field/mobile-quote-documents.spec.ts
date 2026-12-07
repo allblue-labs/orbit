@@ -44,6 +44,7 @@ function setup() {
       )
       .slice(0, options.take);
   const repository = {
+    airQualityDocumentsPage: jest.fn(() => Promise.resolve([])),
     pmocDocumentsPage: jest.fn(
       (
         _actor: MobileFieldActor,
