@@ -423,25 +423,30 @@ export class WorkforceService {
     organizationId: string,
     userId: string,
     input: CreateCertificationDto,
+    actorId: string,
   ) {
     this.assertPeriod(input.issuedAt, input.expiresAt);
-    return this.repository.createCertification({
-      organizationId,
-      userId,
-      name: input.name,
-      issuer: input.issuer,
-      credentialId: input.credentialId,
-      issuedAt: input.issuedAt,
-      expiresAt: input.expiresAt,
-      fileId: input.fileId,
-      notes: input.notes,
-    });
+    return this.repository.createCertification(
+      {
+        organizationId,
+        userId,
+        name: input.name,
+        issuer: input.issuer,
+        credentialId: input.credentialId,
+        issuedAt: input.issuedAt,
+        expiresAt: input.expiresAt,
+        fileId: input.fileId,
+        notes: input.notes,
+      },
+      actorId,
+    );
   }
 
   async updateCertification(
     id: string,
     organizationId: string,
     input: UpdateCertificationDto,
+    actorId: string,
   ) {
     const current = await this.repository.findCertification(id, organizationId);
     if (!current) throw new EntityNotFoundException('Certification', id);
@@ -451,20 +456,28 @@ export class WorkforceService {
       input.expiresAt ?? current.expiresAt ?? undefined,
     );
 
-    return this.repository.updateCertification(id, {
-      name: input.name,
-      issuer: input.issuer,
-      credentialId: input.credentialId,
-      issuedAt: input.issuedAt,
-      expiresAt: input.expiresAt,
-      notes: input.notes,
-    });
+    return this.repository.updateCertification(
+      id,
+      {
+        name: input.name,
+        issuer: input.issuer,
+        credentialId: input.credentialId,
+        issuedAt: input.issuedAt,
+        expiresAt: input.expiresAt,
+        notes: input.notes,
+      },
+      actorId,
+    );
   }
 
-  async removeCertification(id: string, organizationId: string): Promise<void> {
+  async removeCertification(
+    id: string,
+    organizationId: string,
+    actorId: string,
+  ): Promise<void> {
     const current = await this.repository.findCertification(id, organizationId);
     if (!current) throw new EntityNotFoundException('Certification', id);
-    await this.repository.softDeleteCertification(id);
+    await this.repository.softDeleteCertification(id, actorId);
   }
 
   /* ---------------------------------------------------------------- */
