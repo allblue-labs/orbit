@@ -19,14 +19,18 @@ import '../data/field_repository.dart';
 /// Usuário, organização e unidade. Sem isso, trocar de contexto serviria o
 /// trabalho de outra unidade a partir do cache — o vazamento mais fácil de
 /// cometer e o mais difícil de perceber.
-String fieldScopeKey(Ref ref) {
-  final session = ref.watch(sessionProvider);
-  return [
-    session?.user.id ?? 'anon',
-    session?.organizationId ?? 'sem-org',
-    session?.businessUnitId ?? 'sem-unidade',
-  ].join('.');
-}
+///
+/// Observa só a chave resultante: reler o perfil troca o objeto da sessão sem
+/// trocar o escopo, e isso não deve recriar quem depende dele.
+String fieldScopeKey(Ref ref) => ref.watch(
+  sessionProvider.select(
+    (session) => [
+      session?.user.id ?? 'anon',
+      session?.organizationId ?? 'sem-org',
+      session?.businessUnitId ?? 'sem-unidade',
+    ].join('.'),
+  ),
+);
 
 final fieldRepositoryProvider = Provider<FieldRepository>(
   (ref) => FieldRepository(

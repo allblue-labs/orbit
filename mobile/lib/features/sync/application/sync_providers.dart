@@ -40,14 +40,27 @@ final deviceInstanceIdProvider = FutureProvider<String>(
 ///
 /// `null` sem sessão — sem escopo não há o que enviar, e enviar a fila de
 /// alguém sob o token de outra pessoa trocaria o autor do trabalho.
+///
+/// Observa só a identidade (usuário, organização, unidade). Reler o perfil —
+/// o que o app faz a cada volta ao primeiro plano, inclusive depois do diálogo
+/// de permissão de localização — troca o objeto da sessão sem trocar o dono, e
+/// isso não pode recriar o orquestrador nem os controladores que dependem dele.
 final commandScopeProvider = Provider<CommandScope?>((ref) {
-  final session = ref.watch(sessionProvider);
-  final organizationId = session?.organizationId;
-  if (session == null || organizationId == null) return null;
+  final identity = ref.watch(
+    sessionProvider.select(
+      (session) => (
+        session?.user.id,
+        session?.organizationId,
+        session?.businessUnitId,
+      ),
+    ),
+  );
+  final (userId, organizationId, businessUnitId) = identity;
+  if (userId == null || organizationId == null) return null;
   return CommandScope(
-    userId: session.user.id,
+    userId: userId,
     organizationId: organizationId,
-    businessUnitId: session.businessUnitId,
+    businessUnitId: businessUnitId,
   );
 });
 
