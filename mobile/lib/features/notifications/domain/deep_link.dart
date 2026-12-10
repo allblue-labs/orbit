@@ -48,11 +48,22 @@ String? routeForDeepLink(String? deepLink) {
   return null;
 }
 
-/// O destino de um aviso, já com o caminho do `payload` resolvido.
-String? routeForNotificationPayload(Map<String, dynamic> payload) =>
-    routeForDeepLink(
-      payload['deepLink'] is String ? payload['deepLink'] as String : null,
-    );
+/// Alguns produtores registram a entidade, sem um caminho de navegação.
+String? routeForNotificationPayload(Map<String, dynamic> payload) {
+  final link = payload['deepLink'];
+  final route = routeForDeepLink(link is String ? link : null);
+  if (route != null) return route;
+  final id = payload['entityId'];
+  if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,120}$').hasMatch(id)) {
+    return null;
+  }
+  return switch (payload['entityType']) {
+    'pmoc-plan' => OrbitRoutes.ownerPmocContract(id),
+    'quote' => OrbitRoutes.ownerQuoteResponse(id),
+    'operation' => OrbitRoutes.workItemDetail('SERVICE_OPERATION:$id'),
+    _ => null,
+  };
+}
 
 /// A push is only a routing hint. Taps for another login/tenant are discarded;
 /// the destination still reads its details from the authenticated API.

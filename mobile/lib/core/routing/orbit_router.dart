@@ -33,6 +33,7 @@ import '../../features/pmoc/presentation/pmoc_attendance_screen.dart';
 import '../../features/pmoc/presentation/pmoc_plan_screen.dart';
 import '../../features/pmoc/presentation/pmoc_plans_screen.dart';
 import '../../features/owner/presentation/owner_screen.dart';
+import '../../features/owner/presentation/owner_notification_record_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
 import '../../features/scheduling/presentation/agenda_screen.dart';
@@ -91,6 +92,10 @@ abstract final class OrbitRoutes {
   /// do que ele de fato contém.
   static const profile = '/perfil';
   static const ownerArea = '$home/area-proprietario';
+  static String ownerPmocContract(String planId) =>
+      '$ownerArea/planos-pmoc/${Uri.encodeComponent(planId)}/contrato';
+  static String ownerQuoteResponse(String quoteId) =>
+      '$ownerArea/orcamentos/${Uri.encodeComponent(quoteId)}/resposta';
 
   static String operationDetail(String id) => '$operations/$id';
 
@@ -375,6 +380,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'area-proprietario',
                 parentNavigatorKey: rootNavigatorKey,
                 builder: (context, state) => const OwnerScreen(),
+                routes: [
+                  OrbitPageRoute(
+                    path: 'planos-pmoc/:planId/contrato',
+                    builder: (context, state) => OwnerNotificationRecordScreen(
+                      recordId: state.pathParameters['planId']!,
+                      kind: OwnerNotificationRecordKind.pmocContract,
+                    ),
+                  ),
+                  OrbitPageRoute(
+                    path: 'orcamentos/:quoteId/resposta',
+                    builder: (context, state) => OwnerNotificationRecordScreen(
+                      recordId: state.pathParameters['quoteId']!,
+                      kind: OwnerNotificationRecordKind.quoteResponse,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

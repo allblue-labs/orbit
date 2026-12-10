@@ -284,6 +284,7 @@ export class PmocController {
   }
 
   @Get('plans/:id/document')
+  @MobileManagement('pmoc')
   @Capabilities('pmoc.read')
   @Permissions('pmoc.read')
   @ApiOperation({ summary: 'PMOC plan document (PDF) for filing and audit' })

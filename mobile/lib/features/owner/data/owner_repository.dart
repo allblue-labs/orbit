@@ -64,6 +64,18 @@ class OwnerRepository {
 
   Future<OwnerRow> read(String path) => _client.get<OwnerRow>(path);
 
+  Future<OwnerRow?> readOptional(String path) => _client.get<OwnerRow?>(path);
+
+  Future<({List<int> bytes, String? contentType, String? fileName})>
+  pmocContractPdf(String planId) => _client.getBytes(
+    url: Uri.parse(
+      '/api/v1/pmoc/plans/${Uri.encodeComponent(planId)}/document',
+    ),
+    headers: const {'x-orbit-mobile-management': '1'},
+    isPublic: false,
+    maxBytes: 30 * 1024 * 1024,
+  );
+
   Future<OwnerPage> list(String path, {OwnerRow? query}) async {
     final response = await _client.get<Object?>(path, query: query);
     if (response is List) return OwnerPage(ownerRows(response));

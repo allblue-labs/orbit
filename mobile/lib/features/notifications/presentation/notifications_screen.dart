@@ -15,6 +15,8 @@
 /// burocracia, e ler sem poder ir até lá transforma a caixa num mural.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -273,11 +275,23 @@ class _AvisoRow extends ConsumerWidget {
 
   Future<void> _abrir(BuildContext context, WidgetRef ref) async {
     final destino = routeForNotificationPayload(aviso.payload);
-    if (aviso.isUnread) {
-      await ref.read(notificationRepositoryProvider).markRead(aviso.id);
-      ref.invalidate(notificationsProvider);
+    if (destino != null) {
+      if (aviso.isUnread) unawaited(_marcarLida(context, ref));
+      context.push(destino);
+      return;
     }
-    if (destino == null || !context.mounted) return;
-    context.push(destino);
+    if (aviso.isUnread) await _marcarLida(context, ref);
+  }
+
+  Future<void> _marcarLida(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(notificationRepositoryProvider).markRead(aviso.id);
+      if (context.mounted) ref.invalidate(notificationsProvider);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(OrbitException.publicCopyForAny(error))),
+      );
+    }
   }
 }

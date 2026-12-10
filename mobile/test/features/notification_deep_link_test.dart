@@ -72,4 +72,44 @@ void main() {
     );
     expect(routeForNotificationPayload(const {}), isNull);
   });
+
+  test(
+    'avisos antigos de aceite abrem o contrato e a resposta do orçamento',
+    () {
+      expect(
+        routeForNotificationPayload(const {
+          'entityType': 'pmoc-plan',
+          'entityId': 'plan-id',
+          'acceptanceLinkId': 'signature-id',
+        }),
+        OrbitRoutes.ownerPmocContract('plan-id'),
+      );
+      expect(
+        routeForNotificationPayload(const {
+          'entityType': 'quote',
+          'entityId': 'quote-id',
+          'decision': 'REQUEST_CHANGES',
+        }),
+        OrbitRoutes.ownerQuoteResponse('quote-id'),
+      );
+      expect(
+        routeForNotificationPayload(const {
+          'entityType': 'operation',
+          'entityId': 'os-id',
+        }),
+        OrbitRoutes.workItemDetail('SERVICE_OPERATION:os-id'),
+      );
+      expect(
+        routeForNotificationPayload(const {
+          'entityType': 'pmoc-plan',
+          'entityId': '../outro?parametro=1',
+        }),
+        isNull,
+      );
+      expect(
+        routeForNotificationPayload(const {'effectiveAt': '2026-12-10'}),
+        isNull,
+      );
+    },
+  );
 }

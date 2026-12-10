@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { signatureRequestOrigin } from '../../common/signature-evidence';
+import { MobileManagement } from '../../common/mobile-management';
 import { Permissions, Public } from '../../decorators';
 import { ParseUUIDv7Pipe } from '../../pipes';
 import { ForbiddenException } from '../../exceptions';
@@ -42,6 +43,7 @@ export class QuoteAcceptanceController {
     return this.acceptance.create(id, identity.organizationId, identity.id);
   }
   @Get(':id/customer-response')
+  @MobileManagement('quotes')
   @Capabilities('quotes.read')
   @Permissions('quotes.read')
   latest(
