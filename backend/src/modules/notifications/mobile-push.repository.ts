@@ -9,6 +9,7 @@ import { assignmentAuthorizationRequired } from '../operations/recurring-authori
 import { fieldVisibilityFilter } from '../operations/operation-authorization';
 import type { MobileNotificationIntent } from './mobile-notification.policy';
 import type { ResolvedMobileNotification } from './mobile-notification.policy';
+import { workNoticeWithdrawn } from './work-notice';
 
 @Injectable()
 export class MobilePushRepository {
@@ -23,6 +24,7 @@ export class MobilePushRepository {
   ) {
     if (
       intent.type === 'WORK_ASSIGNED' &&
+      !workNoticeWithdrawn(intent.change) &&
       !(await this.eligible({
         ...intent,
         payload: {
@@ -80,6 +82,9 @@ export class MobilePushRepository {
             deepLink: resolved.deepLink,
             resourceId: intent.resourceId,
             ...(intent.workItemId ? { workItemId: intent.workItemId } : {}),
+            ...(intent.change && intent.change !== 'ASSIGNED'
+              ? { change: intent.change }
+              : {}),
             ...(resolved.data ? { data: resolved.data } : {}),
           },
           deliveries: {
@@ -234,6 +239,9 @@ export class MobilePushRepository {
         typeof notification.payload === 'object' && notification.payload
           ? (notification.payload as Record<string, unknown>)
           : {};
+      // Cancelado ou retirado: o técnico justamente não tem mais o trabalho.
+      // Membro ativo e preferência ligada bastam.
+      if (workNoticeWithdrawn(payload.change)) return true;
       const authorization = fieldVisibilityFilter(
         await assignmentAuthorizationRequired(tx, notification.organizationId),
       );

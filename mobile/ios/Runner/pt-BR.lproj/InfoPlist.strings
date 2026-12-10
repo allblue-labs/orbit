@@ -1,0 +1,14 @@
+/*
+  Idioma do aplicativo: português do Brasil.
+
+  Esta pasta existe para que a App Store reconheça o português como idioma do
+  Orbit — sem um .lproj de idioma, ela exibia "Inglês". O nome exibido não é
+  definido aqui: ele vem de ORBIT_DISPLAY_NAME, que difere entre staging e
+  produção.
+*/
+"NSFaceIDUsageDescription" = "O Orbit usa o Face ID para você entrar sem digitar a senha, quando você ativa essa opção.";
+"NSCameraUsageDescription" = "O Orbit usa a câmera para registrar evidências fotográficas das operações em campo.";
+"NSPhotoLibraryUsageDescription" = "O Orbit acessa suas fotos para anexar evidências às operações.";
+"NSMicrophoneUsageDescription" = "O Orbit usa o microfone ao gravar vídeos de evidência das operações.";
+"NSLocationWhenInUseUsageDescription" = "O Orbit usa sua localização para calcular a distância até o local do atendimento e para registrar onde uma assinatura foi feita, como prova da sua origem.";
+"NSLocalNetworkUsageDescription" = "O Orbit acessa a rede local para falar com o servidor da sua empresa quando ele está na mesma rede.";

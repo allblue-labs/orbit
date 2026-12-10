@@ -41,6 +41,9 @@ export class MobileNotificationService {
           resourceId: intent.resourceId,
           ...(intent.workItemId ? { workItemId: intent.workItemId } : {}),
           ...(intent.message ? { message: intent.message } : {}),
+          ...(intent.change && intent.change !== 'ASSIGNED'
+            ? { change: intent.change }
+            : {}),
         },
         ...scopeFor(intent.businessUnitId, context.businessUnitIds),
       });

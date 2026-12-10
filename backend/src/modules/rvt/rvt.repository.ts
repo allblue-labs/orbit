@@ -448,6 +448,16 @@ export class RvtRepository {
       let created = 0;
       let cancelled = 0;
       let rescheduled = 0;
+      /** O que cada visita mantida era antes da edição — para avisar o
+       * técnico que saiu, o que entrou e o que teve a visita remarcada. */
+      const before = new Map<
+        string,
+        {
+          responsible: string | null;
+          authorizedAt: Date | null;
+          rescheduled: boolean;
+        }
+      >();
       for (const occurrence of untouched) {
         const oldDate = occurrence.localScheduledDate
           ?.toISOString()
@@ -463,14 +473,25 @@ export class RvtRepository {
               where: { id: occurrence.schedulingEventId },
               data: { status: 'CANCELLED' },
             });
+          await this.assignmentPush?.rvtWithdrawn(
+            tx,
+            occurrence.id,
+            [occurrence.responsibleFieldTechnicianId],
+            'CANCELLED',
+            occurrence.authorizedAt,
+          );
           cancelled++;
           continue;
         }
         desiredByDate.delete(target.localDate);
-        if (
-          occurrence.scheduledFor?.getTime() !== target.scheduledFor.getTime()
-        )
-          rescheduled++;
+        const remarcada =
+          occurrence.scheduledFor?.getTime() !== target.scheduledFor.getTime();
+        if (remarcada) rescheduled++;
+        before.set(occurrence.id, {
+          responsible: occurrence.responsibleFieldTechnicianId,
+          authorizedAt: occurrence.authorizedAt,
+          rescheduled: remarcada,
+        });
         const schedulingEventId = await projectRvtOccurrence(tx, {
           existingId: occurrence.schedulingEventId,
           occurrenceId: occurrence.id,
@@ -503,8 +524,31 @@ export class RvtRepository {
           where: { configurationId: id, deletedAt: null, status: 'SCHEDULED' },
           select: { id: true },
         });
-        for (const visit of assignedVisits)
-          await this.assignmentPush.rvt(tx, visit.id);
+        /* Visita a visita, sem avisar o que não mudou para o técnico: renomear
+           o contrato não pode virar doze notificações. */
+        const mudouParaTodas =
+          input.equipmentIds !== undefined ||
+          (input.serviceLocation !== undefined &&
+            JSON.stringify(input.serviceLocation) !==
+              JSON.stringify(current.serviceLocation));
+        for (const visit of assignedVisits) {
+          const antes = before.get(visit.id);
+          if (!antes) {
+            await this.assignmentPush.rvt(tx, visit.id);
+            continue;
+          }
+          if (antes.responsible !== effective.responsible) {
+            await this.assignmentPush.rvtWithdrawn(
+              tx,
+              visit.id,
+              [antes.responsible],
+              'UNASSIGNED',
+              antes.authorizedAt,
+            );
+            await this.assignmentPush.rvt(tx, visit.id);
+          } else if (antes.rescheduled || mudouParaTodas)
+            await this.assignmentPush.rvt(tx, visit.id, 'UPDATED');
+        }
       }
       const maximum = await tx.rvtOccurrence.aggregate({
         where: { configurationId: id },
@@ -581,7 +625,13 @@ export class RvtRepository {
           deletedAt: null,
           status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
         },
-        select: { id: true, status: true, schedulingEventId: true },
+        select: {
+          id: true,
+          status: true,
+          schedulingEventId: true,
+          responsibleFieldTechnicianId: true,
+          authorizedAt: true,
+        },
       });
       if (visits.some((visit) => visit.status === 'IN_PROGRESS'))
         throw new Error('RVT_CONFIGURATION_IN_PROGRESS');
@@ -604,6 +654,14 @@ export class RvtRepository {
         where: { id },
         data: { status: 'CANCELLED' },
       });
+      for (const visit of visits)
+        await this.assignmentPush?.rvtWithdrawn(
+          tx,
+          visit.id,
+          [visit.responsibleFieldTechnicianId],
+          'CANCELLED',
+          visit.authorizedAt,
+        );
       await this.audit(
         tx,
         organizationId,
@@ -932,7 +990,33 @@ export class RvtRepository {
         visit.id,
         { configurationId },
       );
-      await this.assignmentPush?.rvt(tx, visit.id);
+      if (remove) {
+        await this.assignmentPush?.rvtWithdrawn(
+          tx,
+          visit.id,
+          [current?.responsibleFieldTechnicianId],
+          'CANCELLED',
+          current?.authorizedAt,
+        );
+      } else if (
+        current?.responsibleFieldTechnicianId &&
+        current.responsibleFieldTechnicianId !==
+          visit.responsibleFieldTechnicianId
+      ) {
+        await this.assignmentPush?.rvtWithdrawn(
+          tx,
+          visit.id,
+          [current.responsibleFieldTechnicianId],
+          'UNASSIGNED',
+          current.authorizedAt,
+        );
+        await this.assignmentPush?.rvt(tx, visit.id);
+      } else
+        await this.assignmentPush?.rvt(
+          tx,
+          visit.id,
+          current ? 'UPDATED' : 'ASSIGNED',
+        );
       return visit.id;
     });
   }
