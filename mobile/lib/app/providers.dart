@@ -71,11 +71,14 @@ final locationServiceProvider = Provider<LocationService>(
 final Provider<OrbitApiClient> apiClientProvider = Provider<OrbitApiClient>((
   ref,
 ) {
+  final container = ref.container;
   return OrbitApiClient.create(
     environment: ref.watch(environmentProvider),
     storage: ref.watch(tokenStorageProvider),
     logger: ref.watch(loggerProvider),
-    timezoneProvider: () => ref.read(userTimezoneProvider).name,
+    // Resolve the current session at request time without making the client
+    // depend on it: the session controller itself uses this client to log in.
+    timezoneProvider: () => container.read(userTimezoneProvider).name,
   );
 });
 

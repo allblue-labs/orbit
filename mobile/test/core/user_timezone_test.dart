@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
 import 'package:orbit_operator/core/contracts/session_contracts.dart';
+import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/network/orbit_interceptors.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
@@ -17,6 +20,8 @@ import 'package:orbit_operator/features/documents/presentation/documents_screen.
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
+
+class _LoopbackHttpOverrides extends HttpOverrides {}
 
 final selectedSession = StateProvider<OrbitSession?>((_) => null);
 OrbitSession session(String user, String? timezone) => OrbitSession(
@@ -43,6 +48,54 @@ OrbitSession session(String user, String? timezone) => OrbitSession(
 
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
+
+  test('login envia o fuso padrão antes de existir uma sessão', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      expect(request.uri.path, '/identity/login');
+      expect(request.headers.value(ContextHeaders.timezone), 'America/Recife');
+      await request.drain<void>();
+      request.response
+        ..statusCode = HttpStatus.unauthorized
+        ..headers.contentType = ContentType.json
+        ..write('{"success":false,"error":{"code":"INVALID_CREDENTIALS"}}');
+      await request.response.close();
+    });
+    final container = ProviderContainer(
+      overrides: [
+        environmentProvider.overrideWithValue(
+          OrbitEnvironment(
+            apiBaseUrl: 'http://127.0.0.1:${server.port}',
+            flavor: OrbitFlavor.development,
+            connectTimeout: const Duration(seconds: 2),
+            receiveTimeout: const Duration(seconds: 2),
+          ),
+        ),
+        tokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await expectLater(
+      HttpOverrides.runWithHttpOverrides(
+        () => container
+            .read(authControllerProvider.notifier)
+            .login(
+              email: 'diagnostic@example.test',
+              password: 'not-a-real-password',
+            ),
+        _LoopbackHttpOverrides(),
+      ),
+      throwsA(
+        isA<OrbitException>().having(
+          (error) => error.diagnostics?.statusCode,
+          'HTTP status',
+          HttpStatus.unauthorized,
+        ),
+      ),
+    );
+  });
+
   test('prioriza a conta e usa unidade/padrão para preferências inválidas', () {
     final container = ProviderContainer(
       overrides: [

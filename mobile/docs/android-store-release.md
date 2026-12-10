@@ -1,10 +1,44 @@
-# Primeira publicação Android
+# Publicação Android e recuperação da chave de upload
 
 > Para gerar os artefatos das lojas use `make build-store` (veja
 > [store-release.md](store-release.md)): produção em `portal-orbit.com.br`,
 > somente a partir da `main`.
 
 O pacote cadastrado no Google Play é `com.allbluelabs.orbit`. O `applicationId`, o `namespace` e os pacotes Kotlin da Activity e do serviço de notificações usam esse mesmo identificador. Ao configurar o Android no Firebase, use também esse pacote no `google-services.json`. A chave de upload local assina o AAB; a Assinatura de apps do Google Play mantém a chave que assina os APKs entregues aos usuários.
+
+## Recuperar o acesso de upload de um app já publicado
+
+1. No Play Console, abra o **Orbit existente** e confirme o pacote
+   `com.allbluelabs.orbit` e que a **Assinatura de apps do Google Play** está
+   ativa em **Integridade do app**. Não crie outro app e não solicite troca
+   da chave de assinatura do app. Se a assinatura pelo Play não estiver
+   ativa, consulte o suporte antes de prosseguir: este reset é só da chave de upload.
+2. Se a chave original não puder ser recuperada, gere outra pela seção 1.
+   Exporte **somente o certificado público** correspondente:
+
+   ```sh
+   keytool -exportcert -rfc -keystore /CAMINHO/PRIVADO/orbit-upload.jks -alias orbit-upload -file /CAMINHO/PRIVADO/orbit-upload-certificate.pem
+   keytool -printcert -file /CAMINHO/PRIVADO/orbit-upload-certificate.pem
+   ```
+
+3. Com a conta proprietária, solicite a redefinição da **chave de upload**
+   em **Integridade do app → Assinatura de apps**, enviando o certificado
+   PEM. Aguarde a data de ativação informada pelo Play e compare o SHA-256
+   exibido no Console com o do certificado local. Não envie o JKS nem a senha.
+4. Configure a assinatura local pela seção 1. Gere o AAB de produção pelo
+   fluxo de release a partir da `main` publicada, com um `versionCode`
+   superior ao maior já usado no Console. Valide os fluxos alterados
+   localmente antes do envio. Uma instalação local assinada com a chave
+   de upload não substitui a versão instalada pelo Play no mesmo aparelho.
+   Não substitua o SHA-256 de assinatura usado pelo App Links pelo SHA-256
+   de upload.
+
+**Backup:** mantenha o JKS fora do repositório, com uma cópia em armazenamento
+criptografado e outra em local independente. Guarde a senha no cofre da
+equipe, com acesso de recuperação que não dependa do Mac. Registre pacote,
+alias e SHA-256 e teste a restauração comparando o certificado da cópia.
+Não é necessário guardar uma cópia em texto claro de `key.properties`: o
+arquivo pode ser recriado a partir da chave, do alias e das credenciais do cofre.
 
 ## 1. Criar a chave de upload
 
