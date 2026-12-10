@@ -65,6 +65,38 @@ void main() {
   tearDown(() => FlutterError.onError = FlutterError.presentError);
 
   group('checklist', () {
+    testWidgets('um checklist opcional pode ficar em branco com evidências', (
+      tester,
+    ) async {
+      final key = GlobalKey<ExecutionChecklistState>();
+      final saved = <Map<String, dynamic>>[];
+      await tester.pumpWidget(
+        host(
+          ExecutionChecklist(
+            key: key,
+            checklists: [checklist()],
+            enabled: true,
+            optional: true,
+            footer: const Text('Registrar evidência'),
+            onAnswer: (_, _, _) {},
+            onSave: (_, answers) async {
+              saved.add(answers);
+              return true;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Registrar evidência'), findsOneWidget);
+      expect(await key.currentState!.saveDraft(), isTrue);
+      expect(saved, isEmpty);
+      await tester.tap(find.text('Preencher checklist'));
+      await tester.pump();
+      expect(find.text('Registrar evidência'), findsOneWidget);
+      expect(await key.currentState!.saveDraft(), isTrue);
+      expect(saved.single['i1'], isTrue);
+      await tester.pump();
+    });
+
     for (final enabled in [true, false]) {
       testWidgets('ação acessível do checklist (habilitado=$enabled)', (
         tester,

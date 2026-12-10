@@ -479,7 +479,8 @@ export class MobileFieldArtifactService {
         }),
         /* Com dois serviços, os checklists saem agrupados por serviço — o
            primário antes — e o título diz de qual serviço é cada um. */
-        ...[...(operation.checklistExecutions ?? [])]
+        ...(operation.checklistExecutions ?? [])
+          .filter((checklist) => checklist.status === 'COMPLETED')
           .sort(
             (a, b) =>
               Number(a.serviceSlot === 'SECONDARY') -

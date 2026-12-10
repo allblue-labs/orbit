@@ -23,6 +23,7 @@ import '../../artifact/data/document_name.dart';
 import '../../artifact/presentation/widgets/document_section.dart';
 import '../../documents/application/share_caption.dart';
 import '../../../app/providers.dart' show sessionProvider;
+import '../../evidence/application/pending_capture.dart';
 import '../../evidence/presentation/widgets/evidence_section.dart';
 import '../../sync/data/command_journal.dart';
 import '../../sync/presentation/widgets/pending_badge.dart';
@@ -64,6 +65,7 @@ class _OperationExecutionScreenState
   /// etapa atual: se o roteiro for remontado por qualquer motivo, volta para
   /// onde a pessoa estava, e não para o checklist.
   int? _step;
+  int? _legacyEvidenceLayout;
 
   /// Guardado no `initState`: o `dispose` não pode mais ler `ref`.
   late final AttendanceResumeStore _resume;
@@ -93,12 +95,19 @@ class _OperationExecutionScreenState
   );
 
   int? _resumedStep() {
+    _legacyEvidenceLayout = null;
     if (!widget.startOnOpen) return null;
     final point = _resume.read();
     if (point == null ||
         point.scopeKey != _scopeKey ||
         !point.isFor(_keyOf(widget))) {
       return null;
+    }
+    if (widget.rvtExecutionId == null &&
+        point.draft?['evidenceInChecklist'] != true) {
+      _legacyEvidenceLayout = point.draft?['combinedEvidenceStep'] == true
+          ? 2
+          : 1;
     }
     return point.step;
   }
@@ -135,6 +144,9 @@ class _OperationExecutionScreenState
           ),
           step: step,
           savedAt: DateTime.now(),
+          draft: widget.rvtExecutionId == null
+              ? const {'evidenceInChecklist': true}
+              : null,
         ),
       ),
     );
@@ -152,10 +164,34 @@ class _OperationExecutionScreenState
       await controller.load();
     }
     if (mounted && sequence == _entrySequence) {
+      final operation = ref
+          .read(executionControllerProvider(widget.operationId))
+          .preparation
+          ?.operation;
+      if (_legacyEvidenceLayout case final layout? when operation != null) {
+        final step = _step ?? 0;
+        if (!operation.hasSecondaryService) {
+          _step = step == 0 ? 0 : step - 1;
+        } else if (layout == 1) {
+          _step = step < 4 ? step ~/ 2 : step - 2;
+        } else {
+          final pending = ref.read(pendingCaptureStoreProvider).read();
+          final target = FieldEvidenceTargetRef(
+            type: FieldEvidenceTarget.operation,
+            id: widget.operationId,
+          );
+          _step = switch (step) {
+            0 || 1 => step,
+            2 => pending?.isFor(target, 'PRIMARY') == true ? 0 : 1,
+            _ => step - 1,
+          };
+        }
+        _legacyEvidenceLayout = null;
+      }
       setState(() => _preparing = false);
       // Marca a entrada no roteiro já na primeira etapa: o app pode morrer
       // antes de a pessoa trocar de etapa.
-      _remember(_step ?? 0);
+      if (_legacyEvidenceLayout == null) _remember(_step ?? 0);
     }
   }
 
@@ -283,8 +319,7 @@ class _Body extends StatelessWidget {
       FieldOperationAllowedAction.addEvidence,
     );
 
-    /// Com serviço secundário, o roteiro tem checklist e fotos de cada serviço:
-    /// primeiro os do primário, depois os do secundário.
+    /// Cada serviço mantém seu checklist e suas fotos, reunidas numa etapa.
     final operacao = preparation.operation;
     final doisServicos = rvtExecutionId == null && operacao.hasSecondaryService;
 
@@ -292,6 +327,7 @@ class _Body extends StatelessWidget {
       List<FieldOperationChecklistContract> listas, {
       required String titulo,
       required String vazio,
+      Widget? evidencias,
     }) => OrbitWizardStep(
       title: titulo,
       hint: 'Responda o checklist previsto para este atendimento.',
@@ -304,13 +340,21 @@ class _Body extends StatelessWidget {
       /// explicava a situação e nunca era visto.
       complete: listas.every((lista) => lista.status != 'IN_PROGRESS'),
       child: listas.isEmpty
-          ? OrbitEmptyState(
-              icon: Icons.checklist_outlined,
-              title: 'Sem checklist previsto',
-              description: vazio,
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OrbitEmptyState(
+                  icon: Icons.checklist_outlined,
+                  title: 'Sem checklist previsto',
+                  description: vazio,
+                ),
+                if (evidencias != null) evidencias,
+              ],
             )
           : ExecutionChecklist(
               checklists: listas,
+              optional: evidencias != null,
+              footer: evidencias,
               enabled:
                   state.allows(FieldOperationAllowedAction.updateChecklist) &&
                   !state.isBusy,
@@ -333,23 +377,18 @@ class _Body extends StatelessWidget {
 
     /// A seção só oferece captura quando o servidor publica `ADD_EVIDENCE`.
     /// Quem pode anexar é decisão dele; sem permissão, a seção diz o porquê.
-    OrbitWizardStep etapaEvidencias({
-      required String titulo,
-      String? slot,
-    }) => OrbitWizardStep(
-      title: titulo,
-      hint: 'Registre o que comprova o serviço feito.',
-      child: EvidenceSection(
-        target: evidenceTarget,
-        serviceSlot: slot,
-        title: titulo,
-        canCapture: podeFotografar,
-        blockedReason: podeFotografar
-            ? null
-            : 'Só o técnico responsável ou um auxiliar deste atendimento '
-                  'registra fotos, com o atendimento aberto ou em andamento.',
-      ),
-    );
+    EvidenceSection secaoEvidencias({required String titulo, String? slot}) =>
+        EvidenceSection(
+          target: evidenceTarget,
+          serviceSlot: slot,
+          title: titulo,
+          canCapture: podeFotografar,
+          showDisabledCapture: rvtExecutionId == null,
+          blockedReason: podeFotografar
+              ? null
+              : 'Só o técnico responsável ou um auxiliar deste atendimento '
+                    'registra fotos, com o atendimento aberto ou em andamento.',
+        );
 
     final primario = operacao.serviceType ?? 'Serviço primário';
     final secundario = operacao.secondaryServiceType ?? 'Serviço secundário';
@@ -359,22 +398,30 @@ class _Body extends StatelessWidget {
           checklists.where((item) => !item.isSecondary).toList(),
           titulo: 'Checklist · $primario',
           vazio: 'O serviço primário não tem itens a responder.',
+          evidencias: secaoEvidencias(titulo: 'Evidências', slot: 'PRIMARY'),
         ),
-        etapaEvidencias(titulo: 'Evidências · $primario', slot: 'PRIMARY'),
         etapaChecklist(
           checklists.where((item) => item.isSecondary).toList(),
           titulo: 'Checklist · $secundario',
           vazio: 'O serviço secundário não tem itens a responder.',
+          evidencias: secaoEvidencias(titulo: 'Evidências', slot: 'SECONDARY'),
         ),
-        etapaEvidencias(titulo: 'Evidências · $secundario', slot: 'SECONDARY'),
       ] else ...[
         etapaChecklist(
           checklists,
           titulo: rvtExecutionId == null ? 'Checklist' : 'Checklist da visita',
           vazio: 'Este atendimento não tem itens a responder.',
+          evidencias: rvtExecutionId == null
+              ? secaoEvidencias(titulo: 'Evidências')
+              : null,
         ),
-        etapaEvidencias(titulo: 'Evidências'),
       ],
+      if (rvtExecutionId != null)
+        OrbitWizardStep(
+          title: 'Evidências',
+          hint: 'Registre o que comprova o serviço feito.',
+          child: secaoEvidencias(titulo: 'Evidências'),
+        ),
 
       OrbitWizardStep(
         title: 'Serviço realizado',
@@ -385,7 +432,9 @@ class _Body extends StatelessWidget {
 
       OrbitWizardStep(
         title: 'Confirmação',
-        lockedReason: checklists.any((item) => item.status == 'IN_PROGRESS')
+        lockedReason:
+            rvtExecutionId != null &&
+                checklists.any((item) => item.status == 'IN_PROGRESS')
             ? 'Confirme os checklists antes de apresentar o resumo ao cliente.'
             : null,
         hint: 'Assinatura profissional, aceite do cliente e documento.',

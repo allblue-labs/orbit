@@ -108,6 +108,8 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
           onSave: checklist.onSave,
           onConfirm: checklist.onConfirm,
           pendingIds: checklist.pendingIds,
+          optional: checklist.optional,
+          footer: checklist.footer,
         );
       }
       if (child case final AttendanceWorkRecord work) {

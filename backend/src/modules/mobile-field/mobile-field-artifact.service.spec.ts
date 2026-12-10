@@ -17,6 +17,7 @@ describe('MobileFieldArtifactService', () => {
     source.source.checklistExecutions = [
       {
         id: 'general',
+        status: 'COMPLETED',
         templateSnapshot: {
           name: 'Geral',
           items: [{ key: 'clean', label: 'Limpar filtro', type: 'BOOLEAN' }],
@@ -25,6 +26,7 @@ describe('MobileFieldArtifactService', () => {
       },
       {
         id: 'specific',
+        status: 'COMPLETED',
         templateSnapshot: {
           name: 'Dreno',
           items: [
@@ -32,6 +34,12 @@ describe('MobileFieldArtifactService', () => {
           ],
         },
         answers: { drain: false },
+      },
+      {
+        id: 'skipped',
+        status: 'IN_PROGRESS',
+        templateSnapshot: { name: 'Não preenchido', items: [] },
+        answers: {},
       },
     ];
     const repository = {

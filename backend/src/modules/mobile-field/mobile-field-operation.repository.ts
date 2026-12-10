@@ -215,6 +215,7 @@ export class MobileFieldOperationRepository {
         );
       if (
         input.target === 'COMPLETED' &&
+        operation.serviceOrderNumber == null &&
         operation.checklistExecutions.some(
           (item) => item.status === 'IN_PROGRESS',
         )
