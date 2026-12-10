@@ -11,6 +11,7 @@ import {
   type MobileNotificationIntent,
 } from './mobile-notification.policy';
 import { MobilePushRepository } from './mobile-push.repository';
+import { isWorkNoticeChange } from './work-notice';
 import {
   transactionalPushMessage,
   type TransactionalPushMessage,
@@ -30,7 +31,7 @@ export class MobileNotificationProcessor implements JobProcessor, OnModuleInit {
   }
 
   async process(job: BackgroundJobRecord): Promise<void> {
-    const { type, factId, resourceId, workItemId } = job.payload;
+    const { type, factId, resourceId, workItemId, change } = job.payload;
     if (
       !job.actorUserId ||
       typeof factId !== 'string' ||
@@ -41,7 +42,9 @@ export class MobileNotificationProcessor implements JobProcessor, OnModuleInit {
         'SYNC_ATTENTION_REQUIRED',
         'TRANSACTIONAL',
       ].includes(String(type)) ||
-      (workItemId !== undefined && typeof workItemId !== 'string')
+      (workItemId !== undefined && typeof workItemId !== 'string') ||
+      (change !== undefined &&
+        (type !== 'WORK_ASSIGNED' || !isWorkNoticeChange(change)))
     )
       throw new PermanentJobError('Mobile notification intent is invalid');
     let message: TransactionalPushMessage | undefined;
@@ -71,6 +74,7 @@ export class MobileNotificationProcessor implements JobProcessor, OnModuleInit {
       workItemId,
       correlationId: job.correlationId,
       ...(message ? { message } : {}),
+      ...(isWorkNoticeChange(change) ? { change } : {}),
     };
     await this.repository.materialize(intent, this.policy.resolve(intent));
   }

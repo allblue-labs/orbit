@@ -22,6 +22,10 @@ import { OperationStateMachine } from './operation-state-machine';
 import { WorkforceRepository } from '../workforce/workforce.repository';
 import { MobileNotificationService } from '../notifications/mobile-notification.service';
 import {
+  type WorkNoticeChange,
+  workNoticeWithdrawn,
+} from '../notifications/work-notice';
+import {
   EntitlementService,
   UsageResource,
 } from '../subscription-plans/entitlements';
@@ -37,6 +41,14 @@ import {
 
 const COMPLETED_RESCHEDULE_MESSAGE =
   'Uma operação concluída não pode ser reagendada. O proprietário pode reabri-la em Alterar status.';
+
+type NotifiableOperation = {
+  id: string;
+  organizationId: string;
+  businessUnitId: string;
+  updatedAt: Date;
+  authorizedAt?: Date | null;
+};
 
 @Injectable()
 export class OperationService {
@@ -387,6 +399,7 @@ export class OperationService {
             }))
           : undefined,
       );
+      await this.notifyTechnicians(atualizada, 'UPDATED');
       if (!checklistsDoSecundario.length) return atualizada;
       for (const checklist of checklistsDoSecundario)
         await this.checklists.cancel(checklist.id, organizationId, actorId);
@@ -518,6 +531,8 @@ export class OperationService {
         'Operation status changed concurrently; reload and try again',
       );
     }
+    if (input.status === OperationStatus.CANCELLED)
+      await this.notifyTechnicians(current, 'CANCELLED');
     return result;
   }
 
@@ -700,6 +715,7 @@ export class OperationService {
     );
     if (!removed)
       throw new EntityNotFoundException('Operation auxiliary technician');
+    await this.notifyWork(operation, userId, 'UNASSIGNED');
   }
 
   async replaceResponsibleFieldTechnician(
@@ -726,6 +742,12 @@ export class OperationService {
       actorId,
     );
     await this.notifyAssignment(result, userId);
+    if (operation.responsibleFieldTechnicianId)
+      await this.notifyWork(
+        operation,
+        operation.responsibleFieldTechnicianId,
+        'UNASSIGNED',
+      );
     return result;
   }
 
@@ -762,31 +784,70 @@ export class OperationService {
     return result;
   }
 
-  private async notifyAssignment(
-    operation: {
-      id: string;
-      organizationId: string;
-      businessUnitId: string;
-      updatedAt: Date;
-    },
+  private notifyAssignment(
+    operation: NotifiableOperation,
     recipientUserId: string,
+  ): Promise<void> {
+    return this.notifyWork(operation, recipientUserId, 'ASSIGNED');
+  }
+
+  /**
+   * Avisa todos os técnicos do atendimento — responsável e auxiliares.
+   *
+   * Editar e cancelar mudam o trabalho de quem já o tinha; sem isto o técnico
+   * só descobria abrindo o app (ou chegando ao cliente para um atendimento
+   * cancelado).
+   */
+  private async notifyTechnicians(
+    operation: NotifiableOperation & {
+      responsibleFieldTechnicianId: string | null;
+      auxiliaryTechnicians?: readonly { userId: string }[];
+    },
+    change: Extract<WorkNoticeChange, 'UPDATED' | 'CANCELLED'>,
+  ): Promise<void> {
+    const recipients = new Set(
+      [
+        operation.responsibleFieldTechnicianId,
+        ...(operation.auxiliaryTechnicians ?? []).map((x) => x.userId),
+      ].filter((x): x is string => !!x),
+    );
+    for (const recipient of recipients)
+      await this.notifyWork(operation, recipient, change);
+  }
+
+  private async notifyWork(
+    operation: NotifiableOperation,
+    recipientUserId: string,
+    change: WorkNoticeChange,
   ): Promise<void> {
     if (!this.mobileNotifications) return;
     try {
+      // Cancelado ou retirado só interessa a quem via o atendimento: com a
+      // autorização exigida e ainda não dada, ele nunca chegou ao técnico.
+      if (
+        workNoticeWithdrawn(change) &&
+        !operation.authorizedAt &&
+        (await this.requiresAuthorization(operation.organizationId))
+      )
+        return;
       await this.mobileNotifications.materialize({
         organizationId: operation.organizationId,
         businessUnitId: operation.businessUnitId,
         recipientUserId,
         type: 'WORK_ASSIGNED',
+        // A chave de deduplicação inclui a mudança: o mesmo `updatedAt` com
+        // mudanças diferentes não colide, e um pedido repetido não duplica.
         factId: `${operation.id}:${operation.updatedAt.toISOString()}`,
         resourceId: operation.id,
         correlationId: generateUuidV7(),
+        ...(change === 'ASSIGNED' ? {} : { change }),
       });
     } catch (error) {
       this.logger.warn(
         JSON.stringify({
           event: 'mobile_notification_materialization_failed',
           type: 'WORK_ASSIGNED',
+          change,
           errorClass:
             error instanceof Error ? error.constructor.name : 'Unknown',
         }),
@@ -800,7 +861,7 @@ export class OperationService {
     actorId: string,
     userId: string,
   ) {
-    await this.get(id, organizationId);
+    const operation = await this.get(id, organizationId);
     const result = await this.repository.removeAuxiliaryTechnician(
       id,
       organizationId,
@@ -812,6 +873,7 @@ export class OperationService {
         'Operation auxiliary technician',
         userId,
       );
+    await this.notifyWork(operation, userId, 'UNASSIGNED');
     return result;
   }
 
@@ -1005,6 +1067,11 @@ export class OperationService {
       );
     }
     await this.repository.softDelete(id, actorId);
+    if (
+      operation.status !== OperationStatus.CANCELLED &&
+      operation.status !== OperationStatus.COMPLETED
+    )
+      await this.notifyTechnicians(operation, 'CANCELLED');
   }
 
   /**
