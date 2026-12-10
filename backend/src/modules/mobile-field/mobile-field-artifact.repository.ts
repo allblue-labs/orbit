@@ -69,6 +69,7 @@ export interface FrozenFieldDocument {
     sha256: string;
     mimeType: string;
     category: string;
+    serviceSlot?: 'PRIMARY' | 'SECONDARY';
     fileName: string;
     capturedAt: string | null;
   }[];

@@ -130,6 +130,12 @@ export class RenderInputFactory {
           snapshot: source.snapshot,
           frozen: source.fieldArtifact.snapshot,
           assets: await this.anexosDeCampo(source),
+          evidenceServiceSlots: new Map(
+            source.operation?.fieldEvidence.map((item) => [
+              item.id,
+              slotDaFoto(item.serviceSlot),
+            ]),
+          ),
           organizationName: source.organization.displayName,
           correlationId,
           documentContext,
