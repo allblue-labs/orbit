@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/location/signature_evidence.dart';
 import '../../evidence/application/evidence_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/application/notification_settings_providers.dart';
@@ -58,9 +59,7 @@ class _SyncTriggersState extends ConsumerState<SyncTriggers>
       next,
     ) {
       if (!identical(previous, next)) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => unawaited(_sync()),
-        );
+        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_sync()));
       }
     });
 
@@ -79,7 +78,10 @@ class _SyncTriggersState extends ConsumerState<SyncTriggers>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_sync());
+    if (state == AppLifecycleState.resumed &&
+        !ref.read(signatureLocationPromptProvider).isOpen) {
+      unawaited(_sync());
+    }
   }
 
   /// Os dois orquestradores, no mesmo gatilho.

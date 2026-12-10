@@ -434,6 +434,41 @@ void main() {
       expect(backend.pushes, hasLength(2));
     });
 
+    test(
+      'aceite reenvia a mesma intenção após uma falha transitória',
+      () async {
+        var round = 0;
+        final backend = Backend(
+          onPush: (_) => [
+            if (++round == 1)
+              receipt(
+                1,
+                'RETRYABLE_ERROR',
+                error: {
+                  'code': 'PROCESSING_ERROR',
+                  'message': 'temporário',
+                  'retryable': true,
+                },
+              )
+            else
+              receipt(1, 'APPLIED'),
+          ],
+          onPull: (_) => pullPage(),
+        );
+        final harness = build(backend);
+        addTearDown(harness.controller.dispose);
+        await harness.controller.enqueue(
+          envelope(1, type: OfflineCommandType.customerAcknowledgement),
+        );
+        expect(backend.pushes, hasLength(2));
+        expect(backend.pushes[0], backend.pushes[1]);
+        expect(
+          await harness.controller.outcomeOf(uuid(1)),
+          isA<CommandConfirmed>(),
+        );
+      },
+    );
+
     test('bloqueado volta para a fila sem virar falha', () async {
       var round = 0;
       final backend = Backend(

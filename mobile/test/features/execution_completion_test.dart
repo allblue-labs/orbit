@@ -8,6 +8,7 @@ import 'package:orbit_operator/core/config/environment.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
+import 'package:orbit_operator/features/evidence/application/evidence_providers.dart';
 import 'package:orbit_operator/features/field/application/execution_controller.dart';
 import 'package:orbit_operator/features/field/data/field_operation_repository.dart';
 import 'package:orbit_operator/features/sync/application/sync_controller.dart';
@@ -158,6 +159,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            evidenceListProvider.overrideWith((_, _) async => []),
+            pendingMediaProvider.overrideWith((_, _) async => []),
             executionControllerProvider(
               'op-1',
             ).overrideWith((ref) => subject.execution),
@@ -190,6 +193,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            evidenceListProvider.overrideWith((_, _) async => []),
+            pendingMediaProvider.overrideWith((_, _) async => []),
             executionControllerProvider(
               'op-1',
             ).overrideWith((ref) => subject.execution),

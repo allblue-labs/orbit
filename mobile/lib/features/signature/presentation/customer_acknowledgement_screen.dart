@@ -138,23 +138,15 @@ class _CustomerAcknowledgementScreenState
       /// existir primeiro. Falhar aqui não registra aceite nenhum: melhor
       /// nenhum aceite do que um aceite sem a assinatura que o cliente
       /// acabou de fazer.
-      String? signatureFileId;
+      List<int>? signatureBytes;
       if (_pad.temTraco) {
-        final bytes = await _pad.exportar();
-        if (bytes == null) {
+        signatureBytes = await _pad.exportar();
+        if (signatureBytes == null) {
           throw StateError(
             'Não foi possível preparar a assinatura. Tente novamente.',
           );
         }
         if (!mounted || widget.operationId != operationId) return;
-        signatureFileId = await ref
-            .read(signatureRepositoryProvider)
-            .uploadSignatureImage(
-              fileName: 'aceite.png',
-              mimeType: 'image/png',
-              bytes: bytes,
-              purpose: 'CUSTOMER_ACKNOWLEDGEMENT',
-            );
       }
 
       /// A prova de origem: aparelho do técnico e onde ele está agora.
@@ -165,9 +157,20 @@ class _CustomerAcknowledgementScreenState
           .collect();
       if (!mounted || widget.operationId != operationId) return;
 
+      // Só começamos a rede após o diálogo nativo e a coleta.
+      final signatureFileId = signatureBytes == null
+          ? null
+          : await ref
+                .read(signatureRepositoryProvider)
+                .uploadSignatureImage(
+                  fileName: 'aceite.png',
+                  mimeType: 'image/png',
+                  bytes: signatureBytes,
+                  purpose: 'CUSTOMER_ACKNOWLEDGEMENT',
+                );
+      if (!mounted || widget.operationId != operationId) return;
       final commandId = newCommandId();
       _ackCommandId = commandId;
-      if (!mounted || widget.operationId != operationId) return;
 
       /// Relido depois da coleta: o diálogo de permissão de localização tira
       /// o app do primeiro plano, e o orquestrador capturado antes pode não
@@ -206,6 +209,7 @@ class _CustomerAcknowledgementScreenState
 
         case CommandPendingOutcome():
           setState(() => _accepted = _AcceptedState.pending);
+          await _resumePendingConfirmation();
 
         case CommandBlocked():
 
@@ -262,11 +266,8 @@ class _CustomerAcknowledgementScreenState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(syncControllerProvider.select((value) => value.lastSyncedAt), (
-      previous,
-      next,
-    ) {
-      if (next != null && _accepted == _AcceptedState.pending) {
+    ref.listen(syncControllerProvider, (previous, next) {
+      if (_accepted == _AcceptedState.pending) {
         _resumePendingConfirmation();
       }
     });
@@ -276,7 +277,11 @@ class _CustomerAcknowledgementScreenState
     ) {
       final oldHash = previous?.valueOrNull?.contentHash;
       final newHash = next.valueOrNull?.contentHash;
-      if (oldHash != null && newHash != null && oldHash != newHash) {
+      if (!_sending &&
+          _accepted == null &&
+          oldHash != null &&
+          newHash != null &&
+          oldHash != newHash) {
         _pad.limpar();
         setState(() {
           _accepted = null;

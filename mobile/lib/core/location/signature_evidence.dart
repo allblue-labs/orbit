@@ -61,8 +61,33 @@ abstract interface class SignatureLocationProbe {
   Future<String?> place(double latitude, double longitude);
 }
 
+/// O diálogo do sistema gera um falso retorno ao primeiro plano. Enquanto ele
+/// está aberto, o envio iniciado pelo usuário é dono da continuação.
+class SignatureLocationPrompt {
+  int _open = 0;
+
+  bool get isOpen => _open > 0;
+
+  Future<LocationPermission> run(
+    Future<LocationPermission> Function() request,
+  ) async {
+    _open++;
+    try {
+      return await request();
+    } finally {
+      _open--;
+    }
+  }
+}
+
+final signatureLocationPromptProvider = Provider<SignatureLocationPrompt>(
+  (_) => SignatureLocationPrompt(),
+);
+
 class DeviceSignatureLocationProbe implements SignatureLocationProbe {
-  const DeviceSignatureLocationProbe();
+  const DeviceSignatureLocationProbe(this.prompt);
+
+  final SignatureLocationPrompt prompt;
 
   @override
   Future<SignatureLocationReading> read() async {
@@ -72,7 +97,7 @@ class DeviceSignatureLocationProbe implements SignatureLocationProbe {
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+        permission = await prompt.run(Geolocator.requestPermission);
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
@@ -185,7 +210,9 @@ class SignatureEvidenceCollector {
 
 final signatureEvidenceCollectorProvider = Provider<SignatureEvidenceCollector>(
   (ref) => SignatureEvidenceCollector(
-    probe: const DeviceSignatureLocationProbe(),
+    probe: DeviceSignatureLocationProbe(
+      ref.watch(signatureLocationPromptProvider),
+    ),
     deviceId: () => ref.read(deviceInstanceIdProvider.future),
     platform: Platform.isIOS
         ? 'ios'

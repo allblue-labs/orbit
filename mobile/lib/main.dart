@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/providers.dart';
 import 'app/session_runtime.dart';
 import 'core/storage/read_cache.dart';
+import 'core/location/signature_evidence.dart';
 import 'core/observability/orbit_error_reporting.dart';
 import 'features/artifact/data/document_file.dart';
 import 'core/routing/orbit_router.dart';
@@ -230,6 +231,7 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         !_refreshingProfile &&
+        !ref.read(signatureLocationPromptProvider).isOpen &&
         ref.read(authControllerProvider) is AuthAuthenticated) {
       unawaited(_refreshProfile());
     }

@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/storage/read_cache.dart';
+import '../core/location/signature_evidence.dart';
 import '../core/uploads/upload_queue.dart';
 import '../core/uploads/upload_queue_store.dart';
 import '../core/uploads/upload_executor.dart';
@@ -75,6 +76,9 @@ class SessionRuntime {
     container = ProviderContainer(
       overrides: [
         environmentProvider.overrideWithValue(environment),
+        signatureLocationPromptProvider.overrideWithValue(
+          root.read(signatureLocationPromptProvider),
+        ),
         loggerProvider.overrideWithValue(root.read(loggerProvider)),
         tokenStorageProvider.overrideWithValue(root.read(tokenStorageProvider)),
         sharedPreferencesProvider.overrideWithValue(preferences),
