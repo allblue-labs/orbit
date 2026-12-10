@@ -168,7 +168,12 @@ class _CustomerAcknowledgementScreenState
       final commandId = newCommandId();
       _ackCommandId = commandId;
       if (!mounted || widget.operationId != operationId) return;
-      await sync.enqueue(
+
+      /// Relido depois da coleta: o diálogo de permissão de localização tira
+      /// o app do primeiro plano, e o orquestrador capturado antes pode não
+      /// ser mais o vivo.
+      final orchestrator = ref.read(syncControllerProvider.notifier);
+      await orchestrator.enqueue(
         OfflineCommandEnvelope(
           commandId: commandId,
           idempotencyKey: commandId,
@@ -187,7 +192,7 @@ class _CustomerAcknowledgementScreenState
         ),
       );
 
-      final outcome = await sync.outcomeOf(commandId);
+      final outcome = await orchestrator.outcomeOf(commandId);
       if (!mounted || widget.operationId != operationId) return;
 
       switch (outcome) {

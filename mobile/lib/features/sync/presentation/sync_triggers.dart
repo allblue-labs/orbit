@@ -49,12 +49,29 @@ class _SyncTriggersState extends ConsumerState<SyncTriggers>
       if (online) unawaited(_sync());
     });
 
+    /// Um orquestrador novo (troca de escopo, ou recriação no meio de uma
+    /// rodada) começa sem ninguém pedir sincronização. O que o anterior
+    /// deixou na fila precisa seguir sozinho, sem toque manual.
+    _orchestrator = ref.listenManual(syncControllerProvider.notifier, (
+      previous,
+      next,
+    ) {
+      if (!identical(previous, next)) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => unawaited(_sync()),
+        );
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_sync()));
   }
+
+  ProviderSubscription<SyncController>? _orchestrator;
 
   @override
   void dispose() {
     _connectivity?.cancel();
+    _orchestrator?.close();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

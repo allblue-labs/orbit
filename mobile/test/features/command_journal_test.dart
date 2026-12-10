@@ -412,4 +412,24 @@ void main() {
       expect((await journal.read()).commands, hasLength(3));
     });
   });
+
+  group('CommandScope', () {
+    // Reler o perfil recompõe a sessão; o escopo do mesmo dono precisa ser
+    // igual, senão o orquestrador é recriado no meio do atendimento.
+    test('igualdade por valor', () {
+      const sameOwner = CommandScope(
+        userId: 'u1',
+        organizationId: 'org1',
+        businessUnitId: 'bu1',
+      );
+      const otherUnit = CommandScope(
+        userId: 'u1',
+        organizationId: 'org1',
+        businessUnitId: 'bu2',
+      );
+      expect(CommandScope.fromJson(scope.toJson()), sameOwner);
+      expect(sameOwner.hashCode, scope.hashCode);
+      expect(scope == otherUnit, isFalse);
+    });
+  });
 }

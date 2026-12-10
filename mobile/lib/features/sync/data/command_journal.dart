@@ -46,6 +46,15 @@ final class CommandScope {
       organizationId == other.organizationId &&
       businessUnitId == other.businessUnitId;
 
+  /// Igualdade por valor: o mesmo dono é o mesmo escopo. Sem isto, cada
+  /// sessão recomposta (ex.: o perfil relido ao voltar ao primeiro plano)
+  /// produzia um escopo "novo" e recriava o orquestrador no meio do trabalho.
+  @override
+  bool operator ==(Object other) => other is CommandScope && matches(other);
+
+  @override
+  int get hashCode => Object.hash(userId, organizationId, businessUnitId);
+
   Map<String, Object?> toJson() => {
     'userId': userId,
     'organizationId': organizationId,

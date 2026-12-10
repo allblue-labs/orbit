@@ -312,8 +312,10 @@ class SyncController extends StateNotifier<SyncState> {
         rethrow;
       }
 
-      if (!mounted) return applied;
-
+      /// Os recibos são gravados mesmo que este orquestrador tenha sido
+      /// descartado durante o envio: o servidor já respondeu, e largar a
+      /// resposta deixaria os comandos parados em `syncing` até alguém
+      /// sincronizar à mão. O journal é um arquivo, não estado deste objeto.
       final sent = {
         for (final command in sendable) command.envelope.commandId: command,
       };
@@ -325,6 +327,7 @@ class SyncController extends StateNotifier<SyncState> {
         if (command == null) continue;
         applied = await _apply(command, result) || applied;
       }
+      if (!mounted) return applied;
     }
     return applied;
   }
