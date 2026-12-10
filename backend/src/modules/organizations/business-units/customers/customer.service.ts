@@ -20,6 +20,7 @@ import {
   EntitlementService,
 } from '../../../subscription-plans/entitlements';
 import { CustomerRepository } from './customer.repository';
+import { customerDocument } from './customer-document';
 
 @Injectable()
 export class CustomerService {
@@ -39,7 +40,7 @@ export class CustomerService {
   }
 
   async create(organizationId: string, input: CreateCustomerDto) {
-    this.validateDocument(input.documentType, input.documentNumber);
+    const document = customerDocument(input.documentType, input.documentNumber);
     try {
       return await this.entitlements.guardAllocation(
         organizationId,
@@ -51,8 +52,7 @@ export class CustomerService {
               type: input.type,
               legalName: input.legalName,
               tradeName: input.tradeName,
-              documentType: input.documentType,
-              documentNumber: this.document(input.documentNumber),
+              ...document,
               email: input.email?.toLowerCase(),
               phone: input.phone,
               notes: input.notes,
@@ -70,17 +70,23 @@ export class CustomerService {
 
   async update(id: string, organizationId: string, input: UpdateCustomerDto) {
     const current = await this.get(id, organizationId);
-    this.validateDocument(
-      input.documentType ?? current.documentType ?? undefined,
-      input.documentNumber ?? current.documentNumber ?? undefined,
-    );
+    const document =
+      input.documentType === undefined && input.documentNumber === undefined
+        ? {}
+        : customerDocument(
+            input.documentType === undefined
+              ? current.documentType
+              : input.documentType,
+            input.documentNumber === undefined
+              ? current.documentNumber
+              : input.documentNumber,
+          );
     try {
       return await this.repository.update(id, {
         type: input.type,
         legalName: input.legalName,
         tradeName: input.tradeName,
-        documentType: input.documentType,
-        documentNumber: this.document(input.documentNumber),
+        ...document,
         email: input.email?.toLowerCase(),
         phone: input.phone,
         notes: input.notes,
@@ -261,25 +267,13 @@ export class CustomerService {
     if (!unit) throw new ValidationException('Invalid business unit');
   }
 
-  private validateDocument(type?: string, number?: string) {
-    if (Boolean(type) !== Boolean(number)) {
-      throw new ValidationException(
-        'Document type and number must be provided together',
-      );
-    }
-  }
-
-  private document(value?: string) {
-    return value?.replace(/\D/g, '');
-  }
-
   private mapConflict(error: unknown): never {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     ) {
       throw new ConflictException(
-        'Customer document is already registered',
+        'Já existe um cliente com este documento.',
         'CUSTOMER_DOCUMENT_ALREADY_EXISTS',
       );
     }

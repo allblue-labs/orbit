@@ -5,7 +5,8 @@ import { FieldAssignmentOutbox } from '../notifications/field-assignment-outbox'
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { RlsTransaction } from '../../database';
-import { ForbiddenException } from '../../exceptions';
+import { ConflictException, ForbiddenException } from '../../exceptions';
+import { contextualCustomerDocument } from '../organizations/business-units/customers/customer-document';
 import { generateUuidV7 } from '../../utils';
 import type { OccurrenceCandidate } from './rvt.domain';
 
@@ -1352,32 +1353,49 @@ export class RvtRepository {
       } else {
         const contextual = input.customer;
         if (!contextual) throw new Error('RVT_AD_HOC_CUSTOMER_CHOICE_INVALID');
-        const customer = await tx.customer.create({
-          data: {
-            organizationId: input.organizationId,
-            type: contextual.type ?? 'COMPANY',
-            legalName: contextual.legalName,
-            tradeName: contextual.tradeName,
-            documentNumber: contextual.documentNumber?.replace(/\D/g, ''),
-            email: contextual.email,
-            phone: contextual.phone,
-            address: rvtJson(contextual.address),
-            status: 'ACTIVE',
-            contacts: contextual.contactName
-              ? {
-                  create: {
-                    organizationId: input.organizationId,
-                    businessUnitId: input.businessUnitId,
-                    name: contextual.contactName,
-                    email: contextual.email,
-                    phone: contextual.phone,
-                    isPrimary: true,
-                  },
-                }
-              : undefined,
-          },
-          select: { id: true },
-        });
+        const document = contextualCustomerDocument(
+          contextual.type,
+          contextual.documentNumber,
+        );
+        const customer = await tx.customer
+          .create({
+            data: {
+              organizationId: input.organizationId,
+              type: contextual.type ?? 'COMPANY',
+              legalName: contextual.legalName,
+              tradeName: contextual.tradeName,
+              ...document,
+              email: contextual.email,
+              phone: contextual.phone,
+              address: rvtJson(contextual.address),
+              status: 'ACTIVE',
+              contacts: contextual.contactName
+                ? {
+                    create: {
+                      organizationId: input.organizationId,
+                      businessUnitId: input.businessUnitId,
+                      name: contextual.contactName,
+                      email: contextual.email,
+                      phone: contextual.phone,
+                      isPrimary: true,
+                    },
+                  }
+                : undefined,
+            },
+            select: { id: true },
+          })
+          .catch((error: unknown) => {
+            if (
+              error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === 'P2002'
+            ) {
+              throw new ConflictException(
+                'Já existe um cliente com este documento.',
+                'CUSTOMER_DOCUMENT_ALREADY_EXISTS',
+              );
+            }
+            throw error;
+          });
         customerId = customer.id;
         await this.audit(
           tx,

@@ -25,6 +25,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../app/providers.dart' show sessionProvider;
@@ -215,7 +216,16 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
     }
     return Scaffold(
       backgroundColor: context.orbit.background,
-      appBar: AppBar(title: const Text('Atendimento de PMOC')),
+      appBar: AppBar(
+        title: const Text('Atendimento de PMOC'),
+        actions: [
+          if (execution?.status == PmocEquipmentExecutionStatus.completed)
+            TextButton(
+              onPressed: () => context.go(OrbitRoutes.home),
+              child: const Text('Sair'),
+            ),
+        ],
+      ),
       body: switch (state.phase) {
         PmocAttendancePhase.loading => const Padding(
           padding: EdgeInsets.all(OrbitSpacing.gutter),
