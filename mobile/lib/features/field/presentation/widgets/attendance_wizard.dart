@@ -21,6 +21,7 @@ class AttendanceWizard extends ConsumerStatefulWidget {
     this.completed = false,
     this.onComplete,
     this.onBeforeStepChanged,
+    this.onStepChanged,
     this.evidenceTarget,
   });
   final List<OrbitWizardStep> steps;
@@ -31,6 +32,11 @@ class AttendanceWizard extends ConsumerStatefulWidget {
   final Future<bool> Function(int current, int destination)?
   onBeforeStepChanged;
   final FieldEvidenceTargetRef? evidenceTarget;
+
+  /// A etapa em que a pessoa está agora. Quem monta o roteiro guarda esse
+  /// valor fora da memória: se o sistema encerrar o app (a câmera no Android
+  /// faz isso), o atendimento volta para cá, e não para o início.
+  final ValueChanged<int>? onStepChanged;
 
   /// false significa conclusão persistida no aparelho, ainda aguardando sincronização.
   final Future<bool> Function()? onComplete;
@@ -222,6 +228,7 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
       return true;
     },
     onStepChanged: (index) {
+      widget.onStepChanged?.call(index);
       if (index == widget.confirmationStep && widget.operationId != null) {
         ref.invalidate(acknowledgementPreparationProvider(widget.operationId!));
       }

@@ -1,6 +1,8 @@
 /// Atendimento em campo: execução, confirmação e entrega automática do relatório.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +26,7 @@ import '../../../app/providers.dart' show sessionProvider;
 import '../../evidence/presentation/widgets/evidence_section.dart';
 import '../../sync/data/command_journal.dart';
 import '../../sync/presentation/widgets/pending_badge.dart';
+import '../application/attendance_resume.dart';
 import '../application/execution_controller.dart';
 import 'widgets/attendance_result.dart';
 import 'widgets/execution_checklist.dart';
@@ -54,18 +57,87 @@ class _OperationExecutionScreenState
   bool _preparing = true;
   int _entrySequence = 0;
 
+  /// A etapa em que o roteiro deve (re)abrir.
+  ///
+  /// Vem do ponto de retomada quando o sistema encerrou o app no meio deste
+  /// atendimento — no Android, abrir a câmera basta para isso. Depois, segue a
+  /// etapa atual: se o roteiro for remontado por qualquer motivo, volta para
+  /// onde a pessoa estava, e não para o checklist.
+  int? _step;
+
+  /// Guardado no `initState`: o `dispose` não pode mais ler `ref`.
+  late final AttendanceResumeStore _resume;
+
+  String get _scopeKey {
+    final session = ref.read(sessionProvider);
+    return attendanceScopeKey(
+      userId: session?.user.id,
+      organizationId: session?.organizationId,
+      businessUnitId: session?.businessUnitId,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _resume = ref.read(attendanceResumeStoreProvider);
+    _step = _resumedStep();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _prepare();
     });
   }
 
+  String _keyOf(OperationExecutionScreen screen) => operationAttendanceKey(
+    screen.operationId,
+    rvtExecutionId: screen.rvtExecutionId,
+  );
+
+  int? _resumedStep() {
+    if (!widget.startOnOpen) return null;
+    final point = _resume.read();
+    if (point == null ||
+        point.scopeKey != _scopeKey ||
+        !point.isFor(_keyOf(widget))) {
+      return null;
+    }
+    return point.step;
+  }
+
   @override
   void didUpdateWidget(OperationExecutionScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.operationId != widget.operationId) _prepare();
+    if (oldWidget.operationId != widget.operationId) {
+      unawaited(_resume.clear(attendanceKey: _keyOf(oldWidget)));
+      _step = _resumedStep();
+      _prepare();
+    }
+  }
+
+  /// Sair da tela é sair do atendimento: o ponto só deve sobrar quando o
+  /// app morre sem passar por aqui.
+  @override
+  void dispose() {
+    unawaited(_resume.clear(attendanceKey: _keyOf(widget)));
+    super.dispose();
+  }
+
+  void _remember(int step) {
+    _step = step;
+    if (!widget.startOnOpen) return;
+    unawaited(
+      _resume.save(
+        AttendanceResumePoint(
+          scopeKey: _scopeKey,
+          attendanceKey: _keyOf(widget),
+          route: OrbitRoutes.operationExecution(
+            widget.operationId,
+            rvtExecutionId: widget.rvtExecutionId,
+          ),
+          step: step,
+          savedAt: DateTime.now(),
+        ),
+      ),
+    );
   }
 
   Future<void> _prepare() async {
@@ -81,6 +153,9 @@ class _OperationExecutionScreenState
     }
     if (mounted && sequence == _entrySequence) {
       setState(() => _preparing = false);
+      // Marca a entrada no roteiro já na primeira etapa: o app pode morrer
+      // antes de a pessoa trocar de etapa.
+      _remember(_step ?? 0);
     }
   }
 
@@ -167,6 +242,8 @@ class _OperationExecutionScreenState
                 controller: controller,
                 operationId: operationId,
                 rvtExecutionId: rvtExecutionId,
+                resumeStep: _step,
+                onStepChanged: _remember,
               ),
             },
     );
@@ -180,12 +257,16 @@ class _Body extends StatelessWidget {
     required this.controller,
     required this.operationId,
     this.rvtExecutionId,
+    this.resumeStep,
+    this.onStepChanged,
   });
 
   final ExecutionState state;
   final ExecutionController controller;
   final String operationId;
   final String? rvtExecutionId;
+  final int? resumeStep;
+  final ValueChanged<int>? onStepChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -457,7 +538,10 @@ class _Body extends StatelessWidget {
             completed: preparation.operation.completedAt != null,
             initialStep: preparation.operation.completedAt != null
                 ? confirmacao + 1
-                : 0,
+                // Retomar nunca passa da confirmação: além dela só se chega
+                // com o aceite do cliente.
+                : (resumeStep ?? 0).clamp(0, confirmacao < 0 ? 0 : confirmacao),
+            onStepChanged: onStepChanged,
             onComplete: () => controller.finishAfterConfirmation(
               rvtExecutionId: rvtExecutionId,
             ),
