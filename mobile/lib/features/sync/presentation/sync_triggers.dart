@@ -20,6 +20,7 @@ import '../../../app/providers.dart';
 import '../../evidence/application/evidence_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/application/notification_settings_providers.dart';
+import '../application/sync_controller.dart' show SyncController;
 import '../application/sync_providers.dart';
 
 class SyncTriggers extends ConsumerStatefulWidget {

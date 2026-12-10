@@ -146,6 +146,7 @@ class EvidenceSection extends ConsumerWidget {
             ),
 
           if (canCapture) ...[
+            LostCaptureRecovery(target: target, serviceSlot: slot),
             const SizedBox(height: OrbitSpacing.sm),
             OutlinedButton.icon(
               onPressed: remaining > 0
