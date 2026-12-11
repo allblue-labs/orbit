@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 import { laneGeometry } from "@/lib/scheduling-lane-geometry";
 import { EventBlock } from "./event-block";
 
-const HOUR_HEIGHT = 48;
+/** 40px por hora: um evento de 30 min ainda mostra o título sem inflar a grade. */
+const HOUR_HEIGHT = 40;
 const MINUTES_IN_DAY = 24 * 60;
 /** Primeira hora visível ao abrir — a grade rola sozinha até aqui. */
 const FOCUS_HOUR = 7;
@@ -62,6 +63,7 @@ export function TimeGrid({
        */
       className="glass-panel overflow-x-auto rounded-xl"
     >
+      <div className={days.length > 1 ? "min-w-[42rem]" : undefined}>
       {renderHeader ? (
         <div
           className="grid border-b border-border"
@@ -69,7 +71,7 @@ export function TimeGrid({
         >
           <div />
           {days.map((day) => (
-            <div key={day} className="border-l border-border px-2 py-2">
+            <div key={day} className="min-w-0 border-l border-border px-1 py-1">
               {renderHeader(day)}
             </div>
           ))}
@@ -85,7 +87,7 @@ export function TimeGrid({
             Dia todo
           </div>
           {days.map((day, index) => (
-            <div key={day} className="space-y-1 border-l border-border p-1">
+            <div key={day} className="min-w-0 space-y-0.5 border-l border-border p-1">
               {allDayRows[index].map((segment) => (
                 <EventBlock
                   key={`${segment.occurrence.occurrenceId}-allday`}
@@ -94,7 +96,7 @@ export function TimeGrid({
                   conflictCount={conflicts.get(segment.occurrence.eventId) ?? 0}
                   selected={selectedEventId === segment.occurrence.eventId}
                   onSelect={onSelect}
-                  variant="inline"
+                  variant="chip"
                 />
               ))}
             </div>
@@ -103,7 +105,7 @@ export function TimeGrid({
       ) : null}
 
       <div
-        className="max-h-[36rem] overflow-y-auto"
+        className="max-h-[34rem] overflow-y-auto"
         ref={(node) => {
           /**
            * Rola até a manhã ao montar. Callback de ref em vez de efeito: é
@@ -130,6 +132,7 @@ export function TimeGrid({
             />
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -200,8 +203,8 @@ function DayColumn({
               /** Altura mínima para o bloco continuar legível. */
               height:
                 segment.occurrence.type === "OPERATION"
-                  ? Math.min(Math.max(rawHeight, 22), 34)
-                  : Math.max(rawHeight, 22),
+                  ? Math.min(Math.max(rawHeight, 18), 30)
+                  : Math.max(rawHeight, 18),
               left,
               width,
               /** Quem começa mais tarde fica por cima, como na leitura. */

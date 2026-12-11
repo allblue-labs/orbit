@@ -14,6 +14,13 @@
  * - **conflito**, da contagem que `GET /scheduling/conflicts` produziu;
  * - **fuso diferente**, quando o evento foi criado em outro fuso que não o da
  *   visão — nesse caso o horário local do evento é exibido junto.
+ *
+ * ## Variantes
+ *
+ * - `grid` — bloco posicionado na grade de horas;
+ * - `inline` — faixa "dia todo" acima da grade de horas;
+ * - `chip` — uma linha só, para as células da grade de semanas. Horário,
+ *   título e marcas cabem em 20px; o restante fica no detalhe.
  */
 import { AlertTriangle, ArrowDown, ArrowUp, Globe, Repeat } from "lucide-react";
 
@@ -35,8 +42,20 @@ export function EventBlock({
   conflictCount: number;
   selected: boolean;
   onSelect: (eventId: string) => void;
-  variant: "grid" | "inline";
+  variant: "grid" | "inline" | "chip";
 }) {
+  if (variant === "chip") {
+    return (
+      <EventChip
+        segment={segment}
+        timeZone={timeZone}
+        conflictCount={conflictCount}
+        selected={selected}
+        onSelect={onSelect}
+      />
+    );
+  }
+
   const { occurrence } = segment;
   const isOperation = occurrence.type === "OPERATION";
   const compact =
@@ -50,7 +69,7 @@ export function EventBlock({
       onClick={() => onSelect(occurrence.eventId)}
       title={occurrence.title}
       className={cn(
-        "flex h-full w-full flex-col overflow-hidden rounded-md border-l-2 px-1.5 py-1 text-left transition-colors",
+        "flex h-full w-full flex-col overflow-hidden rounded border-l-2 px-1 py-0.5 text-left leading-tight transition-colors",
         isOperation && "justify-center py-0.5",
         eventStatusAccent(occurrence.status),
         selected
@@ -71,7 +90,9 @@ export function EventBlock({
             {formatZonedTime(occurrence.startsAt, timeZone)}
           </span>
         ) : null}
-        <span className="truncate text-xs font-medium">{occurrence.title}</span>
+        <span className="truncate text-[11px] font-medium">
+          {occurrence.title}
+        </span>
         {occurrence.recurring ? (
           <Repeat
             className="size-3 shrink-0 text-muted-foreground"
@@ -121,6 +142,62 @@ export function EventBlock({
           <span className="truncate">· {eventTypeLabel(occurrence.type)}</span>
         </span>
       )}
+    </button>
+  );
+}
+
+function EventChip({
+  segment,
+  timeZone,
+  conflictCount,
+  selected,
+  onSelect,
+}: {
+  segment: DaySegment;
+  timeZone: string;
+  conflictCount: number;
+  selected: boolean;
+  onSelect: (eventId: string) => void;
+}) {
+  const { occurrence } = segment;
+  const time =
+    occurrence.allDay || segment.continuesBefore
+      ? null
+      : formatZonedTime(occurrence.startsAt, timeZone);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(occurrence.eventId)}
+      title={`${time ? `${time} · ` : ""}${occurrence.title} · ${eventTypeLabel(occurrence.type)}`}
+      className={cn(
+        "flex h-5 w-full min-w-0 items-center gap-1 rounded-sm border-l-2 px-1 text-left text-[11px] leading-none transition-colors",
+        eventStatusAccent(occurrence.status),
+        selected
+          ? "bg-primary/20 ring-1 ring-primary/60"
+          : "hover:bg-surface-strong",
+        occurrence.allDay && !selected && "bg-surface-strong/60",
+        occurrence.status === "CANCELLED" && "line-through opacity-60",
+      )}
+    >
+      {time ? (
+        <span className="shrink-0 tabular-nums text-muted-foreground">
+          {time}
+        </span>
+      ) : null}
+      <span className="truncate font-medium">{occurrence.title}</span>
+      {occurrence.recurring ? (
+        <Repeat
+          className="size-2.5 shrink-0 text-muted-foreground"
+          aria-label="Recorrente"
+        />
+      ) : null}
+      {conflictCount > 0 ? (
+        <AlertTriangle
+          className="size-2.5 shrink-0 text-amber-400"
+          aria-label={`${conflictCount} conflito(s)`}
+        />
+      ) : null}
     </button>
   );
 }
