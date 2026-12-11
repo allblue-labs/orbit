@@ -22,7 +22,7 @@ const pmocEnvironmentActivities = [
   'Auditório',
   'Quarto ou dormitório',
   'Laboratório',
-  'Sala de servidores ou equipamentos',
+  'Sala de TI ou de equipamentos',
   'Depósito ou almoxarifado',
 ];
 
