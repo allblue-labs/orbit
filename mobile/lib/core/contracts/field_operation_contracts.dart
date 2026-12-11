@@ -85,6 +85,7 @@ class FieldOperationChecklistItemContract {
     required this.required,
     required this.options,
     this.answer,
+    this.additional = false,
   });
   factory FieldOperationChecklistItemContract.fromJson(
     Map<String, dynamic> json,
@@ -97,6 +98,7 @@ class FieldOperationChecklistItemContract {
         .whereType<String>()
         .toList(growable: false),
     answer: json['answer'],
+    additional: json['additional'] == true,
   );
 
   final String id;
@@ -107,6 +109,7 @@ class FieldOperationChecklistItemContract {
   /// ser concluído é o servidor, em `allowedActions`.
   final bool required;
   final List<String> options;
+  final bool additional;
 
   /// Resposta em JSON livre: o tipo depende do item. Fica contida aqui, no
   /// limite do contrato, em vez de espalhar `dynamic` pela árvore.

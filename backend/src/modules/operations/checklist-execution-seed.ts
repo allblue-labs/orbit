@@ -54,6 +54,13 @@ export function checklistExecutionSeed(
       name: template.name,
       version: template.version,
       items,
+      ...(additionalItems.length
+        ? {
+            additionalItemKeys: items
+              .slice(-additionalItems.length)
+              .map((item) => (item as { key: string }).key),
+          }
+        : {}),
     },
     answers,
     progress: items.length

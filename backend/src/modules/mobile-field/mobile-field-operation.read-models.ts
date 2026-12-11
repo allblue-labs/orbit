@@ -26,6 +26,8 @@ export interface FieldOperationChecklistReadModel {
     required: boolean;
     options: readonly string[];
     answer: unknown;
+    /** Item acrescentado ao atendimento, fora do modelo original. */
+    additional?: true;
   }[];
   notes: string | null;
 }

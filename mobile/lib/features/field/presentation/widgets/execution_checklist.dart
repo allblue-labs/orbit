@@ -21,6 +21,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../../core/contracts/field_operation_contracts.dart';
+import '../../../../core/design/orbit_primitives.dart';
 import '../../../../core/theme/orbit_theme.dart';
 import '../../../../core/widgets/section_states.dart';
 
@@ -215,36 +216,32 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
           ),
         if (_saving) const LinearProgressIndicator(),
         for (final checklist in _ordered)
-          if (widget.optional &&
-              checklist.status == 'IN_PROGRESS' &&
-              !widget.pendingIds.contains(checklist.id) &&
-              !_included.contains(checklist.id))
-            SectionBlock(
-              title: _title(checklist),
-              child: OutlinedButton(
-                onPressed: widget.enabled
-                    ? () => setState(() => _included.add(checklist.id))
-                    : null,
-                child: const Text('Preencher checklist'),
-              ),
-            )
-          else
-            SectionBlock(
-              title: _title(checklist),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  /// Contagem é leitura, não autorização.
-                  Text(
-                    '${widget.onSave == null ? visibleChecklistItems(checklist).where((item) => item.isAnswered).length : visibleChecklistItems(checklist).where((item) => _answers(checklist)[item.id] != null).length}'
-                    ' de ${visibleChecklistItems(checklist).length} itens',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: OrbitColors.textSecondary,
-                    ),
+          _section(
+            checklist,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                /// Contagem é leitura, não autorização.
+                Text(
+                  '${widget.onSave == null ? visibleChecklistItems(checklist).where((item) => item.isAnswered).length : visibleChecklistItems(checklist).where((item) => _answers(checklist)[item.id] != null).length}'
+                  ' de ${visibleChecklistItems(checklist).length} itens',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: OrbitColors.textSecondary,
                   ),
-                  const SizedBox(height: OrbitSpacing.sm),
-                  for (final item in visibleChecklistItems(checklist))
+                ),
+                const SizedBox(height: OrbitSpacing.sm),
+                for (final entry in _items(checklist))
+                  if (entry is String)
+                    Padding(
+                      padding: const EdgeInsets.only(top: OrbitSpacing.md),
+                      child: Text(
+                        entry,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    )
+                  else if (entry
+                      case final FieldOperationChecklistItemContract item)
                     _ChecklistTile(
                       missing:
                           _showMissing &&
@@ -267,6 +264,7 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
                       onChanged: (answer) {
                         if (widget.onSave != null) {
                           setState(() {
+                            if (widget.optional) _included.add(checklist.id);
                             _answers(checklist)[item.id] = answer;
                             if (_showMissing &&
                                 pendingMissing(widget.checklists).isEmpty) {
@@ -279,32 +277,89 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
                         }
                       },
                     ),
-                  if ((widget.onSave != null || widget.onConfirm != null) &&
-                      checklist.status == 'IN_PROGRESS') ...[
-                    const SizedBox(height: OrbitSpacing.sm),
-                    const Text(
-                      'Os itens de marcar vêm marcados: desmarque o que não foi realizado. '
-                      'Os itens com * são obrigatórios. Suas respostas serão salvas ao avançar.',
-                    ),
-                  ],
-                  if (widget.optional &&
-                      _included.contains(checklist.id) &&
-                      checklist.status == 'IN_PROGRESS' &&
-                      !widget.pendingIds.contains(checklist.id))
-                    TextButton(
-                      onPressed: widget.enabled && !_saving
-                          ? () => setState(() {
-                              _included.remove(checklist.id);
-                              _error = null;
-                            })
-                          : null,
-                      child: const Text('Não preencher agora'),
-                    ),
+                if ((widget.onSave != null || widget.onConfirm != null) &&
+                    checklist.status == 'IN_PROGRESS') ...[
+                  const SizedBox(height: OrbitSpacing.sm),
+                  const Text(
+                    'Os itens de marcar vêm marcados: desmarque o que não foi realizado. '
+                    'Os itens com * são obrigatórios. Suas respostas serão salvas ao avançar.',
+                  ),
                 ],
-              ),
+                if (widget.optional &&
+                    !_included.contains(checklist.id) &&
+                    checklist.status == 'IN_PROGRESS' &&
+                    !widget.pendingIds.contains(checklist.id))
+                  TextButton(
+                    onPressed: widget.enabled && !_saving
+                        ? () => setState(() => _included.add(checklist.id))
+                        : null,
+                    child: const Text('Usar estas respostas'),
+                  ),
+                if (widget.optional &&
+                    _included.contains(checklist.id) &&
+                    checklist.status == 'IN_PROGRESS' &&
+                    !widget.pendingIds.contains(checklist.id))
+                  TextButton(
+                    onPressed: widget.enabled && !_saving
+                        ? () => setState(() {
+                            _included.remove(checklist.id);
+                            _error = null;
+                          })
+                        : null,
+                    child: const Text('Não preencher agora'),
+                  ),
+              ],
             ),
+          ),
         if (widget.footer case final footer?) footer,
       ],
+    );
+  }
+
+  Iterable<Object> _items(FieldOperationChecklistContract checklist) sync* {
+    final items = visibleChecklistItems(checklist);
+    if (!widget.optional || !items.any((item) => item.additional)) {
+      yield* items;
+      return;
+    }
+    if (items.any((item) => !item.additional)) {
+      yield 'Itens do modelo';
+      yield* items.where((item) => !item.additional);
+    }
+    yield 'Itens adicionados ao atendimento';
+    yield* items.where((item) => item.additional);
+  }
+
+  Widget _section(
+    FieldOperationChecklistContract checklist, {
+    required Widget child,
+  }) {
+    if (!widget.optional) {
+      return SectionBlock(title: _title(checklist), child: child);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+      child: OrbitCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.fact_check_outlined, color: context.orbit.accent),
+                const SizedBox(width: OrbitSpacing.sm),
+                Expanded(
+                  child: Text(
+                    _title(checklist),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: OrbitSpacing.sm),
+            child,
+          ],
+        ),
+      ),
     );
   }
 }

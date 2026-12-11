@@ -110,7 +110,9 @@ export class MobileFieldOperationRepository {
           checklistExecutions: {
             where: { status: { not: 'CANCELLED' } },
             orderBy: { createdAt: 'asc' },
-            include: { template: { select: { name: true } } },
+            include: {
+              template: { select: { name: true, version: true, items: true } },
+            },
           },
           artifactExecutions: {
             where: { deletedAt: null },

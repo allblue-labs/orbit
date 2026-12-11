@@ -74,7 +74,24 @@ void main() {
         host(
           ExecutionChecklist(
             key: key,
-            checklists: [checklist()],
+            checklists: [
+              checklist(
+                items: [
+                  {
+                    'id': 'i1',
+                    'label': 'Filtro limpo',
+                    'type': 'BOOLEAN',
+                    'required': true,
+                  },
+                  {
+                    'id': 'extra',
+                    'label': 'Inspeção extra',
+                    'type': 'BOOLEAN',
+                    'additional': true,
+                  },
+                ],
+              ),
+            ],
             enabled: true,
             optional: true,
             footer: const Text('Registrar evidência'),
@@ -86,10 +103,15 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Filtro limpo *'), findsOneWidget);
+      expect(find.text('Itens do modelo'), findsOneWidget);
+      expect(find.text('Itens adicionados ao atendimento'), findsOneWidget);
+      expect(find.text('Inspeção extra'), findsOneWidget);
+      expect(find.text('Preencher checklist'), findsNothing);
       expect(find.text('Registrar evidência'), findsOneWidget);
       expect(await key.currentState!.saveDraft(), isTrue);
       expect(saved, isEmpty);
-      await tester.tap(find.text('Preencher checklist'));
+      await tester.tap(find.text('Usar estas respostas'));
       await tester.pump();
       expect(find.text('Registrar evidência'), findsOneWidget);
       expect(await key.currentState!.saveDraft(), isTrue);

@@ -307,7 +307,11 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final preparation = state.preparation!;
-    final checklists = preparation.checklist;
+    final checklists = rvtExecutionId == null
+        ? preparation.checklist
+              .where((checklist) => visibleChecklistItems(checklist).isNotEmpty)
+              .toList()
+        : preparation.checklist;
 
     final evidenceTarget = FieldEvidenceTargetRef(
       type: rvtExecutionId == null
@@ -330,27 +334,17 @@ class _Body extends StatelessWidget {
       Widget? evidencias,
     }) => OrbitWizardStep(
       title: titulo,
-      hint: 'Responda o checklist previsto para este atendimento.',
-
-      /// Sem checklist a etapa **abre** e diz que não há itens.
-      ///
-      /// Era `enabled: checklists.isNotEmpty`, e o roteiro pulava o que estava
-      /// desabilitado: um atendimento sem checklist — o caso mais comum — saltava
-      /// de Preparação direto para Evidências. O `OrbitEmptyState` abaixo já
-      /// explicava a situação e nunca era visto.
+      hint: listas.isEmpty && evidencias != null
+          ? 'Registre fotos do serviço, se necessário.'
+          : 'Responda o checklist previsto para este atendimento.',
       complete: listas.every((lista) => lista.status != 'IN_PROGRESS'),
       child: listas.isEmpty
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          ? evidencias ??
                 OrbitEmptyState(
                   icon: Icons.checklist_outlined,
                   title: 'Sem checklist previsto',
                   description: vazio,
-                ),
-                if (evidencias != null) evidencias,
-              ],
-            )
+                )
           : ExecutionChecklist(
               checklists: listas,
               optional: evidencias != null,
@@ -392,24 +386,36 @@ class _Body extends StatelessWidget {
 
     final primario = operacao.serviceType ?? 'Serviço primário';
     final secundario = operacao.secondaryServiceType ?? 'Serviço secundário';
+    final listasPrimarias = checklists
+        .where((item) => !item.isSecondary)
+        .toList();
+    final listasSecundarias = checklists
+        .where((item) => item.isSecondary)
+        .toList();
     final etapas = <OrbitWizardStep>[
       if (doisServicos) ...[
         etapaChecklist(
-          checklists.where((item) => !item.isSecondary).toList(),
-          titulo: 'Checklist · $primario',
+          listasPrimarias,
+          titulo:
+              '${listasPrimarias.isEmpty ? 'Evidências' : 'Checklists'} · $primario',
           vazio: 'O serviço primário não tem itens a responder.',
           evidencias: secaoEvidencias(titulo: 'Evidências', slot: 'PRIMARY'),
         ),
         etapaChecklist(
-          checklists.where((item) => item.isSecondary).toList(),
-          titulo: 'Checklist · $secundario',
+          listasSecundarias,
+          titulo:
+              '${listasSecundarias.isEmpty ? 'Evidências' : 'Checklists'} · $secundario',
           vazio: 'O serviço secundário não tem itens a responder.',
           evidencias: secaoEvidencias(titulo: 'Evidências', slot: 'SECONDARY'),
         ),
       ] else ...[
         etapaChecklist(
           checklists,
-          titulo: rvtExecutionId == null ? 'Checklist' : 'Checklist da visita',
+          titulo: rvtExecutionId != null
+              ? 'Checklist da visita'
+              : checklists.isEmpty
+              ? 'Evidências'
+              : 'Checklists',
           vazio: 'Este atendimento não tem itens a responder.',
           evidencias: rvtExecutionId == null
               ? secaoEvidencias(titulo: 'Evidências')
