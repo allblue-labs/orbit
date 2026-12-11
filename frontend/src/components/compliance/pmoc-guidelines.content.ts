@@ -220,7 +220,7 @@ export const PMOC_GUIDELINES = {
               kind: "list",
               items: [
                 "Só o responsável técnico registrado na execução pode aprovar. Antes, o Orbit confere a habilitação dele na unidade, o perfil profissional ativo e a assinatura ativa.",
-                "A aprovação exige o aceite explícito do responsável técnico de que revisou os dados e as evidências. Ficam registrados o autor, a data, esse aceite, o hash do conteúdo aprovado e a versão da assinatura. Só então o PDF final é gerado.",
+                "A aprovação exige o aceite explícito do responsável técnico de que revisou os dados e as evidências. Ficam registrados o autor, a data, esse aceite, o código de verificação do conteúdo aprovado e a versão da assinatura. Só então o PDF final é gerado.",
                 "Em vez de aprovar, o responsável técnico pode devolver o relatório para correção, com o motivo. A correção fica registrada (antes e depois), e o relatório reenviado volta para a aprovação como nova revisão. A revisão devolvida continua no histórico, marcada como sem validade, e o PDF final traz o histórico de revisões.",
               ],
             },
@@ -252,7 +252,7 @@ export const PMOC_GUIDELINES = {
             "Linha do tempo do plano: início e conclusão de manutenções, geração de documentos, devoluções para correção, definição de periodicidades e pedidos de dossiê, com autor e data.",
             "Histórico preservado: avaliações anuladas, periodicidades substituídas e devoluções continuam consultáveis. Um PDF emitido não é alterado depois.",
             "Separação por empresa e por unidade: cada empresa vê apenas os próprios registros, e o acesso dentro dela segue as unidades e as permissões de cada pessoa.",
-            "Dossiê por instalação e período: um pacote ZIP com o documento do plano, os ciclos, as manutenções, os relatórios emitidos (arquivos originais, conferidos pelo hash SHA-256), as avaliações de qualidade do ar com laudos e ações corretivas, as devoluções, um índice com o hash de cada arquivo e uma lista do que estiver pendente.",
+            "Dossiê por instalação e período: um pacote ZIP com o documento do plano, os ciclos, as manutenções, os relatórios emitidos (arquivos originais, conferidos por código de verificação SHA-256), as avaliações de qualidade do ar com laudos e ações corretivas, as devoluções, um índice com o código de verificação de cada arquivo e uma lista do que estiver pendente.",
           ],
         },
         {
