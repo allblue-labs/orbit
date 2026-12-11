@@ -79,6 +79,7 @@ const verifier = {
     'promotions:deactivate', 'finance:overview:read', 'finance:invoices:read',
     'finance:payments:read', 'finance:organizations:read', 'analytics:revenue:read',
     'analytics:lifecycle:read', 'analytics:trials:read', 'analytics:delinquency:read',
+    'analytics:usage:read',
     'support:tickets:read', 'support:tickets:create', 'support:tickets:update',
     'diagnostics:organizations:read', 'diagnostics:integrations:read',
     'diagnostics:operations:read', 'recovery:provisioning:resume', 'receipts:read',

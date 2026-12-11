@@ -864,6 +864,7 @@ model PlanUsageEvent {
 
   @@unique([organizationId, resource, sourceType, sourceId], map: "plan_usage_events_source_unique")
   @@index([organizationId, resource, windowStart, windowEnd])
+  @@index([occurredAt, organizationId, resource], map: "plan_usage_events_analytics_occurred")
   @@map("plan_usage_events")
 }
 
