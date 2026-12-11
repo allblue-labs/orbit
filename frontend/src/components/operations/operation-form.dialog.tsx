@@ -84,6 +84,7 @@ import { OperationAddressField } from "./operation-address.field";
 import { OperationChecklistField } from "./operation-checklist.field";
 import { OperationEquipmentField } from "./operation-equipment.field";
 import { DateTimeConfirmField } from "@/components/scheduling/event-form.dialog";
+import dateTimeStyles from "@/components/scheduling/event-form.module.css";
 import { useScheduleConfirmation } from "@/hooks/operations/use-schedule-confirmation";
 
 /** `Select` não aceita item de valor vazio; este é o "ninguém ainda". */
@@ -597,6 +598,7 @@ function OperationForm({
           Início previsto
         </Label>
         <DateTimeConfirmField
+          timeSelectClassName={dateTimeStyles.timeSelect}
           id="operation-start"
           aria-required={form.endLocal ? "true" : "false"}
           value={form.startLocal}
@@ -608,6 +610,7 @@ function OperationForm({
       <div className="space-y-2">
         <Label htmlFor="operation-end">Término previsto</Label>
         <DateTimeConfirmField
+          timeSelectClassName={dateTimeStyles.timeSelect}
           id="operation-end"
           value={form.endLocal}
           timeZone={timeZone}
