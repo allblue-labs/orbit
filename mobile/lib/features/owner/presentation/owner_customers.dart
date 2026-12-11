@@ -122,8 +122,9 @@ Future<bool> _customerAccess(
             'Gerar nova senha?',
             'A senha atual deixa de valer. O cliente entra novamente com a senha temporária.',
             label: 'Gerar nova senha',
-          ))
+          )) {
             return false;
+          }
           await showCredentials(
             await tools.repo.create('$identityPath/password', {}),
           );
@@ -135,8 +136,9 @@ Future<bool> _customerAccess(
             'Desativar acesso?',
             'As sessões do cliente serão encerradas. Você poderá ativar o acesso novamente.',
             label: 'Desativar',
-          ))
+          )) {
             return false;
+          }
           await tools.repo.post('$identityPath/disable');
           return true;
         }),

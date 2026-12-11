@@ -174,7 +174,7 @@ void main() {
       ),
     );
     when(() => repo.storedSignature()).thenAnswer((_) async => png);
-    final sign = () => repo.signContract(
+    Future<PortalContractSignResult> sign() => repo.signContract(
       '1',
       signerName: 'Fulano de Tal',
       signerDocument: '',
