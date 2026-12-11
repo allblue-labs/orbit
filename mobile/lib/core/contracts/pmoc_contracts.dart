@@ -232,6 +232,7 @@ class PmocEquipmentExecutionContract {
     this.completedAt,
     this.notes,
     this.responsibleFieldTechnician,
+    this.technicalReviewerId,
     this.operation,
     this.artifactExecution,
     this.reportReturn,
@@ -266,6 +267,7 @@ class PmocEquipmentExecutionContract {
     completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
     notes: json['notes'] as String?,
     responsibleFieldTechnician: json['responsibleFieldTechnician'] as PmocJson?,
+    technicalReviewerId: json['technicalReviewerId'] as String?,
     operation: json['operation'] as PmocJson?,
     artifactExecution: json['artifactExecution'] as PmocJson?,
     reportReturn: json['reportReturn'] is PmocJson
@@ -302,6 +304,10 @@ class PmocEquipmentExecutionContract {
 
   /// Quem atendeu — e, por isso, quem pode concluir e emitir.
   final PmocJson? responsibleFieldTechnician;
+
+  /// Quem revisa o relatório enquanto ele está em `UNDER_REVIEW`; nulo fora
+  /// da revisão.
+  final String? technicalReviewerId;
 
   final PmocJson? operation;
   final PmocJson? artifactExecution;
