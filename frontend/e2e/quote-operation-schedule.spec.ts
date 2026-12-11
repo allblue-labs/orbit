@@ -241,11 +241,19 @@ test("wizard de operação também confirma a agenda antes de criar", async ({
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
   await dialog.locator("#operation-title").fill("Atendimento agendado");
   await dialog.getByRole("button", { name: "Continuar", exact: true }).click();
-  for (const [field, hour] of [["start", "13"], ["end", "14"]]) {
+  for (const [field, hour] of [
+    ["start", "13"],
+    ["end", "14"],
+  ]) {
     await dialog.locator(`#operation-${field}`).click();
     await page.locator(`#operation-${field}-hour`).selectOption(hour);
     await page.locator(`#operation-${field}-minute`).selectOption("00");
     await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+    /* O popover anterior ainda está saindo quando o próximo abre: sem esperar,
+       há dois "Confirmar" na tela. */
+    await expect(
+      page.getByRole("button", { name: "Confirmar", exact: true }),
+    ).toHaveCount(0);
   }
   await dialog.locator("#operation-auxiliary").click();
   await expect(
@@ -253,7 +261,9 @@ test("wizard de operação também confirma a agenda antes de criar", async ({
   ).toHaveCount(0);
   await page.getByRole("option", { name: "Joana Auxiliar" }).click();
   await expect(
-    dialog.getByText("Selecione um técnico operacional antes de salvar os auxiliares."),
+    dialog.getByText(
+      "Selecione um técnico operacional antes de salvar os auxiliares.",
+    ),
   ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Continuar", exact: true }),

@@ -55,15 +55,13 @@ async function fixture(page: Page, empty = false) {
     roles: [],
     exp: Math.floor(Date.now() / 1000) + 3600,
   };
-  await page
-    .context()
-    .addCookies([
-      {
-        name: "orbit_access",
-        value: `preview.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.preview`,
-        url: test.info().project.use.baseURL as string,
-      },
-    ]);
+  await page.context().addCookies([
+    {
+      name: "orbit_access",
+      value: `preview.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.preview`,
+      url: test.info().project.use.baseURL as string,
+    },
+  ]);
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -235,9 +233,11 @@ test("permite combinar, substituir e criar com os modelos escolhidos e extras", 
   await expect(dialog).toHaveCount(0);
   const selection = writes.find((write) => write.path.endsWith("/operations"))
     ?.body.checklists;
+  /* Desde o roteiro por serviço, cada checklist diz a que serviço pertence. */
   expect(selection).toEqual([
     {
       templateId: "general-a",
+      serviceSlot: "PRIMARY",
       additionalItems: [
         expect.objectContaining({
           label: "Conferir o duto novo",
@@ -245,7 +245,7 @@ test("permite combinar, substituir e criar com os modelos escolhidos e extras", 
         }),
       ],
     },
-    { templateId: "maintenance", additionalItems: [] },
+    { templateId: "maintenance", serviceSlot: "PRIMARY", additionalItems: [] },
   ]);
   expect(writes.some((write) => write.path.endsWith("/checklists"))).toBe(
     false,
