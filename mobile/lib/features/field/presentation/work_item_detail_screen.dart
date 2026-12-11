@@ -844,8 +844,9 @@ final _recurringBlockerProvider = FutureProvider.autoDispose
         final plan = link.planId;
         final cycle = link.cycleId;
         final asset = link.equipmentId;
-        if (plan == null || cycle == null || asset == null)
+        if (plan == null || cycle == null || asset == null) {
           return _unavailableMessage;
+        }
         final preparation = await ref
             .watch(pmocRepositoryProvider)
             .preparation(planId: plan, cycleId: cycle, assetId: asset);
@@ -866,8 +867,9 @@ final _recurringBlockerProvider = FutureProvider.autoDispose
           : '/rvt/executions/${Uri.encodeComponent(executionId)}';
       final result = await api.get<Map<String, dynamic>>(path);
       final actions = ownerValues(result['allowedActions']);
-      if (actions.contains(executionId == null ? 'START' : 'COMPLETE'))
+      if (actions.contains(executionId == null ? 'START' : 'COMPLETE')) {
         return null;
+      }
       final occurrence = ownerRow(result['occurrence']);
       final operation = ownerRow(result['operation']);
       if (occurrence['status'] == 'CANCELLED' ||
@@ -1202,8 +1204,9 @@ VoidCallback? _iniciar(
           if (operationId == null || executionId == null) {
             throw const FormatException('Atendimento sem operação vinculada');
           }
-          if (!ownerValues(execution['allowedActions']).contains('COMPLETE'))
+          if (!ownerValues(execution['allowedActions']).contains('COMPLETE')) {
             return;
+          }
           if (context.mounted) {
             await context.push(
               OrbitRoutes.operationExecution(
