@@ -57,57 +57,57 @@ export async function billingAccountNotices(
     Math.max(start, at.getTime() - 7 * NOTICE_DAY_MS),
   );
   const scope = { organizationId, provider: 'STRIPE', mode };
-  const [paid, overdue] = await Promise.all([
-    tx.billingInvoice.findMany({
-      where: {
-        ...scope,
-        status: 'PAID',
-        amountPaidMinor: { gt: 0 },
-        amountRemainingMinor: 0,
-        paidAt: { gte: paidSince, lte: at },
-        billingReason: {
-          in: ['subscription_create', renewal, 'subscription_update'],
-        },
+  // Sequential on purpose: queries on the same transaction client must not
+  // run concurrently (see docs/transaction-concurrency.md).
+  const paid = await tx.billingInvoice.findMany({
+    where: {
+      ...scope,
+      status: 'PAID',
+      amountPaidMinor: { gt: 0 },
+      amountRemainingMinor: 0,
+      paidAt: { gte: paidSince, lte: at },
+      billingReason: {
+        in: ['subscription_create', renewal, 'subscription_update'],
       },
-      orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
-      take: 10,
-      select: {
-        id: true,
-        amountPaidMinor: true,
-        currency: true,
-        hostedInvoiceUrl: true,
-      },
-    }),
-    subscriptionId
-      ? tx.billingInvoice.findFirst({
-          where: {
-            ...scope,
-            subscriptionId,
-            billingReason: renewal,
-            status: 'OPEN',
-            paidAt: null,
-            amountRemainingMinor: { gt: 0 },
-            OR: [
-              { dueAt: { gte: overdueSince, lt: at } },
-              {
-                dueAt: null,
-                transitions: {
-                  some: {
-                    sourceEventType: 'invoice.payment_failed',
-                    sourceOccurredAt: {
-                      gte: overdueSince,
-                      lte: new Date(at.getTime() - NOTICE_DAY_MS),
-                    },
+    },
+    orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+    take: 10,
+    select: {
+      id: true,
+      amountPaidMinor: true,
+      currency: true,
+      hostedInvoiceUrl: true,
+    },
+  });
+  const overdue = subscriptionId
+    ? await tx.billingInvoice.findFirst({
+        where: {
+          ...scope,
+          subscriptionId,
+          billingReason: renewal,
+          status: 'OPEN',
+          paidAt: null,
+          amountRemainingMinor: { gt: 0 },
+          OR: [
+            { dueAt: { gte: overdueSince, lt: at } },
+            {
+              dueAt: null,
+              transitions: {
+                some: {
+                  sourceEventType: 'invoice.payment_failed',
+                  sourceOccurredAt: {
+                    gte: overdueSince,
+                    lte: new Date(at.getTime() - NOTICE_DAY_MS),
                   },
                 },
               },
-            ],
-          },
-          orderBy: [{ providerCreatedAt: 'desc' }, { id: 'desc' }],
-          select: { id: true, amountRemainingMinor: true, currency: true },
-        })
-      : null,
-  ]);
+            },
+          ],
+        },
+        orderBy: [{ providerCreatedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, amountRemainingMinor: true, currency: true },
+      })
+    : null;
   return [
     ...paid.map((invoice) => ({
       purpose: 'PAYMENT_RECEIVED' as const,
