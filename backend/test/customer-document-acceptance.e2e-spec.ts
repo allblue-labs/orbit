@@ -898,7 +898,7 @@ describe('aceite público de propostas com RLS real', () => {
       items: [{ description: 'Manutenção', quantity: 2, unitPrice: 150 }],
       ...extra,
     });
-    beforeAll(async () => {
+    beforeAll(() => {
       const tenant = tenants[0]!;
       actor = {
         id: otherUserId as UUID,
