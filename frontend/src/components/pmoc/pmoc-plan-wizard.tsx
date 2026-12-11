@@ -865,6 +865,39 @@ export function PmocPlanWizard({
 
           {etapa === 3 && (
             <>
+              <div className="space-y-2">
+                <Label htmlFor="pmoc-tecnico">
+                  {PROFESSIONAL_ROLES.FIELD_TECHNICIAN.label}
+                </Label>
+                {/*
+                  Seletor, e não campo livre.
+
+                  O campo pedia o **id** do técnico e ninguém o tem de cabeça:
+                  era um `Input` de texto onde se esperava um UUID. Quem
+                  preenchesse errado só descobriria na recusa do servidor.
+                */}
+                <Select
+                  value={tecnicoId || SEM_TECNICO}
+                  onValueChange={(valor) =>
+                    setTecnicoId(valor === SEM_TECNICO ? "" : valor)
+                  }
+                >
+                  <SelectTrigger id="pmoc-tecnico">
+                    <SelectValue placeholder="Definir depois" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SEM_TECNICO}>Definir depois</SelectItem>
+                    {(tecnicos.data ?? []).map((pessoa) => (
+                      <SelectItem key={pessoa.id} value={pessoa.id}>
+                        {pessoa.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {PROFESSIONAL_ROLES.FIELD_TECHNICIAN.description}
+                </p>
+              </div>
               <PmocTechnicalResponsibleField
                 id="pmoc-rt"
                 value={rtId}
