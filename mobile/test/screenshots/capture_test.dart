@@ -30,6 +30,8 @@ import 'package:orbit_operator/features/operations/presentation/operations_scree
 import 'package:orbit_operator/features/customers/presentation/customers_screen.dart';
 import 'package:orbit_operator/features/field/presentation/work_item_detail_screen.dart';
 import 'package:orbit_operator/features/field/presentation/work_queue_screen.dart';
+import 'package:orbit_operator/core/time/civil_time.dart';
+import 'package:orbit_operator/core/design/orbit_screen_header.dart';
 import 'package:orbit_operator/features/scheduling/presentation/agenda_screen.dart';
 import 'package:orbit_operator/features/signature/presentation/my_signature_screen.dart';
 
@@ -292,6 +294,7 @@ Widget host(
   Widget tela, {
   bool profile = false,
   OrbitSession? session,
+  List<Override> overrides = const [],
 }) {
   Future<ResponseBody> handler(RequestOptions options) async {
     /// Avisos: a home lê `/notifications` em paralelo, e sem uma resposta
@@ -532,6 +535,7 @@ Widget host(
 
   return ProviderScope(
     overrides: [
+      ...overrides,
       connectivityProvider.overrideWithValue(const _CaptureConnectivity()),
       sharedPreferencesProvider.overrideWithValue(_preferences),
       apiClientProvider.overrideWithValue(client),
@@ -1069,7 +1073,7 @@ void registerCaptures() {
       ProviderScope(
         overrides: [
           connectivityProvider.overrideWithValue(const _CaptureConnectivity()),
-      sharedPreferencesProvider.overrideWithValue(_preferences),
+          sharedPreferencesProvider.overrideWithValue(_preferences),
           sessionProvider.overrideWithValue(sessionFrom()),
           operationsRepositoryProvider.overrideWithValue(
             OperationsRepository(client: client, cache: InMemoryReadCache()),
@@ -1280,8 +1284,10 @@ void registerCaptures() {
       String titulo,
       String inicio,
       String fim,
-      String prioridade,
-    ) => {
+      String prioridade, {
+      String type = 'OPERATION',
+      String? kind,
+    }) => {
       'occurrenceId': id,
       'eventId': id,
       'title': titulo,
@@ -1289,14 +1295,46 @@ void registerCaptures() {
       'endsAt': fim,
       'status': 'SCHEDULED',
       'priority': prioridade,
-      'type': 'SERVICE',
+      'type': type,
+      'operationKind': kind,
     };
 
+    /// Plano com o módulo de agenda — sem ele a tela mostra só o bloqueio.
+    final base = sessionFrom();
+    final comAgenda = OrbitSession(
+      user: base.user,
+      claims: base.claims,
+      entitlements: Entitlements.fromJson(const {
+        'planKey': 'STARTER',
+        'subscriptionStatus': 'ACTIVE',
+        'capabilities': ['operations.read', 'scheduling.read'],
+      }),
+    );
+
+    /// Mês com vários tipos no mesmo dia — o caso comum de PMOC: vários
+    /// equipamentos do mesmo contrato no mesmo horário.
     final agenda = {
-      'view': 'DAY',
-      'range': {'start': '2026-09-08', 'end': '2026-09-08'},
-      'summary': {'total': 3, 'hoursAllocated': 6.5},
+      'view': 'MONTH',
+      'range': {
+        'from': '2026-09-01T03:00:00.000Z',
+        'to': '2026-10-01T03:00:00.000Z',
+        'timezone': 'America/Recife',
+      },
+      'summary': {'total': 8, 'hoursAllocated': 12},
       'days': [
+        {
+          'date': '2026-09-03',
+          'events': [
+            evento(
+              'e0',
+              'Reunião com síndico',
+              '2026-09-03T13:00:00.000Z',
+              '2026-09-03T14:00:00.000Z',
+              'NORMAL',
+              type: 'MEETING',
+            ),
+          ],
+        },
         {
           'date': '2026-09-08',
           'events': [
@@ -1306,20 +1344,44 @@ void registerCaptures() {
               '2026-09-08T12:30:00.000Z',
               '2026-09-08T14:00:00.000Z',
               'HIGH',
+              kind: 'CORRECTIVE',
             ),
             evento(
               'e2',
-              'Hospital Santa Joana — Corretiva, split não gela',
+              'PMOC — Manutenção 3 — Split sala 101',
               '2026-09-08T15:00:00.000Z',
               '2026-09-08T16:30:00.000Z',
-              'URGENT',
+              'NORMAL',
+              kind: 'PMOC',
             ),
             evento(
               'e3',
-              'Edifício Empresarial Norte — PMOC trimestral',
+              'PMOC — Manutenção 3 — Split sala 102',
+              '2026-09-08T15:00:00.000Z',
+              '2026-09-08T16:30:00.000Z',
+              'NORMAL',
+              kind: 'PMOC',
+            ),
+            evento(
+              'e4',
+              'Edifício Empresarial Norte — Visita técnica',
               '2026-09-08T17:30:00.000Z',
               '2026-09-08T19:00:00.000Z',
+              'URGENT',
+              kind: 'RVT',
+            ),
+          ],
+        },
+        {
+          'date': '2026-09-15',
+          'events': [
+            evento(
+              'e5',
+              'PMOC — Manutenção 4 — Chiller',
+              '2026-09-15T12:00:00.000Z',
+              '2026-09-15T14:00:00.000Z',
               'NORMAL',
+              kind: 'PMOC',
             ),
           ],
         },
@@ -1327,8 +1389,24 @@ void registerCaptures() {
       'generatedAt': '2026-09-08T10:00:00.000Z',
     };
 
-    await tester.pumpWidget(host(agenda, const AgendaScreen()));
+    await tester.pumpWidget(
+      host(
+        agenda,
+        const AgendaScreen(),
+        session: comAgenda,
+        overrides: [
+          agendaClockProvider.overrideWithValue(
+            OrbitClock(now: () => DateTime.utc(2026, 9, 8, 11)),
+          ),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
+
+    /// O calendário aparece sempre, com o mês e os filtros por tipo.
+    expect(find.text('Setembro 2026'), findsOneWidget);
+    expect(find.byType(AgendaMonthCalendar), findsOneWidget);
+    expect(find.text('PMOC — Manutenção 3 — Split sala 101'), findsOneWidget);
 
     await _capture(
       tester,
@@ -1337,5 +1415,55 @@ void registerCaptures() {
         'out/${captureWidth.toInt()}_$captureScale/04_agenda.png',
       ),
     );
+
+    /// Filtrar por PMOC esconde o atendimento e a visita do mesmo dia.
+    await tester.pumpWidget(
+      host(
+        agenda,
+        const AgendaScreen(),
+        session: comAgenda,
+        overrides: [
+          agendaClockProvider.overrideWithValue(
+            OrbitClock(now: () => DateTime.utc(2026, 9, 8, 11)),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final chip = find.text('PMOC · 3');
+    await tester.ensureVisible(find.byType(OrbitChipStrip));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      chip,
+      80,
+      scrollable: find.descendant(
+        of: find.byType(OrbitChipStrip),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text('PMOC — Manutenção 3 — Split sala 102'), findsOneWidget);
+    expect(
+      find.text('Edifício Empresarial Norte — Visita técnica'),
+      findsNothing,
+    );
+
+    /// Um dia sem compromissos continua mostrando o calendário.
+    await tester.dragUntilVisible(
+      find.text('10'),
+      find.byType(ListView).first,
+      const Offset(0, 200),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('10').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AgendaMonthCalendar), findsOneWidget);
+    expect(find.textContaining('Nenhum compromisso'), findsOneWidget);
+    await _capture(tester, find.byType(MaterialApp), anything);
   });
 }
