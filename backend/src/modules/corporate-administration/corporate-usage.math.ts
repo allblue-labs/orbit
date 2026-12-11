@@ -153,7 +153,9 @@ export function organizationView(
       resource,
       consumption(
         events[resource] ?? 0,
-        snapshotLimit(row.entitlements, 'usage', resource),
+        month.current
+          ? snapshotLimit(row.entitlements, 'usage', resource)
+          : undefined,
       ),
     ]),
   );

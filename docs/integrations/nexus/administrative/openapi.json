@@ -6267,6 +6267,7 @@
                       "analytics:lifecycle:read",
                       "analytics:revenue:read",
                       "analytics:trials:read",
+                      "analytics:usage:read",
                       "connection:read",
                       "diagnostics:integrations:read",
                       "diagnostics:operations:read",
@@ -12166,6 +12167,7 @@
       },
       "CorporateUsageConsumption": {
         "type": "object",
+        "description": "Nos meses encerrados, used continua disponível, mas limit e utilizationPercent são nulos e limitStatus é UNKNOWN.",
         "additionalProperties": false,
         "required": [
           "used",
@@ -12225,6 +12227,7 @@
       },
       "CorporateUsageOrganization": {
         "type": "object",
+        "description": "A assinatura é a corrente ou última no momento da consulta, não um retrato do mês consultado.",
         "required": [
           "organizationId",
           "createdAt",
@@ -14672,6 +14675,7 @@
                 "analytics:lifecycle:read",
                 "analytics:revenue:read",
                 "analytics:trials:read",
+                "analytics:usage:read",
                 "connection:read",
                 "diagnostics:integrations:read",
                 "diagnostics:operations:read",
@@ -14720,6 +14724,7 @@
                 "analytics:lifecycle:read",
                 "analytics:revenue:read",
                 "analytics:trials:read",
+                "analytics:usage:read",
                 "connection:read",
                 "diagnostics:integrations:read",
                 "diagnostics:operations:read",

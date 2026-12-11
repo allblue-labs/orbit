@@ -26,10 +26,11 @@ const DEFAULT_PAGE = 100;
 /** Como ler os números; vai junto de cada resposta. */
 const definitions = {
   timezone: 'UTC',
+  subscriptionBasis: 'CURRENT_OR_LAST_AT_QUERY_TIME' as const,
   activeTechnician:
     'Pessoa com perfil de técnico de campo que iniciou, concluiu, foi responsável ou auxiliar em operação iniciada ou concluída no mês.',
   usage:
-    'Eventos de consumo de cota somados pela data em que ocorreram. O limite é mensal, mas sua janela segue o aniversário da assinatura; a comparação com o mês civil é aproximada.',
+    'Eventos de consumo de cota somados pela data em que ocorreram. Limites só são comparados no mês corrente: a janela da assinatura pode não coincidir com o mês civil.',
   allocation:
     'Contagem no momento da consulta, com a mesma regra do limite do plano. Só existe para o mês corrente.',
   attentionThresholdPercent: ATTENTION_RATIO * 100,
@@ -54,7 +55,7 @@ export class CorporateUsageService {
       const month = parseMonth(query.month, asOf);
       const limit = query.limit ?? DEFAULT_PAGE;
       const rows = await tx.$queryRaw<UsageOrganizationRow[]>(
-        usageByOrganization(month, {
+        usageByOrganization(month, asOf, {
           planCode: query.planCode,
           after: query.after,
           limit: limit + 1,
@@ -89,7 +90,7 @@ export class CorporateUsageService {
       const result = [];
       for (const month of months) {
         const rows = await tx.$queryRaw<UsageOrganizationRow[]>(
-          usageByOrganization(month, { planCode: query.planCode }),
+          usageByOrganization(month, asOf, { planCode: query.planCode }),
         );
         result.push({
           month: monthKey(month.start),

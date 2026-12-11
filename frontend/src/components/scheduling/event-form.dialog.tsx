@@ -557,6 +557,7 @@ export function DateTimeConfirmField({
 }) {
   const [open, setOpen] = useState(false);
   const [draftDate, setDraftDate] = useState("");
+  const [calendarMonth, setCalendarMonth] = useState<Date>();
   const [draftHour, setDraftHour] = useState("09");
   const [draftMinute, setDraftMinute] = useState("00");
 
@@ -564,6 +565,7 @@ export function DateTimeConfirmField({
     const parts = parseLocalValue(value);
     if (parts) {
       setDraftDate(parts.date);
+      setCalendarMonth(dateFromKey(parts.date));
       setDraftHour(parts.hour);
       setDraftMinute(parts.minute);
       return;
@@ -573,6 +575,7 @@ export function DateTimeConfirmField({
     setDraftDate(
       `${now.year}-${String(now.month).padStart(2, "0")}-${String(now.day).padStart(2, "0")}`,
     );
+    setCalendarMonth(new Date(now.year, now.month - 1, now.day));
     setDraftHour(String(now.hour).padStart(2, "0"));
     setDraftMinute(String(now.minute).padStart(2, "0"));
   };
@@ -593,6 +596,7 @@ export function DateTimeConfirmField({
 
   const useToday = () => {
     const now = zonedParts(new Date(), timeZone);
+    setCalendarMonth(new Date(now.year, now.month - 1, now.day));
     setDraftDate(
       `${now.year}-${String(now.month).padStart(2, "0")}-${String(now.day).padStart(2, "0")}`,
     );
@@ -625,6 +629,8 @@ export function DateTimeConfirmField({
           mode="single"
           locale={ptBR}
           selected={selectedDate}
+          month={calendarMonth}
+          onMonthChange={setCalendarMonth}
           onSelect={(date) => {
             if (!date) return;
             setDraftDate(

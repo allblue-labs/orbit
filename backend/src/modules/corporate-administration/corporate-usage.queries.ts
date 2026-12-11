@@ -17,8 +17,7 @@ import { Prisma } from '@prisma/client';
  *   mesma regra de `EntitlementRepository.count`. São fotos do momento da
  *   consulta: só fazem sentido para o mês corrente.
  *
- * O plano de cada organização é o da assinatura mais recente iniciada antes
- * do fim do mês (ou do momento da consulta, se for antes).
+ * Plano e estado são um retrato na consulta, não no mês do consumo.
  */
 export interface UsageMonth {
   readonly start: Date;
@@ -52,7 +51,11 @@ export type UsageOrganizationRow = {
   activeEquipment: number | null;
 };
 
-export function usageByOrganization(month: UsageMonth, filter: UsageFilter) {
+export function usageByOrganization(
+  month: UsageMonth,
+  asOf: Date,
+  filter: UsageFilter,
+) {
   const { start, end, reference, current } = month;
   const allocation = current
     ? Prisma.sql`
@@ -83,8 +86,9 @@ export function usageByOrganization(month: UsageMonth, filter: UsageFilter) {
       SELECT DISTINCT ON (s.organization_id) s.organization_id, s.plan_code, s.status,
         s.started_at, s.ended_at, s.trial_ends_at, s.entitlements_snapshot
       FROM public.organization_subscriptions s
-      WHERE s.started_at < ${reference}
-      ORDER BY s.organization_id, s.started_at DESC, s.created_at DESC
+      WHERE s.started_at < ${asOf}
+      ORDER BY s.organization_id, (s.ended_at IS NULL) DESC,
+        s.started_at DESC, s.created_at DESC, s.id DESC
     ), events AS (
       SELECT organization_id, jsonb_object_agg(resource, total) AS events
       FROM (

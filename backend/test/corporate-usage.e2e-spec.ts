@@ -254,7 +254,7 @@ describe('Corporate usage analytics (PostgreSQL)', () => {
     await disconnectAdminPrisma();
   });
 
-  it('reports monthly usage per organization against the plan, audited and without names by default', async () => {
+  it('reports historical consumption without inventing limits, audited and without names', async () => {
     const busy = await tenant();
     await tenant({ status: 'TRIALING', active: false });
     const response = await get('organizations', {
@@ -262,7 +262,12 @@ describe('Corporate usage analytics (PostgreSQL)', () => {
       planCode,
     }).expect(200);
     const body = (response.body as Body).data;
-    expect(body).toMatchObject({ month: '2008-03', current: false, planCode });
+    expect(body).toMatchObject({
+      month: '2008-03',
+      current: false,
+      planCode,
+      definitions: { subscriptionBasis: 'CURRENT_OR_LAST_AT_QUERY_TIME' },
+    });
     const items = body.items as Record<string, unknown>[];
     expect(items).toHaveLength(2);
     const row = items.find((item) => item.organizationId === busy.org.id)!;
@@ -274,15 +279,15 @@ describe('Corporate usage analytics (PostgreSQL)', () => {
       usage: {
         SERVICE_ORDERS_CREATED: {
           used: 9,
-          limit: 10,
-          limitStatus: 'LIMITED',
-          utilizationPercent: 90,
+          limit: null,
+          limitStatus: 'UNKNOWN',
+          utilizationPercent: null,
         },
-        PMOC_DOCUMENTS_ISSUED: { used: 2, limitStatus: 'UNLIMITED' },
+        PMOC_DOCUMENTS_ISSUED: { used: 2, limitStatus: 'UNKNOWN' },
         RVT_DOCUMENTS_ISSUED: { used: 1 },
-        AI_COMPUTE: { used: 0, limit: 0, utilizationPercent: 0 },
+        AI_COMPUTE: { used: 0, limit: null, utilizationPercent: null },
       },
-      attention: ['SERVICE_ORDERS_CREATED'],
+      attention: [],
     });
     const audit = await db.auditLog.findFirst({
       where: {

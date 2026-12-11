@@ -91,6 +91,7 @@ import {
   useUpdateOperation,
 } from "@/hooks/operations/use-operations";
 import { DateTimeConfirmField } from "@/components/scheduling/event-form.dialog";
+import dateTimeStyles from "@/components/scheduling/event-form.module.css";
 import { instantFromZoned, zonedParts } from "@/lib/scheduling";
 import { useSession } from "@/providers/session-provider";
 import { actionAuthority, availableTransitions } from "@/registry";
@@ -355,6 +356,7 @@ function RescheduleForm({
         <Label htmlFor="reschedule-start">Início</Label>
         <DateTimeConfirmField
           id="reschedule-start"
+          timeSelectClassName={dateTimeStyles.timeSelect}
           value={start}
           timeZone={timeZone}
           onChange={setStart}

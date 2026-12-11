@@ -104,7 +104,12 @@ describe('corporate usage math', () => {
   it('reports allocation only for the current month', () => {
     const view = organizationView(row(), parseMonth('2027-02', asOf), false);
     expect(view.allocation).toBeNull();
-    expect(view.attention).toEqual(['SERVICE_ORDERS_CREATED']);
+    expect(view.usage.SERVICE_ORDERS_CREATED).toMatchObject({
+      limit: null,
+      limitStatus: 'UNKNOWN',
+      utilizationPercent: null,
+    });
+    expect(view.attention).toEqual([]);
   });
 
   it('computes nearest-rank percentiles', () => {
