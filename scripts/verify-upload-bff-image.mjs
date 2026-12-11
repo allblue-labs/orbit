@@ -36,7 +36,9 @@ http.createServer(async(req,res)=>{
     });
     req.setTimeout(10000,()=>req.destroy(new Error('Local BFF fixture timeout')));req.on('error',reject);if(method==='GET'||method==='HEAD')req.end();else req.end(body);
   });
-  for(let n=0;;n++){try{if((await send(Buffer.alloc(0),{cookie:''},'/api/orbit/storage/objects','GET')).status===401)break;}catch{/* startup only */}if(n>=60)throw new Error('Standalone image did not start');await new Promise(r=>setTimeout(r,250));}
+  /* Prontidão pelo envio sem sessão (401). A leitura assinada (GET) passou a
+     dispensar sessão no BFF, então não serve mais de sinal. */
+  for(let n=0;;n++){try{if((await send(Buffer.from('x'),{cookie:''})).status===401)break;}catch{/* startup only */}if(n>=60)throw new Error('Standalone image did not start');await new Promise(r=>setTimeout(r,250));}
   assert.equal((await send(Buffer.from('x'),{cookie:''})).status,401);
   assert.equal((await send(Buffer.alloc(0),{'content-length':'20971521'})).status,413);
   assert.equal((await send(Buffer.alloc(1_048_577),{'content-type':'application/json','transfer-encoding':'chunked'})).status,413);
