@@ -2446,10 +2446,11 @@ describe('PMOC (e2e)', () => {
 
     const documentsUrl = `/api/v1/mobile/field/documents?type=PMOC&artifactId=${artifactId}`;
     const listed = await auth(http().get(documentsUrl)).expect(200);
-    expect(listed.body.data.data).toEqual([
+    expect((listed.body as Envelope<{ data: unknown }>).data.data).toEqual([
       expect.objectContaining({
         artifactId,
         documentType: 'PMOC',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
         label: expect.stringContaining('Split 12.000 BTU'),
         state: 'AVAILABLE',
         manifestId: pdfManifest.id,
@@ -2459,7 +2460,9 @@ describe('PMOC (e2e)', () => {
       http().get(documentsUrl),
       neighbourToken,
     ).expect(200);
-    expect(otherTenant.body.data.data).toEqual([]);
+    expect((otherTenant.body as Envelope<{ data: unknown }>).data.data).toEqual(
+      [],
+    );
     await auth(
       http().get(`/api/v1/artifact-manifests/${pdfManifest.id}/download`),
     ).expect(200);
@@ -2517,7 +2520,9 @@ describe('PMOC (e2e)', () => {
     const mobileDetail = await auth(
       http().get(`/api/v1/mobile/field/work-items/${workItemId}`),
     ).expect(200);
-    expect(mobileDetail.body.data.workItem).toMatchObject({
+    expect(
+      (mobileDetail.body as Envelope<{ workItem: unknown }>).data.workItem,
+    ).toMatchObject({
       pmocCycleNumber: physical.cycle.sequenceNumber,
       pmocEquipmentExecutionNumber: physical.sequenceNumber,
     });
@@ -2742,14 +2747,14 @@ describe('PMOC (e2e)', () => {
     const reviews = await auth(
       http().get('/api/v1/pmoc/technical-reviews/mine'),
     ).expect(200);
-    expect(reviews.body.data).toEqual(
+    expect((reviews.body as Envelope<unknown>).data).toEqual(
       expect.arrayContaining([expect.objectContaining({ executionId })]),
     );
     const neighbour = await auth(
       http().get('/api/v1/pmoc/technical-reviews/mine'),
       neighbourToken,
     ).expect(200);
-    expect(neighbour.body.data).not.toEqual(
+    expect((neighbour.body as Envelope<unknown>).data).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ executionId })]),
     );
     const artifactId = pending.artifactExecutionId;
@@ -2792,6 +2797,7 @@ describe('PMOC (e2e)', () => {
         userId: ownerUserId,
         signedAt: rendered.approvedAt,
         credentialType: 'CREA',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
         signatureData: expect.objectContaining({
           purpose: 'PMOC_TECHNICAL_APPROVAL',
           sourceSnapshotHash: rendered.snapshot.structureHash,
@@ -4455,6 +4461,7 @@ describe('PMOC (e2e)', () => {
           }
         ).pmocAirQuality.technicalResponsible,
       ).toEqual({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
         name: expect.any(String),
         credential: 'CRT-03-0851653642',
         responsibilityRecord: { type: 'TRT', number: 'TRT-2026-77' },
