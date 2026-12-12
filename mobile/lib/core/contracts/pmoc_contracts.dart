@@ -507,6 +507,7 @@ class PmocPlanSummaryContract {
     required this.compliance,
     required this.businessUnit,
     this.technician,
+    this.contractSignature,
     this.createdAt,
     this.updatedAt,
   });
@@ -524,6 +525,7 @@ class PmocPlanSummaryContract {
         compliance: json['compliance'] as PmocJson? ?? const {},
         businessUnit: json['businessUnit'] as PmocJson? ?? const {},
         technician: json['technician'] as PmocJson?,
+        contractSignature: json['contractSignature'] as PmocJson?,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
@@ -544,6 +546,9 @@ class PmocPlanSummaryContract {
   /// `null` em plano sem atribuição: só o dono atende, e é ele que aparece
   /// resolvendo o que ficou sem responsável.
   final PmocJson? technician;
+
+  /// Status e datas da assinatura, ausentes em servidores anteriores.
+  final PmocJson? contractSignature;
 
   final DateTime? createdAt;
   final DateTime? updatedAt;
