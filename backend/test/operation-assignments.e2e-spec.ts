@@ -7,7 +7,6 @@ import type { App } from 'supertest/types';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { configureApiVersioning } from '../src/configure-api';
-import { generateUuidV7 } from '../src/utils';
 import { adminPrisma, disconnectAdminPrisma } from './support/admin-prisma';
 
 jest.setTimeout(120_000);
@@ -273,8 +272,9 @@ describe('Operation responsible and auxiliary technicians (e2e)', () => {
     await auth(api().patch(`${path}/responsible-field-technician`))
       .send({ userId: technicianId })
       .expect(200);
-    await auth(api().delete(`${path}/auxiliary-technicians/${auxiliaryId}`))
-      .expect(204);
+    await auth(
+      api().delete(`${path}/auxiliary-technicians/${auxiliaryId}`),
+    ).expect(204);
     await auth(api().post(`${path}/auxiliary-technicians`))
       .send({ userId: auxiliaryId })
       .expect(201);
@@ -306,11 +306,13 @@ describe('Operation responsible and auxiliary technicians (e2e)', () => {
       })
       .expect(400);
 
-    const { body } = await auth(api().post('/api/v1/operations'))
+    const { body } = (await auth(api().post('/api/v1/operations'))
       .send({ ...input, responsibleFieldTechnicianId: technicianId })
-      .expect(201);
+      .expect(201)) as { body: unknown };
     const { id } = (body as Envelope<{ id: string }>).data;
-    await auth(api().patch(`/api/v1/operations/${id}/responsible-field-technician`))
+    await auth(
+      api().patch(`/api/v1/operations/${id}/responsible-field-technician`),
+    )
       .send({ userId: legacyAuxiliaryId })
       .expect(400);
     await auth(api().post(`/api/v1/operations/${id}/auxiliary-technicians`))

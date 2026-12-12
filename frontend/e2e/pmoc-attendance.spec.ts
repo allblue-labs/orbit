@@ -119,6 +119,9 @@ async function scenario(request: APIRequestContext): Promise<Scenario> {
       frequencyUnit: "MONTHS",
       technicalResponsibleUserId: ownerId,
       responsibilityRecord: { type: "ART", number: `ART-${marca}` },
+      /* O fluxo testado passa pela aprovação técnica; a API não a liga sozinha
+         (o padrão do plano é sem revisão). */
+      reviewRequired: true,
       technicianUserId: ownerId,
       assetIds: [assetId],
       procedure: { Evaporadora: ["Limpar filtros de ar"] },

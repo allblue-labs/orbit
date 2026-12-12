@@ -295,17 +295,23 @@ describe('ADM-08.A corporate support and diagnostics with PostgreSQL', () => {
       },
     });
     webhookId = webhook.id;
+    /* O checkpoint é global (uma linha por modo e fluxo) e outras suítes da
+       mesma execução o deixam como SUCCEEDED. Por isso o estado que este
+       teste lê é gravado também quando a linha já existe. */
+    const checkpoint = {
+      status: 'READY',
+      attempts: 2,
+      lastErrorCode: 'PROVIDER_UNAVAILABLE',
+      cursor: { private: hidden },
+    } as const;
     await db.billingRecoveryCheckpoint.upsert({
       where: { key: 'STRIPE:TEST:EVENTS' },
-      update: {},
+      update: checkpoint,
       create: {
         key: 'STRIPE:TEST:EVENTS',
         mode: 'TEST',
         stream: 'EVENTS',
-        status: 'READY',
-        attempts: 2,
-        lastErrorCode: 'PROVIDER_UNAVAILABLE',
-        cursor: { private: hidden },
+        ...checkpoint,
       },
     });
     const mail = await db.identityEmailDelivery.create({

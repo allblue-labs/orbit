@@ -1,3 +1,4 @@
+import { dateTimeLabel, pickDateTime } from "./date-time-field";
 import { expect, test, type Page } from "@playwright/test";
 
 const CUSTOMER = "01900000-0000-7000-8000-000000000001";
@@ -266,16 +267,19 @@ test("creates an operation for the selected customer and refreshes the tab and c
     .getByLabel(/^Título(?:\s*\*?\s*\(obrigatório\))?$/)
     .fill("Visita no cliente");
   await next.click();
-  await dialog
-    .getByLabel(/^Início previsto(?:\s*\*?\s*\(obrigatório\))?$/)
-    .fill("2026-10-22T09:00");
-  await dialog
-    .getByLabel(/^Término previsto(?:\s*\*?\s*\(obrigatório\))?$/)
-    .fill("2026-10-22T08:00");
+  await pickDateTime(
+    dialog.getByLabel(/^Início previsto(?:\s*\*?\s*\(obrigatório\))?$/),
+    "2026-10-22T09:00",
+  );
+  await pickDateTime(
+    dialog.getByLabel(/^Término previsto(?:\s*\*?\s*\(obrigatório\))?$/),
+    "2026-10-22T08:00",
+  );
   await expect(next).toBeDisabled();
-  await dialog
-    .getByLabel(/^Término previsto(?:\s*\*?\s*\(obrigatório\))?$/)
-    .fill("2026-10-22T10:00");
+  await pickDateTime(
+    dialog.getByLabel(/^Término previsto(?:\s*\*?\s*\(obrigatório\))?$/),
+    "2026-10-22T10:00",
+  );
   await next.click();
   await dialog
     .getByLabel(/^Valor manual \(R\$\)(?:\s*\*?\s*\(obrigatório\))?$/)
@@ -286,7 +290,7 @@ test("creates an operation for the selected customer and refreshes the tab and c
   await dialog.getByRole("button", { name: "Voltar", exact: true }).click();
   await expect(
     dialog.getByLabel(/^Início previsto(?:\s*\*?\s*\(obrigatório\))?$/),
-  ).toHaveValue("2026-10-22T09:00");
+  ).toHaveText(dateTimeLabel("2026-10-22T09:00"));
   await next.click();
   await expect(
     dialog.getByLabel(/^Valor manual \(R\$\)(?:\s*\*?\s*\(obrigatório\))?$/),
@@ -560,7 +564,7 @@ test("reuses address creation and checklist in the wizard on mobile", async ({
     ),
   ).toBe(true);
   await page.screenshot({
-    path: "/private/tmp/orbit-operation-wizard-mobile.png",
+    path: test.info().outputPath("orbit-operation-wizard-mobile.png"),
   });
   await dialog
     .getByRole("button", { name: "Criar operação", exact: true })

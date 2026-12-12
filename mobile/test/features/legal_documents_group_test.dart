@@ -77,9 +77,10 @@ void main() {
   });
 
   test('os textos são os mesmos do painel da web', () {
+    // O JSX quebra a frase em linhas; o que importa é o texto, não a quebra.
     final web = File(
       '../frontend/src/components/legal/legal-documents-panel.tsx',
-    ).readAsStringSync();
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
     final app = File(
       'lib/features/legal/presentation/legal_document_screen.dart',
     ).readAsStringSync();
@@ -89,7 +90,7 @@ void main() {
       'Política de Privacidade',
       'Planos, pagamentos, cancelamento e responsabilidades.',
       'Tratamento de dados, conservação, exclusão e seus direitos.',
-      'Consulte os documentos do Orbit e guarde uma cópia.',
+      'Consulte a versão vigente dos documentos do Orbit e guarde uma cópia.',
     ]) {
       expect(web, contains(texto), reason: 'a web não diz mais "$texto"');
       expect(app, contains(texto), reason: 'o app não diz "$texto"');

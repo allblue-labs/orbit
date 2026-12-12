@@ -751,15 +751,19 @@ describe('Plans, entitlements and monthly usage limits (e2e)', () => {
 
     it('desligar um técnico retira o usuário das duas contagens do resumo', async () => {
       const current = async (resource: string) => {
-        const response = await auth(http().get('/api/v1/billing/overview'))
-          .expect(200);
+        const response = await auth(
+          http().get('/api/v1/billing/overview'),
+        ).expect(200);
         const { entitlements } = (
           response.body as Envelope<{
-            entitlements: { allocation: { resource: string; current: number }[] };
+            entitlements: {
+              allocation: { resource: string; current: number }[];
+            };
           }>
         ).data;
-        return entitlements.allocation.find((item) => item.resource === resource)
-          ?.current;
+        return entitlements.allocation.find(
+          (item) => item.resource === resource,
+        )?.current;
       };
       const users = await current(AllocationResource.PLATFORM_USERS);
       expect(users).toBeGreaterThan(1);

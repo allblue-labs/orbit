@@ -429,6 +429,66 @@ class ScenarioProvisioner {
     }
   }
 
+  /// Um técnico de campo novo, já autenticado, que não é dono.
+  ///
+  /// O dono executa qualquer atendimento da empresa (é ele quem cobre a falta
+  /// do escalado), então um teste de designação feito com a sessão do dono
+  /// mede outra coisa. Este técnico existe só para quem precisa de um ator
+  /// sem privilégio de dono.
+  Future<OrbitApiClient> fieldTechnician({required String suite}) async {
+    assertProvisioningAllowed();
+    final roles = (await client.get<List<dynamic>>(
+      '/organizations/current/roles',
+    )).cast<Map<String, dynamic>>();
+    final role = roles.firstWhere((item) => item['key'] == 'FIELD_TECHNICIAN');
+
+    final suffix = DateTime.now().microsecondsSinceEpoch.toString();
+    final email = 'smoke.${suite.toLowerCase()}.$suffix@orbit.local';
+    final created = await client.post<Map<String, dynamic>>(
+      '/organizations/current/team/members',
+      body: {
+        'firstName': 'Smoke',
+        'lastName': suite,
+        'email': email,
+        'roleId': role['id'],
+      },
+    );
+    final temporary = created['temporaryPassword']! as String;
+
+    final storage = _MemoryTokenStorage();
+    final technician = OrbitApiClient.create(
+      environment: OrbitEnvironment(
+        apiBaseUrl: smokeApiUrl,
+        flavor: OrbitFlavor.development,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+      storage: storage,
+      logger: const OrbitLogger(isProduction: false),
+    );
+    Future<void> login(String password) async {
+      final tokens = await technician.post<Map<String, dynamic>>(
+        '/identity/login',
+
+        /// Como o app: sem `client`, o servidor entende painel web, que
+        /// não é superfície do técnico.
+        body: {'email': email, 'password': password, 'client': 'MOBILE'},
+        isPublic: true,
+      );
+      await storage.write(TokenPair.fromJson(tokens));
+    }
+
+    /// A senha provisória obriga a troca antes de qualquer outra tela.
+    await login(temporary);
+    final password = 'Smoke#${suffix}Aa1';
+    await technician.post<void>(
+      '/identity/me/password',
+      body: {'currentPassword': temporary, 'newPassword': password},
+    );
+    await login(password);
+    return technician;
+  }
+
   /// Envia um comando de execução com envelope completo.
   ///
   /// A versão vem da preparação lida agora — nunca de um relógio local.

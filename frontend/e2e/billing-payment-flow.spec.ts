@@ -427,6 +427,17 @@ async function verifyEmailAndSignIn(page: Page) {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
+/** Desde 3f8a4a1, todo pagamento passa por "Seguir para o pagamento?". */
+async function confirmPayment(page: Page) {
+  const dialog = page.getByRole("alertdialog", {
+    name: "Seguir para o pagamento?",
+  });
+  await dialog
+    .getByRole("button", { name: "Ir para o pagamento", exact: true })
+    .click();
+  return dialog;
+}
+
 test("cancelamento fora do prazo de estorno abre chamado e preserva a assinatura paga", async ({
   page,
 }) => {
@@ -437,7 +448,7 @@ test("cancelamento fora do prazo de estorno abre chamado e preserva a assinatura
     .click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("30 dias");
-  await expect(dialog).toContainText("são excluídos");
+  await expect(dialog).toContainText("podem ser excluídos");
   expect(writes).toEqual([]);
   await dialog
     .getByRole("button", { name: "Confirmar cancelamento", exact: true })
@@ -502,6 +513,7 @@ test("ended subscriptions offer a new checkout for the same organization", async
     .getByRole("article", { name: "Essencial", exact: true })
     .getByRole("button", { name: /Assinar/ })
     .click();
+  await confirmPayment(page);
   await expect(page).toHaveURL("https://checkout.stripe.test/pay");
   expect(writes[0].path).toContain("checkout-session");
 });
@@ -541,6 +553,7 @@ test("o cadastro pago exige confirmação e login antes de abrir o pagamento", a
   await page
     .getByRole("button", { name: "Continuar para o pagamento", exact: true })
     .click();
+  await confirmPayment(page);
   await expect(page).toHaveURL("https://checkout.stripe.test/pay");
   expect(writes.map((write) => write.path)).toEqual([
     "/api/auth/register",
@@ -569,16 +582,22 @@ test("checkout failure preserves signup and offers payment recovery", async ({
     exact: true,
   });
   await pay.click();
+  const dialog = await confirmPayment(page);
   await expect(page).toHaveURL(/configuracoes\?secao=assinatura/);
+  /* A recusa fica no diálogo, que continua aberto para tentar de novo. */
+  await expect(
+    dialog.getByText("Não foi possível abrir o pagamento. Tente novamente.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Ir para o pagamento", exact: true }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Voltar", exact: true }).click();
   await expect(
     page.getByText("Seu cadastro está concluído. Falta finalizar o pagamento."),
   ).toBeVisible();
   await expect(pay).toBeEnabled();
-  await expect(
-    page.getByText("Não foi possível abrir o pagamento. Tente novamente.", {
-      exact: true,
-    }),
-  ).toBeVisible();
   expect(
     writes.filter((write) => write.path === "/api/auth/register"),
   ).toHaveLength(1);

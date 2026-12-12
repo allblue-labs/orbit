@@ -39,7 +39,7 @@ test("cadastra um roteiro, e ele chega ao atendimento", async ({ page }) => {
   await page.locator("#template-name").fill(nome);
 
   await page.locator("#template-kind").click();
-  await page.getByRole("option", { name: "Instalação" }).click();
+  await page.getByRole("option", { name: "Instalação", exact: true }).click();
 
   await expect(page.locator("#template-kind")).toContainText("Instalação");
 

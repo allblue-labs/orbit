@@ -45,7 +45,10 @@ import { decodeAccessToken, claimList, isExpired } from "@/server/auth/jwt";
 import { refreshTokens } from "@/server/auth/refresh";
 import { PLATFORM_ADMIN_ROLE, type AccessTokenClaims } from "@/types/session";
 import type { TokenPair } from "@/types/session";
-import { contentSecurityPolicy } from "@/server/content-security-policy";
+import {
+  contentSecurityPolicy,
+  storageApiOrigin,
+} from "@/server/content-security-policy";
 import { NOINDEX_HEADER, isIndexablePath, isProductionSite } from "@/lib/seo";
 
 function renderPage(request: NextRequest): NextResponse {
@@ -54,6 +57,7 @@ function renderPage(request: NextRequest): NextResponse {
     nonce,
     allowSameOriginFrame: request.nextUrl.pathname.startsWith("/legal/"),
     development: process.env.NODE_ENV === "development",
+    storageOrigin: storageApiOrigin(process.env.STORAGE_PUBLIC_API_URL),
   });
   const headers = new Headers(request.headers);
   headers.set("x-orbit-csp-nonce", nonce);

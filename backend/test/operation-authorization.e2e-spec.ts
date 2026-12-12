@@ -271,7 +271,7 @@ describe('Operation assignment authorization (e2e)', () => {
       const fila = await auth(
         http().get('/api/v1/mobile/field/work-queue'),
       ).expect(200);
-      expect(fila.body.data.data).toEqual(
+      expect((fila.body as Envelope<{ data: unknown }>).data.data).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ sourceId: pendente }),
         ]),
@@ -280,7 +280,8 @@ describe('Operation assignment authorization (e2e)', () => {
       const home = await auth(http().get('/api/v1/mobile/field/home')).expect(
         200,
       );
-      const dashboard = home.body.data.dashboard as {
+      const dashboard = (home.body as Envelope<{ dashboard: unknown }>).data
+        .dashboard as {
         today: Array<{ sourceId: string }>;
         overdue: Array<{ sourceId: string }>;
       };
