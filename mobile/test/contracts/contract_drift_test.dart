@@ -17,6 +17,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit_operator/core/contracts/pmoc_contracts.dart';
 
 /// Um Read Model do backend e o arquivo Dart que deve espelhá-lo.
 class _Mirror {
@@ -238,6 +239,25 @@ const _mirrors = <_Mirror>[
 
 void main() {
   final backend = Directory('../backend');
+
+  test('o resumo do PMOC preserva o status e as datas da assinatura', () {
+    const signature = {
+      'status': 'SIGNED',
+      'signedAt': '2026-12-12T12:00:00Z',
+      'expiresAt': null,
+    };
+    final plan = PmocPlanSummaryContract.fromJson({
+      'contractSignature': signature,
+    });
+    expect(plan.contractSignature, signature);
+    expect(plan.contractSignatureStatus, 'SIGNED');
+  });
+
+  test('o resumo do PMOC aceita uma resposta sem dados de assinatura', () {
+    final plan = PmocPlanSummaryContract.fromJson({});
+    expect(plan.contractSignature, isEmpty);
+    expect(plan.contractSignatureStatus, isNull);
+  });
 
   group('espelhos de contrato', () {
     for (final mirror in _mirrors) {
