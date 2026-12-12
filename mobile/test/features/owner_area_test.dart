@@ -10,6 +10,7 @@ import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/owner/data/owner_repository.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_controls.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_login.dart';
+import 'package:orbit_operator/features/owner/presentation/owner_notification_record_screen.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_screen.dart';
 
 import '../support/fakes.dart';
@@ -455,4 +456,115 @@ void main() {
     expect(queries.last.containsKey('status'), isFalse);
     expect(queries.last.containsKey('scheduledFrom'), isFalse);
   });
+
+  testWidgets(
+    'OS concluída oferece o documento; contrato tem ver, baixar e compartilhar',
+    (tester) async {
+      final adapter = ScriptedAdapter((request) async {
+        final path = request.uri.path;
+        if (path.endsWith('/operations')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'data': [
+                {
+                  'id': 'op1',
+                  'code': 'OS-001',
+                  'status': 'COMPLETED',
+                  'title': 'Limpeza do split',
+                  'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+                },
+              ],
+            },
+          });
+        }
+        if (path.endsWith('/operations/op1')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'id': 'op1',
+              'code': 'OS-001',
+              'status': 'COMPLETED',
+              'title': 'Limpeza do split',
+              'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+            },
+          });
+        }
+        if (path.endsWith('/pmoc/plans/p1')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'id': 'p1',
+              'code': 'PMOC-001',
+              'name': 'Plano Clínica',
+              'status': 'ACTIVE',
+              'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+              'coveredEquipment': 2,
+              'contractSignature': {'status': 'PENDING'},
+            },
+          });
+        }
+        return jsonResponse({
+          'success': true,
+          'data': {'data': []},
+        });
+      });
+      final client = OrbitApiClient.create(
+        environment: OrbitEnvironment.fromDefines(),
+        storage: InMemoryTokenStorage(),
+        logger: const OrbitLogger(isProduction: true),
+        dio: Dio()..httpClientAdapter = adapter,
+        retryDio: Dio()..httpClientAdapter = adapter,
+      );
+      final overrides = [
+        apiClientProvider.overrideWithValue(client),
+        sessionProvider.overrideWithValue(
+          sessionFrom(isOrganizationOwner: true),
+        ),
+        ownerRepositoryProvider.overrideWithValue(
+          OwnerRepository(client, 'bu1'),
+        ),
+        ownerAccessProvider.overrideWith(
+          (_) async => const OwnerAccess({'operations', 'pmoc'}, false),
+        ),
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: overrides,
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const OwnerScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Operações e OS'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Limpeza do split'));
+      await tester.pumpAndSettle();
+      expect(find.text('Documento da OS'), findsOneWidget);
+
+      // Troca a árvore inteira: sem isso o Navigator antigo continua com
+      // a folha de ações aberta.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: overrides,
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const OwnerNotificationRecordScreen(
+              recordId: 'p1',
+              kind: OwnerNotificationRecordKind.pmocContract,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aguardando assinatura do cliente'), findsOneWidget);
+      for (final label in ['Visualizar', 'Baixar', 'Compartilhar']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('Pedir assinatura do cliente'), findsOneWidget);
+    },
+  );
 }

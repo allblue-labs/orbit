@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../../../core/theme/orbit_theme.dart';
+import '../../artifact/application/artifact_providers.dart';
 
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
+import 'owner_documents.dart';
 import 'owner_operation_wizard.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
@@ -342,6 +346,13 @@ Future<bool> showOwnerOperationActions(
             return true;
           },
         ),
+      if (row['status'] == 'COMPLETED')
+        OwnerAction(
+          'Documento da OS',
+          Icons.picture_as_pdf_outlined,
+          description: 'Visualizar, baixar ou compartilhar',
+          () => _operationDocument(context, row),
+        ),
       if (tools.can('operations', 'operations.history.read'))
         OwnerAction('Acompanhar histórico', Icons.history, () async {
           await ownerOpenRecords(
@@ -430,6 +441,40 @@ Future<bool> showOwnerOperationActions(
       ('Descrição', ownerText(row, ['description'])),
     ],
   );
+}
+
+/// O PDF da OS concluída, o mesmo que o técnico entrega em campo.
+///
+/// Sem documento emitido (OS concluída sem gerar o PDF), a pessoa é avisada
+/// em vez de abrir uma folha que não tem o que entregar.
+Future<bool> _operationDocument(BuildContext context, OwnerRow row) async {
+  final repository = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(artifactRepositoryProvider);
+  final preparation = await repository.preparation(
+    sourceType: FieldArtifactSourceType.operation,
+    sourceId: ownerId(row),
+  );
+  final artifact = preparation.existingArtifact;
+  if (!context.mounted) return false;
+  if (artifact == null || !artifact.downloadAvailable) {
+    throw const OwnerInputError(
+      'O documento desta OS ainda não foi gerado. Ele é emitido no app ao '
+      'concluir o atendimento.',
+    );
+  }
+  final code = ownerText(row, ['serviceOrderCode', 'code']);
+  final fileName = '${code.isEmpty ? 'ordem-de-servico' : code}.pdf';
+  await ownerDocumentSheet(
+    context,
+    title: code.isEmpty ? 'Ordem de serviço' : 'Ordem de serviço $code',
+    subtitle: ownerText(ownerRow(row['customer'])),
+    fileName: fileName,
+    fetch: (downloader) =>
+        downloader.fetch(artifactId: artifact.id, fileName: fileName),
+  );
+  return false;
 }
 
 String _historyCaption(OwnerRow item) {

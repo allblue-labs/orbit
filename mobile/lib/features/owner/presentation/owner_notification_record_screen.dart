@@ -2,15 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/orbit_primitives.dart';
-import '../../../core/errors/orbit_exception.dart';
 import '../../../core/presentation/orbit_format.dart';
 import '../../../core/widgets/section_states.dart';
 import '../../../app/providers.dart';
-import '../../artifact/application/artifact_providers.dart';
-import '../../artifact/application/document_downloader.dart';
 import '../../customers/application/customer_write_providers.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart' show ownerString;
+import 'owner_documents.dart';
 import 'owner_pmoc_signature.dart';
 
 enum OwnerNotificationRecordKind {
@@ -54,43 +52,6 @@ class OwnerNotificationRecordScreen extends ConsumerStatefulWidget {
 
 class _OwnerNotificationRecordScreenState
     extends ConsumerState<OwnerNotificationRecordScreen> {
-  bool _opening = false;
-
-  Future<void> _openPdf() async {
-    if (_opening) return;
-    setState(() => _opening = true);
-    final owner = ref.read(ownerRepositoryProvider);
-    final quote = ref.read(mobileQuoteRepositoryProvider);
-    final delivery = ref.read(documentDeliveryProvider);
-    final downloader = DocumentDownloader(
-      repository: ref.read(artifactRepositoryProvider),
-      files: ref.read(documentFileStoreProvider),
-    );
-    final pmoc = widget.kind == OwnerNotificationRecordKind.pmocContract;
-    final id = widget.recordId;
-    try {
-      await for (final state in downloader.fetchBytes(
-        load: () => pmoc ? owner.pmocContractPdf(id) : quote.download(id),
-        fileName: pmoc ? 'contrato-pmoc.pdf' : 'orcamento.pdf',
-      )) {
-        if (!mounted) return;
-        if (state.error != null) throw state.error!;
-        if (state.path case final path?) {
-          final result = await delivery.open(path);
-          if (result.error != null) throw result.error!;
-        }
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(OrbitException.publicCopyForAny(error))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _opening = false);
-    }
-  }
-
   /// Mesma regra da lista de PMOC: quem administra o contrato pede a
   /// assinatura; o RT só acompanha.
   bool _canRequestSignature(OwnerRow? row) {
@@ -144,6 +105,14 @@ class _OwnerNotificationRecordScreenState
                       if (ownerString(ownerRow(row['customer']), 'name')
                           case final customer?)
                         Text(customer),
+                      Text(switch (ownerRow(
+                        row['contractSignature'],
+                      )['status']) {
+                        'SIGNED' => 'Contrato assinado pelo cliente',
+                        'PENDING' => 'Aguardando assinatura do cliente',
+                        'EXPIRED' => 'Pedido de assinatura vencido',
+                        _ => 'Contrato ainda não enviado ao cliente',
+                      }),
                     ] else ...[
                       Text(switch (row['decision']) {
                         'APPROVE' => 'Aprovado',
@@ -166,15 +135,21 @@ class _OwnerNotificationRecordScreenState
               )
             else
               const Text('Nenhuma resposta disponível.'),
-            FilledButton.icon(
-              onPressed: _opening ? null : _openPdf,
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: Text(
-                _opening
-                    ? 'Abrindo…'
-                    : pmoc
-                    ? 'Abrir contrato'
-                    : 'Abrir orçamento',
+            const SizedBox(height: 12),
+            OwnerDocumentButtons(
+              title: pmoc
+                  ? 'Contrato ${ownerString(record?.valueOrNull ?? const {}, 'code') ?? 'do PMOC'}'
+                  : 'Orçamento',
+              fileName: pmoc ? 'contrato-pmoc.pdf' : 'orcamento.pdf',
+              fetch: (downloader) => downloader.fetchBytes(
+                load: () => pmoc
+                    ? ref
+                          .read(ownerRepositoryProvider)
+                          .pmocContractPdf(widget.recordId)
+                    : ref
+                          .read(mobileQuoteRepositoryProvider)
+                          .download(widget.recordId),
+                fileName: pmoc ? 'contrato-pmoc.pdf' : 'orcamento.pdf',
               ),
             ),
             if (pmoc && _canRequestSignature(record?.valueOrNull)) ...[
