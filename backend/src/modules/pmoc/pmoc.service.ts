@@ -53,6 +53,7 @@ import {
   MOTIVO_DO_ESTADO,
   validadeDoLink,
   type EstadoDoLink,
+  pmocContractLink,
 } from './pmoc-signature-link';
 import {
   ConflictException,
@@ -117,6 +118,7 @@ import type {
   PmocTimelineItemReadModel,
   PmocTechnicalDocumentation,
   PmocResponsibilityRecord,
+  PmocSignatureRequestReadModel,
 } from './pmoc.read-models';
 import { instantFromCivilDate } from '../scheduling/scheduling-time';
 import { PmocRepository } from './pmoc.repository';
@@ -402,8 +404,46 @@ export class PmocService {
 
     return {
       token,
+      url: pmocContractLink(token),
       expiresAt: link.expiresAt.toISOString(),
       planCode: plan.code,
+    };
+  }
+
+  /**
+   * Pede a assinatura pelo app do cliente, sem link para repassar.
+   *
+   * O envio é o mesmo do link: é ele que aparece em "Contratos" no app do
+   * cliente. Se já houver um envio no prazo para esta versão do plano, ele é
+   * mantido (editar o plano revoga os envios), para não invalidar um link que
+   * o dono já mandou por WhatsApp. Sem envio vigente, cria-se um, e o token
+   * fica só com o servidor.
+   *
+   * `customerAppAccess` diz se o cliente tem como entrar no app: sem acesso,
+   * o pedido fica guardado, mas ninguém o verá até o acesso ser criado.
+   */
+  async requestSignatureInApp(
+    id: string,
+    actor: PmocActor,
+  ): Promise<PmocSignatureRequestReadModel> {
+    const plan = await this.plan(id, actor);
+    const pending = await this.repository.pendingSignatureLink(
+      plan.id,
+      actor.organizationId,
+      new Date(),
+    );
+    const expiresAt =
+      pending?.expiresAt.toISOString() ??
+      (await this.createSignatureLink(id, actor)).expiresAt;
+    const access = await this.repository.customerAppAccessCount(
+      plan.customer.id,
+      actor.organizationId,
+    );
+    return {
+      planCode: plan.code,
+      expiresAt,
+      reused: Boolean(pending),
+      customerAppAccess: access > 0,
     };
   }
 

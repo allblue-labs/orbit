@@ -46,6 +46,7 @@ import type {
   PmocPreview,
   PmocPreviewInput,
   PmocSignatureLink,
+  PmocSignatureRequest,
   PmocCodeSuggestion,
   PmocTimelineItem,
   PmocTimelineQuery,
@@ -441,6 +442,13 @@ export const pmocService = {
    */
   createSignatureLink: (id: string): Promise<PmocSignatureLink> =>
     apiClient.post<PmocSignatureLink>(`${plan(id)}/signature-link`, {}),
+
+  /**
+   * Pede a assinatura pelo app do cliente. Sem token: o contrato aparece em
+   * "Contratos" no app, e um link já enviado e no prazo continua valendo.
+   */
+  requestSignatureInApp: (id: string): Promise<PmocSignatureRequest> =>
+    apiClient.post<PmocSignatureRequest>(`${plan(id)}/signature-request`, {}),
 
   /* ---------------------------------------------------------------- */
   /* Periodicidade por atividade                                       */

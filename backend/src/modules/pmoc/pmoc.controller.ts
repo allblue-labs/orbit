@@ -353,6 +353,7 @@ export class PmocController {
    * chamador (validade, destinatário) seria contrato que o produto ainda não tem.
    */
   @Post('plans/:id/signature-link')
+  @MobileManagement('pmoc')
   @Capabilities('pmoc.manage')
   @Permissions('pmoc.manage')
   @ApiOperation({
@@ -363,6 +364,24 @@ export class PmocController {
     @Req() request: IdentityRequest,
   ) {
     return this.pmoc.createSignatureLink(id, this.actor(request));
+  }
+
+  /**
+   * Pede a assinatura pelo app do cliente: o contrato aparece em "Contratos"
+   * na área dele, sem link para repassar. Mantém o envio vigente, se houver.
+   */
+  @Post('plans/:id/signature-request')
+  @MobileManagement('pmoc')
+  @Capabilities('pmoc.manage')
+  @Permissions('pmoc.manage')
+  @ApiOperation({
+    summary: 'Pede ao contratante que assine o contrato pelo app',
+  })
+  requestSignatureInApp(
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Req() request: IdentityRequest,
+  ) {
+    return this.pmoc.requestSignatureInApp(id, this.actor(request));
   }
 
   @Post('plans/:id/activate')

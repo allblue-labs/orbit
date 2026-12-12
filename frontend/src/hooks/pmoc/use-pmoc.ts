@@ -228,6 +228,11 @@ export function useCreatePmocSignatureLink() {
   return useApiMutation((id: string) => pmocService.createSignatureLink(id));
 }
 
+/** Pede a assinatura pelo app do cliente, sem link para repassar. */
+export function useRequestPmocSignatureInApp() {
+  return useApiMutation((id: string) => pmocService.requestSignatureInApp(id));
+}
+
 export function useSuspendPmocPlan(id: string) {
   return useApiMutation(() => pmocService.suspend(id), {
     invalidate: transitionKeys(id),
