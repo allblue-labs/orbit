@@ -250,10 +250,13 @@ void main() {
       'contractSignature': signature,
     });
     expect(plan.contractSignature, signature);
+    expect(plan.contractSignatureStatus, 'SIGNED');
   });
 
   test('o resumo do PMOC aceita uma resposta sem dados de assinatura', () {
-    expect(PmocPlanSummaryContract.fromJson({}).contractSignature, isNull);
+    final plan = PmocPlanSummaryContract.fromJson({});
+    expect(plan.contractSignature, isEmpty);
+    expect(plan.contractSignatureStatus, isNull);
   });
 
   group('espelhos de contrato', () {
