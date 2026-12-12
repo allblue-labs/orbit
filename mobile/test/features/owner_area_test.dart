@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
@@ -17,6 +18,47 @@ import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
 
 void main() {
+  test('o repositório dura até o fim do escopo da sessão', () async {
+    final adapter = ScriptedAdapter(
+      (_) async => jsonResponse({
+        'success': true,
+        'data': {'id': 'pmoc-1'},
+      }),
+    );
+    final sessionClient = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    ).scoped();
+    final container = ProviderContainer(
+      overrides: [
+        apiClientProvider.overrideWithValue(sessionClient),
+        sessionProvider.overrideWithValue(
+          sessionFrom(isOrganizationOwner: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final repository = container.read(ownerRepositoryProvider);
+    await container.pump();
+
+    expect(await repository.read('/pmoc/plans/pmoc-1'), {'id': 'pmoc-1'});
+
+    sessionClient.closeScope();
+    await expectLater(
+      repository.read('/pmoc/plans/pmoc-1'),
+      throwsA(
+        isA<OrbitException>().having(
+          (error) => error.code,
+          'code',
+          'SESSION_CHANGED',
+        ),
+      ),
+    );
+  });
+
   test('formata domínio canônico e sugere o login dos técnicos', () {
     expect(ownerOrganizationDomain('  Clímã -- Nórte  '), 'clima-norte.com');
     expect(ownerSuggestedLogin('João', 'da Silva'), 'joao.silva');
