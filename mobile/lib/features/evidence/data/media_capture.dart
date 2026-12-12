@@ -11,6 +11,8 @@ library;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'evidence_image.dart';
@@ -100,12 +102,8 @@ class PlatformMediaCaptureSource implements MediaCaptureSource {
     }
   }
 
-  Future<CapturedFile> _image(XFile file, CaptureOrigin origin) async =>
-      CapturedFile(
-        bytes: await prepareEvidenceImage(await file.readAsBytes()),
-        filename: evidenceJpegName(file.name),
-        origin: origin,
-      );
+  Future<CapturedFile> _image(XFile file, CaptureOrigin origin) =>
+      _evidenceImage(file, origin);
 
   @override
   Future<CapturedFile?> pickDocument() async {
@@ -135,4 +133,40 @@ class PlatformMediaCaptureSource implements MediaCaptureSource {
     'invalid_image' => CaptureProblem.failed,
     _ => CaptureProblem.failed,
   };
+}
+
+Future<CapturedFile> _evidenceImage(XFile file, CaptureOrigin origin) async =>
+    CapturedFile(
+      bytes: await prepareEvidenceImage(await file.readAsBytes()),
+      filename: evidenceJpegName(file.name),
+      origin: origin,
+    );
+
+/// O que a câmera ou a galeria entregaram enquanto o Orbit estava encerrado.
+///
+/// Só existe no Android: lá a câmera é outro aplicativo, e o sistema pode
+/// encerrar o Orbit enquanto a pessoa fotografa. O `image_picker` guarda o
+/// resultado e o devolve **uma vez**, aqui. Em outras plataformas, ou sem nada
+/// guardado, a seleção vem vazia.
+Future<CapturedSelection> recoverLostImages(CaptureOrigin origin) async {
+  const nothing = (files: <CapturedFile>[], failed: 0);
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return nothing;
+  final LostDataResponse response;
+  try {
+    response = await ImagePicker().retrieveLostData();
+  } on Object {
+    return nothing;
+  }
+  if (response.isEmpty) return nothing;
+  final picked = response.files ?? const <XFile>[];
+  final images = <CapturedFile>[];
+  for (final file in picked) {
+    try {
+      images.add(await _evidenceImage(file, origin));
+    } on Exception {
+      // Uma imagem ilegível não impede as demais.
+    }
+  }
+  final lostWithError = picked.isEmpty && response.exception != null ? 1 : 0;
+  return (files: images, failed: picked.length - images.length + lostWithError);
 }

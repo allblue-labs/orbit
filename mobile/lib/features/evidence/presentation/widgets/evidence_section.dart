@@ -29,6 +29,7 @@ class EvidenceSection extends ConsumerWidget {
     this.serviceSlot,
     this.title = 'Evidências',
     this.blockedReason,
+    this.showDisabledCapture = false,
   });
 
   final FieldEvidenceTargetRef target;
@@ -41,6 +42,7 @@ class EvidenceSection extends ConsumerWidget {
   /// Por que não dá para registrar, quando não dá. Sem isso o botão sumia e a
   /// pessoa ficava sem saber o motivo.
   final String? blockedReason;
+  final bool showDisabledCapture;
 
   /// Só quando o servidor publica `ADD_EVIDENCE`. A interface não decide quem
   /// pode anexar — ela mostra o que foi autorizado.
@@ -55,7 +57,7 @@ class EvidenceSection extends ConsumerWidget {
           (items) => slot == null
               ? items
               : items
-                    .where((item) => item.serviceSlot == slot)
+                    .where((item) => (item.serviceSlot ?? 'PRIMARY') == slot)
                     .toList(growable: false),
         );
     final pending =
@@ -145,10 +147,12 @@ class EvidenceSection extends ConsumerWidget {
               ),
             ),
 
-          if (canCapture) ...[
+          if (canCapture || showDisabledCapture) ...[
+            if (canCapture)
+              LostCaptureRecovery(target: target, serviceSlot: slot),
             const SizedBox(height: OrbitSpacing.sm),
             OutlinedButton.icon(
-              onPressed: remaining > 0
+              onPressed: canCapture && remaining > 0
                   ? () => showCaptureSheet(
                       context,
                       target,
@@ -160,7 +164,8 @@ class EvidenceSection extends ConsumerWidget {
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               label: const Text('Registrar evidência'),
             ),
-          ] else if (blockedReason case final motivo?) ...[
+          ],
+          if (!canCapture && blockedReason != null) ...[
             const SizedBox(height: OrbitSpacing.sm),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,7 +178,7 @@ class EvidenceSection extends ConsumerWidget {
                 const SizedBox(width: OrbitSpacing.sm),
                 Expanded(
                   child: Text(
-                    motivo,
+                    blockedReason!,
                     style: const TextStyle(
                       fontSize: 13,
                       color: OrbitColors.textSecondary,

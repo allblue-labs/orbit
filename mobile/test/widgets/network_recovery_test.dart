@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/core/location/signature_evidence.dart';
 import 'package:orbit_operator/core/network/connectivity_monitor.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
@@ -39,6 +41,7 @@ void main() {
         var avatarReads = 0;
         var preferenceReads = 0;
         final network = _Network();
+        final prompt = SignatureLocationPrompt();
         addTearDown(network.events.close);
         Future<ResponseBody> handle(RequestOptions request) async {
           if (request.path.endsWith('/identity/me/avatar')) {
@@ -102,6 +105,7 @@ void main() {
           ProviderScope(
             overrides: [
               apiClientProvider.overrideWithValue(client),
+              signatureLocationPromptProvider.overrideWithValue(prompt),
               sessionProvider.overrideWithValue(sessionFrom()),
               connectivityProvider.overrideWithValue(network),
               commandJournalProvider.overrideWithValue(
@@ -158,6 +162,19 @@ void main() {
         if (trigger == 'troca de rede') {
           network.events.add(true);
         } else {
+          final permission = Completer<LocationPermission>();
+          final asking = prompt.run(() => permission.future);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(avatarReads, 1);
+          expect(preferenceReads, 1);
+          permission.complete(LocationPermission.whileInUse);
+          await asking;
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.paused,
           );

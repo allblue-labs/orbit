@@ -8,6 +8,7 @@
  */
 import { ArtifactPremiumPdfRenderer } from '../artifact-premium-pdf.renderer';
 import type { RenderInput } from '../../artifact-renderer';
+import { PNG } from 'pngjs';
 import { pdfText, pdfPageCount } from '../../../../../../test/support/pdf-text';
 
 function entrada(
@@ -315,6 +316,37 @@ describe('Ordem de Serviço premium', () => {
       'Serviço secundário · Instalação — Instalação de split',
     );
     expect(texto).toContain('Vácuo feito');
+  });
+
+  it('separa as fotos por serviço mesmo sem checklists preenchidos', async () => {
+    const input = entrada({
+      operacao: {
+        kind: 'UNINSTALLATION',
+        secondaryService: { kind: 'INSTALLATION' },
+      },
+    });
+    const bytes = PNG.sync.write(new PNG({ width: 1, height: 1 }));
+    const foto = (caption: string, serviceSlot: 'PRIMARY' | 'SECONDARY') => ({
+      id: serviceSlot,
+      kind: 'AFTER',
+      fileName: 'evidencia.png',
+      mimeType: 'image/png',
+      caption,
+      serviceSlot,
+      bytes,
+    });
+    const result = await renderer.render({
+      ...input,
+      evidence: [
+        foto('Foto da instalação', 'SECONDARY'),
+        foto('Foto da retirada', 'PRIMARY'),
+      ],
+    });
+    const texto = pdfText(result.bytes);
+    expect(texto).not.toContain('Checklist da execução');
+    expect(texto).toMatch(
+      /Serviço primário — Desinstalação[\s\S]*Foto da retirada[\s\S]*Serviço secundário — Instalação[\s\S]*Foto da instalação/,
+    );
   });
 
   it('sem itens, a seção de itens não sai', async () => {

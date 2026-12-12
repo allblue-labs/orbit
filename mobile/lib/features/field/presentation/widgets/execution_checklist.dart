@@ -64,6 +64,8 @@ class ExecutionChecklist extends StatefulWidget {
     this.onConfirm,
     this.onSave,
     this.pendingIds = const {},
+    this.optional = false,
+    this.footer,
   });
 
   final List<FieldOperationChecklistContract> checklists;
@@ -75,12 +77,15 @@ class ExecutionChecklist extends StatefulWidget {
   final ValueChanged<String>? onConfirm;
   final Future<bool> Function(String, Map<String, dynamic>)? onSave;
   final Set<String> pendingIds;
+  final bool optional;
+  final Widget? footer;
   @override
   State<ExecutionChecklist> createState() => ExecutionChecklistState();
 }
 
 class ExecutionChecklistState extends State<ExecutionChecklist> {
   final Map<String, Map<String, dynamic>> _drafts = {};
+  final Set<String> _included = {};
   bool _saving = false;
   String? _error;
 
@@ -96,7 +101,8 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
         .where(
           (item) =>
               item.status == 'IN_PROGRESS' &&
-              !widget.pendingIds.contains(item.id),
+              !widget.pendingIds.contains(item.id) &&
+              (!widget.optional || _included.contains(item.id)),
         )
         .toList();
     if (pending.isEmpty) return true;
@@ -162,7 +168,8 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
     List<FieldOperationChecklistContract> checklists,
   ) => [
     for (final checklist in checklists)
-      if (checklist.status == 'IN_PROGRESS')
+      if (checklist.status == 'IN_PROGRESS' &&
+          (!widget.optional || _included.contains(checklist.id)))
         ...missingRequiredItems(checklist, _answers(checklist)),
   ];
 
@@ -208,67 +215,95 @@ class ExecutionChecklistState extends State<ExecutionChecklist> {
           ),
         if (_saving) const LinearProgressIndicator(),
         for (final checklist in _ordered)
-          SectionBlock(
-            title: _title(checklist),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                /// Contagem é leitura, não autorização.
-                Text(
-                  '${widget.onSave == null ? visibleChecklistItems(checklist).where((item) => item.isAnswered).length : visibleChecklistItems(checklist).where((item) => _answers(checklist)[item.id] != null).length}'
-                  ' de ${visibleChecklistItems(checklist).length} itens',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: OrbitColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: OrbitSpacing.sm),
-                for (final item in visibleChecklistItems(checklist))
-                  _ChecklistTile(
-                    missing:
-                        _showMissing &&
-                        widget.onSave != null &&
-                        checklist.status == 'IN_PROGRESS' &&
-                        item.required &&
-                        isBlankAnswer(_answers(checklist)[item.id]),
-                    key: ValueKey(
-                      '${checklist.id}:${checklist.version}:${item.id}',
+          if (widget.optional &&
+              checklist.status == 'IN_PROGRESS' &&
+              !widget.pendingIds.contains(checklist.id) &&
+              !_included.contains(checklist.id))
+            SectionBlock(
+              title: _title(checklist),
+              child: OutlinedButton(
+                onPressed: widget.enabled
+                    ? () => setState(() => _included.add(checklist.id))
+                    : null,
+                child: const Text('Preencher checklist'),
+              ),
+            )
+          else
+            SectionBlock(
+              title: _title(checklist),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  /// Contagem é leitura, não autorização.
+                  Text(
+                    '${widget.onSave == null ? visibleChecklistItems(checklist).where((item) => item.isAnswered).length : visibleChecklistItems(checklist).where((item) => _answers(checklist)[item.id] != null).length}'
+                    ' de ${visibleChecklistItems(checklist).length} itens',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: OrbitColors.textSecondary,
                     ),
-                    item: item,
-                    enabled:
-                        widget.enabled &&
-                        !_saving &&
-                        checklist.status == 'IN_PROGRESS' &&
-                        !widget.pendingIds.contains(checklist.id),
-                    currentAnswer: widget.onSave == null
-                        ? item.answer
-                        : _answers(checklist)[item.id],
-                    onChanged: (answer) {
-                      if (widget.onSave != null) {
-                        setState(() {
-                          _answers(checklist)[item.id] = answer;
-                          if (_showMissing &&
-                              pendingMissing(widget.checklists).isEmpty) {
-                            _showMissing = false;
-                            _error = null;
-                          }
-                        });
-                      } else {
-                        widget.onAnswer(checklist.id, item.id, answer);
-                      }
-                    },
                   ),
-                if ((widget.onSave != null || widget.onConfirm != null) &&
-                    checklist.status == 'IN_PROGRESS') ...[
                   const SizedBox(height: OrbitSpacing.sm),
-                  const Text(
-                    'Os itens de marcar vêm marcados: desmarque o que não foi realizado. '
-                    'Os itens com * são obrigatórios. Suas respostas serão salvas ao avançar.',
-                  ),
+                  for (final item in visibleChecklistItems(checklist))
+                    _ChecklistTile(
+                      missing:
+                          _showMissing &&
+                          widget.onSave != null &&
+                          checklist.status == 'IN_PROGRESS' &&
+                          item.required &&
+                          isBlankAnswer(_answers(checklist)[item.id]),
+                      key: ValueKey(
+                        '${checklist.id}:${checklist.version}:${item.id}',
+                      ),
+                      item: item,
+                      enabled:
+                          widget.enabled &&
+                          !_saving &&
+                          checklist.status == 'IN_PROGRESS' &&
+                          !widget.pendingIds.contains(checklist.id),
+                      currentAnswer: widget.onSave == null
+                          ? item.answer
+                          : _answers(checklist)[item.id],
+                      onChanged: (answer) {
+                        if (widget.onSave != null) {
+                          setState(() {
+                            _answers(checklist)[item.id] = answer;
+                            if (_showMissing &&
+                                pendingMissing(widget.checklists).isEmpty) {
+                              _showMissing = false;
+                              _error = null;
+                            }
+                          });
+                        } else {
+                          widget.onAnswer(checklist.id, item.id, answer);
+                        }
+                      },
+                    ),
+                  if ((widget.onSave != null || widget.onConfirm != null) &&
+                      checklist.status == 'IN_PROGRESS') ...[
+                    const SizedBox(height: OrbitSpacing.sm),
+                    const Text(
+                      'Os itens de marcar vêm marcados: desmarque o que não foi realizado. '
+                      'Os itens com * são obrigatórios. Suas respostas serão salvas ao avançar.',
+                    ),
+                  ],
+                  if (widget.optional &&
+                      _included.contains(checklist.id) &&
+                      checklist.status == 'IN_PROGRESS' &&
+                      !widget.pendingIds.contains(checklist.id))
+                    TextButton(
+                      onPressed: widget.enabled && !_saving
+                          ? () => setState(() {
+                              _included.remove(checklist.id);
+                              _error = null;
+                            })
+                          : null,
+                      child: const Text('Não preencher agora'),
+                    ),
                 ],
-              ],
+              ),
             ),
-          ),
+        if (widget.footer case final footer?) footer,
       ],
     );
   }

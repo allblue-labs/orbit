@@ -17,9 +17,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/location/signature_evidence.dart';
 import '../../evidence/application/evidence_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/application/notification_settings_providers.dart';
+import '../application/sync_controller.dart' show SyncController;
 import '../application/sync_providers.dart';
 
 class SyncTriggers extends ConsumerStatefulWidget {
@@ -49,19 +51,37 @@ class _SyncTriggersState extends ConsumerState<SyncTriggers>
       if (online) unawaited(_sync());
     });
 
+    /// Um orquestrador novo (troca de escopo, ou recriação no meio de uma
+    /// rodada) começa sem ninguém pedir sincronização. O que o anterior
+    /// deixou na fila precisa seguir sozinho, sem toque manual.
+    _orchestrator = ref.listenManual(syncControllerProvider.notifier, (
+      previous,
+      next,
+    ) {
+      if (!identical(previous, next)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_sync()));
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_sync()));
   }
+
+  ProviderSubscription<SyncController>? _orchestrator;
 
   @override
   void dispose() {
     _connectivity?.cancel();
+    _orchestrator?.close();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_sync());
+    if (state == AppLifecycleState.resumed &&
+        !ref.read(signatureLocationPromptProvider).isOpen) {
+      unawaited(_sync());
+    }
   }
 
   /// Os dois orquestradores, no mesmo gatilho.

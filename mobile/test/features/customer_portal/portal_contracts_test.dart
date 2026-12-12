@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:orbit_operator/core/location/signature_evidence.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
 import 'package:orbit_operator/features/customer_portal/data/portal_contracts.dart';
@@ -13,6 +15,16 @@ import 'package:orbit_operator/features/customer_portal/presentation/portal_cont
 import '../../support/fakes.dart';
 
 class _Repo extends Mock implements PortalRepository {}
+
+class _Location implements SignatureLocationProbe {
+  final reading = Completer<SignatureLocationReading>();
+
+  @override
+  Future<SignatureLocationReading> read() => reading.future;
+
+  @override
+  Future<String?> place(double latitude, double longitude) async => null;
+}
 
 Map<String, dynamic> _contrato({
   required String id,
@@ -51,7 +63,11 @@ void main() {
     when(() => repo.profile()).thenAnswer((_) async => PortalProfile.empty);
   });
 
-  Future<void> montar(WidgetTester tester, Widget tela) async {
+  Future<void> montar(
+    WidgetTester tester,
+    Widget tela, {
+    SignatureLocationProbe? location,
+  }) async {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -60,6 +76,15 @@ void main() {
         overrides: [
           portalTokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
           portalRepositoryProvider.overrideWithValue(repo),
+          if (location != null)
+            signatureEvidenceCollectorProvider.overrideWithValue(
+              SignatureEvidenceCollector(
+                probe: location,
+                deviceId: () async => null,
+                platform: 'android',
+                appVersion: () async => null,
+              ),
+            ),
         ],
         child: MaterialApp(
           theme: OrbitTheme.light(),
@@ -135,5 +160,53 @@ void main() {
         signaturePng: any(named: 'signaturePng'),
       ),
     );
+  });
+
+  testWidgets('o contrato aguarda a localização e envia uma única assinatura', (
+    tester,
+  ) async {
+    final location = _Location();
+    final png = Uint8List.fromList([1, 2, 3]);
+    when(() => repo.profile()).thenAnswer(
+      (_) async => const PortalProfile(
+        avatar: PortalMedia.none,
+        signature: PortalMedia(available: true),
+      ),
+    );
+    when(() => repo.storedSignature()).thenAnswer((_) async => png);
+    final sign = () => repo.signContract(
+      '1',
+      signerName: 'Fulano de Tal',
+      signerDocument: '',
+      signaturePng: png,
+      evidence: any(named: 'evidence'),
+    );
+    when(sign).thenAnswer(
+      (_) async =>
+          const PortalContractSignResult(state: 'SIGNED', reason: null),
+    );
+    await montar(
+      tester,
+      PortalContractSignScreen(
+        contract: PortalContract.fromJson(
+          _contrato(id: '1', status: 'PENDING'),
+        ),
+      ),
+      location: location,
+    );
+    await tester.enterText(
+      find.byKey(const Key('portal.contract.name')),
+      'Fulano de Tal',
+    );
+    await tester.tap(find.byKey(const Key('portal.contract.accept')));
+    await tester.tap(find.byKey(const Key('portal.contract.submit')));
+    await tester.pump();
+    verifyNever(() => repo.storedSignature());
+    verifyNever(sign);
+
+    location.reading.complete(const SignatureLocationDenied());
+    await tester.pumpAndSettle();
+    verify(() => repo.storedSignature()).called(1);
+    verify(sign).called(1);
   });
 }

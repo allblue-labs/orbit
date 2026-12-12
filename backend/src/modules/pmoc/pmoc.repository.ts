@@ -902,11 +902,25 @@ export class PmocRepository {
     before: Record<string, unknown>,
   ) {
     return this.rls.run(async (tx) => {
+      /* Quem estava com cada equipamento, lido antes de o plano sair do ar:
+         depois do cancelamento não há mais de onde tirar isso. */
+      const avisarCancelamento =
+        action === 'PMOC_PLAN_CANCELLED' && this.assignmentPush
+          ? await this.assignmentPush.pmocPlanRecipients(tx, id)
+          : [];
       const plan = await tx.pmocPlan.update({
         where: { id },
         data,
         select: planView,
       });
+      for (const item of avisarCancelamento)
+        await this.assignmentPush?.pmocWithdrawn(
+          tx,
+          item.cycleId,
+          item.assetId,
+          item.recipients,
+          'CANCELLED',
+        );
       if (action === 'PMOC_PLAN_UPDATED' || action === 'PMOC_PLAN_CANCELLED')
         await tx.pmocPlanSignatureLink.updateMany({
           where: { organizationId, planId: id, revokedAt: null },
@@ -1934,14 +1948,52 @@ export class PmocRepository {
         {},
         { cycleId: input.cycleId, coverageId: input.coverageId, ...data },
       );
+      const quemTinha = [
+        existing?.responsibleFieldTechnicianId ??
+          previous?.responsibleFieldTechnicianId,
+        ...(previous?.auxiliaryTechnicianIds ?? []),
+      ].filter((x): x is string => !!x);
       if (input.cancellationReason) {
         await this.resolveEquipmentCycle(tx, input);
+        // Quem ia atender este equipamento precisa saber que não vai mais.
+        if (!reopening)
+          await this.assignmentPush?.pmocWithdrawn(
+            tx,
+            input.cycleId,
+            coverage.assetId,
+            quemTinha,
+            'CANCELLED',
+          );
       } else if (input.assetId && this.assignmentPush) {
-        const previousRecipients = new Set([
-          existing?.responsibleFieldTechnicianId ??
-            previous?.responsibleFieldTechnicianId,
-          ...(previous?.auxiliaryTechnicianIds ?? []),
-        ]);
+        const previousRecipients = new Set<string | null | undefined>(
+          quemTinha,
+        );
+        const quemTem = new Set(
+          [
+            input.responsibleFieldTechnicianId,
+            ...input.auxiliaryTechnicianIds,
+          ].filter((x): x is string => !!x),
+        );
+        if (!reopening) {
+          await this.assignmentPush.pmocWithdrawn(
+            tx,
+            input.cycleId,
+            input.assetId,
+            quemTinha.filter((x) => !quemTem.has(x)),
+            'UNASSIGNED',
+          );
+          // Remarcar muda o dia de quem segue com o equipamento.
+          const remarcado =
+            (previous?.scheduledFor?.getTime() ?? null) !==
+            (input.scheduledFor?.getTime() ?? null);
+          const ficaram = [...quemTem].filter((x) => previousRecipients.has(x));
+          if (remarcado && ficaram.length)
+            await this.assignmentPush.pmoc(tx, input.cycleId, {
+              assetId: input.assetId,
+              recipients: ficaram,
+              kind: 'UPDATED',
+            });
+        }
         const recipients = [
           ...new Set([
             ...(input.responsibleFieldTechnicianId &&

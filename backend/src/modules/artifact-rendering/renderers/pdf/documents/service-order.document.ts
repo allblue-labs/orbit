@@ -517,8 +517,8 @@ function evidencias(
       })),
       theme,
     );
-  /* Com serviço secundário, as fotos saem separadas por serviço — como o
-     técnico as registrou, uma etapa para cada um. */
+  /* Com serviço secundário, as fotos ficam agrupadas pelo checklist em que
+     foram registradas, inclusive se o checklist não foi preenchido. */
   const secundario = context.operation?.secondaryService;
   if (!secundario) {
     grade(fotos);

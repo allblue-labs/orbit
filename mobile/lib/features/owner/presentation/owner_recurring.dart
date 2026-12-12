@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/time/orbit_timezone.dart';
+import '../../../core/routing/orbit_router.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_pmoc_air_quality.dart';
@@ -510,6 +512,11 @@ Future<bool> _pmocActions(
         await ownerOpenRecords(context, _pmocEquipment(tools, path, row));
         return false;
       }),
+      if (!tools.responsibleOnly)
+        OwnerAction('Contrato', Icons.description_outlined, () async {
+          await context.push(OrbitRoutes.ownerPmocContract(ownerId(row)));
+          return false;
+        }),
       OwnerAction('Qualidade do ar', Icons.air_outlined, () async {
         await ownerOpenRecords(
           context,

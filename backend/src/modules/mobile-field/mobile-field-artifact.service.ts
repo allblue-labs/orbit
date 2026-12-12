@@ -479,7 +479,8 @@ export class MobileFieldArtifactService {
         }),
         /* Com dois serviços, os checklists saem agrupados por serviço — o
            primário antes — e o título diz de qual serviço é cada um. */
-        ...[...(operation.checklistExecutions ?? [])]
+        ...(operation.checklistExecutions ?? [])
+          .filter((checklist) => checklist.status === 'COMPLETED')
           .sort(
             (a, b) =>
               Number(a.serviceSlot === 'SECONDARY') -
@@ -526,7 +527,10 @@ export class MobileFieldArtifactService {
           signedAt: (operation.completedAt ?? new Date()).toISOString(),
         },
       ],
-      evidence: operation.fieldEvidence.map((item) => this.evidence(item)),
+      evidence: operation.fieldEvidence.map((item) => ({
+        ...this.evidence(item),
+        serviceSlot: item.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY',
+      })),
       customerAcknowledgement: source.acknowledgement
         ? this.acknowledgement(source.acknowledgement)
         : null,

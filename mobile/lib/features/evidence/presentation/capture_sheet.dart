@@ -23,6 +23,7 @@ import '../../../core/presentation/field_registry.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../sync/application/sync_providers.dart';
 import '../application/evidence_providers.dart';
+import '../application/pending_capture.dart';
 import '../data/evidence_intake.dart';
 import '../data/media_capture.dart';
 
@@ -31,11 +32,16 @@ Future<void> showCaptureSheet(
   FieldEvidenceTargetRef target, {
   required int limit,
   String? serviceSlot,
+  CapturedSelection? recovered,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (context) =>
-      _CaptureSheet(target: target, limit: limit, serviceSlot: serviceSlot),
+  builder: (context) => _CaptureSheet(
+    target: target,
+    limit: limit,
+    serviceSlot: serviceSlot,
+    recovered: recovered,
+  ),
 );
 
 class _CaptureSheet extends ConsumerStatefulWidget {
@@ -43,10 +49,15 @@ class _CaptureSheet extends ConsumerStatefulWidget {
     required this.target,
     required this.limit,
     this.serviceSlot,
+    this.recovered,
   });
 
   final FieldEvidenceTargetRef target;
   final int limit;
+
+  /// Fotos que a câmera ou a galeria entregaram depois de o sistema encerrar
+  /// o app. Entram já escolhidas: a pessoa confere e confirma, como sempre.
+  final CapturedSelection? recovered;
 
   /// De qual serviço da OS são as fotos desta captura; nulo sem secundário.
   final String? serviceSlot;
@@ -74,8 +85,36 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
   final _legenda = TextEditingController();
 
   String? _problem;
+
+  /// Aviso neutro — hoje, só o de fotos recuperadas.
+  String? _notice;
   bool _saving = false;
   bool _choosing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.recovered case final recovered?) {
+      final valid = recovered.files
+          .where((file) => checkEvidenceFile(file.bytes).isValid)
+          .take(widget.limit);
+      _picked.addAll(valid);
+      final rejected =
+          recovered.failed + recovered.files.length - _picked.length;
+      if (_picked.isNotEmpty) {
+        _notice = _picked.length == 1
+            ? 'O Android fechou o Orbit enquanto a câmera ou a galeria estava aberta. '
+                  'Recuperamos a foto: confira e confirme.'
+            : 'O Android fechou o Orbit enquanto a câmera ou a galeria estava aberta. '
+                  'Recuperamos ${_picked.length} fotos: confira e confirme.';
+      }
+      if (rejected > 0) {
+        _problem = rejected == 1
+            ? 'Uma imagem não pôde ser recuperada.'
+            : '$rejected imagens não puderam ser recuperadas.';
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -83,13 +122,32 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
     super.dispose();
   }
 
-  Future<void> _choose(Future<CapturedSelection> Function() pick) async {
+  /// [origin] preenchido marca a captura como **aberta** antes de chamar a
+  /// câmera ou a galeria: se o sistema encerrar o app no caminho, a abertura
+  /// seguinte sabe para onde a foto ia (ver `pending_capture.dart`).
+  Future<void> _choose(
+    Future<CapturedSelection> Function() pick, {
+    CaptureOrigin? origin,
+  }) async {
     if (_choosing || _saving) return;
     setState(() {
       _problem = null;
+      _notice = null;
       _choosing = true;
     });
+    final pending = ref.read(pendingCaptureStoreProvider);
     try {
+      if (origin != null) {
+        await pending.save(
+          PendingCapture(
+            target: widget.target,
+            serviceSlot: widget.serviceSlot,
+            limit: widget.limit,
+            origin: origin,
+            savedAt: DateTime.now(),
+          ),
+        );
+      }
       final selection = await pick();
       if (!mounted) return;
       final valid = selection.files.where(
@@ -114,6 +172,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
         setState(() => _problem = OrbitException.publicCopyForAny(error));
       }
     } finally {
+      if (origin != null) unawaited(pending.clear());
       if (mounted) setState(() => _choosing = false);
     }
   }
@@ -205,6 +264,17 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
               const SizedBox(height: OrbitSpacing.sm),
             ],
 
+            if (_notice case final String message) ...[
+              Text(
+                message,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: OrbitColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: OrbitSpacing.sm),
+            ],
+
             if (_choosing) const LinearProgressIndicator(),
             if (_picked.isEmpty) ...[
               /// A permissão é pedida aqui, quando a pessoa escolhe a origem —
@@ -214,7 +284,10 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
                 label: 'Tirar foto',
                 onTap: _choosing
                     ? null
-                    : () => _choose(() => singleCapture(capture.takePhoto())),
+                    : () => _choose(
+                        () => singleCapture(capture.takePhoto()),
+                        origin: CaptureOrigin.camera,
+                      ),
               ),
               _SourceTile(
                 icon: Icons.photo_library_outlined,
@@ -223,6 +296,7 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
                     ? null
                     : () => _choose(
                         () => capture.pickImages(limit: widget.limit),
+                        origin: CaptureOrigin.gallery,
                       ),
               ),
               _SourceTile(
@@ -331,7 +405,12 @@ class _CaptureSheetState extends ConsumerState<_CaptureSheet> {
               TextButton(
                 /// Cancelar antes de confirmar não deixa arquivo para trás:
                 /// nada foi gravado ainda.
-                onPressed: _saving ? null : () => setState(_picked.clear),
+                onPressed: _saving
+                    ? null
+                    : () => setState(() {
+                        _picked.clear();
+                        _notice = null;
+                      }),
                 child: const Text('Refazer seleção'),
               ),
             ],
@@ -362,4 +441,59 @@ class _SourceTile extends StatelessWidget {
     title: Text(label, style: const TextStyle(fontSize: 15)),
     trailing: const Icon(Icons.chevron_right),
   );
+}
+
+/// Reabre a captura que o sistema interrompeu.
+///
+/// Fica dentro da seção de evidências: quando o roteiro é retomado na etapa
+/// de fotos, a seção do alvo certo pergunta se havia uma captura aberta para
+/// ela e, havendo foto guardada pelo `image_picker`, abre a folha com a foto
+/// já escolhida.
+class LostCaptureRecovery extends ConsumerStatefulWidget {
+  const LostCaptureRecovery({
+    super.key,
+    required this.target,
+    this.serviceSlot,
+  });
+
+  final FieldEvidenceTargetRef target;
+  final String? serviceSlot;
+
+  @override
+  ConsumerState<LostCaptureRecovery> createState() =>
+      _LostCaptureRecoveryState();
+}
+
+class _LostCaptureRecoveryState extends ConsumerState<LostCaptureRecovery> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_recover());
+    });
+  }
+
+  Future<void> _recover() async {
+    final store = ref.read(pendingCaptureStoreProvider);
+    final pending = store.read();
+    if (pending == null || !pending.isFor(widget.target, widget.serviceSlot)) {
+      return;
+    }
+    // Apagado antes de buscar: o `image_picker` só devolve uma vez, e uma
+    // segunda seção montada não pode abrir outra folha vazia.
+    await store.clear();
+    final recover = ref.read(lostCaptureRecoveryProvider);
+    final recovered = await recover(pending.origin);
+    if (!mounted || (recovered.files.isEmpty && recovered.failed == 0)) return;
+    await showCaptureSheet(
+      context,
+      widget.target,
+      limit: pending.limit,
+      serviceSlot: widget.serviceSlot,
+      recovered: recovered,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

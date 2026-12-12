@@ -1,8 +1,10 @@
+import { Prisma } from '@prisma/client';
 import { CustomerType } from '../../../../contracts';
 import { ValidationException } from '../../../../exceptions';
 import type { EntitlementService } from '../../../subscription-plans/entitlements';
 import type { CustomerRepository } from './customer.repository';
 import { CustomerService } from './customer.service';
+import { contextualCustomerDocument } from './customer-document';
 
 /** Sem plano no caminho: estes testes são sobre normalização, não sobre cota. */
 const semCota = {
@@ -13,6 +15,7 @@ const semCota = {
 describe('CustomerService', () => {
   const repository = {
     create: jest.fn(),
+    update: jest.fn(),
     find: jest.fn(),
     createContact: jest.fn(),
     findBusinessUnit: jest.fn(),
@@ -79,6 +82,67 @@ describe('CustomerService', () => {
         documentType: 'CNPJ',
       }),
     ).rejects.toBeInstanceOf(ValidationException);
+  });
+
+  it.each(['111.111.111-11', '529.982.247-26', '52998224725x'])(
+    'rejects invalid CPF %s in standard and contextual registration',
+    async (documentNumber) => {
+      await expect(
+        service.create('organization-id', {
+          type: CustomerType.INDIVIDUAL,
+          legalName: 'Cliente',
+          documentType: 'CPF',
+          documentNumber,
+        }),
+      ).rejects.toBeInstanceOf(ValidationException);
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(() =>
+        contextualCustomerDocument('INDIVIDUAL', documentNumber),
+      ).toThrow(ValidationException);
+    },
+  );
+
+  it('validates a number-only update against the stored document type', async () => {
+    repository.find.mockResolvedValue({
+      documentType: 'CPF',
+      documentNumber: '52998224725',
+    });
+    await expect(
+      service.update('customer-id', 'organization-id', {
+        documentNumber: '529.982.247-26',
+      }),
+    ).rejects.toBeInstanceOf(ValidationException);
+    expect(repository.update).not.toHaveBeenCalled();
+    await service.update('customer-id', 'organization-id', {
+      legalName: 'Novo nome',
+    });
+    expect(repository.update).toHaveBeenCalledWith(
+      'customer-id',
+      expect.not.objectContaining({
+        documentNumber: expect.anything(),
+      }),
+    );
+  });
+
+  it('returns a conflict for a duplicate normalized CPF', async () => {
+    repository.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(
+      service.create('organization-id', {
+        type: CustomerType.INDIVIDUAL,
+        legalName: 'Cliente',
+        documentType: 'CPF',
+        documentNumber: '529.982.247-25',
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_DOCUMENT_ALREADY_EXISTS' });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ documentNumber: '52998224725' }),
+      undefined,
+    );
   });
 
   it('creates a contact only for an existing customer', async () => {

@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/providers.dart';
 import 'app/session_runtime.dart';
 import 'core/storage/read_cache.dart';
+import 'core/location/signature_evidence.dart';
 import 'core/observability/orbit_error_reporting.dart';
 import 'features/artifact/data/document_file.dart';
 import 'core/routing/orbit_router.dart';
@@ -21,6 +22,7 @@ import 'core/theme/orbit_theme.dart';
 import 'core/presentation/orbit_format.dart';
 import 'features/authentication/domain/session.dart';
 import 'features/equipment/application/equipment_qr_link.dart';
+import 'features/field/application/attendance_resume.dart';
 import 'features/notifications/application/push_providers.dart';
 import 'features/notifications/domain/deep_link.dart';
 import 'features/notifications/presentation/foreground_notifications.dart';
@@ -70,6 +72,11 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
   bool _refreshingProfile = false;
   PushTap? _pendingPushTap;
   ({String token, _EquipmentLinkScope? scope})? _pendingEquipmentLink;
+
+  /// A retomada do atendimento é decidida uma vez por processo, na primeira
+  /// sessão autenticada — é a abertura que vem depois de o sistema encerrar o
+  /// app.
+  bool _attendanceResumeDecided = false;
 
   _EquipmentLinkScope _equipmentLinkScope(OrbitSession session) => (
     session.user.id,
@@ -131,6 +138,56 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
     });
   }
 
+  /// Volta ao atendimento que o sistema interrompeu.
+  ///
+  /// No Android, a câmera e a galeria são outro aplicativo; com pouca memória,
+  /// o sistema encerra o Orbit enquanto a pessoa fotografa. Sem isto, ela
+  /// voltava para o Início e tinha de reabrir o atendimento e refazer o
+  /// caminho até as fotos — o "wizard reiniciou". O ponto de retomada diz
+  /// qual atendimento e qual etapa; a tela de execução reabre nela, e a seção
+  /// de evidências recupera a foto que estava sendo tirada.
+  void _resumeAttendanceAfterRestart(AuthState auth) {
+    if (_attendanceResumeDecided) return;
+    if (auth is AuthUnauthenticated) {
+      _attendanceResumeDecided = true;
+      return;
+    }
+    if (auth is! AuthAuthenticated || auth.session.user.mustChangePassword) {
+      return;
+    }
+    _attendanceResumeDecided = true;
+
+    final store = ref.read(attendanceResumeStoreProvider);
+    final point = store.read();
+    if (point == null) return;
+    final session = auth.session;
+    final scopeKey = attendanceScopeKey(
+      userId: session.user.id,
+      organizationId: session.organizationId,
+      businessUnitId: session.businessUnitId,
+    );
+    // Um aviso tocado ou uma etiqueta lida são pedidos explícitos desta
+    // abertura: valem mais que a retomada.
+    if (point.scopeKey != scopeKey ||
+        _pendingPushTap != null ||
+        _pendingEquipmentLink != null) {
+      unawaited(store.clear());
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final current = ref.read(authControllerProvider);
+      if (current is! AuthAuthenticated ||
+          current.session.user.id != session.user.id) {
+        return;
+      }
+      // `go`, e não `push`: o atendimento é filho da fila (ou do plano de
+      // PMOC), então a pilha é reconstruída e voltar leva para quem o abriu.
+      _runtime?.container.read(routerProvider).go(point.route);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -174,6 +231,7 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         !_refreshingProfile &&
+        !ref.read(signatureLocationPromptProvider).isOpen &&
         ref.read(authControllerProvider) is AuthAuthenticated) {
       unawaited(_refreshProfile());
     }
@@ -260,6 +318,7 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
     }
 
     _openEquipmentAfterAuth(auth);
+    _resumeAttendanceAfterRestart(auth);
 
     return KeyedSubtree(
       key: ValueKey(identity),

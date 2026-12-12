@@ -180,7 +180,7 @@ class SyncController extends StateNotifier<SyncState> {
     await _refreshCounts();
     final joinedExistingCycle = _inFlight != null;
     await sync();
-    if (joinedExistingCycle && mounted && state.phase == SyncPhase.idle) {
+    if (joinedExistingCycle && mounted) {
       final snapshot = await _journal.read();
       if (!mounted) return command;
       final unattempted = snapshot.commands.any(
@@ -194,6 +194,27 @@ class SyncController extends StateNotifier<SyncState> {
       // intenção entrou no journal. Nesse caso, completa o envio neste toque.
       // Comandos tentados/recusados e o backoff continuam sendo respeitados.
       if (unattempted) await sync();
+    }
+    // O diálogo nativo pode coincidir com uma falha transitória no primeiro
+    // envio. Reenvie uma vez o mesmo envelope persistido, respeitando o backoff.
+    // Uma recusa ou conflito não é repetido.
+    if (envelope.commandType == OfflineCommandType.customerAcknowledgement) {
+      final retryAt = _backoffUntil;
+      if (mounted && retryAt != null) {
+        final snapshot = await _journal.read();
+        final pending = snapshot.commands.any(
+          (item) =>
+              item.scope.matches(scope) &&
+              item.envelope.commandId == envelope.commandId &&
+              item.isSendable &&
+              item.attempts <= 1,
+        );
+        final delay = retryAt.difference(DateTime.now().toUtc());
+        if (pending && delay <= syncBackoff(1)) {
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          if (mounted) await sync();
+        }
+      }
     }
     return command;
   }
@@ -312,8 +333,10 @@ class SyncController extends StateNotifier<SyncState> {
         rethrow;
       }
 
-      if (!mounted) return applied;
-
+      /// Os recibos são gravados mesmo que este orquestrador tenha sido
+      /// descartado durante o envio: o servidor já respondeu, e largar a
+      /// resposta deixaria os comandos parados em `syncing` até alguém
+      /// sincronizar à mão. O journal é um arquivo, não estado deste objeto.
       final sent = {
         for (final command in sendable) command.envelope.commandId: command,
       };
@@ -325,6 +348,7 @@ class SyncController extends StateNotifier<SyncState> {
         if (command == null) continue;
         applied = await _apply(command, result) || applied;
       }
+      if (!mounted) return applied;
     }
     return applied;
   }

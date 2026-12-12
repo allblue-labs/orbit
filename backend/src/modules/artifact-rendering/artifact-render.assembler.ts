@@ -178,6 +178,7 @@ export class ArtifactRenderAssembler {
     organizationName: string;
     correlationId: string;
     documentContext?: unknown;
+    evidenceServiceSlots?: ReadonlyMap<string, 'PRIMARY' | 'SECONDARY'>;
   }): RenderInput {
     const frozen = record(source.frozen);
     const rawSections = Array.isArray(frozen.sections) ? frozen.sections : [];
@@ -272,9 +273,15 @@ export class ArtifactRenderAssembler {
     }
     const evidence = rawEvidence.map((raw, index) => {
       const item = record(raw);
+      const id = text(item.id, `evidencia_${index + 1}`);
       const asset = source.assets.get(text(item.storageFileId));
+      const serviceSlot = item.serviceSlot;
       return {
-        id: text(item.id, `evidencia_${index + 1}`),
+        id,
+        serviceSlot:
+          serviceSlot === 'PRIMARY' || serviceSlot === 'SECONDARY'
+            ? serviceSlot
+            : source.evidenceServiceSlots?.get(id),
         kind: this.evidenceLabel(text(item.category, 'GENERAL')),
         /**
          * A legenda do técnico, e o rótulo da categoria só na falta dela.

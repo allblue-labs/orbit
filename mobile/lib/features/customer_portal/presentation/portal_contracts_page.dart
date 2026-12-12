@@ -379,18 +379,33 @@ class _PortalContractSignScreenState
   )?.showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _submit(bool hasStored) async {
+    if (_sending) return;
     if (!(_form.currentState?.validate() ?? false)) return;
     if (!_accepted) {
       _say('Marque que leu o contrato e concorda com ele.');
       return;
     }
     final useStored = _useStored ?? hasStored;
+    final contractId = widget.contract.id;
+    final signerName = _name.text.trim();
+    final signerDocument = _document.text.trim();
     setState(() => _sending = true);
     try {
+      final draft = useStored ? null : await _pad.exportar();
+      if (!mounted) return;
+      if (!useStored && draft == null) {
+        _say('Desenhe a sua assinatura no quadro.');
+        return;
+      }
+      final evidence = await ref
+          .read(signatureEvidenceCollectorProvider)
+          .collect();
+      if (!mounted || widget.contract.id != contractId) return;
       final repository = ref.read(portalRepositoryProvider);
       final Uint8List? png = useStored
           ? await repository.storedSignature()
-          : await _pad.exportar();
+          : draft;
+      if (!mounted || widget.contract.id != contractId) return;
       if (png == null) {
         _say(
           useStored
@@ -401,18 +416,14 @@ class _PortalContractSignScreenState
         return;
       }
 
-      /// Prova de origem: este aparelho e, se permitido, onde ele está.
-      final evidence = await ref
-          .read(signatureEvidenceCollectorProvider)
-          .collect();
-      if (!mounted) return;
       final result = await repository.signContract(
-        widget.contract.id,
-        signerName: _name.text.trim(),
-        signerDocument: _document.text.trim(),
+        contractId,
+        signerName: signerName,
+        signerDocument: signerDocument,
         signaturePng: png,
         evidence: evidence,
       );
+      if (!mounted || widget.contract.id != contractId) return;
       ref
         ..invalidate(portalContractsProvider)
         ..invalidate(portalSummaryProvider);
@@ -437,6 +448,7 @@ class _PortalContractSignScreenState
       Navigator.of(context).pop();
       _say('Contrato assinado. Ele já está em "Contratos assinados".');
     } on Object catch (error) {
+      if (!mounted || widget.contract.id != contractId) return;
       _say(
         OrbitException.publicCopyForAny(
           error,

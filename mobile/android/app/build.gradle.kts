@@ -60,6 +60,18 @@ android {
         versionName = flutter.versionName
     }
 
+    /// O Orbit é só em português do Brasil.
+    ///
+    /// Sem isto, as bibliotecas do AndroidX e do Firebase traziam dezenas de
+    /// traduções próprias, e a Play Store listava o app como disponível em
+    /// inglês e em outros idiomas que ele não fala. `resources.properties`
+    /// declara que os recursos sem qualificador são pt-BR, e o `localeConfig`
+    /// gerado informa o idioma ao sistema (Android 13+).
+    androidResources {
+        localeFilters += listOf("pt-rBR")
+        generateLocaleConfig = true
+    }
+
     signingConfigs {
         create("release") {
             if (uploadSigningReady) {

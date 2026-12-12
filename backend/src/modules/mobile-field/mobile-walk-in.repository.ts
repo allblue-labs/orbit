@@ -8,6 +8,7 @@ import { generateUuidV7 } from '../../utils';
 import { OperationRepository } from '../operations/operation.repository';
 import type { CreateWalkInOperationDto } from './mobile-walk-in.dto';
 import { assignmentAuthorizationRequired } from '../operations/recurring-authorization';
+import { contextualCustomerDocument } from '../organizations/business-units/customers/customer-document';
 
 /**
  * O atendimento avulso, numa transação.
@@ -480,12 +481,8 @@ export class MobileWalkInRepository {
     }
 
     const novo = input.command.customer!;
-    const digitos = novo.documentNumber?.replace(/\D/g, '') || null;
-    const documentType = digitos
-      ? (novo.type ?? 'COMPANY') === 'INDIVIDUAL'
-        ? 'CPF'
-        : 'CNPJ'
-      : null;
+    const document = contextualCustomerDocument(novo.type, novo.documentNumber);
+    const { documentType, documentNumber: digitos } = document;
     if (digitos) {
       const duplicate = await tx.customer.findFirst({
         where: {
@@ -507,8 +504,7 @@ export class MobileWalkInRepository {
         /* O tipo do documento segue o tipo do cliente, e não o comprimento do
            número: quem digitou 11 dígitos num cadastro de empresa errou o
            número, e inverter o cadastro escondria o erro. */
-        documentType,
-        documentNumber: digitos,
+        ...document,
         email: novo.email?.toLowerCase() ?? null,
         phone: novo.phone ?? null,
         address: this.json(novo.address),

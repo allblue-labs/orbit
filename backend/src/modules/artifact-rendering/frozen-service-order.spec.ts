@@ -148,7 +148,7 @@ describe('OS congelada no atendimento mobile', () => {
 });
 
 describe('Evidências armazenadas como WebP na ordem de serviço', () => {
-  it.each(['mobile', 'web'])(
+  it.each(['mobile', 'mobile legado', 'web'])(
     'incorpora a foto no PDF emitido pelo fluxo %s',
     async (flow) => {
       const photo = await sharp({
@@ -200,10 +200,28 @@ describe('Evidências armazenadas como WebP na ordem de serviço', () => {
         signatureAssets: [],
         fieldAssets: [file],
         fieldArtifact:
-          flow === 'mobile' ? { snapshot: { evidence: [evidence] } } : null,
+          flow === 'web'
+            ? null
+            : {
+                snapshot: {
+                  evidence: [
+                    flow === 'mobile'
+                      ? { ...evidence, serviceSlot: 'SECONDARY' }
+                      : evidence,
+                  ],
+                },
+              },
         operation: {
+          kind: 'UNINSTALLATION',
+          secondaryKind: 'INSTALLATION',
           fieldEvidence: [
-            { ...evidence, mimeType: 'image/jpeg', storageFile: file },
+            {
+              ...evidence,
+              // O snapshot novo prevalece; o legado consulta o vínculo salvo.
+              serviceSlot: flow === 'mobile' ? 'PRIMARY' : 'SECONDARY',
+              mimeType: 'image/jpeg',
+              storageFile: file,
+            },
           ],
         },
       } as unknown as Parameters<RenderInputFactory['build']>[0];
@@ -213,6 +231,7 @@ describe('Evidências armazenadas como WebP na ordem de serviço', () => {
         expect.objectContaining({
           mimeType: 'image/png',
           sha256: evidence.sha256,
+          serviceSlot: 'SECONDARY',
         }),
       ]);
       expect(storage.get).toHaveBeenCalledTimes(1);
@@ -222,7 +241,9 @@ describe('Evidências armazenadas como WebP na ordem de serviço', () => {
       });
 
       const pdf = await new ArtifactPremiumPdfRenderer().render(document);
-      expect(pdfText(pdf.bytes)).toContain(evidence.caption);
+      expect(pdfText(pdf.bytes)).toMatch(
+        /Evidências do atendimento[\s\S]*Serviço secundário — Instalação[\s\S]*Filtro após limpeza/,
+      );
       const pictures = pdf.bytes
         .toString('latin1')
         .match(/\/Subtype \/Image\b[^>]+/g);

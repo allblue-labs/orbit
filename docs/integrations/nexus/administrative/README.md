@@ -276,6 +276,30 @@ Numerador e denominador compartilham as organizações distintas com fatura posi
 
 A migration `20261127130000_corporate_commercial_analytics` cria uma projeção JSONB opcional em assinaturas, índices para datas de coorte e encerramento, políticas RLS de leitura com escopo por operação e modo, e a permissão restrita de auditoria. Use o gate de migrations habitual. A coluna começa vazia. A reconciliação já existente passa a gravar a observação dos termos em sua transação e versão atuais. As consultas agregam no PostgreSQL e usam somente dados locais. Os indicadores têm um limite de execução por instrução SQL de cinco segundos.
 
+## Uso e consumo dos clientes
+
+Duas consultas GET em `/api/v1/corporate-admin/analytics/usage`, com a capability `analytics:usage:read`. Servem para acompanhar como as empresas usam o produto e revisar preço e limites dos planos. Não dependem do Stripe e não pedem `mode` nem `currency`. A auditoria registra o principal técnico, a referência administrativa quando informada, a correlação e a operação `USAGE`. [OpenAPI](openapi.json)
+
+| Rota | Parâmetros | Conteúdo |
+| --- | --- | --- |
+| `/organizations` | `month=AAAA-MM`, opcionais `planCode`, `includeOrganizationName=true`, `limit` (1–200, padrão 100) e `after` (cursor) | Por organização: assinatura corrente ou última no instante da consulta, técnicos ativos no mês, consumo por recurso e, no mês corrente, técnicos, usuários, clientes e equipamentos comparados ao limite. `attention` lista os recursos a partir de 80% do limite. |
+| `/plans` | `from=AAAA-MM`, `to=AAAA-MM` (até 12 meses), opcional `planCode` | Por mês e plano: organizações, estados de assinatura, organizações ativas, técnicos ativos e cada recurso de uso com total, mediana e p90, OS por técnico ativo e, no mês corrente, quantas organizações estão perto do limite de técnicos. |
+
+Definições:
+
+- Mês civil em UTC. O mês corrente vai até o `asOf` da consulta.
+- Técnico ativo: pessoa com perfil de técnico de campo que iniciou, concluiu, foi responsável ou auxiliar em operação iniciada ou concluída no mês. OS, PMOC e RVT entram porque as execuções recorrentes também são operações.
+- Uso: eventos do livro de consumo de cota (`plan_usage_events`) somados por `occurred_at`. O limite de uso é mensal com janela no aniversário da assinatura, então a comparação com o mês civil é aproximada.
+- Alocação: contagem no momento da consulta, com a mesma regra que aplica o limite. Não há histórico de alocação, por isso só aparece no mês corrente.
+- **subscriptionBasis = CURRENT_OR_LAST_AT_QUERY_TIME**: status, plano, filtro e agrupamento usam a assinatura corrente ou última no instante da consulta. Trocar de plano pode reclassificar meses anteriores no resumo. Rotule a série como “consumo mensal por plano atual/último”.
+- Limites e alertas só são calculados no mês corrente. Em meses encerrados, o consumo é retornado, mas o limite é desconhecido e não há percentual nem alerta.
+- Mediana e p90 consideram só organizações ativas no mês (algum consumo ou técnico ativo). Totais somam todas.
+- O nome da empresa só sai com `includeOrganizationName=true`. Nenhum dado de cliente final, usuário ou documento é retornado.
+
+Consumo não mede caixa. Para valores efetivamente recebidos, use **GET /api/v1/corporate-admin/finance/overview → confirmedReceivedMinor**, com período, moeda e modo, e consulte **/finance/payments** para detalhe. Não confunda recebimento confirmado com faturamento, MRR ou consumo de cota.
+
+A migration `20261211120000_corporate_usage_analytics` cria a função `app_corporate_usage_scope()`, políticas RLS de leitura com escopo na operação `USAGE` para as tabelas consultadas, a permissão restrita de auditoria e um índice por `occurred_at` em `plan_usage_events`. Para usar, inclua `analytics:usage:read` na credencial técnica do Nexus.
+
 ## ADM-08.A — Suporte e diagnóstico corporativo
 
 As rotas estão sob `/api/v1/corporate-admin`. As credenciais técnicas precisam dos grants correspondentes. A API corporativa continua desabilitada por padrão. As consultas usam o PostgreSQL local e respondem com cache privado. [OpenAPI](openapi.json)

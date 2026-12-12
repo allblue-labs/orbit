@@ -21,21 +21,27 @@
 /// avançar de passo não envia comando nenhum.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../app/providers.dart' show sessionProvider;
 import '../../../core/contracts/mobile_evidence_contracts.dart';
 import '../../../core/contracts/pmoc_contracts.dart';
 import '../../../core/design/orbit_primitives.dart';
 import '../../../core/design/orbit_wizard.dart';
 import '../../../core/presentation/orbit_format.dart';
+import '../../../core/routing/orbit_router.dart';
 import '../../../core/theme/orbit_theme.dart';
 import 'pmoc_procedure_checklist.dart';
 import '../../../core/widgets/section_states.dart';
 import '../../artifact/data/document_name.dart';
 import '../../evidence/presentation/widgets/evidence_section.dart';
 import '../application/pmoc_attendance_controller.dart';
+import '../../field/application/attendance_resume.dart';
 import '../../field/application/execution_controller.dart';
 import '../../field/presentation/widgets/attendance_wizard.dart';
 import '../../field/presentation/widgets/attendance_result.dart';
@@ -77,6 +83,119 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
     assetId: widget.assetId,
   );
 
+  /// A etapa em que o roteiro deve (re)abrir, e o que a etapa do roteiro tinha
+  /// de preenchido.
+  ///
+  /// No Android, abrir a câmera para a evidência pode fazer o sistema encerrar
+  /// o app. As respostas do roteiro e a data de realização só vão ao servidor
+  /// quando a pessoa avança, e as fotos ficam **na mesma etapa**: sem isto, ela
+  /// voltava ao atendimento com o roteiro em branco. Ver `attendance_resume`.
+  int? _step;
+  Map<String, Object?>? _pendingDraft;
+  Timer? _saveDraft;
+
+  /// Guardado no `initState`: o `dispose` não pode mais ler `ref`.
+  late final AttendanceResumeStore _resume;
+
+  String get _attendanceKey => pmocAttendanceKey(
+    planId: widget.planId,
+    cycleId: widget.cycleId,
+    assetId: widget.assetId,
+  );
+
+  String get _scopeKey {
+    final session = ref.read(sessionProvider);
+    return attendanceScopeKey(
+      userId: session?.user.id,
+      organizationId: session?.organizationId,
+      businessUnitId: session?.businessUnitId,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _resume = ref.read(attendanceResumeStoreProvider);
+    final point = _resume.read();
+    if (point != null &&
+        point.scopeKey == _scopeKey &&
+        point.isFor(_attendanceKey)) {
+      _step = point.step;
+      _pendingDraft = point.draft;
+    }
+  }
+
+  /// Sair da tela é sair do atendimento: o ponto só sobra quando o app morre
+  /// sem passar por aqui.
+  @override
+  void dispose() {
+    _saveDraft?.cancel();
+    unawaited(_resume.clear(attendanceKey: _attendanceKey));
+    super.dispose();
+  }
+
+  void _onStepChanged(int step) {
+    _step = step;
+    _remember();
+  }
+
+  /// Agrupa as gravações: um campo numérico digitado não vira uma escrita
+  /// por tecla.
+  void _remember() {
+    _saveDraft?.cancel();
+    _saveDraft = Timer(const Duration(milliseconds: 400), _writeResumePoint);
+  }
+
+  void _writeResumePoint() {
+    if (!mounted) return;
+    final executionId = _executionId;
+    unawaited(
+      _resume.save(
+        AttendanceResumePoint(
+          scopeKey: _scopeKey,
+          attendanceKey: _attendanceKey,
+          route: OrbitRoutes.pmocAttendance(
+            planId: widget.planId,
+            cycleId: widget.cycleId,
+            assetId: widget.assetId,
+          ),
+          step: _step ?? 0,
+          savedAt: DateTime.now(),
+          draft: executionId == null
+              ? null
+              : {
+                  'executionId': executionId,
+                  'answers': {
+                    for (final entry in _answers.entries)
+                      entry.key: entry.value.toJson(),
+                  },
+                  if (_performedAt case final performedAt?)
+                    'performedAt': performedAt.toUtc().toIso8601String(),
+                },
+        ),
+      ),
+    );
+  }
+
+  /// O rascunho só vale para a mesma execução: se o servidor trocou de
+  /// execução, o que havia na tela era de outra.
+  void _applyPendingDraft(String executionId) {
+    final draft = _pendingDraft;
+    _pendingDraft = null;
+    if (draft == null || draft['executionId'] != executionId) return;
+    if (draft['answers'] case final Map answers) {
+      for (final entry in answers.entries) {
+        final result = PmocProcedureResult.fromJson(entry.value);
+        if (entry.key is String && result != null) {
+          _answers[entry.key as String] = result;
+        }
+      }
+    }
+    if (draft['performedAt'] case final String performedAt) {
+      _performedAt = DateTime.tryParse(performedAt)?.toLocal() ?? _performedAt;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(pmocAttendanceControllerProvider(_target));
@@ -92,10 +211,21 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
         ..clear()
         ..addAll(execution.procedureResults);
       _performedAt = execution.performedAt;
+      _applyPendingDraft(execution.id);
+      _remember();
     }
     return Scaffold(
       backgroundColor: context.orbit.background,
-      appBar: AppBar(title: const Text('Atendimento de PMOC')),
+      appBar: AppBar(
+        title: const Text('Atendimento de PMOC'),
+        actions: [
+          if (execution?.status == PmocEquipmentExecutionStatus.completed)
+            TextButton(
+              onPressed: () => context.go(OrbitRoutes.home),
+              child: const Text('Sair'),
+            ),
+        ],
+      ),
       body: switch (state.phase) {
         PmocAttendancePhase.loading => const Padding(
           padding: EdgeInsets.all(OrbitSpacing.gutter),
@@ -112,17 +242,25 @@ class _PmocAttendanceScreenState extends ConsumerState<PmocAttendanceScreen> {
           controller: controller,
           answers: _answers,
           performedAt: _performedAt,
-          onPerformedAt: (value) => setState(() => _performedAt = value),
-          onAnswer: (key, value) => setState(() {
-            if (value == null) {
-              _answers.remove(key);
-            } else {
-              _answers[key] = value;
-            }
-            _roteiroConferido = false;
-          }),
+          onPerformedAt: (value) {
+            setState(() => _performedAt = value);
+            _remember();
+          },
+          onAnswer: (key, value) {
+            setState(() {
+              if (value == null) {
+                _answers.remove(key);
+              } else {
+                _answers[key] = value;
+              }
+              _roteiroConferido = false;
+            });
+            _remember();
+          },
           reviewed: _roteiroConferido,
           onReviewed: (value) => setState(() => _roteiroConferido = value),
+          resumeStep: _step,
+          onStepChanged: _onStepChanged,
         ),
       },
     );
@@ -139,6 +277,8 @@ class _Body extends ConsumerWidget {
     required this.onReviewed,
     required this.performedAt,
     required this.onPerformedAt,
+    this.resumeStep,
+    this.onStepChanged,
   });
 
   final PmocAttendanceState state;
@@ -149,6 +289,8 @@ class _Body extends ConsumerWidget {
   final ValueChanged<bool> onReviewed;
   final DateTime? performedAt;
   final ValueChanged<DateTime> onPerformedAt;
+  final int? resumeStep;
+  final ValueChanged<int>? onStepChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -369,10 +511,14 @@ class _Body extends ConsumerWidget {
               return controller.finishAfterConfirmation(performedAt!);
             },
             steps: etapas,
+            onStepChanged: onStepChanged,
+            // Retomada depois de o sistema encerrar o app: volta à etapa em
+            // que a pessoa estava, entre o roteiro e a confirmação. Abrir e
+            // concluir continuam sendo decisão do servidor.
             initialStep: podeAbrir
                 ? 0
                 : podeConcluir
-                ? 1
+                ? (resumeStep ?? 1).clamp(1, 3)
                 : execution == null
                 ? 0
                 : 4,
