@@ -49,6 +49,7 @@ import {
   contentSecurityPolicy,
   storageApiOrigin,
 } from "@/server/content-security-policy";
+import { NOINDEX_HEADER, isIndexablePath, isProductionSite } from "@/lib/seo";
 
 function renderPage(request: NextRequest): NextResponse {
   const nonce = randomBytes(18).toString("base64");
@@ -68,6 +69,19 @@ function renderPage(request: NextRequest): NextResponse {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const response = await routeRequest(request);
+  /*
+   * Robôs: fora da produção nada é indexável; em produção, só as páginas
+   * institucionais de `INDEXABLE_PATHS`. Vale também para redirecionamentos
+   * e erros, para que nenhuma área privada apareça em busca.
+   */
+  if (!isProductionSite() || !isIndexablePath(request.nextUrl.pathname)) {
+    response.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+  }
+  return response;
+}
+
+async function routeRequest(request: NextRequest): Promise<NextResponse> {
   return withClientOrigin(request, async () => {
     try {
       return await proxyWithOrigin(request);
