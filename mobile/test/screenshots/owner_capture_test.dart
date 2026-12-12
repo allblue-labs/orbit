@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/core/design/orbit_primitives.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
@@ -266,7 +267,10 @@ void main() {
       testWidgets('operações e ficha', (tester) async {
         await iniciar(tester);
         await abrir(tester, 'Operações e OS');
-        expect(find.text('Em andamento'), findsOneWidget);
+        expect(
+          find.widgetWithText(OrbitStatusBadge, 'Em andamento'),
+          findsOneWidget,
+        );
         await _foto(tester, '2_operacoes');
         await abrir(
           tester,
