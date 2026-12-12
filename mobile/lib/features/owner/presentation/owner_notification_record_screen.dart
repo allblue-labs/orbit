@@ -5,11 +5,13 @@ import '../../../core/design/orbit_primitives.dart';
 import '../../../core/errors/orbit_exception.dart';
 import '../../../core/presentation/orbit_format.dart';
 import '../../../core/widgets/section_states.dart';
+import '../../../app/providers.dart';
 import '../../artifact/application/artifact_providers.dart';
 import '../../artifact/application/document_downloader.dart';
 import '../../customers/application/customer_write_providers.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart' show ownerString;
+import 'owner_pmoc_signature.dart';
 
 enum OwnerNotificationRecordKind {
   pmocContract('pmoc', 'Contrato'),
@@ -89,6 +91,17 @@ class _OwnerNotificationRecordScreenState
     }
   }
 
+  /// Mesma regra da lista de PMOC: quem administra o contrato pede a
+  /// assinatura; o RT só acompanha.
+  bool _canRequestSignature(OwnerRow? row) {
+    if (row == null || !ownerPmocCanRequestSignature(row)) return false;
+    final access = ref.read(ownerAccessProvider).valueOrNull;
+    final session = ref.read(sessionProvider);
+    if (access == null || access.technicalResponsiblePmoc) return false;
+    return session?.isOwner == true ||
+        session?.hasPermission('pmoc.manage') == true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final key = (widget.kind, widget.recordId);
@@ -164,6 +177,22 @@ class _OwnerNotificationRecordScreenState
                     : 'Abrir orçamento',
               ),
             ),
+            if (pmoc && _canRequestSignature(record?.valueOrNull)) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final row = record!.valueOrNull!;
+                  final changed = await ownerPmocSignature(
+                    context,
+                    ref.read(ownerRepositoryProvider),
+                    row,
+                  );
+                  if (changed) ref.invalidate(_recordProvider(key));
+                },
+                icon: const Icon(Icons.draw_outlined),
+                label: const Text('Pedir assinatura do cliente'),
+              ),
+            ],
           ],
         ],
       ),
