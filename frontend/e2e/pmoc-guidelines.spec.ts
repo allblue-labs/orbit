@@ -36,7 +36,9 @@ test.describe("sem sessão", () => {
     expect(response?.status()).toBe(200);
     await settled(page);
     await expect(page).toHaveURL(new RegExp(`${PATH}$`));
-    await expect(page).toHaveTitle("Diretrizes de PMOC — Orbit");
+    await expect(page).toHaveTitle(
+      "PMOC: diretrizes do Plano de Manutenção, Operação e Controle — Orbit",
+    );
     await expect(
       page.getByRole("heading", { level: 1, name: TITULO }),
     ).toBeVisible();
