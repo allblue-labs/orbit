@@ -537,10 +537,15 @@ export class PmocService {
       throw new ConflictException(
         'Não foi possível conferir a assinatura do contrato.',
       );
-    /* O contrato com a assinatura do contratante no próprio quadro de
-       assinaturas; a página de aceite continua ao final, com o hash do PDF
-       que foi enviado. Sem o contrato vigente, o enviado serve de base. */
-    const base = (await this.signedContractInPlace(tokenHash)) ?? original;
+    /* O contrato reemitido já traz a assinatura do contratante no próprio
+       quadro, com data, origem e local: acrescentar a página de aceite
+       repetia a mesma assinatura numa página nova. Ela só entra quando não
+       há contrato vigente para reemitir (o plano mudou depois do aceite), e
+       aí o enviado serve de base. */
+    const inPlace = await this.signedContractInPlace(tokenHash);
+    if (inPlace)
+      return { bytes: inPlace, fileName: `contrato-${nome}-assinado.pdf` };
+    const base = original;
     const identityLines = signatureEvidenceLines(
       await this.repository.signatureEvidence(tokenHash),
     );

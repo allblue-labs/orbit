@@ -479,15 +479,14 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       .expect(200);
     expect((comAceite.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
     expect(comAceite.headers['content-disposition']).toContain('assinado');
-    /* A assinatura vai no quadro do próprio contrato, e não só na página de
-       aceite acrescentada ao final: as páginas do contrato ganham a imagem da
-       assinatura em relação ao PDF que foi enviado. */
+    /* A assinatura vai no quadro do próprio contrato, uma vez só: o contrato
+       reemitido não ganha página de aceite repetindo a mesma assinatura. */
     const contratoAssinado = await PDFDocument.load(comAceite.body as Buffer);
     const contratoEnviado = await PDFDocument.load(enviado.body as Buffer);
     expect(contratoAssinado.getPageCount()).toBe(
-      contratoEnviado.getPageCount() + 1,
+      contratoEnviado.getPageCount(),
     );
-    expect(imagensNasPaginas(contratoAssinado, -1)).toBe(
+    expect(imagensNasPaginas(contratoAssinado)).toBe(
       imagensNasPaginas(contratoEnviado) + 1,
     );
 
