@@ -266,8 +266,20 @@ Future<void> fresh(WidgetTester tester) async {
   await tap(tester, 'Avançar · Cliente');
 }
 
+void expectLockedEquipmentCategory(WidgetTester tester) {
+  final category = tester.widget<DropdownButtonFormField<String>>(
+    find.ancestor(
+      of: find.text('Categoria'),
+      matching: find.byType(DropdownButtonFormField<String>),
+    ),
+  );
+  expect(category.initialValue, 'EQUIPMENT');
+  expect(category.onChanged, isNull);
+}
+
 Future<void> equipment(WidgetTester tester, String name) async {
   await tap(tester, 'Acrescentar equipamento');
+  expectLockedEquipmentCategory(tester);
   await fill(tester, 'Nome do equipamento', name);
   await tap(tester, 'Acrescentar');
 }
@@ -550,7 +562,10 @@ void main() {
       'type': 'INDIVIDUAL',
       'legalName': 'Maria Souza',
     });
-    expect((body['equipment'] as List).length, 2);
+    expect((body['equipment'] as List).map((row) => row['category']), [
+      'EQUIPMENT',
+      'EQUIPMENT',
+    ]);
     expect(body.containsKey('customerId'), isFalse);
     expect(find.text('Execução op-nova'), findsOneWidget);
   });
@@ -588,6 +603,7 @@ void main() {
       );
       await tap(tester, 'Avançar · Equipamentos');
       await tap(tester, 'Acrescentar equipamento');
+      expectLockedEquipmentCategory(tester);
       await fill(tester, 'Nome do equipamento', 'Split da recepção');
       await fill(tester, 'Marca', 'Marca A');
       await fill(tester, 'Número de série', 'ABC123');

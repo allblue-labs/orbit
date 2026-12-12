@@ -497,6 +497,15 @@ Future<bool> _assetForm(
   OwnerRow? customer,
 }) {
   final row = current ?? {};
+  final category = row['category'] as String? ?? 'EQUIPMENT';
+  final categoryLabel = switch (category) {
+    'EQUIPMENT' => 'Equipamento',
+    'VEHICLE' => 'Veículo',
+    'TOOL' => 'Ferramenta',
+    'FACILITY' => 'Instalação',
+    'OTHER' => 'Outro',
+    _ => category,
+  };
   return ownerForm(
     context,
     title: current == null
@@ -513,15 +522,9 @@ Future<bool> _assetForm(
       OwnerFormField(
         'category',
         'Categoria',
-        initial: row['category'] ?? 'EQUIPMENT',
-        required: true,
-        choices: const {
-          'EQUIPMENT': 'Equipamento',
-          'VEHICLE': 'Veículo',
-          'TOOL': 'Ferramenta',
-          'FACILITY': 'Instalação',
-          'OTHER': 'Outro',
-        },
+        initial: category,
+        readOnly: true,
+        choices: {category: categoryLabel},
       ),
       OwnerFormField(
         'manufacturer',
@@ -545,10 +548,12 @@ Future<bool> _assetForm(
     ],
     save: (values, _) {
       final input = Map<String, dynamic>.of(values)
+        ..remove('category')
         ..removeWhere((_, value) => value == null);
       return current == null
           ? tools.repo.post('/assets', {
               ...input,
+              'category': 'EQUIPMENT',
               'businessUnitId': tools.unitId,
               'customerId': ownerId(customer!),
             })

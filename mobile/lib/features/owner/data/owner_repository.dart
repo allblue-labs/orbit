@@ -5,11 +5,22 @@ import '../../../core/network/orbit_api_client.dart';
 
 typedef OwnerRow = Map<String, dynamic>;
 
-final ownerRepositoryProvider = Provider.autoDispose<OwnerRepository>((ref) {
-  final session = ref.watch(sessionProvider);
+final ownerRepositoryProvider = Provider<OwnerRepository>((ref) {
+  // Dialogs can keep this repository after their caller stops listening.
+  // The authenticated runtime, not the last listener, owns its lifetime.
+  final scope = ref.watch(
+    sessionProvider.select(
+      (session) => (
+        userId: session?.user.id,
+        sessionId: session?.claims.sessionId,
+        organizationId: session?.organizationId,
+        businessUnitId: session?.businessUnitId,
+      ),
+    ),
+  );
   final client = ref.watch(apiClientProvider).scoped(mobileManagement: true);
   ref.onDispose(client.closeScope);
-  return OwnerRepository(client, session?.businessUnitId);
+  return OwnerRepository(client, scope.businessUnitId);
 });
 
 final ownerAccessProvider = FutureProvider.autoDispose<OwnerAccess>((
