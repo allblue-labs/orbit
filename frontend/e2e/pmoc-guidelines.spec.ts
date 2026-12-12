@@ -107,14 +107,13 @@ test.describe("sem sessão", () => {
     ).toBeHidden();
     const abrir = page.getByRole("button", { name: "Abrir navegação" });
     await expect(abrir).toBeVisible();
-    await abrir.focus();
-    await page.keyboard.press("Enter");
-    const item = page.getByRole("menuitem", { name: "Diretrizes de PMOC" });
-    await expect(item).toBeVisible();
-    for (let i = 0; i < 6; i += 1) {
-      if (await item.evaluate((el) => el === document.activeElement)) break;
-      await page.keyboard.press("ArrowDown");
-    }
+    await abrir.press("ArrowDown");
+    const menu = page.getByRole("menu");
+    await expect(
+      menu.getByRole("menuitem", { name: "Como funciona" }),
+    ).toBeFocused();
+    const item = menu.getByRole("menuitem", { name: "Diretrizes de PMOC" });
+    await page.keyboard.press("End");
     await expect(item).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`${PATH}$`));
