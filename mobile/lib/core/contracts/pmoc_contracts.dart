@@ -506,6 +506,7 @@ class PmocPlanSummaryContract {
     required this.frequency,
     required this.compliance,
     required this.businessUnit,
+    this.contractSignature = const {},
     this.technician,
     this.createdAt,
     this.updatedAt,
@@ -523,6 +524,7 @@ class PmocPlanSummaryContract {
         frequency: json['frequency'] as PmocJson? ?? const {},
         compliance: json['compliance'] as PmocJson? ?? const {},
         businessUnit: json['businessUnit'] as PmocJson? ?? const {},
+        contractSignature: json['contractSignature'] as PmocJson? ?? const {},
         technician: json['technician'] as PmocJson?,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
@@ -539,6 +541,10 @@ class PmocPlanSummaryContract {
   final PmocJson compliance;
   final PmocJson businessUnit;
 
+  /// Situação do contrato junto ao cliente: `SIGNED`, `PENDING`, `EXPIRED`
+  /// ou `NOT_SENT`. Plano ativo sem contrato assinado é o "pendente".
+  final PmocJson contractSignature;
+
   /// O técnico atribuído ao **plano** — quem pode atendê-lo do celular.
   ///
   /// `null` em plano sem atribuição: só o dono atende, e é ele que aparece
@@ -553,6 +559,7 @@ class PmocPlanSummaryContract {
   String? get technicianName => technician?['displayName'] as String?;
   String? get frequencyLabel => frequency['label'] as String?;
   String? get nextDueOn => compliance['nextDueOn'] as String?;
+  String? get contractSignatureStatus => contractSignature['status'] as String?;
 }
 
 /// O plano inteiro, como o detalhe o publica.

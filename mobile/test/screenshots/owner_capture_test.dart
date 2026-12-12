@@ -211,9 +211,8 @@ Widget _app() {
       debugShowCheckedModeBanner: false,
       theme: OrbitTheme.light(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(captureScale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(captureScale)),
         child: child!,
       ),
       home: const OwnerScreen(),
@@ -266,7 +265,8 @@ void main() {
       testWidgets('operações e ficha', (tester) async {
         await iniciar(tester);
         await abrir(tester, 'Operações e OS');
-        expect(find.text('Em andamento'), findsOneWidget);
+        // Um como filtro de status, outro como situação da OS.
+        expect(find.text('Em andamento'), findsNWidgets(2));
         await _foto(tester, '2_operacoes');
         await abrir(
           tester,
