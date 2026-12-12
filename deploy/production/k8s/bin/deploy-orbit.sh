@@ -2,12 +2,12 @@
 # Implanta uma release de produção do Orbit no cluster.
 #   bash deploy/production/k8s/bin/deploy-orbit.sh ~/allblue-releases/out/orbit-production-<sha12>/release.json
 # Recusa releases que não sejam de produção, da main e com todas as imagens
-# assinadas pela chave de release (deploy/production/release-signing.pub).
+# assinadas pela chave de release (deploy/production/orbit-release-signing.pub).
 set -Eeuo pipefail
 release=${1:?Informe o release.json da release de produção}
 here=$(cd "$(dirname "$0")" && pwd)
 base="$here/../apps/orbit"
-pub="$here/../../release-signing.pub"
+pub="$here/../../orbit-release-signing.pub"
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/allblue-prod.yaml}
 kubectl get ns orbit >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 127.0.0.1:16443:127.0.0.1:6443 allblue-prod
 
