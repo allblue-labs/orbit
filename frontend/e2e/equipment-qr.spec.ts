@@ -129,6 +129,74 @@ test("equipamento recém-criado recebe QR automaticamente", async ({
   assertClean(recorder, "QR automático");
 });
 
+test("o cadastro fixa Equipamento e editar não reclassifica ativos legados", async ({
+  page,
+  request,
+}) => {
+  const { headers } = await api(request);
+  const units = await request.get(API + "/organizations/current", { headers });
+  const businessUnitId = (await units.json()).data.businessUnits[0].id;
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const customer = await request.post(API + "/customers", {
+    headers,
+    data: { type: "COMPANY", legalName: "Categoria " + suffix },
+  });
+  expect(customer.ok()).toBe(true);
+  const customerId = (await customer.json()).data.id as string;
+  const legacy = await request.post(API + "/assets", {
+    headers,
+    data: {
+      businessUnitId,
+      customerId,
+      name: "Ferramenta " + suffix,
+      category: "TOOL",
+    },
+  });
+  expect(legacy.ok()).toBe(true);
+  const legacyId = (await legacy.json()).data.id as string;
+
+  await page.goto("/clientes/" + customerId);
+  await page.getByRole("tab", { name: /Equipamentos/ }).click();
+  await page.getByRole("button", { name: "Novo equipamento" }).click();
+  const form = page.getByRole("dialog");
+  const category = form.getByLabel("Categoria", { exact: true });
+  await expect(category).toHaveValue("Equipamento");
+  await expect(category).not.toBeEditable();
+  await form
+    .getByRole("textbox", { name: "Nome (obrigatório)" })
+    .fill("Split " + suffix);
+  const created = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/assets") &&
+      response.request().method() === "POST",
+  );
+  await form.getByRole("button", { name: "Criar equipamento" }).click();
+  const createdResponse = await created;
+  expect(createdResponse.ok()).toBe(true);
+  expect(createdResponse.request().postDataJSON().category).toBe("EQUIPMENT");
+
+  await page.goto("/ativos/" + legacyId);
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(category).toHaveValue("Ferramenta");
+  await expect(category).not.toBeEditable();
+  await form
+    .getByRole("textbox", { name: "Nome (obrigatório)" })
+    .fill("Ferramenta revisada " + suffix);
+  const edited = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/assets/" + legacyId) &&
+      response.request().method() === "PATCH",
+  );
+  await form.getByRole("button", { name: "Salvar", exact: true }).click();
+  const editedResponse = await edited;
+  expect(editedResponse.ok()).toBe(true);
+  expect(editedResponse.request().postDataJSON()).not.toHaveProperty(
+    "category",
+  );
+  const saved = await request.get(API + "/assets/" + legacyId, { headers });
+  expect((await saved.json()).data.category).toBe("TOOL");
+});
+
 test("a etiqueta exibida é a do backend, e o token não aparece na tela", async ({
   page,
   request,

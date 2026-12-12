@@ -129,19 +129,6 @@ class _OwnerMenuState extends State<_OwnerMenu> {
       (
         'Hoje',
         [
-          if (areas.contains('operations'))
-            OwnerAction(
-              'Operações de hoje',
-              Icons.today_outlined,
-              description: 'O que está agendado para hoje',
-              () async {
-                await ownerOpenRecords(
-                  context,
-                  ownerOperations(tools, today: true),
-                );
-                return false;
-              },
-            ),
           if (areas.contains('authorization') &&
               tools.access.requiresAuthorization)
             OwnerAction(
@@ -156,12 +143,18 @@ class _OwnerMenuState extends State<_OwnerMenu> {
         'Atendimentos',
         [
           if (areas.contains('operations'))
-            _section(
-              context,
+            OwnerAction(
               'Operações e OS',
               Icons.assignment_outlined,
-              'Criar, reagendar e atribuir',
-              ownerOperations(tools),
+              description: 'Hoje, próximos dias e histórico, com filtros',
+              () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => OwnerOperationsScreen(tools: tools),
+                  ),
+                );
+                return false;
+              },
             ),
           if (areas.contains('pmoc'))
             _section(

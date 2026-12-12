@@ -18,6 +18,8 @@ import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/storage/token_storage.dart';
 
+import 'support/scenario_provisioner.dart';
+
 const _baseUrl = String.fromEnvironment(
   'ORBIT_API_URL',
   defaultValue: 'http://localhost:6001/api/v1',
@@ -91,6 +93,14 @@ void main() {
       storage: storage,
       logger: const OrbitLogger(isProduction: false),
     );
+
+    /// Dois atendimentos desta suíte, para a fila nunca vir vazia nem com um
+    /// item só. Sem isto, os testes de paginação e de contexto dependiam do
+    /// que as outras suítes tinham deixado, e falhavam quando esta rodava
+    /// primeiro.
+    final provisioner = await ScenarioProvisioner.connect();
+    await provisioner.operation(suite: 'FIELD');
+    await provisioner.operation(suite: 'FIELD');
   });
 
   Future<void> authenticate() async {

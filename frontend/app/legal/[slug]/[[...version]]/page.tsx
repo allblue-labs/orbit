@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, ArrowLeft, ShieldCheck } from "lucide-react";
@@ -11,6 +12,23 @@ import {
 } from "@/lib/legal-document-paths";
 import { Button } from "@/components/ui/button";
 export const dynamic = "force-dynamic";
+
+const LEGAL_TITLES: Record<string, string> = {
+  termos: "Termos de Uso — Orbit",
+  privacidade: "Política de Privacidade — Orbit",
+};
+
+/** Só a versão vigente é canônica; versões antigas apontam para ela. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; version?: string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const title = LEGAL_TITLES[slug];
+  if (!title) return {};
+  return { title, alternates: { canonical: `/legal/${slug}` } };
+}
 export default async function LegalPage({
   params,
 }: {

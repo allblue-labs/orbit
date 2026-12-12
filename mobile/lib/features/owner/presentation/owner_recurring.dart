@@ -1,19 +1,24 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/design/orbit_primitives.dart';
 import '../../../core/time/orbit_timezone.dart';
-import '../../../core/routing/orbit_router.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_pmoc_air_quality.dart';
 import 'owner_pmoc_environments.dart';
 import 'owner_pmoc_options.dart';
+import 'owner_documents.dart';
+import 'owner_notification_record_screen.dart';
+import 'owner_pmoc_signature.dart';
 import 'owner_records.dart';
+import 'owner_style.dart' show OwnerBadgeData;
 import 'owner_tools.dart';
 import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../../core/contracts/pmoc_contracts.dart';
+import '../../pmoc/application/pmoc_providers.dart';
 import '../../pmoc/presentation/pmoc_entry.dart';
 
 OwnerRecords ownerPmoc(OwnerTools tools, {bool embedded = false}) =>
@@ -41,13 +46,33 @@ OwnerRecords ownerPmoc(OwnerTools tools, {bool embedded = false}) =>
       ),
       icon: Icons.event_repeat_outlined,
       subtitle: (row) => _planCaption(row, 'compliance', 'nextDueOn'),
+      badge: pmocBadge,
       open: (context, row) => _pmocActions(context, tools, row),
     );
+
+/// O que ainda falta num plano ativo: a assinatura do cliente.
+///
+/// O plano ativo já gera ciclo e agenda; sem o contrato assinado ele aparece
+/// como **Pendente**, com o motivo. Servidor antigo (sem `contractSignature`)
+/// devolve `null` e o selo volta a ser o status.
+String? pmocSignatureNote(OwnerRow row) {
+  if (row['status'] != 'ACTIVE') return null;
+  return switch (ownerRow(row['contractSignature'])['status']) {
+    'PENDING' => 'Aguardando assinatura do cliente',
+    'EXPIRED' => 'Pedido de assinatura vencido',
+    'NOT_SENT' => 'Contrato ainda não enviado ao cliente',
+    _ => null,
+  };
+}
+
+OwnerBadgeData? pmocBadge(OwnerRow row) => pmocSignatureNote(row) == null
+    ? ownerBadge(row)
+    : (label: 'Pendente', tone: OrbitTone.warning);
 
 String _planCaption(OwnerRow row, [String? dates, String? key]) => [
   ownerText(row, ['code']),
   ownerText(ownerRow(row['customer'])),
-  ownerStatus(row['status']),
+  pmocSignatureNote(row) ?? ownerStatus(row['status']),
   if (dates != null && key != null)
     ownerDateLabel(ownerString(ownerRow(row[dates]), key)),
 ].where((part) => part.isNotEmpty).join(' · ');
@@ -113,6 +138,8 @@ Future<bool> _pmocForm(
   );
   final editableSchedule = current == null || row['status'] == 'DRAFT';
   final customerId = ownerId(customer ?? ownerRow(row['customer']));
+  /* O plano criado numa tentativa anterior cuja ativação falhou. */
+  String? createdId;
   return ownerForm(
     context,
     title: current == null
@@ -355,7 +382,7 @@ Future<bool> _pmocForm(
         maxLength: 4000,
       ),
     ],
-    save: (values, _) {
+    save: (values, _) async {
       final manualAddress = ownerString(values, 'installationAddressText');
       final address = manualAddress == null
           ? _serviceLocation(values['address'])
@@ -449,14 +476,30 @@ Future<bool> _pmocForm(
         },
         'notes': values['notes'] ?? '',
       };
-      return current == null
-          ? tools.repo.post('/pmoc/plans', {
-              ...input,
-              'businessUnitId': tools.unitId,
-              'customerId': customerId,
-              'assetIds': pickIds(values['assets']),
-            })
-          : tools.repo.update('/pmoc/plans/${ownerId(row)}', input);
+      if (current != null) {
+        return tools.repo.update('/pmoc/plans/${ownerId(row)}', input);
+      }
+      /* Cria e ativa, como o assistente da web. O plano nascia em rascunho
+         e ficava lá: nada gerava ciclo nem agenda, e nada na tela dizia por
+         quê. O contrato à espera do cliente não segura o plano: ele fica
+         ativo e a assinatura aparece como pendente. Se a ativação falhar, o
+         plano já existe e salvar de novo só tenta ativar, sem duplicar. */
+      createdId ??= ownerId(
+        await tools.repo.create('/pmoc/plans', {
+          ...input,
+          'businessUnitId': tools.unitId,
+          'customerId': customerId,
+          'assetIds': pickIds(values['assets']),
+        }),
+      );
+      try {
+        await tools.repo.post('/pmoc/plans/$createdId/activate');
+      } catch (error) {
+        throw OwnerInputError(
+          'O PMOC foi criado, mas não foi ativado: ${ownerError(error)} '
+          'Toque em salvar para tentar ativar de novo.',
+        );
+      }
     },
   );
 }
@@ -514,9 +557,25 @@ Future<bool> _pmocActions(
       }),
       if (!tools.responsibleOnly)
         OwnerAction('Contrato', Icons.description_outlined, () async {
-          await context.push(OrbitRoutes.ownerPmocContract(ownerId(row)));
+          /* Por cima da lista, como as outras telas da área: pela rota, a
+             tela do contrato abria atrás da Área do proprietário. */
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => OwnerNotificationRecordScreen(
+                recordId: ownerId(row),
+                kind: OwnerNotificationRecordKind.pmocContract,
+              ),
+            ),
+          );
           return false;
         }),
+      if (manage && ownerPmocCanRequestSignature(row))
+        OwnerAction(
+          'Pedir assinatura do cliente',
+          Icons.draw_outlined,
+          description: 'No app do cliente ou por link',
+          () => ownerPmocSignature(context, tools.repo, row),
+        ),
       OwnerAction('Qualidade do ar', Icons.air_outlined, () async {
         await ownerOpenRecords(
           context,
@@ -566,9 +625,10 @@ Future<bool> _pmocActions(
     icon: Icons.event_repeat_outlined,
     eyebrow: 'Plano de PMOC',
     subtitle: ownerText(row, ['code']),
-    badge: ownerBadge(row),
+    badge: pmocBadge(row),
     facts: [
       ('Cliente', ownerText(ownerRow(row['customer']))),
+      if (pmocSignatureNote(row) case final note?) ('Contrato', note),
       (
         'Próximo vencimento',
         ownerDateLabel(ownerString(ownerRow(row['compliance']), 'nextDueOn')),
@@ -775,6 +835,15 @@ OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
                 start: true,
               ),
             ),
+          if (rowOrNull(ownerRow(row['execution'])['artifactExecution'])
+              case final artifact?)
+            OwnerAction(
+              'Relatório da execução',
+              Icons.picture_as_pdf_outlined,
+              description: 'Visualizar, baixar ou compartilhar',
+              () =>
+                  _pmocReport(context, ownerId(artifact), ownerText(equipment)),
+            ),
           if (actions.contains('EDIT') && version is String)
             OwnerAction(
               row['status'] == 'CANCELLED'
@@ -863,6 +932,43 @@ OwnerRecords _pmocExecutions(OwnerTools tools, String planId, String cycleId) {
       );
     },
   );
+}
+
+/// O relatório de uma execução de PMOC, quando já foi emitido.
+///
+/// A revisão distribuível é a aprovada (ou a única, sem aprovação do RT).
+/// Antes dela não há o que entregar, e a pessoa é avisada em vez de esperar.
+Future<bool> _pmocReport(
+  BuildContext context,
+  String artifactExecutionId,
+  String equipment,
+) async {
+  final repository = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(pmocRepositoryProvider);
+  final revision = distributableRevision(
+    await repository.documentRevisions(artifactExecutionId),
+  );
+  if (!context.mounted) return false;
+  if (revision == null) {
+    throw const OwnerInputError(
+      'O relatório desta execução ainda não está pronto. Ele fica disponível '
+      'depois de emitido (e aprovado pelo RT, quando o plano exige).',
+    );
+  }
+  final title = 'Relatório de PMOC · $equipment';
+  await ownerDocumentSheet(
+    context,
+    title: title,
+    subtitle: 'Revisão ${revision.revision}',
+    fileName: 'relatorio-pmoc.pdf',
+    fetch: (downloader) => downloader.fetchWith(
+      access: () => repository.documentAccess(revision.id),
+      fileName: 'relatorio-pmoc.pdf',
+    ),
+  );
+  return false;
 }
 
 OwnerRecords ownerRvt(OwnerTools tools) => OwnerRecords(

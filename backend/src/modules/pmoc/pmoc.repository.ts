@@ -135,6 +135,14 @@ const planView = {
   technician: { select: { id: true, displayName: true } },
   technicalResponsible: { select: { id: true, displayName: true } },
   createdBy: { select: { id: true, displayName: true } },
+  /* O envio vigente do contrato. Editar o plano revoga os envios (assinados
+     inclusive), então o que sobra sem `revokedAt` vale para esta versão. */
+  signatureLinks: {
+    where: { revokedAt: null },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+    select: { signedAt: true, expiresAt: true },
+  },
   _count: {
     select: { coverages: { where: { deletedAt: null } } },
   },
@@ -475,6 +483,37 @@ export class PmocRepository {
         select: { id: true, expiresAt: true, createdAt: true },
       });
     });
+  }
+
+  /** O envio aguardando o cliente, ainda no prazo, se houver. */
+  pendingSignatureLink(planId: string, organizationId: string, now: Date) {
+    return this.rls.run((tx) =>
+      tx.pmocPlanSignatureLink.findFirst({
+        where: {
+          planId,
+          organizationId,
+          revokedAt: null,
+          signedAt: null,
+          expiresAt: { gt: now },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, expiresAt: true },
+      }),
+    );
+  }
+
+  /** Quantos acessos ao app o cliente tem em condição de entrar. */
+  customerAppAccessCount(customerId: string, organizationId: string) {
+    return this.rls.run((tx) =>
+      tx.customerPortalIdentity.count({
+        where: {
+          customerId,
+          organizationId,
+          status: { in: ['ACTIVE', 'INVITED'] },
+          disabledAt: null,
+        },
+      }),
+    );
   }
 
   /** A assinatura coletada mais recente do plano — a que vai no contrato. */

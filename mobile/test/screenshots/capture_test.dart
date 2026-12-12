@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:orbit_operator/features/owner/data/owner_repository.dart';
 import 'package:orbit_operator/core/network/connectivity_monitor.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
@@ -652,7 +653,13 @@ void main({bool captureScreenshots = false}) {
       host(
         payloadRico,
         FieldDashboardScreen(now: _captureNow),
-        session: sessionFrom(),
+        session: sessionFrom(isOrganizationOwner: true),
+        /* Com a Área do proprietário liberada, como o dono vê a home. */
+        overrides: [
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'operations', 'pmoc'}, false),
+          ),
+        ],
       ),
     );
     await tester.pumpAndSettle();

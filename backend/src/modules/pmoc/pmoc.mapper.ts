@@ -11,6 +11,7 @@ import { pmocProcedureAnswers, pmocProcedureResults } from './pmoc-procedure';
 import { Injectable } from '@nestjs/common';
 import {
   PLAN_TRANSITIONS,
+  contractSignatureStatus,
   evaluateCompliance,
   frequencyLabel,
   toDateOnly,
@@ -76,8 +77,22 @@ export class PmocMapper {
          publicá-la pronta evita a listagem reconstruir a regra. */
       allowedTransitions: PLAN_TRANSITIONS[source.status as PlanStatus] ?? [],
       coveredEquipment: source._count.coverages,
+      contractSignature: this.contractSignature(source, now),
       createdAt: source.createdAt.toISOString(),
       updatedAt: source.updatedAt.toISOString(),
+    };
+  }
+
+  private contractSignature(
+    source: PlanRecord,
+    now: Date,
+  ): PmocPlanSummaryReadModel['contractSignature'] {
+    const current = source.signatureLinks?.[0] ?? null;
+    return {
+      status: contractSignatureStatus(current, now),
+      signedAt: current?.signedAt?.toISOString() ?? null,
+      expiresAt:
+        current && !current.signedAt ? current.expiresAt.toISOString() : null,
     };
   }
 

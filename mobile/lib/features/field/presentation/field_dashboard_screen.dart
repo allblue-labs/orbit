@@ -225,19 +225,78 @@ Widget _corpo(
   );
 }
 
+/// A entrada da Área do proprietário na home.
+///
+/// Destaque contido: fundo e borda na cor da marca, ícone em bloco e uma
+/// linha do que tem lá dentro. Ocupa a altura de um botão e meio, sem
+/// competir com o resumo do dia logo abaixo.
 class _OwnerAreaButton extends StatelessWidget {
   const _OwnerAreaButton();
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-    child: OutlinedButton.icon(
-      key: const Key('home.owner-area.action'),
-      onPressed: () => context.push(OrbitRoutes.ownerArea),
-      icon: const Icon(Icons.admin_panel_settings_outlined),
-      label: const Text('Área do proprietário'),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+      child: Material(
+        color: palette.accentSoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: OrbitRadius.card,
+          side: BorderSide(color: palette.accent.withValues(alpha: 0.35)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('home.owner-area.action'),
+          onTap: () => context.push(OrbitRoutes.ownerArea),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.md,
+              vertical: OrbitSpacing.ms,
+            ),
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: palette.accent,
+                    borderRadius: OrbitRadius.field,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(OrbitSpacing.sm),
+                    child: Icon(
+                      Icons.admin_panel_settings_outlined,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: OrbitSpacing.ms),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Área do proprietário',
+                        style: OrbitType.itemTitle.copyWith(color: palette.ink),
+                      ),
+                      Text(
+                        'OS, PMOC, clientes e financeiro',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OrbitType.caption.copyWith(
+                          color: palette.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: palette.accentStrong),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Home extends ConsumerWidget {

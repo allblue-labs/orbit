@@ -201,6 +201,7 @@ export function PmocPlanRowActions({ plan }: { plan: PmocPlanSummary }) {
       ) : null}
 
       <PmocSignatureLinkDialog
+        planId={plan.id}
         resultado={signatureLink.data ?? null}
         error={signatureLink.error}
         isPending={signatureLink.isPending}

@@ -76,8 +76,8 @@ class LegalDocumentsGroup extends ConsumerWidget {
           ),
           child: Text(
             versao == null
-                ? 'Consulte os documentos do Orbit e guarde uma cópia.'
-                : 'Consulte os documentos do Orbit e guarde uma cópia. Versão $versao.',
+                ? 'Consulte a versão vigente dos documentos do Orbit e guarde uma cópia.'
+                : 'Consulte a versão vigente dos documentos do Orbit e guarde uma cópia. Versão $versao.',
             style: OrbitType.caption.copyWith(color: palette.inkMuted),
           ),
         ),

@@ -7,11 +7,18 @@ import { PricingPlans } from "@/components/pricing/pricing-plans";
 import { carregarCatalogoPublico } from "@/server/public-plan-catalog";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/routes";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Planos e preços — Orbit",
+  title: "Planos e preços do software para refrigeração e climatização — Orbit",
   description:
-    "Quatro planos para operações de climatização e refrigeração, com cobrança mensal, semestral ou anual.",
+    "Planos do Orbit para empresas de refrigeração e climatização (HVAC-R): ordens de serviço, PMOC e app do técnico, com cobrança mensal, semestral ou anual.",
+  alternates: { canonical: "/planos" },
+  openGraph: pageOpenGraph(
+    "/planos",
+    "Planos e preços — Orbit",
+    "Software de gestão para refrigeração e climatização, com cobrança mensal, semestral ou anual.",
+  ),
 };
 
 /**

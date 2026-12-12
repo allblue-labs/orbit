@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { assertClean, record } from "./support";
+import { dateTimeLabel, pickDateTime } from "./date-time-field";
+
+/** O popover de data e hora aberto, e não o "Hoje" da própria agenda. */
+function picker(page: Page) {
+  return page
+    .locator("[data-radix-popper-content-wrapper]")
+    .filter({ has: page.getByLabel("Minutos", { exact: true }) });
+}
 
 test.use({ timezoneId: "UTC" });
 
@@ -99,15 +107,13 @@ async function fixture(
     roles: [],
     exp: Math.floor(Date.now() / 1000) + 3600,
   };
-  await page
-    .context()
-    .addCookies([
-      {
-        name: "orbit_access",
-        value: `preview.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.preview`,
-        url: test.info().project.use.baseURL as string,
-      },
-    ]);
+  await page.context().addCookies([
+    {
+      name: "orbit_access",
+      value: `preview.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.preview`,
+      url: test.info().project.use.baseURL as string,
+    },
+  ]);
   await page.clock.setFixedTime(new Date("2026-10-23T06:00:00Z"));
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -200,43 +206,71 @@ async function fixture(
   return { profile, reads, writes };
 }
 
-test("novo evento identifica obrigatórios em português e mantém os opcionais livres", async ({ page }) => {
+test("novo evento identifica obrigatórios em português e mantém os opcionais livres", async ({
+  page,
+}) => {
   const { writes } = await fixture(page);
   await page.goto("/agenda");
   await page.getByRole("button", { name: "Novo evento", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Novo evento na agenda" });
-  for (const id of ["event-title", "event-calendar", "event-type", "event-start", "event-end"]) {
-    await expect(dialog.locator(`label[for="${id}"]`)).toContainText("(obrigatório)");
-    await expect(dialog.locator(`#${id}`)).toHaveAttribute("aria-required", "true");
+  for (const id of [
+    "event-title",
+    "event-calendar",
+    "event-type",
+    "event-start",
+    "event-end",
+  ]) {
+    await expect(dialog.locator(`label[for="${id}"]`)).toContainText(
+      "(obrigatório)",
+    );
+    await expect(dialog.locator(`#${id}`)).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
   }
-  await expect(dialog.locator('label[for="event-description"]')).not.toContainText("obrigatório");
-  await expect(dialog.getByRole("button", { name: "Criar evento", exact: true })).toBeDisabled();
-  await expect(dialog.getByRole("status")).toContainText("Preencha os campos obrigatórios");
+  await expect(
+    dialog.locator('label[for="event-description"]'),
+  ).not.toContainText("obrigatório");
+  await expect(
+    dialog.getByRole("button", { name: "Criar evento", exact: true }),
+  ).toBeDisabled();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Preencha os campos obrigatórios",
+  );
   await dialog.locator("#event-title").fill("Manutenção agendada");
   await expect(
     dialog.getByRole("button", { name: "Criar evento", exact: true }),
   ).toBeEnabled();
 
   await dialog.locator("#event-start").click();
-  await page.getByRole("button", { name: "Hoje", exact: true }).click();
-  await page.getByLabel("Hora", { exact: true }).selectOption("09");
-  await page.getByLabel("Minutos", { exact: true }).selectOption("15");
-  await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await picker(page).getByRole("button", { name: "Hoje", exact: true }).click();
+  await picker(page).getByLabel("Hora", { exact: true }).selectOption("09");
+  await picker(page).getByLabel("Minutos", { exact: true }).selectOption("15");
+  await picker(page)
+    .getByRole("button", { name: "Confirmar", exact: true })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
   await expect(dialog.locator("#event-start")).toContainText(
     /\d{2}\/\d{2}\/\d{4} 09:15/,
   );
 
   await dialog.locator("#event-end").click();
-  await page.getByRole("button", { name: "Hoje", exact: true }).click();
-  await page.getByLabel("Hora", { exact: true }).selectOption("10");
-  await page.getByLabel("Minutos", { exact: true }).selectOption("30");
-  await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await picker(page).getByRole("button", { name: "Hoje", exact: true }).click();
+  await picker(page).getByLabel("Hora", { exact: true }).selectOption("10");
+  await picker(page).getByLabel("Minutos", { exact: true }).selectOption("30");
+  await picker(page)
+    .getByRole("button", { name: "Confirmar", exact: true })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
   await expect(dialog.locator("#event-end")).toContainText(
     /\d{2}\/\d{2}\/\d{4} 10:30/,
   );
 
   await dialog.locator("#event-start").click();
-  await page.getByRole("button", { name: "Limpar", exact: true }).click();
+  await picker(page)
+    .getByRole("button", { name: "Limpar", exact: true })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
   await expect(dialog.locator("#event-start")).toContainText(
     "Selecione data e horário",
   );
@@ -268,7 +302,9 @@ test("frequências recorrentes traduzidas mantêm o valor interno ao salvar", as
   ] as const;
 
   for (const { value, label } of frequencies) {
-    await page.getByRole("button", { name: "Novo evento", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Novo evento", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Novo evento na agenda" });
     await dialog.locator("#event-title").fill(`Evento ${label}`);
     await dialog
@@ -276,7 +312,9 @@ test("frequências recorrentes traduzidas mantêm o valor interno ao salvar", as
       .check();
 
     await dialog.locator("#event-frequency").click();
-    await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("option", { name: label, exact: true }),
+    ).toBeVisible();
     await page.getByRole("option", { name: label, exact: true }).click();
     await expect(dialog.locator("#event-frequency")).toContainText(label);
 
@@ -448,8 +486,8 @@ test("new events interpret wall time in the account timezone", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Horários no fuso America/Rio_Branco");
   await page.locator("#event-title").fill("Visita no fuso preferido");
-  await page.locator("#event-start").fill("2026-10-24T09:00");
-  await page.locator("#event-end").fill("2026-10-24T10:00");
+  await pickDateTime(page.locator("#event-start"), "2026-10-24T09:00");
+  await pickDateTime(page.locator("#event-end"), "2026-10-24T10:00");
   await dialog
     .getByRole("button", { name: "Criar evento", exact: true })
     .click();
@@ -484,7 +522,9 @@ test("editing a recurring event keeps its original schedule timezone", async ({
   const form = page
     .getByRole("dialog")
     .filter({ has: page.locator("#event-title") });
-  await expect(page.locator("#event-start")).toHaveValue("2026-10-23T22:30");
+  await expect(page.locator("#event-start")).toHaveText(
+    dateTimeLabel("2026-10-23T22:30"),
+  );
   await page.locator("#event-title").fill("Visita com título ajustado");
   await form
     .getByRole("button", { name: "Salvar alterações", exact: true })

@@ -44,6 +44,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ASSET_CATEGORY_LABELS } from "@/entities";
 import { useCreateAsset, useUpdateAsset } from "@/hooks/assets/use-assets";
 import { useActiveScope } from "@/providers/use-active-scope";
 import { schedulingReferencesService } from "@/services/scheduling-references.service";
@@ -52,14 +53,11 @@ import {
   ASSET_LIMITS,
   type Asset,
   type CreateAssetInput,
-  type UpdateAssetInput,
 } from "@/types/assets";
-import { ASSET_CATEGORY_LABELS } from "@/entities";
 
 interface FormState {
   businessUnitId: string;
   customerId: string;
-  category: AssetCategory;
   name: string;
   manufacturer: string;
   model: string;
@@ -82,7 +80,6 @@ function initialState(
   return {
     businessUnitId: asset?.businessUnitId ?? defaults.businessUnitId,
     customerId: asset?.customerId ?? defaults.customerId,
-    category: asset?.category ?? AssetCategory.EQUIPMENT,
     name: asset?.name ?? "",
     manufacturer: asset?.manufacturer ?? "",
     model: asset?.model ?? "",
@@ -186,22 +183,19 @@ function Body({
    */
   const geraCodigo = !editing;
 
-  const payload = (): CreateAssetInput => ({
+  const payload = (): Omit<CreateAssetInput, "category"> => ({
     businessUnitId: form.businessUnitId,
     customerId: optional(form.customerId),
-    category: form.category,
     name: form.name.trim(),
     manufacturer: optional(form.manufacturer),
     model: optional(form.model),
     serialNumber: optional(form.serialNumber),
-    /*
-      Sempre QR.
-
-      O campo que perguntava o tipo saiu: ele oferecia seis respostas para uma
-      pergunta que o produto já tinha resolvido — a etiqueta é impressa aqui. O
-      valor viaja sozinho na criação, e o servidor o gera.
-    */
-    identifierType: AssetIdentifierType.QR_CODE,
+    // A criação gera um QR. Na edição, mantenha o tipo gravado; só
+    // defina um tipo para um identificador novo num cadastro sem tipo.
+    identifierType:
+      !editing || (!editing.identifierType && optional(form.identifier))
+        ? AssetIdentifierType.QR_CODE
+        : undefined,
     identifier: optional(form.identifier),
     installationAt: optional(form.installationAt),
     warrantyUntil: optional(form.warrantyUntil),
@@ -218,10 +212,15 @@ function Body({
     };
 
     if (editing) {
-      update.mutate(input as UpdateAssetInput, { onSuccess: done });
+      update.mutate(input, { onSuccess: done });
       return;
     }
-    create.mutate(input, { onSuccess: done });
+    create.mutate(
+      { ...input, category: AssetCategory.EQUIPMENT },
+      {
+        onSuccess: done,
+      },
+    );
   };
 
   /** O botão só espelha o que o DTO exige; quem valida de fato é o servidor. */
@@ -255,21 +254,15 @@ function Body({
         </Field>
 
         <Field label="Categoria" htmlFor="asset-category">
-          <Select
-            value={form.category}
-            onValueChange={(value) => set("category", value as AssetCategory)}
-          >
-            <SelectTrigger id="asset-category">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.values(AssetCategory).map((category) => (
-                <SelectItem key={category} value={category}>
-                  {ASSET_CATEGORY_LABELS[category] ?? category}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            id="asset-category"
+            value={
+              editing
+                ? (ASSET_CATEGORY_LABELS[editing.category] ?? editing.category)
+                : "Equipamento"
+            }
+            readOnly
+          />
         </Field>
 
         <Field label="Unidade" htmlFor="asset-unit" required>
