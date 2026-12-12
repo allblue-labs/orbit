@@ -364,4 +364,95 @@ void main() {
     expect(receipts.last, isNot(contains('customerId')));
     expect(receipts.last, isNot(contains('payerDocument')));
   });
+
+  testWidgets('operações numa tela só, com filtros de período e status', (
+    tester,
+  ) async {
+    final queries = <Map<String, dynamic>>[];
+    final adapter = ScriptedAdapter((request) async {
+      if (request.uri.path.endsWith('/operations')) {
+        queries.add(Map.of(request.uri.queryParameters));
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'data': [
+              {
+                'id': 'op1',
+                'code': 'OS-001',
+                'status': 'IN_PROGRESS',
+                'title': 'Limpeza do split',
+                'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': {'data': []},
+      });
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerRepositoryProvider.overrideWithValue(
+            OwnerRepository(client, 'bu1'),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'operations'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Operações de hoje'), findsNothing);
+    await tester.tap(find.text('Operações e OS'));
+    await tester.pumpAndSettle();
+
+    expect(queries.last.containsKey('scheduledFrom'), isFalse);
+    expect(find.textContaining('Clínica Sol'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('owner-operations-period-today')));
+    await tester.pumpAndSettle();
+    expect(queries.last['scheduledFrom'], isNotNull);
+    expect(queries.last['scheduledTo'], isNotNull);
+    expect(
+      DateTime.parse(
+        queries.last['scheduledTo'] as String,
+      ).isAfter(DateTime.parse(queries.last['scheduledFrom'] as String)),
+      isTrue,
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const Key('owner-operations-status-IN_PROGRESS')),
+    );
+    await tester.tap(
+      find.byKey(const Key('owner-operations-status-IN_PROGRESS')),
+    );
+    await tester.pumpAndSettle();
+    expect(queries.last['status'], 'IN_PROGRESS');
+    expect(queries.last['scheduledFrom'], isNotNull);
+
+    await tester.ensureVisible(find.text('Limpar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Limpar'));
+    await tester.pumpAndSettle();
+    expect(queries.last.containsKey('status'), isFalse);
+    expect(queries.last.containsKey('scheduledFrom'), isFalse);
+  });
 }
