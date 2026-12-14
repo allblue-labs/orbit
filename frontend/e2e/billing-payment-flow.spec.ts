@@ -693,6 +693,19 @@ test("return waits for the chosen paid plan, then refreshes the session", async 
   ).toBeNull();
 });
 
+test("return stops waiting when Stripe confirms a subscription still in trial", async ({ page }) => {
+  const { data } = await fixture(page, { status: "TRIALING" });
+  data.subscriptionLinkedToProvider = false;
+  await page.goto("/configuracoes?secao=assinatura&assinatura=sucesso");
+  const pending = page.getByText(/Estamos confirmando sua assinatura/);
+  await expect(pending).toBeVisible();
+
+  data.subscriptionLinkedToProvider = true;
+  await expect(pending).toHaveCount(0, { timeout: 12000 });
+  await expect(page.getByText(/Ainda aguardamos a confirmação/)).toHaveCount(0);
+  await expect(page.getByText(/Período de teste até/)).toBeVisible();
+});
+
 test("Essential trial signup enters the app without opening a paid checkout", async ({
   page,
 }) => {
