@@ -137,6 +137,40 @@ export function toApiError(error: unknown, fallbackMessage?: string): ApiError {
   });
 }
 
+/** Challenges and edge limits are not JSON API envelopes. */
+export function edgeResponseError(response: Response): ApiError | undefined {
+  if (response.headers.get("cf-mitigated") === "challenge") {
+    return new ApiError({
+      kind: "http",
+      status: response.status === 429 ? 429 : 403,
+      message:
+        "A verificação de segurança interrompeu a solicitação. Atualize a página e tente novamente.",
+    });
+  }
+  if (
+    response.status === 429 &&
+    !response.headers.get("content-type")?.includes("json")
+  ) {
+    return new ApiError({
+      kind: "http",
+      status: 429,
+      message:
+        "Muitas tentativas. Aguarde alguns instantes antes de tentar novamente.",
+    });
+  }
+  if (
+    response.status === 403 &&
+    response.headers.get("content-type")?.includes("text/html")
+  ) {
+    return new ApiError({
+      kind: "http",
+      status: 403,
+      message:
+        "A solicitação foi bloqueada. Atualize a página e tente novamente.",
+    });
+  }
+}
+
 /** Interpreta o corpo de erro do backend (`FoundationExceptionFilter`). */
 export function parseErrorEnvelope(payload: unknown): {
   message: string;

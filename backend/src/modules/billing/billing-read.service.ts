@@ -35,6 +35,7 @@ export interface BillingOverviewReadModel {
   catalog: PlanCatalogReadModel;
   /** `null` para organização sem assinatura — legado da PR-PL-02. */
   subscription: OrganizationSubscriptionReadModel | null;
+  subscriptionLinkedToProvider: boolean;
   entitlements: OrganizationEntitlementsReadModel;
   billing: BillingReadinessReadModel;
   contractedAmountMinor: number | null;
@@ -125,6 +126,7 @@ export class BillingReadService {
       subscription: assinatura
         ? this.subscriptionMapper.details(assinatura)
         : null,
+      subscriptionLinkedToProvider: Boolean(assinatura?.providerSubscriptionId),
       entitlements: await this.entitlements.describe(organizationId),
       billing: await this.readiness(organizationId),
       invoices: (await this.repository.recentInvoices(organizationId)).map(

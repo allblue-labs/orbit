@@ -148,6 +148,7 @@ export interface BillingOverview {
   catalog: PlanCatalog;
   /** `null` para organização sem assinatura. Não é erro. */
   subscription: OrganizationSubscription | null;
+  subscriptionLinkedToProvider?: boolean;
   entitlements: OrganizationEntitlementsView;
   billing: BillingReadiness;
   /** Histórico financeiro canônico, sem IDs internos do provedor. */

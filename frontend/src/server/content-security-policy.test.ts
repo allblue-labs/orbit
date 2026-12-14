@@ -25,3 +25,24 @@ describe("storage previews in the content security policy", () => {
     (value) => expect(storageApiOrigin(value)).toBeNull(),
   );
 });
+
+it("allows Turnstile frames and connections only on pages that request it", () => {
+  const args = {
+    nonce: "test-nonce",
+    allowSameOriginFrame: false,
+    development: false,
+  };
+  const host = "https://challenges.cloudflare.com";
+  expect(contentSecurityPolicy(args)).not.toContain(host);
+  const directives = contentSecurityPolicy({
+    ...args,
+    allowTurnstile: true,
+  }).split("; ");
+  expect(directives.filter((directive) => directive.includes(host))).toEqual([
+    expect.stringMatching(/^connect-src /),
+    expect.stringMatching(/^frame-src /),
+  ]);
+  expect(
+    directives.find((directive) => directive.startsWith("script-src ")),
+  ).toContain("'nonce-test-nonce' 'strict-dynamic'");
+});

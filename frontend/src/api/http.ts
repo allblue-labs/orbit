@@ -8,7 +8,7 @@
  * `AbortController`, retry com backoff em falhas transitórias e conversão de
  * qualquer erro em `ApiError`.
  */
-import { ApiError, parseErrorEnvelope, toApiError } from "@/lib/api-error";
+import { ApiError, edgeResponseError, parseErrorEnvelope, toApiError } from "@/lib/api-error";
 import { BFF_BASE_PATH, DEFAULT_TIMEOUT_MS, isServer } from "@/lib/env";
 import {
   defaultRetriesFor,
@@ -145,6 +145,8 @@ export async function httpJson<T>(request: HttpRequest): Promise<T> {
 }
 
 export async function readEnvelope<T>(response: Response): Promise<T> {
+  const edgeError = edgeResponseError(response);
+  if (edgeError) throw edgeError;
   const requestId =
     response.headers.get(CONTEXT_HEADERS.requestId) ?? undefined;
   if (response.status === 204 || response.status === 205) {
