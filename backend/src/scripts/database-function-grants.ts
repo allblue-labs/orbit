@@ -40,6 +40,7 @@ export const runtimeDefinerFunctions = new Set([
   'app_quote_acceptance_resolve(text)',
   'app_register_account_email_owner(uuid,uuid)',
   'app_register_mobile_installation(uuid,character varying,character varying,character varying,text,character,character varying,character varying,character varying,character varying)',
+  'app_registration_email_available(text)',
   'app_reserve_registration_document(text,uuid)',
   'app_trial_fingerprint_consumed(text)',
   'app_reserve_billing_promotion(text,text,text,text,text)',

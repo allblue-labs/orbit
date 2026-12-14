@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { pageOpenGraph } from "@/lib/seo";
 
 import { SignupContent } from "@/components/auth/signup-content";
@@ -29,10 +30,11 @@ export default async function CadastroPage({
     periodicidade?: string | string[];
   }>;
 }) {
-  const [catalog, query, terms] = await Promise.all([
+  const [catalog, query, terms, requestHeaders] = await Promise.all([
     carregarCatalogoPublico(),
     searchParams,
     backendJson<LegalDocumentReadModel>({ path: "/legal/documents/termos" }),
+    headers(),
   ]);
   const selection = signupPlanSelection(
     catalog,
@@ -45,6 +47,9 @@ export default async function CadastroPage({
       catalog={catalog}
       legalVersion={terms.version}
       initialSelection={selection}
+      turnstileSiteKey={process.env.TURNSTILE_SITE_KEY?.trim()}
+      turnstileRequired={process.env.TURNSTILE_REQUIRED === "true"}
+      turnstileNonce={requestHeaders.get("x-orbit-csp-nonce") ?? undefined}
     />
   );
 }

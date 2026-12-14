@@ -153,6 +153,7 @@ export interface LoginInput {
 
 /** Espelha `RegisterOrganizationDto`. */
 export interface RegisterInput {
+  "cf-turnstile-response"?: string;
   acceptTerms?: boolean;
   termsVersion?: string;
   privacyVersion?: string;

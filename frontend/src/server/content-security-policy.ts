@@ -31,23 +31,26 @@ export function contentSecurityPolicy({
   allowSameOriginFrame,
   development,
   storageOrigin = null,
+  allowTurnstile = false,
 }: {
   nonce: string;
   allowSameOriginFrame: boolean;
   development: boolean;
   storageOrigin?: string | null;
+  allowTurnstile?: boolean;
 }): string {
   const apiStorage = storageOrigin ? ` ${storageOrigin}` : "";
   const devScript = development ? " 'unsafe-eval'" : "";
   const devSocket = development ? " ws: wss:" : "";
+  const turnstile = allowTurnstile ? " https://challenges.cloudflare.com" : "";
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${devScript}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${publicMedia} ${storage}${apiStorage}`,
     "font-src 'self'",
-    `connect-src 'self' ${publicMedia} ${storage} ${sentry}${devSocket}`,
-    `frame-src 'self' blob: ${storage}`,
+    `connect-src 'self' ${publicMedia} ${storage} ${sentry}${devSocket}${turnstile}`,
+    `frame-src 'self' blob: ${storage}${turnstile}`,
     `frame-ancestors '${allowSameOriginFrame ? "self" : "none"}'`,
     "object-src 'none'",
     "base-uri 'none'",

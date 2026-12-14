@@ -58,6 +58,9 @@ function renderPage(request: NextRequest): NextResponse {
     allowSameOriginFrame: request.nextUrl.pathname.startsWith("/legal/"),
     development: process.env.NODE_ENV === "development",
     storageOrigin: storageApiOrigin(process.env.STORAGE_PUBLIC_API_URL),
+    allowTurnstile:
+      request.nextUrl.pathname === "/cadastro" &&
+      !!process.env.TURNSTILE_SITE_KEY?.trim(),
   });
   const headers = new Headers(request.headers);
   headers.set("x-orbit-csp-nonce", nonce);

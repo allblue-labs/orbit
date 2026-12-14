@@ -406,6 +406,21 @@ const entries = [
     'Este CPF ou CNPJ já está vinculado a uma conta do Orbit. Entre na conta existente para continuar a assinatura ou cadastrar outras organizações, conforme os limites do plano. Se precisar de ajuda para recuperar o acesso, contate o suporte.',
   ],
   [
+    'REGISTRATION_CHALLENGE_FAILED',
+    HttpStatus.FORBIDDEN,
+    'Não foi possível verificar a proteção do cadastro. Tente novamente.',
+  ],
+  [
+    'REGISTRATION_EMAIL_DISPOSABLE',
+    HttpStatus.BAD_REQUEST,
+    'Use um e-mail permanente para receber o link de confirmação.',
+  ],
+  [
+    'REGISTRATION_EMAIL_DOMAIN_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Não foi possível validar o domínio deste e-mail. Confira o endereço e tente novamente.',
+  ],
+  [
     'REGISTRATION_EMAIL_ALREADY_EXISTS',
     HttpStatus.CONFLICT,
     'Este e-mail já está cadastrado no Orbit. Entre na sua conta ou recupere a senha. Para uma nova conta com outro CPF ou CNPJ, informe outro e-mail.',
