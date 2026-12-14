@@ -70,6 +70,14 @@ export class RegistrationRepository {
             'Registration document already exists',
             'REGISTRATION_DOCUMENT_ALREADY_EXISTS',
           );
+
+        const [emailCheck] = await transaction.$queryRaw<{ available: boolean }[]>`
+          SELECT app_registration_email_available(${input.email}) AS available`;
+        if (emailCheck?.available !== true)
+          throw new ConflictException(
+            'Registration email already exists',
+            'REGISTRATION_EMAIL_ALREADY_EXISTS',
+          );
       }
 
       await this.setLocal(

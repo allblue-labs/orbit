@@ -29,14 +29,18 @@ export function isTrustedProxyRequest(request: Request): boolean {
   );
 }
 
+export function trustedForwardedClientIp(request: Request): string | null {
+  const ip = request.headers?.[CLIENT_IP_HEADER];
+  return isTrustedProxyRequest(request) && typeof ip === 'string'
+    ? normalizeClientIp(ip)
+    : null;
+}
+
 /** Published application ports must remain loopback/private. */
 export function requestClientIp(request: Request): string {
-  if (isTrustedProxyRequest(request)) {
-    const ip = request.headers?.[CLIENT_IP_HEADER];
-    if (typeof ip === 'string') {
-      const normalized = normalizeClientIp(ip);
-      if (normalized) return normalized;
-    }
-  }
-  return normalizeClientIp(request.socket?.remoteAddress) ?? '0.0.0.0';
+  return (
+    trustedForwardedClientIp(request) ??
+    normalizeClientIp(request.socket?.remoteAddress) ??
+    '0.0.0.0'
+  );
 }

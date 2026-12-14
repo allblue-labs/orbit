@@ -44,6 +44,10 @@ spec:
             - {name: DATABASE_POOL_MAX, value: "12"}
             - {name: REDIS_HOTPATH_ENABLED, value: "true"}
             - {name: ORBIT_CORPORATE_ADMIN_ENABLED, value: "true"}
+            - name: TURNSTILE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: orbit-signup-turnstile, key: TURNSTILE_SECRET_KEY, optional: true}}
+            - name: TURNSTILE_REQUIRED
+              valueFrom: {secretKeyRef: {name: orbit-signup-turnstile, key: TURNSTILE_REQUIRED, optional: true}}
           ports: [{name: http, containerPort: 5001}]
           startupProbe:
             httpGet: {path: /health/ready, port: http}
@@ -225,6 +229,10 @@ spec:
               valueFrom: {secretKeyRef: {name: orbit-trusted-proxy, key: TRUSTED_PROXY_SECRET}}
             - name: SENTRY_DSN
               valueFrom: {secretKeyRef: {name: orbit-external, key: SENTRY_WEB_DSN, optional: true}}
+            - name: TURNSTILE_SITE_KEY
+              valueFrom: {secretKeyRef: {name: orbit-signup-turnstile, key: TURNSTILE_SITE_KEY, optional: true}}
+            - name: TURNSTILE_REQUIRED
+              valueFrom: {secretKeyRef: {name: orbit-signup-turnstile, key: TURNSTILE_REQUIRED, optional: true}}
             - name: ORBIT_MOBILE_PLAY_STORE_URL
               valueFrom: {secretKeyRef: {name: orbit-external, key: ORBIT_MOBILE_PLAY_STORE_URL, optional: true}}
             - name: ORBIT_MOBILE_APP_STORE_URL

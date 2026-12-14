@@ -122,6 +122,8 @@ services:
     init: true
     environment: &backend-environment
       NODE_ENV: production
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-false}
       ORBIT_DEPLOYMENT: production
       ORBIT_PROCESS_ROLE: api
       REDIS_HOTPATH_ENABLED: ${REDIS_HOTPATH_ENABLED:-false}
@@ -279,6 +281,7 @@ services:
     environment:
       <<: *backend-environment
       ORBIT_PROCESS_ROLE: worker
+      TURNSTILE_SECRET_KEY: ""
       ORBIT_CORPORATE_ADMIN_ENABLED: "false"
       ORBIT_CORPORATE_ADMIN_CREDENTIALS: ""
       DATABASE_URL: postgresql://orbit_worker:${WORKER_DATABASE_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}?pgbouncer=true
@@ -306,6 +309,7 @@ services:
     environment:
       <<: *backend-environment
       ORBIT_PROCESS_ROLE: documents
+      TURNSTILE_SECRET_KEY: ""
       ORBIT_CORPORATE_ADMIN_ENABLED: "false"
       ORBIT_CORPORATE_ADMIN_CREDENTIALS: ""
       DATABASE_URL: postgresql://orbit_documents:${DOCUMENTS_DATABASE_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}?pgbouncer=true
@@ -424,6 +428,8 @@ services:
       PORT: 3000
       HOSTNAME: 0.0.0.0
       ORBIT_API_URL: http://api:5001/api/v1
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-false}
       TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET:?TRUSTED_PROXY_SECRET is required}
       # Links públicos do app mobile, configuráveis sem rebuild da imagem.
       ORBIT_MOBILE_PLAY_STORE_URL: ${ORBIT_MOBILE_PLAY_STORE_URL:-https://play.google.com/store/apps/details?id=com.allbluelabs.orbit}

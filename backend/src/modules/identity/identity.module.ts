@@ -10,6 +10,7 @@ import { MfaService } from './application/mfa.service';
 import { PasswordRecoveryService } from './application/password-recovery.service';
 import { ProfileService } from './application/profile.service';
 import { RegistrationService } from './application/registration.service';
+import { RegistrationProtectionService } from './application/registration-protection.service';
 import { IdentityTokenService } from './application/token.service';
 import { IDENTITY_TOKEN_DELIVERY } from './domain/identity.types';
 import { IdentityRepository } from './infrastructure/identity.repository';
@@ -75,6 +76,7 @@ import {
     AvatarRepository,
     MfaService,
     RegistrationService,
+    RegistrationProtectionService,
     EmailVerificationService,
     IdentityReadModelMapper,
     AuthChallengeStore,
