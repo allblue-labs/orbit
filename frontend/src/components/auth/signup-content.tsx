@@ -360,7 +360,10 @@ export function SignupContent({
   }
 
   async function submit(values: FormValues) {
-    if (needsTurnstile && !turnstileToken) return;
+    if (needsTurnstile && !turnstileToken) {
+      document.getElementById("signup-security-check")?.focus();
+      return;
+    }
     setRegistrationError(null);
     const { confirmPassword: _, terms: __, ...payload } = values;
     try {
@@ -941,16 +944,24 @@ export function SignupContent({
             </AnimatePresence>
 
             {step === LAST_STEP && turnstileSiteKey && (
-              <SignupTurnstile
-                key={turnstileAttempt}
-                siteKey={turnstileSiteKey}
-                nonce={turnstileNonce}
-                onToken={setTurnstileToken}
-              />
+              <div
+                id="signup-security-check"
+                role="group"
+                tabIndex={-1}
+                aria-label="Verificação de segurança"
+              >
+                <SignupTurnstile
+                  key={turnstileAttempt}
+                  siteKey={turnstileSiteKey}
+                  nonce={turnstileNonce}
+                  onToken={setTurnstileToken}
+                />
+              </div>
             )}
             {step === LAST_STEP && turnstileRequired && !turnstileSiteKey && (
               <p role="alert" className="text-sm text-destructive">
-                A verificação do cadastro está indisponível. Tente novamente mais tarde.
+                A verificação do cadastro está indisponível. Tente novamente mais
+                tarde.
               </p>
             )}
 
@@ -974,7 +985,9 @@ export function SignupContent({
                   key="submit-registration"
                   type="submit"
                   size="lg"
-                  disabled={isSubmitting || (needsTurnstile && !turnstileToken)}
+                  disabled={
+                    isSubmitting || (turnstileRequired && !turnstileSiteKey)
+                  }
                 >
                   {isSubmitting ? (
                     <Loader2 className="size-4 animate-spin" />
