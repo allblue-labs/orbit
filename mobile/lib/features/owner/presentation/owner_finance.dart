@@ -3,30 +3,13 @@ import 'package:intl/intl.dart';
 
 import '../../../core/design/orbit_primitives.dart';
 
-import '../../../core/contracts/mobile_field_contracts.dart';
 import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../../documents/application/document_sharing.dart';
-import '../../customers/presentation/new_quote_sheet.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_records.dart';
 import 'owner_style.dart';
 import 'owner_tools.dart';
-
-Future<bool> ownerQuote(BuildContext context, OwnerTools tools) async {
-  final customer = await tools.customer(context);
-  if (customer == null || !context.mounted) return false;
-  return showNewQuoteSheet(
-    context,
-    MobileFieldCustomerContract(
-      id: ownerId(customer),
-      name: ownerText(customer),
-      legalName: ownerText(customer, ['legalName']),
-      openCount: 0,
-      completedCount: 0,
-    ),
-  );
-}
 
 OwnerRecords ownerReceipts(OwnerTools tools, DocumentSharing sharing) =>
     OwnerRecords(

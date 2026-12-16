@@ -49,12 +49,20 @@ const itemView = {
   catalogItemId: true,
 } satisfies Prisma.QuoteItemSelect;
 
+export const SIGNED_ACCEPTANCE = {
+  decision: 'APPROVE',
+  respondedAt: { not: null },
+  consentAccepted: true,
+  signatureFileId: { not: null },
+} satisfies Prisma.QuoteAcceptanceLinkWhereInput;
+
 const quoteView = {
   id: true,
   number: true,
   code: true,
   status: true,
   mobileVisible: true,
+  acceptanceLinks: { where: SIGNED_ACCEPTANCE, select: { id: true }, take: 1 },
   title: true,
   notes: true,
   introText: true,

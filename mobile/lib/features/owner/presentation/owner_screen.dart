@@ -12,6 +12,7 @@ import 'owner_controls.dart';
 import 'owner_customers.dart';
 import 'owner_finance.dart';
 import 'owner_operations.dart';
+import 'owner_quotes.dart';
 import 'owner_records.dart';
 import 'owner_recurring.dart';
 import 'owner_sales.dart';
@@ -179,10 +180,10 @@ class _OwnerMenuState extends State<_OwnerMenu> {
         [
           if (areas.contains('quotes'))
             OwnerAction(
-              'Novo orçamento',
+              'Orçamentos',
               Icons.request_quote_outlined,
-              description: 'Montar e enviar ao cliente',
-              () => ownerQuote(context, tools),
+              description: 'Consultar, baixar e enviar para assinatura',
+              () => openOwnerQuotes(context, tools),
             ),
           if (areas.contains('sales') && tools.unitId != null)
             _section(

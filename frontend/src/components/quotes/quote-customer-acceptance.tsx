@@ -109,6 +109,7 @@ export function QuoteCustomerAcceptance({
         </>
       ) : null}
       <CustomerLinkDialog
+        quoteId={quote.id}
         result={create.data ?? null}
         error={create.error}
         pending={create.isPending}

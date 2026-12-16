@@ -413,6 +413,26 @@ describe('Customer Portal operational Read Models (e2e)', () => {
     };
     const own = await publish(customerIdA, 701);
     const other = await publish(customerIdB, 702);
+    const sent = await internal(
+      api().post(`/api/v1/quotes/${own.quoteId}/signature-request`),
+    ).expect(201);
+    expect(sent.body.data).toMatchObject({ customerAppAccess: true });
+    expect(
+      await prisma.quoteAcceptanceLink.count({
+        where: { quoteId: own.quoteId },
+      }),
+    ).toBe(1);
+    const replaced = await internal(
+      api().post(`/api/v1/quotes/${own.quoteId}/acceptance-link`),
+    ).expect(201);
+    const staleId = own.id;
+    own.token = (replaced.body as Envelope<{ token: string }>).data.token;
+    own.id = (
+      await prisma.quoteAcceptanceLink.findFirstOrThrow({
+        where: { quoteId: own.quoteId, revokedAt: null },
+        select: { id: true },
+      })
+    ).id;
     const path = '/api/v1/portal/me/quotes';
     const action = `${path}/${own.id}/signature`;
     const pdf = `${path}/${own.id}/document`;
@@ -434,6 +454,10 @@ describe('Customer Portal operational Read Models (e2e)', () => {
     expect(JSON.stringify(list.body)).not.toContain(own.token);
     expect(JSON.stringify(list.body)).not.toContain(other.id);
     await portal(api().get(pdf), portalTokenB).expect(404);
+    const stale = await portal(api().get(`${path}/${staleId}/document`)).expect(
+      409,
+    );
+    expect(stale.body.error.code).toBe('QUOTE_PROPOSAL_UNAVAILABLE');
     await portal(api().post(action), portalTokenB).send(sign).expect(404);
     await portal(api().post(action))
       .send({ ...sign, consentAccepted: false })
@@ -480,11 +504,56 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       .buffer(true)
       .parse(binaryParser)
       .expect(200);
-    expect(
-      (await PDFDocument.load(signedPdf.body as Buffer)).getPageCount(),
-    ).toBe(
+    const signedDocument = await PDFDocument.load(signedPdf.body as Buffer);
+    expect(signedDocument.getPageCount()).toBe(
       (await PDFDocument.load(original.body as Buffer)).getPageCount() + 1,
     );
+    expect(
+      imagensNasPaginas(signedDocument) - imagensNasPaginas(signedDocument, -1),
+    ).toBeGreaterThan(0);
+    expect(signedPdf.headers['content-disposition']).toContain('-assinado.pdf');
+    const staffQuote = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}`),
+    ).expect(200);
+    expect(staffQuote.body.data.customerAccepted).toBe(true);
+    const staffPdf = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}/document`),
+    )
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect(staffPdf.headers['content-disposition']).toContain('-assinado.pdf');
+    expect(
+      (await PDFDocument.load(staffPdf.body as Buffer)).getPageCount(),
+    ).toBe((await PDFDocument.load(signedPdf.body as Buffer)).getPageCount());
+    const owner = await prisma.user.findUniqueOrThrow({
+      where: { id: ownerIdA },
+      select: { email: true },
+    });
+    const mobileLogin = await api()
+      .post('/api/v1/identity/login')
+      .send({ email: owner.email, password: PASSWORD, client: 'MOBILE' })
+      .expect(200);
+    const mobileToken = (mobileLogin.body as Envelope<{ accessToken: string }>)
+      .data.accessToken;
+    const ownerQuotes = await internal(
+      api().get(`/api/v1/quotes?customerId=${customerIdA}`),
+      mobileToken,
+    )
+      .set('x-orbit-mobile-management', '1')
+      .expect(200);
+    expect(ownerQuotes.body.data.data).toEqual([
+      expect.objectContaining({ id: own.quoteId, customerAccepted: true }),
+    ]);
+    const ownerPdf = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}/document`),
+      mobileToken,
+    )
+      .set('x-orbit-mobile-management', '1')
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect(ownerPdf.headers['content-disposition']).toContain('-assinado.pdf');
 
     await api()
       .post(`/api/v1/public/quotes/proposals/${other.token}/response`)

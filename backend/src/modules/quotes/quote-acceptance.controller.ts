@@ -102,6 +102,24 @@ export class QuoteAcceptanceController {
       throw new ForbiddenException('Selecione uma organização.');
     return this.acceptance.create(id, identity.organizationId, identity.id);
   }
+
+  @Post(':id/signature-request')
+  @MobileManagement('quotes')
+  @Capabilities('quotes.manage')
+  @Permissions('quotes.send')
+  requestInApp(
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Req() request: IdentityRequest,
+  ) {
+    const identity = request.identity;
+    if (!identity?.organizationId)
+      throw new ForbiddenException('Selecione uma organização.');
+    return this.acceptance.requestInApp(
+      id,
+      identity.organizationId,
+      identity.id,
+    );
+  }
   @Get(':id/customer-response')
   @MobileManagement('quotes')
   @Capabilities('quotes.read')

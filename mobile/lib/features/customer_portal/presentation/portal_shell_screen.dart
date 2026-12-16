@@ -53,7 +53,7 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _pagina == _documentsTab) {
+    if (state == AppLifecycleState.resumed) {
       ref.invalidate(portalQuoteProposalsProvider);
     }
   }
@@ -71,6 +71,9 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen>
     final me = ref.watch(portalMeProvider);
     final pendentes =
         ref.watch(portalContractsProvider).valueOrNull?.pending.length ?? 0;
+    final pendingQuotes =
+        ref.watch(portalQuoteProposalsProvider).valueOrNull?.pending.length ??
+        0;
     return BiometricOfferGate(
       audience: BiometricAudience.customer,
       settingsHint: 'Perfil → Conta',
@@ -142,9 +145,15 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen>
               ),
               label: 'Contratos',
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.description_outlined),
-              selectedIcon: Icon(Icons.description),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: pendingQuotes > 0,
+                child: const Icon(Icons.description_outlined),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: pendingQuotes > 0,
+                child: const Icon(Icons.description),
+              ),
               label: 'Documentos',
             ),
           ],

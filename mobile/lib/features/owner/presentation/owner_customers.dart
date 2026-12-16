@@ -6,6 +6,7 @@ import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_login.dart';
 import 'owner_operation_period.dart';
+import 'owner_quotes.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 
@@ -64,6 +65,12 @@ Future<bool> _customerActions(
             await showOwnerOperationPeriod(context, tools, row);
             return false;
           },
+        ),
+      if (tools.can('quotes', 'quotes.read'))
+        OwnerAction(
+          'Orçamentos',
+          Icons.request_quote_outlined,
+          () => openOwnerQuotes(context, tools, customer: row),
         ),
       OwnerAction('Endereços', Icons.location_on_outlined, () async {
         await ownerOpenRecords(context, _addresses(tools, row));
