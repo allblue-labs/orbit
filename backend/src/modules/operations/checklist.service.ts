@@ -19,6 +19,22 @@ import { ChecklistExecutionStatus, ChecklistItemType } from './checklist.dto';
 import { ChecklistRepository } from './checklist.repository';
 import { OperationRepository } from './operation.repository';
 
+// Chaves dos roteiros de manutenção preventiva, mesmo se a empresa os personalizou.
+const PREVENTIVE_TEMPLATE_KEYS = new Set([
+  'MANUTENCAO_PREVENTIVA',
+  'REFRIGERACAO_COMERCIAL',
+]);
+
+function assertGeneralAllowed(key: string, isGeneral: boolean) {
+  if (isGeneral && PREVENTIVE_TEMPLATE_KEYS.has(key)) {
+    throw new ValidationException(
+      'Este roteiro de manutenção preventiva não pode ser marcado como geral.',
+      undefined,
+      'PREVENTIVE_CHECKLIST_NOT_GENERAL',
+    );
+  }
+}
+
 @Injectable()
 export class ChecklistService {
   constructor(
@@ -37,13 +53,16 @@ export class ChecklistService {
   }
 
   createTemplate(organizationId: string, input: CreateChecklistTemplateDto) {
+    const key = input.key.trim().toUpperCase();
+    const isGeneral = input.isGeneral ?? false;
+    assertGeneralAllowed(key, isGeneral);
     const items = this.validateItems(input.items);
     return this.repository.createTemplate(organizationId, {
-      key: input.key.trim().toUpperCase(),
+      key,
       name: input.name.trim(),
       description: input.description?.trim(),
-      operationKind: input.isGeneral ? null : input.operationKind,
-      isGeneral: input.isGeneral ?? false,
+      operationKind: isGeneral ? null : input.operationKind,
+      isGeneral,
       items: items as unknown as Prisma.InputJsonValue,
       isActive: input.isActive ?? true,
     });
@@ -55,20 +74,22 @@ export class ChecklistService {
     input: UpdateChecklistTemplateDto,
   ) {
     const current = await this.getTemplate(id, organizationId);
+    const key = (input.key ?? current.key).trim().toUpperCase();
+    const isGeneral = input.isGeneral ?? current.isGeneral;
+    assertGeneralAllowed(key, isGeneral);
     if (input.items || (input.key && input.key !== current.key)) {
       const currentItems = current.items as unknown as ChecklistItemDto[];
       return this.repository.createTemplate(organizationId, {
-        key: (input.key ?? current.key).trim().toUpperCase(),
+        key,
         name: input.name?.trim() ?? current.name,
         description: input.description?.trim() ?? current.description,
         /// A nova versão herda o vínculo, salvo quando o pedido o troca.
-        operationKind:
-          (input.isGeneral ?? current.isGeneral)
-            ? null
-            : input.operationKind !== undefined
-              ? input.operationKind
-              : current.operationKind,
-        isGeneral: input.isGeneral ?? current.isGeneral,
+        operationKind: isGeneral
+          ? null
+          : input.operationKind !== undefined
+            ? input.operationKind
+            : current.operationKind,
+        isGeneral,
         items: this.validateItems(
           input.items ?? currentItems,
         ) as unknown as Prisma.InputJsonValue,
@@ -78,8 +99,7 @@ export class ChecklistService {
     return this.repository.updateTemplate(id, {
       name: input.name?.trim(),
       description: input.description?.trim(),
-      operationKind:
-        (input.isGeneral ?? current.isGeneral) ? null : input.operationKind,
+      operationKind: isGeneral ? null : input.operationKind,
       isGeneral: input.isGeneral,
       isActive: input.isActive,
     });
