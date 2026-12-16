@@ -10,13 +10,18 @@ import {
   StreamableFile,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { signatureRequestOrigin } from '../../common/signature-evidence';
 import { MobileManagement } from '../../common/mobile-management';
 import { Permissions, Public } from '../../decorators';
 import { ParseUUIDv7Pipe } from '../../pipes';
-import { ForbiddenException } from '../../exceptions';
+import { ForbiddenException, UnauthorizedException } from '../../exceptions';
+import {
+  CustomerPortalGuard,
+  type CustomerPortalRequest,
+} from '../customer-portal/customer-portal.guard';
 import type { IdentityRequest } from '../identity/infrastructure/jwt-authentication.guard';
 import {
   Capabilities,
@@ -24,7 +29,62 @@ import {
 } from '../subscription-plans/plan-access';
 import { QuoteAcceptanceService } from './quote-acceptance.service';
 import { QuoteDocumentExports } from './quote-document-exports';
-import { QuoteAcceptanceResponseDto } from './quote-acceptance.dto';
+import {
+  QuoteAcceptanceResponseDto,
+  QuotePortalSignatureDto,
+} from './quote-acceptance.dto';
+
+@Public()
+@UseGuards(CustomerPortalGuard)
+@Controller({ path: 'portal/me/quotes', version: '1' })
+export class QuotePortalAcceptanceController {
+  constructor(private readonly acceptance: QuoteAcceptanceService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@Req() request: CustomerPortalRequest) {
+    return this.acceptance.listForPortal(this.actor(request));
+  }
+
+  @Get(':id/document')
+  @Header('Cache-Control', 'no-store')
+  async document(
+    @Req() request: CustomerPortalRequest,
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const document = await this.acceptance.documentForPortal(
+      this.actor(request),
+      id,
+    );
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${document.fileName}"`,
+    });
+    return new StreamableFile(document.bytes);
+  }
+
+  @Post(':id/signature')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  sign(
+    @Req() request: CustomerPortalRequest,
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Body() input: QuotePortalSignatureDto,
+  ) {
+    return this.acceptance.approveForPortal(
+      this.actor(request),
+      id,
+      input,
+      signatureRequestOrigin(request),
+    );
+  }
+
+  private actor(request: CustomerPortalRequest) {
+    if (!request.portalActor) throw new UnauthorizedException();
+    return request.portalActor;
+  }
+}
 
 @Controller('quotes')
 @RequiresActivePlan()

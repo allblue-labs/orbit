@@ -13,6 +13,7 @@ import '../data/portal_contracts.dart';
 import 'portal_common.dart';
 import 'portal_contracts_page.dart';
 import 'portal_detail_sheets.dart';
+import 'portal_quote_proposals.dart';
 import 'portal_widgets.dart';
 import 'service_requests_page.dart';
 
@@ -239,11 +240,17 @@ class PortalDocumentsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categoria = ref.watch(portalDocumentCategoryProvider);
     final documentos = ref.watch(portalDocumentsProvider);
+    final showProposals =
+        categoria == null || categoria == PortalDocumentCategory.quote;
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(portalDocumentsProvider);
-        await ref.read(portalDocumentsProvider.future);
+        if (showProposals) ref.invalidate(portalQuoteProposalsProvider);
+        await Future.wait([
+          ref.read(portalDocumentsProvider.future),
+          if (showProposals) ref.read(portalQuoteProposalsProvider.future),
+        ]);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -278,6 +285,7 @@ class PortalDocumentsPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: OrbitSpacing.md),
+          if (showProposals) const PortalQuoteProposalsSection(),
           documentos.when(
             loading: () => const SectionLoading(lines: 5),
             error: (error, _) => SectionError(

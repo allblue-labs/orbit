@@ -26,7 +26,9 @@ class PortalShellScreen extends ConsumerStatefulWidget {
   ConsumerState<PortalShellScreen> createState() => _PortalShellScreenState();
 }
 
-class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
+class _PortalShellScreenState extends ConsumerState<PortalShellScreen>
+    with WidgetsBindingObserver {
+  static const _documentsTab = 4;
   int _pagina = 0;
 
   static const _titulos = [
@@ -36,6 +38,32 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
     'Contratos',
     'Documentos',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pagina == _documentsTab) {
+      ref.invalidate(portalQuoteProposalsProvider);
+    }
+  }
+
+  void _openPage(int index) {
+    if (index == _documentsTab && _pagina != _documentsTab) {
+      ref.invalidate(portalQuoteProposalsProvider);
+    }
+    setState(() => _pagina = index);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +103,7 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
         body: IndexedStack(
           index: _pagina,
           children: [
-            PortalHomePage(onOpenTab: (tab) => setState(() => _pagina = tab)),
+            PortalHomePage(onOpenTab: _openPage),
             const PortalServiceRequestsPage(),
             const PortalEquipmentPage(),
             const PortalContractsPage(),
@@ -84,7 +112,7 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _pagina,
-          onDestinationSelected: (indice) => setState(() => _pagina = indice),
+          onDestinationSelected: _openPage,
           destinations: [
             const NavigationDestination(
               icon: Icon(Icons.home_outlined),

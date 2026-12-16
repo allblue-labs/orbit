@@ -22,6 +22,7 @@ import {
 import { generateUuidV7 } from '../src/utils';
 import { adminPrisma, disconnectAdminPrisma } from './support/admin-prisma';
 import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import sharp from 'sharp';
 
 jest.setTimeout(180_000);
 
@@ -361,6 +362,139 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       documentAvailable: true,
     });
     await portal(api().get(`/api/v1/portal/me/pmoc/${pmocIdB}`)).expect(404);
+  });
+
+  it('aprova e assina um orçamento próprio no app; o mesmo aceite encerra o link', async () => {
+    const signatureBase64 = (
+      await sharp({
+        create: { width: 12, height: 12, channels: 4, background: '#334455' },
+      })
+        .png()
+        .toBuffer()
+    ).toString('base64');
+    const publish = async (customerId: string, number: number) => {
+      const quote = await prisma.quote.create({
+        data: {
+          organizationId: organizationIdA,
+          businessUnitId: unitIdA,
+          customerId,
+          createdById: ownerIdA,
+          number,
+          code: `ORC-${number}`,
+          title: 'Limpeza de equipamento',
+          total: 250,
+          subtotal: 250,
+          validUntil: new Date('2099-12-31'),
+          items: {
+            create: {
+              organizationId: organizationIdA,
+              kind: 'SERVICE',
+              description: 'Limpeza e revisão',
+              quantity: 1,
+              unitPrice: 250,
+              total: 250,
+            },
+          },
+        },
+      });
+      const result = await internal(
+        api().post(`/api/v1/quotes/${quote.id}/acceptance-link`),
+      ).expect(201);
+      const row = await prisma.quoteAcceptanceLink.findFirstOrThrow({
+        where: { quoteId: quote.id },
+        select: { id: true },
+      });
+      return {
+        id: row.id,
+        code: quote.code,
+        quoteId: quote.id,
+        token: (result.body as Envelope<{ token: string }>).data.token,
+      };
+    };
+    const own = await publish(customerIdA, 701);
+    const other = await publish(customerIdB, 702);
+    const path = '/api/v1/portal/me/quotes';
+    const action = `${path}/${own.id}/signature`;
+    const pdf = `${path}/${own.id}/document`;
+    const publicProposal = `/api/v1/public/quotes/proposals/${own.token}`;
+    const sign = {
+      signerName: 'Cliente A',
+      signatureBase64,
+      consentAccepted: true,
+      evidence: { location: { status: 'DENIED' } },
+    };
+
+    await api().get(path).expect(401);
+    await portal(api().get(path), internalTokenA).expect(401);
+    const list = await portal(api().get(path)).expect(200);
+    expect(list.headers['cache-control']).toBe('no-store');
+    expect(list.body.data.pending).toEqual([
+      expect.objectContaining({ id: own.id, code: own.code, total: '250.00' }),
+    ]);
+    expect(JSON.stringify(list.body)).not.toContain(own.token);
+    expect(JSON.stringify(list.body)).not.toContain(other.id);
+    await portal(api().get(pdf), portalTokenB).expect(404);
+    await portal(api().post(action), portalTokenB).send(sign).expect(404);
+    await portal(api().post(action))
+      .send({ ...sign, consentAccepted: false })
+      .expect(400);
+
+    const original = await portal(api().get(pdf))
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    const accepted = await portal(api().post(action)).send(sign).expect(200);
+    expect(accepted.body.data).toMatchObject({
+      state: 'COMPLETED',
+      response: { decision: 'APPROVE', signerName: 'Cliente A' },
+    });
+
+    await api()
+      .post(`${publicProposal}/response`)
+      .send({ ...sign, signerName: 'Segunda tentativa', decision: 'APPROVE' })
+      .expect(201);
+    const response = await api().get(publicProposal).expect(200);
+    expect(response.body.data).toMatchObject({
+      state: 'COMPLETED',
+      response: { decision: 'APPROVE', signerName: 'Cliente A' },
+    });
+    expect(
+      await prisma.domainEvent.count({
+        where: { entityId: own.quoteId, type: 'quote.approved' },
+      }),
+    ).toBe(1);
+    const link = await prisma.quoteAcceptanceLink.findUniqueOrThrow({
+      where: { id: own.id },
+    });
+    expect(link.signatureEvidence).toMatchObject({
+      channel: 'CUSTOMER_APP',
+      location: { status: 'DENIED' },
+    });
+
+    const signed = await portal(api().get(path)).expect(200);
+    expect(signed.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: own.id, signerName: 'Cliente A' }],
+    });
+    const signedPdf = await portal(api().get(pdf))
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect(
+      (await PDFDocument.load(signedPdf.body as Buffer)).getPageCount(),
+    ).toBe(
+      (await PDFDocument.load(original.body as Buffer)).getPageCount() + 1,
+    );
+
+    await api()
+      .post(`/api/v1/public/quotes/proposals/${other.token}/response`)
+      .send({ ...sign, signerName: 'Cliente B', decision: 'APPROVE' })
+      .expect(201);
+    const otherList = await portal(api().get(path), portalTokenB).expect(200);
+    expect(otherList.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: other.id, signerName: 'Cliente B' }],
+    });
   });
 
   it('assina o contrato de PMOC pela área do cliente, sem atravessar clientes', async () => {
