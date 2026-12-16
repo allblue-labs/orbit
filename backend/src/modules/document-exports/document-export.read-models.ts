@@ -13,6 +13,7 @@ export const DOCUMENT_EXPORT_KINDS = [
   'EQUIPMENT_QR',
   /** Dossiê do PMOC por instalação e período (ZIP). */
   'PMOC_DOSSIER',
+  'OPERATION_PERIOD',
 ] as const;
 export type DocumentExportKind = (typeof DOCUMENT_EXPORT_KINDS)[number];
 

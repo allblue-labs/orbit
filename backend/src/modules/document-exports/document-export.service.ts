@@ -58,6 +58,7 @@ const READ_PERMISSION: Readonly<Record<DocumentExportKind, string | null>> = {
   QUOTE: 'quotes.read',
   PMOC_PLAN: 'pmoc.read',
   PMOC_DOSSIER: 'pmoc.read',
+  OPERATION_PERIOD: null,
   EQUIPMENT_QR: 'assets.read',
   /* Só pelo link público, com o token. */
   QUOTE_ACCEPTED: null,
@@ -189,6 +190,23 @@ export class DocumentExportService {
 
   private canRead(context: RequestContext, row: DocumentExport): boolean {
     if (row.kind === 'QUOTE_ACCEPTED') return false;
+    if (row.kind === 'OPERATION_PERIOD') {
+      const units = (row.params as Prisma.JsonObject | null)?.businessUnitIds;
+      return (
+        row.requestedBy !== null &&
+        row.requestedBy === context.userId &&
+        Array.isArray(units) &&
+        units.length > 0 &&
+        units.every((id) =>
+          context.businessUnitIds.some((unit) => unit === id),
+        ) &&
+        this.authorization.hasPermissions(context, [
+          'customers.read',
+          'operations.read',
+          'artifact_manifests.read',
+        ])
+      );
+    }
     if (row.requestedBy && row.requestedBy === context.userId) return true;
     const permission = READ_PERMISSION[row.kind as DocumentExportKind];
     return (

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
@@ -254,6 +255,79 @@ void main() {
     expect(find.text('Equipe de campo'), findsNothing);
     expect(find.text('Operações e OS'), findsNothing);
     expect(find.text('Entradas e saídas'), findsNothing);
+  });
+
+  testWidgets('pede o histórico semanal do cliente e explica período vazio', (
+    tester,
+  ) async {
+    await initializeDateFormatting('pt_BR');
+    const customer = {'id': 'cliente-1', 'legalName': 'Clínica das Acácias'};
+    final requests = <OwnerRow>[];
+    final adapter = ScriptedAdapter((request) async {
+      final path = request.uri.path;
+      if (path.endsWith('/cliente-1/operation-period/exports')) {
+        expect(request.method, 'POST');
+        requests.add(Map<String, dynamic>.from(request.data as Map));
+        return jsonResponse({
+          'success': false,
+          'error': {
+            'code': 'OPERATION_PERIOD_EMPTY',
+            'message': 'Nenhuma ordem de serviço concluída neste período.',
+          },
+        }, status: 400);
+      }
+      final payload = path.endsWith('/customers/cliente-1')
+          ? customer
+          : {
+              'data': [customer],
+            };
+      return jsonResponse({'success': true, 'data': payload});
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'customers', 'operations'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Clientes',
+      'Clínica das Acácias',
+      'Relatório de atendimentos',
+      'Últimos 7 dias',
+      'Gerar e salvar PDF',
+    ]) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    final period = requests.single;
+    final from = DateTime.parse('${period['from']}T00:00:00Z');
+    final to = DateTime.parse('${period['to']}T00:00:00Z');
+    expect(to.difference(from).inDays, 6);
+    expect(
+      find.text('Nenhuma ordem de serviço concluída neste período.'),
+      findsOneWidget,
+    );
+    expect(find.text('Gerar e salvar PDF'), findsOneWidget);
   });
 
   testWidgets('valida cada etapa e conserva os dados ao voltar', (

@@ -43,6 +43,17 @@ export interface QuoteAcceptanceLinkReadModel {
   expiresAt: string;
   code: string;
 }
+export interface QuotePortalProposalReadModel {
+  id: string;
+  code: string;
+  title: string;
+  emitterName: string;
+  total: string;
+  currency: string;
+  expiresAt: string;
+  signedAt: string | null;
+  signerName: string | null;
+}
 export interface QuoteCustomerResponseReadModel {
   state: string;
   expiresAt: string;

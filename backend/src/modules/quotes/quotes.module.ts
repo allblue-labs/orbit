@@ -13,6 +13,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
 import { FinancialModule } from '../financial/financial.module';
+import { CustomerPortalModule } from '../customer-portal/customer-portal.module';
 import { SubscriptionPlansModule } from '../subscription-plans/subscription-plans.module';
 import { QuoteController } from './quote.controller';
 import { QuoteFinancialProcessor } from './quote-financial.processor';
@@ -25,6 +26,7 @@ import { ArtifactRenderingModule } from '../artifact-rendering/artifact-renderin
 import { ArtifactExecutionModule } from '../artifact-executions/artifact-execution.module';
 import {
   QuoteAcceptanceController,
+  QuotePortalAcceptanceController,
   QuotePublicAcceptanceController,
 } from './quote-acceptance.controller';
 import { QuoteAcceptanceService } from './quote-acceptance.service';
@@ -40,6 +42,7 @@ import { MobileQuoteService } from './mobile-quote.service';
     PrismaModule,
     SubscriptionPlansModule,
     FinancialModule,
+    CustomerPortalModule,
     ArtifactRenderingModule,
     /* Para ler os bytes da assinatura do responsável na hora de imprimir. */
     StorageModule,
@@ -49,6 +52,7 @@ import { MobileQuoteService } from './mobile-quote.service';
   controllers: [
     MobileQuoteController,
     QuoteAcceptanceController,
+    QuotePortalAcceptanceController,
     QuotePublicAcceptanceController,
     QuoteController,
   ],

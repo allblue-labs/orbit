@@ -96,3 +96,8 @@ final portalAllAssetsProvider =
 final portalContractsProvider = FutureProvider.autoDispose<PortalContracts>(
   (ref) => ref.watch(portalRepositoryProvider).contracts(),
 );
+
+final portalQuoteProposalsProvider =
+    FutureProvider.autoDispose<PortalQuoteProposals>(
+      (ref) => ref.watch(portalRepositoryProvider).quoteProposals(),
+    );
