@@ -351,6 +351,11 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'Nenhuma ordem de serviço concluída neste período.',
   ],
+  [
+    'PREVENTIVE_CHECKLIST_NOT_GENERAL',
+    HttpStatus.BAD_REQUEST,
+    'Desmarque Checklist geral. Adicione este roteiro de manutenção preventiva manualmente quando ele se aplicar à OS.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

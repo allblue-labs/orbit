@@ -170,6 +170,70 @@ describe('Catálogo inicial de climatização (e2e)', () => {
     ).toBe(0);
   });
 
+  it('mantém a preventiva fora da seleção inicial sem impedir a escolha manual', async () => {
+    const preventive = await prisma.checklistTemplate.findFirstOrThrow({
+      where: { organizationId, key: 'MANUTENCAO_PREVENTIVA' },
+    });
+    const unit = await prisma.businessUnit.findFirstOrThrow({
+      where: { organizationId },
+    });
+    const auth = (req: request.Test) =>
+      req.set('Authorization', `Bearer ${token}`);
+
+    const patch = await auth(
+      api().patch(`/api/v1/checklist-templates/${preventive.id}`),
+    )
+      .send({ isGeneral: true })
+      .expect(400);
+    expect(patch.body.error.code).toBe('PREVENTIVE_CHECKLIST_NOT_GENERAL');
+    const create = await auth(api().post('/api/v1/checklist-templates'))
+      .send({
+        key: ' refrigeracao_comercial ',
+        name: 'Preventiva de refrigeração',
+        isGeneral: true,
+        items: [{ key: 'filtro', label: 'Conferir filtro', type: 'BOOLEAN' }],
+      })
+      .expect(400);
+    expect(create.body.error.code).toBe('PREVENTIVE_CHECKLIST_NOT_GENERAL');
+    await expect(
+      prisma.checklistTemplate.update({
+        where: { id: preventive.id },
+        data: { isGeneral: true },
+      }),
+    ).rejects.toThrow('checklist_templates_preventive_not_general');
+
+    const operation = async (
+      kind: string,
+      checklists?: { templateId: string }[],
+    ) =>
+      (
+        await auth(api().post('/api/v1/operations'))
+          .send({
+            businessUnitId: unit.id,
+            code: randomUUID(),
+            kind,
+            title: 'OS do catálogo',
+            checklists,
+          })
+          .expect(201)
+      ).body.data.id as string;
+    const uninstall = await operation('UNINSTALLATION');
+    expect(
+      await prisma.checklistExecution.count({
+        where: { operationId: uninstall },
+      }),
+    ).toBe(0);
+    const maintenance = await operation('MAINTENANCE', [
+      { templateId: preventive.id },
+    ]);
+    expect(
+      await prisma.checklistExecution.findMany({
+        where: { operationId: maintenance },
+        select: { templateId: true, serviceSlot: true },
+      }),
+    ).toEqual([{ templateId: preventive.id, serviceSlot: 'PRIMARY' }]);
+  });
+
   it('as unidades do PMOC chegam, cada uma com o seu roteiro', async () => {
     const page = await get('/pmoc/units');
     const units: any[] = Array.isArray(page) ? page : page.data;
@@ -279,7 +343,7 @@ describe('Catálogo inicial de climatização (e2e)', () => {
           organizationId: outra.id,
           key: 'MANUTENCAO_PREVENTIVA',
           name: 'Preventiva própria',
-          isGeneral: true,
+          operationKind: 'MAINTENANCE',
           items: [
             {
               key: 'filtros',
@@ -311,6 +375,7 @@ describe('Catálogo inicial de climatização (e2e)', () => {
     });
     expect(preventiva).toHaveLength(1);
     expect(preventiva[0]!.name).toBe('Preventiva própria');
+    expect(preventiva[0]!.isGeneral).toBe(false);
     const condensadora = await prisma.pmocUnit.findUniqueOrThrow({
       where: {
         organizationId_key: {
