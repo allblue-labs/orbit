@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/errors/orbit_exception.dart';
 import '../../../core/network/orbit_api_client.dart';
+import '../../customers/data/mobile_quote_repository.dart';
 
 typedef OwnerRow = Map<String, dynamic>;
 
@@ -111,6 +113,58 @@ class OwnerRepository {
 
   Future<OwnerRow> create(String path, OwnerRow input) =>
       _client.post<OwnerRow>(path, body: input);
+
+  Future<({List<int> bytes, String fileName})> operationPeriodPdf(
+    String customerId, {
+    required String from,
+    required String to,
+  }) async {
+    final accepted = await create(
+      '/customers/${Uri.encodeComponent(customerId)}/operation-period/exports',
+      {'from': from, 'to': to},
+    );
+    final exportId = Uri.encodeComponent(accepted['exportId'] as String);
+    final elapsed = Stopwatch()..start();
+    for (
+      var attempt = 0;
+      elapsed.elapsed < const Duration(minutes: 5);
+      attempt++
+    ) {
+      await Future<void>.delayed(
+        MobileQuoteRepository.exportPollDelay(attempt),
+      );
+      final status = await read('/document-exports/$exportId');
+      final download = ownerRow(status['download']);
+      if (status['status'] == 'COMPLETED' && download['url'] is String) {
+        final file = await _client.getBytes(
+          url: Uri.parse(download['url'] as String),
+          isPublic: true,
+          maxBytes: 50 * 1024 * 1024,
+        );
+        return (
+          bytes: file.bytes,
+          fileName: status['fileName'] as String? ?? 'historico-os.pdf',
+        );
+      }
+      if (status['status'] == 'FAILED') {
+        throw OrbitException(
+          kind: OrbitErrorKind.http,
+          publicMessage: switch (status['errorCode']) {
+            'OPERATION_PERIOD_TOO_LARGE' =>
+              'O relatório ficou grande demais para um único PDF. Escolha um período menor.',
+            'OPERATION_PERIOD_EMPTY' =>
+              'Nenhuma ordem de serviço concluída neste período.',
+            _ => 'Não foi possível gerar o relatório. Tente novamente.',
+          },
+        );
+      }
+    }
+    throw const OrbitException(
+      kind: OrbitErrorKind.timeout,
+      publicMessage:
+          'O relatório está demorando mais que o normal. Tente novamente.',
+    );
+  }
 
   Future<List<OwnerRow>> commandList(String path, OwnerRow input) async =>
       ownerRows(await _client.post<Object?>(path, body: input));

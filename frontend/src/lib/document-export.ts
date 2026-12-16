@@ -48,6 +48,9 @@ const MESSAGES: Record<ExportFailure, string> = {
 const REFUSALS: Record<string, string> = {
   PMOC_DOSSIER_TOO_LARGE:
     "O dossiê deste período ficou grande demais para um único arquivo. Peça um período menor.",
+  OPERATION_PERIOD_TOO_LARGE:
+    "O relatório ficou grande demais para um único PDF. Escolha um período menor.",
+  OPERATION_PERIOD_EMPTY: "Nenhuma ordem de serviço concluída neste período.",
 };
 
 /** Erro com a frase certa para a pessoa — exibido pelas telas como os demais. */

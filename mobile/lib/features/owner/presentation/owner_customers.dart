@@ -5,6 +5,7 @@ import '../../../core/design/orbit_primitives.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_login.dart';
+import 'owner_operation_period.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 
@@ -51,6 +52,18 @@ Future<bool> _customerActions(
           'Acesso do cliente',
           Icons.key_outlined,
           () => _customerAccess(context, tools, row),
+        ),
+      if (tools.can('operations', 'operations.read') &&
+          tools.session.hasPermission('customers.read') &&
+          tools.session.hasPermission('artifact_manifests.read') &&
+          tools.session.hasCapability('operations.read'))
+        OwnerAction(
+          'Relatório de atendimentos',
+          Icons.picture_as_pdf_outlined,
+          () async {
+            await showOwnerOperationPeriod(context, tools, row);
+            return false;
+          },
         ),
       OwnerAction('Endereços', Icons.location_on_outlined, () async {
         await ownerOpenRecords(context, _addresses(tools, row));

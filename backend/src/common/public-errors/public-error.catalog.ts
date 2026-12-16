@@ -346,6 +346,11 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'Período inválido para o dossiê: use datas reais, até hoje e no máximo cinco anos.',
   ],
+  [
+    'OPERATION_PERIOD_EMPTY',
+    HttpStatus.BAD_REQUEST,
+    'Nenhuma ordem de serviço concluída neste período.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *
