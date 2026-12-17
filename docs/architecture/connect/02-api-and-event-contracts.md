@@ -1,6 +1,6 @@
 # Connect API and event contracts
 
-Status: proposed. **No endpoint in this document exists today.** Observed
+Status: approved direction (CN-00.A). **No endpoint in this document exists today.** Observed
 conventions that Connect adopts are marked [OBSERVED].
 
 ## 1. Conventions
@@ -10,88 +10,113 @@ conventions that Connect adopts are marked [OBSERVED].
 | Base path | `/api/v1/connect/...` (URI versioning with default `1` [OBSERVED `backend/src/configure-api.ts`]) |
 | Envelope | `{ success, data, requestId, timestamp }` / `{ success: false, error: { code, message, status, details } }` [OBSERVED `docs/orbit-contracts-manifest.md`]. `message` is public pt-BR; `code` is the stable authority |
 | Read models | Each context ships `*.read-models.ts` + explicit mappers; web syncs via `contracts:sync`, mobile mirrors in `mobile/lib/core/contracts/connect_contracts.dart` [OBSERVED pattern] |
-| Auth headers | Party: `Authorization: Bearer <connect access JWT>` (mobile) or BFF cookie → bearer (web). Company: existing internal JWT [OBSERVED]. A party token on an internal route, or the reverse, is `401` |
-| Idempotency | Every state-changing `POST` requires `Idempotency-Key` (8–160 chars [OBSERVED limits]). Party routes use `connect_idempotency_records`; company routes use the existing `@Idempotent` interceptor |
+| Auth headers | Party (mobile only): `Authorization: Bearer <party access JWT>` ([09](09-shared-party-identity-contract.md)). Company: existing internal JWT [OBSERVED], from the web BFF `/api/orbit/**` or the mobile app. A party token on an internal route, or the reverse, is `401`. There is no party BFF or cookie on web (ADR-015) |
+| Idempotency | Every state-changing `POST` requires `Idempotency-Key` (8–160 chars [OBSERVED limits]). Party routes use the shared `party_idempotency_records`; company routes use the existing `@Idempotent` interceptor |
 | Concurrency | Mutations on versioned aggregates take `expectedVersion` (or `expectedRevision`) in the body |
 | Pagination | Cursor based: `?cursor=&limit=` (≤ 50), response `{ items, nextCursor }` |
 | Caching | Public GETs: `Cache-Control: public, max-age=60, stale-while-revalidate=300`. All other: `private, no-store` |
 | IDs | UUIDv7 in paths. Public profile pages use `slug`. **No ID or slug authorizes anything by itself** |
-| Surfaces | Company routes declare `@Surfaces('WEB', 'MOBILE', 'API')` like existing modules [OBSERVED] |
+| Surfaces | Company management routes declare `@Surfaces('WEB', 'MOBILE', 'API')`; location and coverage writes declare `@Surfaces('MOBILE')` only [OBSERVED decorator] |
 | Flags | Endpoints behind a disabled flag return `404 CONNECT_DISABLED` (public) or `503 CONNECT_WRITES_PAUSED` (writes) |
 
-## 2. Configuration and taxonomy (public)
+## 2. Configuration, taxonomy and temporary geocoding
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/connect/config` | none | Flags, min app version, map style URL, limits (max images, audio seconds), legal document versions |
+| GET | `/connect/config` | none | Flags, min app version, Mapbox style URIs, limits, legal document versions |
 | GET | `/connect/taxonomy` | none | Categories and equipment types with pt-BR labels, taxonomy version |
-| GET | `/connect/regions/resolve?cep=` or `?lat=&lng=` | none | Normalized region `{ ibgeCode, city, state, district?, centre }`; rate limited |
+| GET | `/connect/geocoding/forward?q=&proximity=lng,lat` | none or party; rate limited | **Optional, temporary** Mapbox geocoding proxy (`CONNECT_GEOCODING_ENABLED`). Returns at most 5 candidates `{ label, center: [lng, lat] }` used **only to move the map camera**. Responses carry `Cache-Control: no-store`; nothing is persisted, cached in Redis or logged (query text excluded from logs) |
+
+The geocoding proxy uses a server-side token restricted to geocoding scope
+([10 §3](10-geospatial-stack-operations-and-costs.md)). The persisted
+coordinate is always the pin the user confirms on the map (`MAP_PIN`) or the
+device position the user authorizes (`DEVICE_GPS`), never a geocoder result
+field.
 
 `GET /connect/config` response:
 
 ```jsonc
 {
-  "configVersion": 3,
-  "features": { "public": true, "guestWrites": true, "requests": true, "messaging": true,
-                "audio": false, "quotes": true, "regional": false, "reviews": false },
-  "map": { "styleUrlLight": "https://…/light.json", "styleUrlDark": "https://…/dark.json",
-           "attribution": "© OpenStreetMap" },
+  "configVersion": 4,
+  "features": { "partyWrites": true, "public": true, "requests": true, "messaging": true,
+                "audio": false, "quotes": true, "geocoding": false, "regional": false, "reviews": false },
+  "map": {
+    "styleLight": "mapbox://styles/<orbit-account>/<orbit-light-id>",
+    "styleDark": "mapbox://styles/<orbit-account>/<orbit-dark-id>",
+    "maxFeaturesPerViewport": 300
+  },
   "limits": { "requestImages": 6, "audioSeconds": 120, "messageChars": 2000 },
-  "legal": { "consumerTermsVersion": "2027-01", "privacyVersion": "2027-01" },
-  "minAppVersion": { "android": "3.4.0", "ios": "3.4.0" }
+  "legal": { "publicTermsVersion": "2027-01", "privacyVersion": "2027-01" },
+  "minAppVersion": { "android": "1.1.0", "ios": "1.1.0" }
 }
 ```
 
-## 3. Identity (party)
+The Mapbox **access token is not served by this endpoint**; the public mobile
+token is injected at build time per environment and platform (10 §3).
 
-Details and sequences in [04](04-guest-session-lifecycle.md).
+## 3. Identity (shared Party)
 
-| Method | Path | Auth | Body → Result |
+Identity endpoints belong to the shared Party module and are specified in
+[09](09-shared-party-identity-contract.md) under `/api/v1/party/...`
+(sessions, refresh, me, contact verification, recovery, accounts,
+installations, notifications, erasure). Connect adds only product data on
+top of a party:
+
+| Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/connect/sessions/guest` | none + abuse check (attestation token or Turnstile) | `{ client, installationId?, acceptedTermsVersion, attestation }` → `{ partyId, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt }` |
-| POST | `/connect/sessions/refresh` | refresh token | `{ refreshToken }` → rotated pair |
-| POST | `/connect/sessions/logout` | party | revokes current session |
-| GET | `/connect/me` | party | `{ partyId, assurance, verifiedEmail?, displayName?, preferredRegion, preferredCategories, counts }` |
-| PATCH | `/connect/me` | party | `{ expectedVersion, displayName?, preferredRegion?, preferredCategories? }` |
-| POST | `/connect/me/contact/challenges` | party | `{ email }` → `{ challengeId, expiresAt }` (always 202-shaped, no enumeration) |
-| POST | `/connect/me/contact/verify` | party | `{ challengeId, code }` → `{ verifiedEmail }` |
-| POST | `/connect/recovery/challenges` | none | `{ email }` → `{ challengeId }` (no enumeration) |
-| POST | `/connect/recovery/complete` | none | `{ challengeId, code, client, installationId? }` → new session for the recovered party; other sessions optionally revoked |
-| POST | `/connect/accounts/challenges` | party | `{ email, purpose: SIGN_UP \| SIGN_IN }` |
-| POST | `/connect/accounts/complete` | party | `{ challengeId, code, resumeToken? }` → upgraded session (`assurance: ACCOUNT`), `{ mergedFromPartyId? }` |
-| DELETE | `/connect/me` | party (account: recent re-auth) | LGPD erasure request → `202` |
-| PUT | `/connect/me/installations/{deviceInstanceId}` | party | push token registration |
-| GET | `/connect/me/notifications` · POST `/connect/me/notifications/{id}/read` | party | Party inbox |
 | GET/PUT/DELETE | `/connect/me/saved-providers[/{profileId}]` | party | Saved providers |
+| GET/PATCH | `/connect/me/preferences` | party | Preferred categories; last region label (typed) — not a precise location |
 
 ## 4. Profiles and discovery
 
-### 4.1 Public
+### 4.1 Public (no session required)
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/connect/discovery/map?bbox=minLng,minLat,maxLng,maxLat&category=&equipment=&openNow=` | Compact markers `[{ profileId, slug, lat, lng, precision, ratingAvg?, ratingCount, primaryCategory }]` ≤ 200, `truncated` flag |
-| GET | `/connect/discovery/search?q=&regionIbge=&lat=&lng=&category=&equipment=&cursor=` | Ranked list cards |
-| GET | `/connect/profiles/{slug}` | Publication snapshot: name, headline, description, services, coverage summary (municipality names / radius), availability summary, rating aggregate, recent published reviews (5), public contact options, `acceptsDirect` |
+| GET | `/connect/discovery/viewport?bbox=minLng,minLat,maxLng,maxLat&zoom=&category=&equipment=&covers=lng,lat` | GeoJSON `FeatureCollection` of Point features (≤ 300) with properties `{ profileId, slug, name, precision, ratingAvg?, ratingCount, primaryCategory, responseHours? }`; `meta: { truncated, version, cacheHit }`. `covers` restricts to profiles whose coverage contains the point |
+| GET | `/connect/discovery/search?q=&near=lng,lat&category=&equipment=&cursor=` | Ranked list cards from Orbit data only (`q` matches profile names and service names in PostgreSQL full-text) |
+| GET | `/connect/profiles/{slug}` | Publication snapshot: name, headline, description, services, coverage as GeoJSON (simplified, `ST_SimplifyPreserveTopology`), availability, rating aggregate, recent reviews, public contact options, `acceptsDirect` |
 | GET | `/connect/profiles/{slug}/reviews?cursor=` | Published reviews |
 
-Precision rule: `precision = APPROXIMATE` markers are snapped server-side;
-clients never receive the exact base of an approximate profile.
+Viewport rules: the server clamps the bbox to 2° × 2°, quantizes it to the
+tile grid of `zoom` for caching (§4.3), and returns `display_location`
+(approximate profiles never expose their exact base). Clustering happens on
+the device (Mapbox GeoJSON source with `cluster: true`).
 
-### 4.2 Company (internal user)
+### 4.2 Company — web portal (internal user)
 
 Permissions [PROPOSED]: `connect.profile.read`, `connect.profile.manage`.
-Commercial capability: `CONNECT_MARKETPLACE`.
+Commercial capability: `CONNECT_MARKETPLACE`. Surfaces `WEB`, `API`.
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/connect/company/profiles` | Profiles of the business units the member can see |
-| POST | `/connect/company/profiles` | Create draft for a business unit `{ businessUnitId }` (prefilled from `BusinessUnit`) |
-| PATCH | `/connect/company/profiles/{id}` | Edit draft fields, `expectedVersion` |
-| PUT | `/connect/company/profiles/{id}/services` | Replace service list (validates catalog references belong to the org) |
-| PUT | `/connect/company/profiles/{id}/coverage` | Replace coverage areas |
-| POST | `/connect/company/profiles/{id}/publish` · `/pause` · `/resume` | State transitions (01 §7.1); `publish` returns `{ publicationId, sequence, checklist }` |
-| GET | `/connect/company/profiles/{id}/preview` | Exactly what the public endpoint would return |
+| POST | `/connect/company/profiles` | Create draft for a business unit (prefilled from `BusinessUnit`) |
+| PATCH | `/connect/company/profiles/{id}` | Edit text fields, contacts, availability, `expectedVersion` |
+| PUT | `/connect/company/profiles/{id}/services` | Replace service list (catalog references validated within the org) |
+| POST | `/connect/company/profiles/{id}/publish` · `/pause` · `/resume` | Transitions (01 §7.1); `publish` returns `{ publicationId, sequence, checklist }` |
+| GET | `/connect/company/profiles/{id}/preview` | Public representation; on web the location and coverage are shown as text (address typed, radius in km, area labels) — no map |
+
+### 4.3 Company — mobile location and coverage editor
+
+Permission [PROPOSED]: `connect.profile.location.manage`. Surfaces `MOBILE`
+only (ADR-015).
+
+| Method | Path | Purpose |
+|---|---|---|
+| PUT | `/connect/company/profiles/{id}/location` | `{ expectedVersion, point: { type: "Point", coordinates: [lng, lat] }, source: "MAP_PIN" \| "DEVICE_GPS", precision: "EXACT" \| "APPROXIMATE", addressText }` — Brazil bounds check, accuracy ≤ 100 m required for `DEVICE_GPS` (`accuracyM` sent by client) |
+| PUT | `/connect/company/profiles/{id}/coverage` | `{ expectedVersion, areas: [{ kind: "RADIUS", center: Point, radiusM, label } \| { kind: "POLYGON", polygon: Polygon, label }] }` — validated with `ST_IsValid`, vertex and area limits |
+| GET | `/connect/company/profiles/{id}/coverage` | GeoJSON for the editor |
+
+### 4.4 Discovery cache (Redis hot path)
+
+Key: `orbit:v1:connect:disc:{pubVersion}:{z}:{x}:{y}:{filterHash}` for each
+tile covering the quantized viewport; value: compact GeoJSON features of that
+tile; TTL 60 s. `pubVersion` is a counter in PostgreSQL incremented on any
+publish, pause, resume, moderation, capability change or organization
+suspension, so changes invalidate by key change. Redis failure → direct
+PostGIS query (existing circuit breaker [OBSERVED]). Redis stores only
+Orbit-owned public data; geocoding responses are never cached.
 
 ## 5. Requests
 
@@ -121,7 +146,8 @@ Commercial capability: `CONNECT_MARKETPLACE`.
   "desiredWindow": { "earliest": "2027-01-27", "latest": "2027-01-31", "period": "MORNING" },
   "site": { "postalCode": "05415-000", "street": "…", "number": "…", "complement": "…",
             "district": "Pinheiros", "city": "São Paulo", "state": "SP", "accessNotes": "…",
-            "lat": -23.56, "lng": -46.68 },
+            "point": { "type": "Point", "coordinates": [-46.68, -23.56] },   // pin confirmed by the user
+            "pointSource": "MAP_PIN" },                                       // or "DEVICE_GPS"
   "contact": { "name": "…", "phone": "+55…", "shareFirstName": true },
   "mediaIds": ["0193…"],
   "acceptedTermsVersion": "2027-01"
@@ -290,12 +316,9 @@ Audit: each submit stores `validation` on the revision, `policyVersion`, and
 |---|---|---|
 | `CONNECT_DISABLED` | 404 | Feature flag off |
 | `CONNECT_WRITES_PAUSED` | 503 | Write flag off |
-| `CONNECT_SESSION_INVALID` | 401 | Missing, expired or revoked party session |
-| `CONNECT_SESSION_REUSED` | 401 | Rotated refresh token reused; session family revoked |
-| `CONNECT_ACCOUNT_REQUIRED` | 401 | Operation needs account assurance; `details.resumeToken` |
-| `CONNECT_CONTACT_VERIFICATION_REQUIRED` | 403 | e.g. regional request without verified contact |
-| `CONNECT_CHALLENGE_INVALID` | 400 | Wrong, expired or exhausted code (uniform) |
-| `CONNECT_PARTY_RESTRICTED` | 403 | Abuse restriction |
+| `PARTY_*` | — | Identity errors (`PARTY_SESSION_INVALID`, `PARTY_SESSION_REUSED`, `PARTY_ACCOUNT_REQUIRED`, `PARTY_CONTACT_VERIFICATION_REQUIRED`, `PARTY_CHALLENGE_INVALID`, `PARTY_RESTRICTED`, `PARTY_WRITES_PAUSED`) are defined in [09 §8](09-shared-party-identity-contract.md) |
+| `CONNECT_LOCATION_INVALID` | 422 | Point outside Brazil bounds, GPS accuracy too low, or polygon invalid/too large |
+| `CONNECT_GEOCODING_UNAVAILABLE` | 503 | Proxy disabled or provider failing; client falls back to manual pin |
 | `CONNECT_RATE_LIMITED` | 429 | Includes `Retry-After` |
 | `CONNECT_PROFILE_NOT_FOUND` | 404 | Unknown or not discoverable (indistinguishable) |
 | `CONNECT_PROFILE_INCOMPLETE` | 422 | Publish checklist failed; `details[]` |
@@ -310,14 +333,15 @@ Audit: each submit stores `validation` on the revision, `policyVersion`, and
 | `CONNECT_CONVERSION_CONFLICT` | 409 | Engagement already converted with a different payload |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Same semantics as the existing interceptor [OBSERVED] |
 
-## 11. Events (outbox `connect_events`, payload version 1)
+## 11. Events (`party_jobs` queue, payload version 1)
 
 Events carry IDs and minimal state; consumers re-read with their own
 authorization. No PII in payloads.
 
 | Event | Emitted when | Consumers |
 |---|---|---|
-| `connect.party.upgraded.v1` | Guest → account or merge | Notifications, analytics |
+| `party.upgraded.v1`, `party.merged.v1`, `party.erased.v1` | Emitted by the Party module ([09 §7](09-shared-party-identity-contract.md)) | Connect reacts (e.g. anonymizes reviews on erasure) |
+| `connect.discovery.version_bumped.v1` | Publish, pause, resume, moderation, capability change, org suspension | Discovery cache (key change) |
 | `connect.profile.published.v1` / `.paused.v1` / `.suspended.v1` | Profile transitions | Discovery index, withdrawal job |
 | `connect.request.submitted.v1` | Submit | Distribution worker |
 | `connect.request.wave_dispatched.v1` | Wave created | Company notifications |
@@ -344,8 +368,8 @@ Envelope:
 Company-side notifications are materialized into the existing
 `notifications` table (`type` prefix `CONNECT_`, `dedupe_key =
 event id`) so they reach the existing inbox and push delivery [OBSERVED].
-Party-side notifications go to `connect_party_notifications` and
-`connect_party_installations`. Email goes through the existing SES outbox only
+Party-side notifications go to the shared `party_notifications` (`product =
+CONNECT`) and `party_installations`. Email goes through the existing SES outbox only
 to verified addresses.
 
 Push payloads follow ADR-004 [OBSERVED]: neutral title, IDs only, the client

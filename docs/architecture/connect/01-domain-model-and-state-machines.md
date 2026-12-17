@@ -1,19 +1,21 @@
 # Connect domain model and state machines
 
-Status: proposed. Every table here is **[PROPOSED]**. Conventions follow the
-existing schema [OBSERVED]: UUIDv7 primary keys, `snake_case` table and column
-names via `@map`, `timestamptz(3)`, status as `varchar` validated by code
-literals, `version int` for optimistic concurrency, money as `decimal(14,2)` in
-BRL.
+Status: approved direction (CN-00.A). Every table here is **[PROPOSED]**.
+Conventions follow the existing schema [OBSERVED]: UUIDv7 primary keys,
+`snake_case` via `@map`, `timestamptz(3)`, status as `varchar` validated by
+code literals, `version int` for optimistic concurrency, money as
+`decimal(14,2)` in BRL. Geometry uses PostGIS `geography(…, 4326)` (ADR-014);
+Prisma maps these columns as `Unsupported("geography(Point,4326)")` and the
+repositories read/write them with raw SQL (`ST_AsGeoJSON`, `ST_GeogFromText`).
 
 ## 1. Entity map
 
 ```mermaid
 erDiagram
-  connect_parties ||--o{ connect_sessions : authenticates
-  connect_parties ||--o| connect_accounts : "upgrades to"
-  connect_parties ||--o{ connect_saved_providers : saves
-  connect_parties ||--o{ connect_requests : owns
+  parties ||--o{ party_sessions : authenticates
+  parties ||--o| party_accounts : "upgrades to"
+  parties ||--o{ connect_saved_providers : saves
+  parties ||--o{ connect_requests : owns
   connect_requests ||--|| connect_request_sites : "has site"
   connect_requests ||--o{ connect_request_recipients : "fans out to"
   connect_request_recipients ||--o{ connect_quotes : "answered by"
@@ -32,25 +34,25 @@ erDiagram
 
 ## 2. Identity (party zone)
 
+The identity tables belong to the **shared Party module** (ADR-013) and are
+specified, with their contract for Toolkit, in
+[09](09-shared-party-identity-contract.md): `parties`, `party_sessions`,
+`party_accounts`, `party_challenges`, `party_merges`, `party_installations`,
+`party_notifications`, `party_idempotency_records`, `party_jobs`.
+Connect-owned party data:
+
 | Table | Key columns | Invariants |
 |---|---|---|
-| `connect_parties` | `id`, `status` (`ACTIVE`, `MERGED`, `RESTRICTED`, `ERASED`), `assurance` (`GUEST`, `ACCOUNT`), `account_id?`, `merged_into_party_id?`, `display_name?`, `verified_email?`, `email_verified_at?`, `preferred_region` (JSON: city IBGE code, label, approximate centre), `preferred_categories text[]`, `last_active_at`, `expires_at?`, `version` | `assurance = ACCOUNT ⇔ account_id IS NOT NULL`; `MERGED ⇒ merged_into_party_id IS NOT NULL`; a merged party has no live session |
-| `connect_sessions` | `id`, `party_id`, `assurance`, `refresh_token_hash char(64) unique`, `previous_refresh_token_hash unique?`, `rotation_grace_until?`, `family_id`, `client` (`MOBILE`, `WEB`), `installation_id?`, `user_agent`, `ip inet`, `idle_expires_at`, `absolute_expires_at`, `revoked_at?`, `revoke_reason?` | Mirrors observed `sessions` rotation fields; reuse of a rotated token outside grace revokes the whole `family_id` |
-| `connect_accounts` | `id`, `email`, `normalized_email unique`, `email_verified_at`, `password_hash?` (Argon2, optional), `status`, `failed_attempts`, `locked_until?`, `created_at` | One account ↔ at most one live party |
-| `connect_contact_challenges` | `id`, `party_id?`, `purpose` (`VERIFY_CONTACT`, `RECOVER`, `SIGN_IN`, `SIGN_UP`), `channel` (`EMAIL`), `destination_hash`, `code_hash`, `attempts`, `expires_at`, `consumed_at?` | Code: 6 digits, 10 min, 5 attempts, single use |
-| `connect_party_merges` | `id`, `source_party_id`, `target_party_id`, `idempotency_key unique`, `summary jsonb`, `created_at` | Immutable; one merge per source |
 | `connect_saved_providers` | `party_id`, `profile_id`, `created_at` | PK (`party_id`, `profile_id`) |
-| `connect_party_installations` | `id`, `party_id`, `device_instance_id`, `platform`, `push_token_hash`, `push_token`, `enabled`, `revoked_at?` | Unique (`device_instance_id`) among active rows; rebinding to a new party revokes the old binding (same rule as `app_register_mobile_installation` [OBSERVED]) |
-| `connect_party_notifications` | `id`, `party_id`, `type`, `dedupe_key unique per party`, `title`, `body`, `payload jsonb`, `read_at?`, `expires_at` | Payload contains IDs only; clients re-read the API |
-| `connect_idempotency_records` | `scope_hash pk`, `party_id`, `route`, `payload_hash`, `response_ciphertext`, `expires_at` | Same semantics as observed HTTP idempotency (409 on key reuse with a different body) |
+| `connect_party_preferences` | `party_id pk`, `preferred_categories text[]`, `region_label?` (typed, no coordinates), `updated_at`, `version` | Moved/merged by the Connect participant (09 §6) |
 
 ## 3. Business profiles (tenant + public zones)
 
 | Table | Key columns | Invariants |
 |---|---|---|
-| `connect_business_profiles` | `id`, `organization_id`, `business_unit_id unique`, `slug unique` (global), `status` (§7.1), `display_name`, `headline`, `description`, `logo_file_id?` (`storage_files`), `cover_file_id?`, `public_phone?`, `public_whatsapp?`, `website?`, `base_lat`, `base_lng`, `base_precision` (`EXACT`, `APPROXIMATE`), `base_location geography(Point,4326)?` (PostGIS only), `service_mode` (`ON_SITE`, `STOREFRONT`, `BOTH`), `accepts_direct bool`, `accepts_regional bool`, `max_open_opportunities int`, `response_target_hours int`, `availability jsonb` (weekdays, lead time days, typical windows), `discoverable bool` (denormalized), `version` | One profile per business unit; slug immutable after first publication (redirect table not needed in this cycle) |
+| `connect_business_profiles` | `id`, `organization_id`, `business_unit_id unique`, `slug unique` (global), `status` (§7.1), `display_name`, `headline`, `description`, `logo_file_id?` (`storage_files`), `cover_file_id?`, `public_phone?`, `public_whatsapp?`, `website?`, `base_location geography(Point,4326)`, `base_location_source` (`MAP_PIN`, `DEVICE_GPS`), `base_location_set_by_user_id`, `base_location_set_at`, `base_precision` (`EXACT`, `APPROXIMATE`), `display_location geography(Point,4326)` (equals base when `EXACT`; snapped to a ~500 m grid with a stable offset when `APPROXIMATE`), `address_text` (typed by the company, never geocoded), `service_mode` (`ON_SITE`, `STOREFRONT`, `BOTH`), `accepts_direct bool`, `accepts_regional bool`, `max_open_opportunities int`, `response_target_hours int`, `availability jsonb` (weekdays, lead time days, typical windows), `discoverable bool` (denormalized), `version` | One profile per business unit; slug immutable after first publication. GiST index on `display_location`. Location and coverage are edited **only from the mobile app** by members with `connect.profile.location.manage` (ADR-015) |
 | `connect_profile_services` | `id`, `profile_id`, `organization_id`, `category_code` (taxonomy §4), `equipment_types text[]`, `catalog_product_id?` (`products`, kind `SERVICE`), `public_name`, `price_display` (`HIDDEN`, `FROM`, `RANGE`), `price_from?`, `price_to?`, `inspection_fee?`, `active` | `price_display = HIDDEN` is the default; displayed prices are indicative, never binding |
-| `connect_coverage_areas` | `id`, `profile_id`, `organization_id`, `kind` (`RADIUS`, `MUNICIPALITY`), `radius_km?` (≤ 150), `ibge_municipality_code?`, `bbox_min_lat/lng`, `bbox_max_lat/lng` | Bounding box precomputed for both kinds; at least one area to publish |
+| `connect_coverage_areas` | `id`, `profile_id`, `organization_id`, `kind` (`RADIUS`, `POLYGON`), `center geography(Point,4326)?`, `radius_m?` (1 000–150 000), `area geography(Polygon,4326)` (for `RADIUS`: `ST_Buffer(center, radius_m)` computed server-side; for `POLYGON`: drawn on the mobile map, sent as GeoJSON), `label` (typed), `version` | GiST index on `area`. Polygon: valid (`ST_IsValid`), ≤ 200 vertices, area ≤ 20 000 km², no self-intersection; at least one area to publish |
 | `connect_profile_publications` | `id`, `profile_id`, `organization_id`, `sequence`, `snapshot jsonb` (public fields only), `state` (`LIVE`, `SUPERSEDED`, `WITHDRAWN`), `published_by`, `published_at` | Exactly one `LIVE` per profile (partial unique index). Public reads use only this table |
 
 ## 4. Service taxonomy (code)
@@ -72,9 +74,8 @@ vocabulary is decision T-04 in [07](07-shared-integration-decisions-and-blockers
 
 | Table | Zone | Key columns | Invariants |
 |---|---|---|---|
-| `connect_requests` | party | `id`, `party_id`, `code` (`CN-YYYY-NNNNNN`), `mode` (`DIRECT`, `REGIONAL`), `status` (§7.2), `category_code`, `equipment_type`, `equipment_count`, `title`, `description`, `desired_window` (JSON: earliest, latest, period), `urgency` (`NORMAL`, `SOON`, `URGENT`), `property_type` (`RESIDENTIAL`, `COMMERCIAL`), `approx_lat`, `approx_lng`, `approx_label` (district, city), `city_ibge_code`, `quote_deadline_at`, `expires_at`, `awarded_engagement_id?`, `create_idempotency_key`, `create_payload_hash`, `version` | Unique (`party_id`, `create_idempotency_key`); `DIRECT ⇒ exactly one recipient` |
-| `connect_request_sites` | party | `request_id pk`, `party_id`, encrypted `address_ciphertext` (street, number, complement, district, city, state, postal code, access notes), encrypted `contact_ciphertext` (name, phone, email) | Never readable by a company before engagement (§8) |
-| `connect_request_attachments` | party | `request_id`, `media_id`, `position` | ≤ 6 images per request |
+| `connect_requests` | party | `id`, `party_id`, `code` (`CN-YYYY-NNNNNN`), `mode` (`DIRECT`, `REGIONAL`), `status` (§7.2), `category_code`, `equipment_type`, `equipment_count`, `title`, `description`, `desired_window` (JSON: earliest, latest, period), `urgency` (`NORMAL`, `SOON`, `URGENT`), `property_type` (`RESIDENTIAL`, `COMMERCIAL`), `approx_location geography(Point,4326)` (L1, derived from the site pin by snapping), `approx_label` (district, city as typed), `quote_deadline_at`, `expires_at`, `awarded_engagement_id?`, `create_idempotency_key`, `create_payload_hash`, `version` | Unique (`party_id`, `create_idempotency_key`); `DIRECT ⇒ exactly one recipient` |
+| `connect_request_sites` | party | `request_id pk`, `party_id`, `site_location geography(Point,4326)` (pin confirmed by the user), `site_location_source` (`MAP_PIN`, `DEVICE_GPS`), encrypted `address_ciphertext` (street, number, complement, district, city, state, postal code, access notes — as typed), encrypted `contact_ciphertext` (name, phone, email) | Never readable by a company before engagement (§8). Matching reads `site_location` only inside the definer used by distribution |
 | `connect_request_recipients` | shared | `id`, `request_id`, `party_id`, `organization_id`, `business_unit_id`, `profile_id`, `wave` (1, 2), `rank_score`, `rank_explanation jsonb`, `status` (§7.3), `response_due_at`, `viewed_at?`, `declined_reason?`, `withdrawn_reason?`, `version` | Unique (`request_id`, `organization_id`); ≤ 5 per request |
 | `connect_quotes` | shared | `id`, `recipient_id unique`, `request_id`, `party_id`, `organization_id`, `business_unit_id`, `kind` (`FIXED_PRICE`, `ESTIMATE`, `INSPECTION`), `status` (§7.4), `current_revision`, `valid_until`, `version` | One quote per recipient; immutable `kind` once submitted |
 | `connect_quote_revisions` | shared | `quote_id`, `revision` (1…), `organization_id`, `party_id`, `total`, `total_min?`, `total_max?`, `inspection_fee?`, `inspection_fee_credited bool`, `items jsonb`, `terms` (JSON: warranty days, included, excluded, payment terms text, availability date options), `message`, `validation` (JSON result of §6 in 02), `submitted_by_user_id`, `submitted_at`, `source` (`HUMAN`, `AGENT_DRAFT_APPROVED`), `draft_id?` | Insert-only; PK (`quote_id`, `revision`) |
@@ -91,10 +92,9 @@ recomputed and validated server-side; client-sent totals are only compared.
 |---|---|---|
 | `connect_threads` | `id`, `recipient_id unique`, `request_id`, `party_id`, `organization_id`, `state` (§7.6), `last_message_at`, `party_last_read_seq`, `org_last_read_seq` | One thread per recipient |
 | `connect_messages` | `id`, `thread_id`, `seq` (per-thread monotonic), `author_kind` (`PARTY`, `MEMBER`, `SYSTEM`), `author_user_id?`, `kind` (`TEXT`, `IMAGE`, `AUDIO`, `QUOTE_EVENT`, `COUNTEROFFER_EVENT`), `body?` (≤ 2 000 chars), `media_id?`, `client_message_id`, `created_at`, `hidden_at?` | Unique (`thread_id`, `seq`), unique (`thread_id`, `author_kind`, `client_message_id`) for idempotent sends |
-| `connect_media` | `id`, `owner_kind` (`PARTY`, `ORGANIZATION`), `party_id?`, `organization_id?`, `scope` (`REQUEST`, `THREAD`), `scope_id`, `bucket`, `object_key`, `mime_type`, `size_bytes`, `sha256`, `duration_ms?`, `status` (`PENDING`, `READY`, `REJECTED`, `DELETED`) | Images: JPEG/PNG/HEIC/WebP in, WebP out, ≤ 10 MB (reuse observed limits); audio: AAC/M4A or Opus, ≤ 120 s, ≤ 3 MB |
+| `connect_media` | `id`, `owner_kind` (`PARTY`, `ORGANIZATION`), `party_id?`, `organization_id?`, `scope` (`REQUEST`, `THREAD`), `scope_id`, `position?` (request images, ≤ 6), `bucket`, `object_key`, `mime_type`, `size_bytes`, `sha256`, `duration_ms?`, `status` (`PENDING`, `READY`, `REJECTED`, `DELETED`) | Images: JPEG/PNG/HEIC/WebP in, WebP out, ≤ 10 MB (reuse observed limits); audio: AAC/M4A or Opus, ≤ 120 s, ≤ 3 MB |
 | `connect_reviews` | `id`, `engagement_id unique`, `party_id`, `organization_id`, `profile_id`, `rating` (1–5), `aspects jsonb` (punctuality, quality, communication), `comment ≤ 1 000`, `status` (§7.7), `submitted_at`, `published_at?`, `company_reply?`, `company_replied_at?` | Only for `COMPLETED` engagements, within 30 days |
 | `connect_reports` | `id`, `reporter_kind`, `reporter_party_id?`, `reporter_user_id?`, `target_kind` (`PROFILE`, `REVIEW`, `MESSAGE`, `REQUEST`, `MEDIA`), `target_id`, `reason`, `details`, `status` (`OPEN`, `ACTIONED`, `DISMISSED`), `resolution?`, `resolved_by?` | Moderation actions are also written to `audit_logs` [OBSERVED] |
-| `connect_events` | `id`, `type`, `payload_version`, `payload jsonb`, `party_id?`, `organization_id?`, `correlation_id`, `status`, `attempts`, `available_at`, `lease_id?`, `locked_at?` | Outbox written in the same transaction as the state change |
 
 ## 7. State machines
 
@@ -118,8 +118,8 @@ stateDiagram-v2
 ```
 
 Publish guard: org `ACTIVE`, `CONNECT_MARKETPLACE` entitled, ≥ 1 active
-service, ≥ 1 coverage area, legal terms for providers accepted (B-06), display
-name and logo present. Discoverable ⇔ `LIVE` ∧ entitled ∧ org `ACTIVE` ∧ not
+service, ≥ 1 coverage area, base location set from the mobile app, provider
+terms accepted (B-06), display name and logo present. Discoverable ⇔ `LIVE` ∧ entitled ∧ org `ACTIVE` ∧ not
 suspended (re-checked live, D-13).
 
 ### 7.2 Request
@@ -139,7 +139,7 @@ stateDiagram-v2
 
 | Transition | Actor | Guard | Effects |
 |---|---|---|---|
-| submit | party | flags on; per-party limits (03 §6); `REGIONAL` requires verified contact; `DIRECT` requires target profile discoverable and `accepts_direct` | Insert request, site, recipients; outbox `connect.request.submitted.v1` |
+| submit | party | flags on; per-party limits (03 §6); `REGIONAL` requires verified contact; `DIRECT` requires target profile discoverable and `accepts_direct` | Insert request, site, recipients; enqueue `party_jobs` `connect.request.submitted.v1` in the same transaction |
 | revise details | party | `OPEN`, no quote submitted yet by any recipient | New `version`; recipients notified |
 | accept quote | party, assurance `ACCOUNT` | see §7.4 accept | `AWARDED`; all other recipients `NOT_SELECTED`; other quotes `VOID` |
 | cancel | party | `OPEN`, or `AWARDED` while engagement `CONFIRMED` | Recipients `CANCELLED`; quotes `VOID`; threads `READ_ONLY` |
@@ -192,7 +192,7 @@ stateDiagram-v2
 
 Accept (exclusive), in one transaction:
 
-1. Require `assurance = ACCOUNT` (else `401 CONNECT_ACCOUNT_REQUIRED` with a
+1. Require `assurance = ACCOUNT` (else `401 PARTY_ACCOUNT_REQUIRED` with a
    resume token, see 04 §7).
 2. `SELECT … FOR UPDATE` the request; require `status = OPEN` and
    `version = expectedRequestVersion`.
@@ -203,7 +203,8 @@ Accept (exclusive), in one transaction:
    CONNECT_PROVIDER_INELIGIBLE`).
 5. Insert engagement (partial unique index enforces exclusivity), set request
    `AWARDED`, quote `ACCEPTED`, recipient `SELECTED`, all others `NOT_SELECTED`
-   / `VOID`, other threads `READ_ONLY`, write outbox events.
+   / `VOID`, other threads `READ_ONLY`, enqueue `party_jobs` events and
+   company `notifications` in the same transaction.
 6. Replays with the same idempotency key return the original engagement.
 
 Revision rule: a new revision supersedes the previous one; the consumer always
@@ -260,7 +261,7 @@ another party) · `ACTIVE` → `RESTRICTED` (abuse; writes blocked) · any →
 | Level | Contents | Who sees it | When |
 |---|---|---|---|
 | L0 | City, state | Any recipient; aggregate analytics | Always |
-| L1 | District + approximate point snapped to a ~500 m grid with a per-request deterministic offset | Recipients (`DELIVERED`…`QUOTED`) | Until recipient leaves the active set |
+| L1 | District (as typed) + `approx_location` = `ST_SnapToGrid` of the site pin to ~500 m plus a per-request deterministic offset, computed in PostGIS | Recipients (`DELIVERED`…`QUOTED`) | Until recipient leaves the active set |
 | L2 | Full address, access notes, contact name, phone, email | Engaged company only | From `CONFIRMED` until engagement closes + retention period; copied into ERP `Customer`/`CustomerAddress` on conversion |
 
 Before engagement, the company sees the party as a pseudonym
@@ -268,10 +269,31 @@ Before engagement, the company sees the party as a pseudonym
 to share it. Companies that were not selected lose L1 access when they leave
 the active set; they keep their own quote, the request title and the outcome.
 
-## 9. Ranking
+## 9. Matching and ranking (Orbit-owned, PostGIS)
+
+All matching runs in Orbit's backend over Orbit's own coordinates (ADR-014);
+no external search, POI, routing or matrix service is used. Distances are
+geodesic (`ST_Distance` on `geography`), not travel times.
+
+Eligibility query (simplified):
+
+```sql
+SELECT p.id
+FROM connect_business_profiles p
+JOIN connect_profile_publications pub ON pub.profile_id = p.id AND pub.state = 'LIVE'
+WHERE p.discoverable
+  AND app_connect_org_is_eligible(p.organization_id)          -- live check (D-13)
+  AND EXISTS (SELECT 1 FROM connect_coverage_areas c
+              WHERE c.profile_id = p.id
+                AND ST_Covers(c.area, :site_location))         -- GiST on area
+  AND EXISTS (SELECT 1 FROM connect_profile_services s
+              WHERE s.profile_id = p.id AND s.active
+                AND s.category_code = :category
+                AND (:equipment = ANY(s.equipment_types) OR s.equipment_types = '{}'));
+```
 
 Ranking runs only over **eligible** profiles: discoverable, service match
-(category and equipment type), coverage contains the request point,
+(category and equipment type), coverage covers the request site point,
 `accepts_regional` (for regional), open opportunities below
 `max_open_opportunities`, no active moderation restriction, not blocked by
 the party.
@@ -281,7 +303,7 @@ the party.
 | Signal | Definition (each normalized to 0–1) |
 |---|---|
 | relevance | Exact category + equipment match = 1; category only = 0.6 |
-| proximity | `1 − min(distance_km / coverage_radius_km, 1)`; municipality coverage uses distance to base |
+| proximity | `1 − min(ST_Distance(base_location, site_location) / R, 1)`, where `R` is the radius of the covering `RADIUS` area, or the maximum distance from base to the covering polygon's boundary for `POLYGON` |
 | responsiveness | Share of the last 90 days' recipients answered before `response_due_at`, with a neutral prior of 0.5 for < 5 samples |
 | reputation | Bayesian average rating `(C·m + Σr)/(C + n)` with `m = 4.0`, `C = 5`, scaled to 0–1 |
 | completeness | Profile completeness checklist ratio |

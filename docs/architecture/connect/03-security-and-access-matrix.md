@@ -1,6 +1,7 @@
 # Connect security and cross-tenant access matrix
 
-Status: proposed.
+Status: approved direction (CN-00.A). Party identity controls are normative in
+[09](09-shared-party-identity-contract.md); this document covers Connect.
 
 ## 1. Security invariants
 
@@ -40,7 +41,7 @@ Status: proposed.
 | Information disclosure — competitors | Company enumerates quote IDs of a request | Quotes are single-org rows; RLS filters by `organization_id`; API never returns other recipients |
 | Information disclosure — consumer PII | Recipient reads exact address before engagement | `connect_request_sites` readable only by owning party and engaged org (§4); encrypted at rest |
 | Information disclosure — enumeration | Recovery reveals whether an email exists | Uniform responses and timing; rate limits |
-| DoS / spam | Bot creates thousands of guest requests | Attestation/Turnstile at guest issuance, per-party/IP/installation quotas, verified contact for regional, bounded fan-out (§6) |
+| DoS / spam | Bot creates thousands of guest requests | Mobile attestation at Party session issuance, per-party/IP/installation quotas, verified contact for regional, bounded fan-out (§6) |
 | Elevation | Guest reaches account-only action | `assurance` claim **and** party row re-read inside the transaction |
 | Malicious media | Polyglot image, oversized audio | Signature sniffing, re-encode images to WebP, audio container/codec probe, size and duration limits, quarantine status until checked [OBSERVED image pipeline; audio PROPOSED] |
 | Harassment | Abusive messages or reviews | Reporting, hide, restrict party, suspend profile; message rate limits |
@@ -55,11 +56,11 @@ Appended to `CONTEXT_KEYS` in `backend/src/database/rls/rls-transaction.ts`
 
 | Key | Value |
 |---|---|
-| `app.connect_party_id` | Party UUID for `CONNECT_PARTY`, empty otherwise |
-| `app.connect_assurance` | `GUEST` / `ACCOUNT` / empty |
+| `app.party_id` | Party UUID for `PARTY`, empty otherwise |
+| `app.party_assurance` | `GUEST` / `ACCOUNT` / empty |
 
 Helper SQL functions (`STABLE`, `PARALLEL SAFE`) mirror the observed
-`app_current_*` functions: `app_connect_party_id()`, `app_connect_assurance()`.
+`app_current_*` functions: `app_party_id()`, `app_party_assurance()`.
 
 ### 3.2 Policy patterns
 
@@ -69,12 +70,12 @@ conditioned on forced RLS, as the provisioning script requires
 
 | Pattern | Predicate | Used by |
 |---|---|---|
-| P-PARTY | `party_id = app_connect_party_id()` | parties (on `id`), sessions (via definer only), saved providers, requests, sites (owner), attachments, party notifications, installations, idempotency |
+| P-PARTY | `party_id = app_party_id()` | parties (on `id`), sessions (via definer only), saved providers, requests, sites (owner), attachments, party notifications, installations, idempotency |
 | P-ORG | `organization_id = app_current_organization_id() AND (business_unit_id IS NULL OR business_unit_id = ANY(app_current_business_unit_ids()))` | profiles, services, coverage, pricing policies, drafts |
 | P-SHARED | P-PARTY **OR** P-ORG | recipients, quotes, revisions, counteroffers, threads, messages, engagements, reviews |
 | P-PUBLIC | `state = 'LIVE'` for `SELECT` by any actor; writes P-ORG | profile publications |
 | P-SITE | P-PARTY **OR** (`EXISTS` engagement with `request_id` = row and P-ORG and engagement `status <> 'CANCELLED'`) | request sites |
-| P-SYSTEM | `app.actor_type = 'SYSTEM'` and a dedicated worker setting, like the observed `app.public_contact_worker` | `connect_events` lease/claim, expiry jobs |
+| P-SYSTEM | `app.actor_type = 'SYSTEM'` and a dedicated worker setting, like the observed `app.public_contact_worker` | `party_jobs` lease/claim (Party module), expiry jobs |
 
 Permission checks (`connect.*`) stay in NestJS guards and services, as for the
 rest of Orbit [OBSERVED: "a autorização de negócio continua vinculada à
@@ -87,12 +88,14 @@ Each one does a single narrow thing and is granted only to `orbit_app`:
 
 | Function | Why it must bypass RLS |
 |---|---|
-| `app_connect_session_by_refresh_hash(hash)` | Refresh happens before a party context exists (same reason identity bootstrap tables are special-cased today) |
-| `app_connect_challenge_consume(id, code_hash)` | Recovery/sign-in before context |
-| `app_connect_account_by_email(normalized)` | Sign-in lookup |
+| `app_party_session_by_refresh_hash(hash)` | Refresh happens before a party context exists (same reason identity bootstrap tables are special-cased today) |
+| `app_party_challenge_consume(id, code_hash)` | Recovery/sign-in before context |
+| `app_party_account_by_email(normalized)` | Sign-in lookup |
 | `app_connect_org_is_eligible(org_id)` | Reads `organizations.status` and the subscription snapshot for an org the caller does not belong to |
 | `app_connect_party_label(party_id, org_id)` | Returns the pseudonym/first name a recipient may see |
-| `app_connect_merge_parties(source, target, key)` | Atomic ownership move across both parties' rows (04 §6) |
+| `app_party_merge(source, target, key)` | Party-owned orchestration; calls each product's `app_<product>_merge_party` in the same transaction (09 §6) |
+| `app_connect_merge_party(source, target)` / `app_connect_erase_party(party)` | Connect's participant functions; touch only `connect_*` tables |
+| `app_connect_match_candidates(request_id)` | Distribution reads `site_location` of a request the worker does not own as a party, returns eligible profile IDs only |
 | `app_connect_moderation_read(target_kind, target_id, moderator_id)` | Reported content only; writes an audit row |
 
 ## 4. Access matrix
@@ -123,7 +126,8 @@ level · `perm` = required `connect.*` permission in addition to
 
 | Resource | Member without `connect.*` | Member with `connect.profile.manage` | Owner | Other org |
 |---|---|---|---|---|
-| Profile draft, services, coverage | — | R/W (own units) | R/W | — |
+| Profile texts and services (web or mobile) | — | R/W (own units) | R/W | — |
+| Base location and coverage | — | R; W only with `connect.profile.location.manage` from `MOBILE` | R/W from `MOBILE` | — |
 | Pricing policy | — | R (`connect.quotes.manage`) / W (`connect.profile.manage`) | R/W | — |
 | Quote drafts | — | R/W with `connect.quotes.manage` | R/W | — |
 | Distribution metrics of own org | — | R | R | — |
@@ -137,6 +141,7 @@ member of unit A never sees opportunities routed to unit B's profile.
 |---|---|
 | `connect.profile.read` | Owner, Manager |
 | `connect.profile.manage` | Owner |
+| `connect.profile.location.manage` | Owner (mobile surface only) |
 | `connect.opportunities.read` | Owner, Manager, Commercial |
 | `connect.opportunities.respond` | Owner, Manager, Commercial |
 | `connect.quotes.manage` | Owner, Manager, Commercial |
@@ -165,8 +170,8 @@ default.
 | X-09 | Member of unit B reads opportunity routed to unit A of the same org | `404` |
 | X-10 | Two parties accept two quotes of the same request concurrently | Exactly one engagement; other gets `409 CONNECT_REQUEST_ALREADY_AWARDED` |
 | X-11 | Company suspended between quote submit and acceptance | Acceptance `409 CONNECT_PROVIDER_INELIGIBLE` |
-| X-12 | Guest attempts accept | `401 CONNECT_ACCOUNT_REQUIRED`; no state change |
-| X-13 | Merged (source) party's old refresh token | `401 CONNECT_SESSION_INVALID` |
+| X-12 | Guest attempts accept | `401 PARTY_ACCOUNT_REQUIRED`; no state change |
+| X-13 | Merged (source) party's old refresh token | `401 PARTY_SESSION_INVALID` |
 | X-14 | Conversion links a customer ID from another tenant | Rejected by existing tenant integrity triggers [OBSERVED `pr12_check_scope`] and RLS |
 | X-15 | Moderator reads unreported thread | Function refuses; nothing logged as success |
 
@@ -178,7 +183,7 @@ transaction.
 
 | Control | Default |
 |---|---|
-| Guest session issuance | 5/h per IP, 3/day per installation; attestation (Play Integrity / App Attest) on mobile, Cloudflare Turnstile on web (B-04) |
+| Guest session issuance | 5/h per IP, 3/day per installation; attestation (Play Integrity / App Attest) on mobile (B-04); no web issuance exists |
 | Requests per party | 3 open direct requests, 1 open regional request, 5 submissions per 24 h |
 | Regional requests | Require verified email; 1 per category per 7 days |
 | Requests per IP | 10 per 24 h across parties |
@@ -188,7 +193,7 @@ transaction.
 | Company opportunity capacity | `max_open_opportunities` per profile |
 | Restriction | Party with ≥ 3 upheld reports → `RESTRICTED`; moderator review required to lift |
 | Content checks | URLs and phone numbers in messages before engagement are allowed but flagged in moderation metrics (no silent blocking in this cycle) |
-| Edge | Add `/api/v1/connect/sessions/*`, `/connect/recovery/*`, `/connect/accounts/*` and `/connect/requests` to the WAF rate-limit rule [OBSERVED rule set in `docs/release/hotpath-cloudflare.md`] |
+| Edge | Add `/api/v1/party/sessions/*`, `/party/recovery/*`, `/party/accounts/*` and `/connect/requests` to the WAF rate-limit rule [OBSERVED rule set in `docs/release/hotpath-cloudflare.md`] |
 
 ## 7. Privacy and LGPD
 
@@ -205,17 +210,29 @@ transaction.
   "Cliente removido"), deletes media, and leaves ERP copies to the company's
   own controller obligations (the ERP customer record is the company's data
   once converted).
-- Data export: `GET /connect/me/export` (CN-09).
+- Data export: `GET /party/me/export`, assembled from all participants (CN-09).
 - Logs: no address, phone, email, message body or price in logs or metrics.
 
-## 8. Web-specific controls
+## 8. Surface controls (ADR-015)
 
-- Separate BFF `/api/connect/[...path]` with its own cookie
-  `__Host-orbit_connect` (`HttpOnly`, `Secure`, `SameSite=Lax`, path `/`),
-  independent of the professional `ACCESS_COOKIE`/`REFRESH_COOKIE`
-  [OBSERVED in `frontend/src/server/auth/cookies`].
-- State-changing BFF calls require same-origin (`withClientOrigin` [OBSERVED]).
-- CSP additions limited to the map style/tile host and its glyph/sprite paths;
-  `worker-src blob:` if the map library needs it (B-02).
-- Public profile pages are server-rendered without any party data, so they are
-  cacheable; party data loads client-side through the BFF.
+- **Web**: professional portal only. No Party token, cookie, BFF route, public
+  page or CSP change for maps. Connect management calls go through the
+  existing BFF `/api/orbit/**` with the internal session [OBSERVED].
+- **Location and coverage writes** declare `@Surfaces('MOBILE')`; the same
+  member calling from web receives `403`.
+- **Mobile**: Party token in secure storage (09 §9); professional token
+  handling unchanged.
+
+## 9. Geospatial and Mapbox controls (ADR-014)
+
+| Risk | Control |
+|---|---|
+| Token leak from app binary | Public tokens with minimal scopes (`styles:read`, `styles:tiles`, `fonts:read`), one per platform and environment, rotation runbook, usage monitoring |
+| SDK download token leak | Secret token only in CI secrets / developer `~/.netrc`, never in the repository |
+| Geocoding abuse or cost spike | Server-side proxy with its own token, per-IP and per-party rate limits, flag kill switch, usage alerts |
+| Storing temporary geocoding results | Proxy never persists, caches or logs query text or results; responses `no-store`; test asserts no Redis keys |
+| Location spoofing by a company | Location writes require `connect.profile.location.manage`, are audited (`audit_logs` with before/after point), and moderation can suspend profiles; GPS fixes above 100 m accuracy refused |
+| Malicious geometry | Server-side `ST_IsValid`, vertex and area limits, Brazil bounding check; GeoJSON parsed with strict schema |
+| Exposure of exact company base | `display_location` only in public responses for approximate profiles |
+| Exposure of consumer site | `site_location` readable only by the owner Party, the engaged company, and the distribution definer; L1 derived by snapping |
+| PostGIS objects outside RLS | Extension in schema `postgis`; `spatial_ref_sys` read-only for runtime roles |

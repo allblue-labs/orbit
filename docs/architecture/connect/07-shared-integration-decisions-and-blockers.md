@@ -1,60 +1,66 @@
 # Shared integration decisions and blockers
 
-Status: open. Toolkit (Codex) has no code or documents in the repository at
-`staging` `660931fc`, so every Toolkit item below is a proposal awaiting its
-owner's answer. Each item has a recommended default so CN work can continue if
-the answer agrees.
+Status: updated by CN-00.A (2026-12-17). Toolkit (Codex) still has no code
+or documents in the repository; items marked *Codex* need its confirmation
+against the delivered contract ([09](09-shared-party-identity-contract.md)).
 
-## 1. Decisions to make with Toolkit
+## 1. Decisions with Toolkit
 
-| ID | Topic | Question | Recommended default | Needed by |
-|---|---|---|---|---|
-| T-01 | Shell ownership | Who owns the public mobile shell and the Toolkit tab? | Connect owns the shell (router, `StatefulShellRoute`, navigation bar, `ConnectRuntime`). Toolkit owns everything under `/toolkit` and provides one root widget + route subtree registered through a small interface (`ToolkitEntry { routes, rootBuilder, badgeStream? }`). Web: Toolkit owns `/toolkit/**` pages; Connect owns the bottom nav on mobile-width web | CN-01 |
-| T-02 | Consumer identity | Does Toolkit need a public (non-professional) identity? If yes, share the Connect party/account? | Share **one** public identity: `connect_parties` / `connect_accounts` renamed conceptually to "public party", with audience claim list `["orbit-connect", "orbit-toolkit"]`; each product keeps its own data tables and RLS. Professionals use their existing `User` in Toolkit | CN-01 |
-| T-03 | Professional access to Toolkit | Does Toolkit require a professional session, a Toolkit-specific entitlement, or both? | Use existing internal JWT + a `PlanCapability` owned by Toolkit (ADR-006 two-gate rule); Connect only links to it | CN-01 |
-| T-04 | Taxonomy | Are service categories and equipment types shared vocabulary? | One code-owned taxonomy module (`backend/src/contracts/taxonomy/`), versioned; Connect owns categories, Toolkit owns equipment knowledge and may extend equipment types; both read the same IDs | CN-02 |
-| T-05 | RLS context keys | Toolkit may add its own `app.*` keys | Coordinate one PR that appends keys to `CONTEXT_KEYS` in a fixed order; never reorder existing keys | CN-01 |
-| T-06 | Migrations | Both teams add migrations to the same `prisma/migrations` folder | Timestamped names prefixed `connect_` / `toolkit_`; rebase before merge; never edit the other team's migration; shared extension migrations (PostGIS) are created once by whoever needs them first, reviewed by both | Ongoing |
-| T-07 | Outbox / jobs | Both need org-less async work | Each product has its own outbox table; a shared lease/claim helper extracted from `public-contact` only if both implement it (avoid premature abstraction) | CN-01 |
-| T-08 | Media | Toolkit may host public media (manuals, diagrams) | Shared storage providers and image pipeline; separate tables and buckets/prefixes per product | CN-03 |
-| T-09 | Push | Shared device installation for public party? | `connect_party_installations` keyed by `device_instance_id`, reusable by Toolkit through the shared public party (T-02) | CN-03 |
-| T-10 | Deep links | `.well-known` files and app links | One owner (Connect) edits `apple-app-site-association` / `assetlinks.json`; Toolkit paths added through PRs reviewed by both | CN-02 |
-| T-11 | Toolkit inside Connect journeys | Should consumers see Toolkit content (e.g. maintenance tips) in request flows? | Out of scope for this cycle; interface allows a later "related content" slot | — |
+| ID | Topic | Decision | Status |
+|---|---|---|---|
+| T-01 | Shell ownership | Connect owns the mobile Public App Shell (router, tabs, `PartyRuntime`). Opus builds **all** frontend, including Toolkit screens in Flutter and any Toolkit web screens; Codex builds only the Toolkit backend | **Approved** |
+| T-02 | Public identity | Party is the Orbit-wide public identity, implemented in CN-01; Toolkit consumes contract `party-identity 1.0.0` | **Approved** — Codex to review 09 before CN-01 |
+| T-03 | Professional access to Toolkit | Existing internal JWT + a Toolkit-owned `PlanCapability`/permissions (ADR-006 two gates) | Proposed — *Codex* |
+| T-04 | Taxonomy | One code-owned taxonomy module (`backend/src/contracts/taxonomy/`): Connect owns service categories; Toolkit may extend equipment types; shared IDs | Proposed — *Codex* |
+| T-05 | RLS context keys | Party keys are appended in CN-01. Toolkit keys, if any, are appended after them in a coordinated PR; existing order never changes | Proposed — *Codex* |
+| T-06 | Migrations | Prefix `party_`/`connect_`/`toolkit_`; never edit the other owner's migration; PostGIS schema/extension created once in CN-01 | **Approved** |
+| T-07 | Async without organization | Shared `party_jobs` queue (09 §3), queue names per product | **Approved** |
+| T-08 | Media | Shared storage providers and image pipeline; separate tables per product | Proposed — *Codex* |
+| T-09 | Push for the public | Shared `party_installations` and `party_notifications` (`product` column) | **Approved** |
+| T-10 | Deep links | Connect/Opus owns `.well-known` association files; Toolkit paths added through reviewed PRs | **Approved** |
+| T-11 | Toolkit backend → frontend contract | Codex publishes Toolkit read models and endpoints in the repository's contract style (read models + mappers, public error codes) so Opus can build Toolkit screens; mobile mirror in `toolkit_contracts.dart` | **Needed** — *Codex* |
+| T-12 | Toolkit anonymous reads | Toolkit public content served with `@PartyRoute({ optional: true })`, no forced session | **Approved** (contract rule) |
+| T-13 | Toolkit geodata | If Toolkit needs location, it uses the same PostGIS schema and owned-data rules (ADR-014); no external POI | **Approved** |
 
-## 2. Infrastructure and platform blockers
+## 2. Blockers and prerequisites
 
-| ID | Blocker | Impact | Owner | Recommended resolution |
-|---|---|---|---|---|
-| B-01 | Toolkit coordination channel | T-items cannot close | Product + both agents | Async decision log in this file; one sign-off per item |
-| B-02 | Map tiles and SDK | No map without it; CSP and privacy depend on the provider | Product + infra | MapLibre + self-hosted vector tiles (Protomaps PMTiles) on the existing R2/CDN, no per-request vendor key, no third-party location sharing. Alternatives: MapTiler/Stadia (cost per load, data processor in LGPD terms). Adds `maplibre_gl` (Flutter) and `maplibre-gl` (web) dependencies |
-| B-03 | PostGIS | CN-06 `postgis` backend | Infra | Switch CloudNativePG `imageName` to the PostGIS variant of the same PG major, local `POSTGRES_IMAGE` to `postgis/postgis:17-*`, verify backup/restore images, then `CREATE EXTENSION postgis` in a migration. Until then the `bbox` backend serves production (D-09) |
-| B-04 | App attestation and bot protection | Guest issuance abuse | Infra + mobile | Play Integrity + App Attest via native code (new platform setup), Cloudflare Turnstile on web (CSP change); rollout in soft-fail mode |
-| B-05 | Commercial packaging | Which plans include `CONNECT_MARKETPLACE`; whether regional distribution is a higher tier; limits (open opportunities) | Product/commercial | Proposal: Professional and above include direct requests; regional distribution in Professional+; no usage fee in this cycle |
-| B-06 | Legal | Consumer terms, privacy notice, provider terms, review policy, DPIA, retention periods (01 §10) | Legal | Draft in time for CN-01 (consumer) and CN-02 (provider) |
-| B-07 | Phone verification | SMS channel does not exist | Product + infra | Defer; email only in this cycle |
-| B-08 | Audio | Recorder dependency, codec choice, transcoding, scanning | Mobile + infra | AAC/M4A recorded natively, server validates container/duration without transcoding; no malware scanner exists for any media today — acceptable for images (re-encoded) but audio is served as-is, so keep audio behind its flag until a scanning or re-mux decision |
-| B-09 | Moderation operations | Who reviews reports, SLA, appeals | Product + support | Platform admins in the existing `/plataforma` area; SLA 2 business days; appeals by email |
-| B-10 | Mobile dark theme scope | Dark tokens only for Connect surfaces or app-wide | Design | Connect surfaces first (05 §7.1) |
-| B-11 | Mobile store review | Guest mode with location and contact data may change privacy labels | Mobile release | Update labels before the first flag-on release (CN-09) |
+| ID | Blocker | Needed by | Recommended resolution |
+|---|---|---|---|
+| B-01 | Codex review of contract 09 | CN-01 start | Written sign-off recorded in this table |
+| B-02 | Mapbox account, Studio styles *Orbit Light*/*Orbit Dark*, tokens per platform and environment, CI download token | CN-01 | Account owned by AllBlue Labs with MFA; styles reviewed for contrast; tokens per 10 §3 |
+| B-03 | PostGIS image for CNPG **17.12** with PostGIS 3.6.x in a variant compatible with today's `standard` image; Debian PostGIS image for compose; PGDG package for the backup image | CN-01 | Verify tag and digest in `ghcr.io/cloudnative-pg/postgis`; if 17.12 is not yet published, use the nearest 17.x minor (minor update, no major change) and record it |
+| B-04 | App attestation (Play Integrity, App Attest) | CN-01 (soft-fail), CN-09 (enforced) | Native setup; soft-fail as `low_trust`. The existing Turnstile service (`origin/staging`) protects web registration only and does not apply to the mobile Party |
+| B-05 | Commercial packaging of `CONNECT_MARKETPLACE` and regional distribution | CN-02 / CN-07 | Proposal: Professional+ includes direct; regional in Professional+ |
+| B-06 | Legal: public terms, privacy notice (including Mapbox telemetry and location), provider terms, review policy, DPIA, retention | Drafts for staging in CN-01; **published versions are a production release gate (D-23)** | Legal owner |
+| B-07 | Phone/SMS verification | — | Deferred; email only |
+| B-08 | Audio pipeline and scanning | CN-04 | Native AAC/M4A, server validation; audio stays flagged until scanning decision |
+| B-09 | Moderation operations | CN-08 | Platform admins in `/plataforma`; SLA 2 business days |
+| B-10 | Dark theme scope | CN-01 | Public App Shell first |
+| B-11 | Store privacy labels | CN-09 | Update before first production flag-on |
+| B-12 | Mapbox temporary-geocoding terms vs. persisting a user-confirmed pin after a geocoding camera jump | CN-03 (if geocoding enabled) | Legal review of Mapbox ToS; until then require explicit pin adjustment/confirmation and keep `CONNECT_GEOCODING_ENABLED` off in production |
+| B-13 | Mapbox pricing above 25 000 MAU and when an MAU is counted (app open vs. SDK init) | Before production launch | Confirm with Mapbox; update 10 §7 |
+| B-14 | Integration base | CN-01 start | Integrator brings the CN-00.A tip up to `origin/staging` (68 commits ahead of the audit baseline); no merge or rebase done here |
 
-## 3. Decisions recorded here that do **not** need Toolkit
+## 3. Removed from the CN-00 draft
 
-| ID | Decision | Reference |
-|---|---|---|
-| S-01 | Consumer principal separate from `User` and portal identity | 00 D-01, ADR-005 |
-| S-02 | Connect quotations separate from ERP `Quote` until engagement | 00 D-05 |
-| S-03 | No realtime transport this cycle | 00 D-07 |
-| S-04 | Bounded regional fan-out (3 + 2) | 00 D-10 |
-| S-05 | Live eligibility checks at every commercial boundary | 00 D-13 |
-| S-06 | AI is contracts-only; validator applies to humans now | 00 D-17, 02 §9 |
+| Item | Reason |
+|---|---|
+| Web public discovery, `/explorar` and `/empresas/[slug]` on web, party BFF and cookie, web CSP for tiles | ADR-015 |
+| MapLibre + self-hosted PMTiles (old B-02) | ADR-014 |
+| `bbox` geo fallback and `CONNECT_GEO_BACKEND` flag | PostGIS is definitive |
+| Municipality coverage (IBGE codes) and region resolve endpoint | Requires external boundary data; coverage is drawn on mobile |
+| `connect_events`, `connect_request_attachments`, Connect-specific identity tables (`connect_parties`, `connect_sessions`, …) | Replaced by shared Party infrastructure and `connect_media.scope` |
+| Turnstile for web guest issuance | No web guest journey |
 
 ## 4. Open questions with defaults
 
-| Question | Default used in this package |
+| Question | Default |
 |---|---|
-| Can a consumer request quotes for a business (CNPJ)? | Yes, `property_type = COMMERCIAL`; CNPJ collected only at ERP conversion |
-| Should companies see the consumer's phone before engagement? | No (L2 only after engagement) |
-| Do indicative prices on profiles bind the company? | No; labelled "a partir de" / "faixa de preço" |
-| Can a consumer re-open an expired request? | No; "Pedir novamente" creates a prefilled new request |
-| Should a portal customer (`/cliente`) see Connect history with the same company? | Not in this cycle; after conversion the company can invite the customer to the portal through the existing flow |
-| Can a professional user also be a consumer on the same device? | Yes, as two separate identities (D-18) |
+| Business (CNPJ) consumers | Allowed; CNPJ collected at ERP conversion |
+| Phone before engagement | No (L2 only after engagement) |
+| Indicative prices binding | No |
+| Re-open expired request | No; "Pedir novamente" prefilled |
+| Portal customer sees Connect history | Not this cycle |
+| Professional also a Party on the same device | Yes, two identities (D-18) |
+| Profile share links | Deferred: would require a public web page (ADR-015) |
+| Professionals using Toolkit through the public shell | Allowed read-only; professional Toolkit features use the internal JWT (T-03) |

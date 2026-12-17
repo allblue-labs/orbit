@@ -1,6 +1,9 @@
-# Connect guest-session lifecycle
+# Party guest-session lifecycle
 
-Status: proposed. Builds on observed patterns: refresh rotation with grace in
+Status: approved direction (CN-00.A). Lifecycle of the shared **Party**
+identity (ADR-013); the interface for products is in
+[09](09-shared-party-identity-contract.md). Party is mobile-only in this cycle
+(ADR-015). Builds on observed patterns: refresh rotation with grace in
 `sessions` and `customer_portal_sessions`, hashed tokens, audience-separated
 JWTs (ADR-005), rate limiting with PostgreSQL fallback.
 
@@ -20,13 +23,13 @@ JWTs (ADR-005), rate limiting with PostgreSQL fallback.
 
 | Element | Format | Storage | Lifetime |
 |---|---|---|---|
-| Party ID | UUIDv7 | `connect_parties.id` | Durable; **not a secret, never a credential** |
-| Refresh token | `cnr_` + base64url(32 random bytes) | Server: SHA-256 hex in `connect_sessions.refresh_token_hash`. Mobile: `flutter_secure_storage` [OBSERVED dependency] under a Connect-specific key. Web: `__Host-orbit_connect` HttpOnly cookie held by the BFF | Guest: idle 30 days, absolute 180 days. Account: idle 60 days, absolute 365 days |
-| Access token | JWT, `iss=orbit`, `aud=orbit-connect`, `typ=connect+jwt`, `sub=partyId`, `sid`, `asr=GUEST\|ACCOUNT`, `exp` 15 min; signed with a key derived for Connect (like the portal's derived key) | Memory only | 15 min |
-| Resume token | Opaque, single use, bound to (party, pending action hash) | `connect_contact_challenges` with purpose `SIGN_IN`/`SIGN_UP` | 15 min |
+| Party ID | UUIDv7 | `parties.id` | Durable; **not a secret, never a credential** |
+| Refresh token | `pr_` + base64url(32 random bytes) | Server: SHA-256 hex in `party_sessions.refresh_token_hash`. Mobile: `flutter_secure_storage` [OBSERVED dependency] under `orbit.party.refresh.<env>`. No web storage (ADR-015) | Guest: idle 30 days, absolute 180 days. Account: idle 60 days, absolute 365 days |
+| Access token | JWT, `iss=orbit`, `aud=orbit-party`, `typ=party+jwt`, `sub=partyId`, `sid`, `asr=GUEST\|ACCOUNT`, `exp` 15 min; signed with a key derived for Party (like the portal's derived key) | Memory only | 15 min |
+| Resume token | Opaque, single use, bound to (party, pending action hash) | `party_challenges` with purpose `SIGN_IN`/`SIGN_UP` | 15 min |
 
 The access token is a cache of the session, not an authority: every write
-re-reads `connect_parties.status` and `assurance` inside the RLS transaction,
+re-reads `parties.status` and `assurance` inside the RLS transaction,
 so a revoked, merged or restricted party stops at the next request.
 
 ## 3. Lifecycle
@@ -59,12 +62,12 @@ sequenceDiagram
   participant App
   participant API
   participant DB
-  App->>App: obtain attestation (Play Integrity / App Attest) or Turnstile token (web)
-  App->>API: POST /connect/sessions/guest {client, installationId, acceptedTermsVersion, attestation}
+  App->>App: obtain attestation (Play Integrity / App Attest)
+  App->>API: POST /party/sessions/guest {client, installationId, acceptedTermsVersion, attestation}
   API->>API: rate limit IP + installation, verify attestation (soft-fail policy B-04)
-  API->>DB: INSERT connect_parties (GUEST) + connect_sessions (hash) in one tx
+  API->>DB: INSERT parties (GUEST) + party_sessions (hash) in one tx
   API-->>App: {partyId, accessToken, refreshToken, expiries}
-  App->>App: store refresh in secure storage (mobile) / BFF sets cookie (web)
+  App->>App: store refresh token in secure storage
 ```
 
 If an installation already holds a live guest session, the app reuses it; the
@@ -73,13 +76,13 @@ server does not create a second party for the same installation within 24 h
 
 ### 3.2 Refresh and rotation
 
-- `POST /connect/sessions/refresh` looks up the hash through
-  `app_connect_session_by_refresh_hash` (definer, no context yet).
+- `POST /party/sessions/refresh` looks up the hash through
+  `app_party_session_by_refresh_hash` (definer, no context yet).
 - Success rotates: new hash stored, previous hash kept in
   `previous_refresh_token_hash` with `rotation_grace_until = now + 30 s`
   (absorbs parallel refreshes and lost responses, same as observed sessions).
 - Presenting a previous hash after grace, or any hash of a revoked session,
-  revokes the whole `family_id` and returns `CONNECT_SESSION_REUSED`.
+  revokes the whole `family_id` and returns `PARTY_SESSION_REUSED`.
 - Idle expiry slides on refresh; absolute expiry never moves.
 - Mobile serializes refresh with the existing pattern (one in flight, stale
   responses discarded) described in `mobile/docs/session-isolation.md`
@@ -94,19 +97,19 @@ server does not create a second party for the same installation within 24 h
 | Guest with an `OPEN` request or confirmed engagement | Absolute session limit still applies; party is never erased while open work exists. If the session expires, recovery requires verified email; the app warns at submission time and nudges verification |
 | Account | Session expiry only; account persists until deletion |
 
-A daily `connect_events` worker job purges expired sessions and challenges and
+A daily `party_jobs` job purges expired sessions and challenges and
 erases eligible parties in batches with `SKIP LOCKED` (pattern observed in
 ADR-001 cleanup).
 
 ## 4. Verified contact and recovery
 
-- Verification: `POST /connect/me/contact/challenges {email}` sends a 6-digit
+- Verification: `POST /party/me/contact/challenges {email}` sends a 6-digit
   code via the existing SES outbox; `verify` stores `verified_email`,
   `email_verified_at` on the party. Email is unique among **active verified
   guests and accounts**; if another party already verified it, the code
   verification succeeds but the response asks the user to sign in instead
   (`details.next = SIGN_IN`), which leads to a merge (§6).
-- Recovery on a new device: `POST /connect/recovery/challenges {email}` always
+- Recovery on a new device: `POST /party/recovery/challenges {email}` always
   answers the same shape and timing. Completing it issues a new session for
   the party that owns the verified email. Existing sessions stay valid unless
   the user chooses "Sair dos outros aparelhos".
@@ -117,13 +120,13 @@ ADR-001 cleanup).
 
 - Account sign-up and sign-in are passwordless by email code in this cycle;
   an optional password (Argon2, observed dependency) and passkeys can follow
-  using the existing biometric/challenge infrastructure (T-02 decides whether
-  Toolkit shares this account).
-- The account is a separate aggregate (`connect_accounts`), never an internal
+  using the existing biometric/challenge infrastructure (the account is shared
+  by Connect and Toolkit, T-02).
+- The account is a separate aggregate (`party_accounts`), never an internal
   `User` and never a portal identity.
 - A professional who is also a consumer has two identities on the device:
-  the professional session in `SessionRuntime` and the Connect party in the
-  Connect runtime (D-18). Logging out of one does not affect the other.
+  the professional session in `SessionRuntime` and the Party in
+  `PartyRuntime` (D-18). Logging out of one does not affect the other.
 
 ## 6. Guest-to-account migration
 
@@ -137,24 +140,28 @@ ADR-001 cleanup).
 
 ### 6.2 Atomic merge (case C)
 
-Executed by `app_connect_merge_parties(source = P_g, target = P_acc, key)` in
+Executed by `app_party_merge(source = P_g, target = P_acc, key)` in
 one transaction:
 
-1. Insert `connect_party_merges (idempotency_key)`; on conflict return the
+1. Insert `party_merges (idempotency_key)`; on conflict return the
    stored summary (replay-safe).
 2. Lock both parties `FOR UPDATE` in UUID order (deadlock-free).
 3. Require P_g `ACTIVE` + `GUEST`, P_acc `ACTIVE` + `ACCOUNT`.
-4. Re-point ownership: `UPDATE … SET party_id = P_acc WHERE party_id = P_g` for
-   requests, sites, attachments, recipients, quotes, revisions, counteroffers,
-   threads, engagements, media, notifications, installations.
-5. Saved providers: `INSERT … SELECT … ON CONFLICT DO NOTHING`, then delete
-   source rows.
-6. Preferences: keep the target's; copy source values only where the target is
-   empty.
-7. Idempotency records of the source are deleted (keys are per party).
-8. Source: `status = MERGED`, `merged_into_party_id = P_acc`; revoke all its
+4. Party-owned rows: re-point `party_notifications`, `party_installations`
+   and `party_consents` (`ON CONFLICT DO NOTHING` + delete of source rows);
+   delete source `party_idempotency_records` (keys are per party).
+5. Product rows: call each registered participant in order (09 §6). Connect's
+   `app_connect_merge_party` re-points requests, sites, recipients, quotes,
+   revisions, counteroffers, threads, engagements and media, and collapses
+   duplicate saved providers. Toolkit's function does the same for Toolkit
+   tables.
+6. Profile fields: keep the target's; copy source values only where the
+   target is empty.
+7. Source: `status = MERGED`, `merged_into_party_id = P_acc`; revoke all its
    sessions.
-9. Insert `connect_events` `connect.party.upgraded.v1` and an `audit_logs` row.
+8. Store per-participant counts in `party_merges.summary`.
+9. Enqueue `party.merged.v1` and `party.upgraded.v1` in `party_jobs`; write
+   an `audit_logs` row.
 10. Commit; issue a session for P_acc with `assurance = ACCOUNT`.
 
 There are no business conflicts to resolve: requests from both parties
@@ -165,7 +172,7 @@ coexist; open requests to the same company stay separate.
 - Two devices upgrading the same guest concurrently: both carry the same
   idempotency key derived from `(P_g, account_id)`; the second replays.
 - A guest action racing the merge: it either commits before the lock (and is
-  moved) or fails after it with `CONNECT_SESSION_INVALID`; the client then
+  moved) or fails after it with `PARTY_SESSION_INVALID`; the client then
   refreshes into the account session and retries with its idempotency key.
 - Accepting a quote during migration: acceptance requires `ACCOUNT`, so it can
   only run after the merge commit.
@@ -177,10 +184,10 @@ sequenceDiagram
   participant P as Guest app
   participant API
   P->>API: POST /connect/quotes/{id}/accept {revision, expectedRequestVersion}
-  API-->>P: 401 CONNECT_ACCOUNT_REQUIRED {resumeToken}
+  API-->>P: 401 PARTY_ACCOUNT_REQUIRED {resumeToken}
   P->>P: sheet "Confirme sua conta para contratar" (email)
-  P->>API: POST /connect/accounts/challenges {email}
-  P->>API: POST /connect/accounts/complete {challengeId, code, resumeToken}
+  P->>API: POST /party/accounts/challenges {email}
+  P->>API: POST /party/accounts/complete {challengeId, code, resumeToken}
   API-->>P: account session (+ merged summary)
   P->>API: POST /connect/quotes/{id}/accept (same Idempotency-Key)
   API-->>P: 201 engagement CONFIRMED (or 409 if the request changed meanwhile)
@@ -203,8 +210,8 @@ See [03 §6](03-security-and-access-matrix.md#6-abuse-prevention). In addition:
 
 | Client | Rule |
 |---|---|
-| Mobile | Connect refresh token under its own secure-storage key; Connect HTTP client, caches and providers live in a `ConnectRuntime` container separate from the professional `SessionRuntime`; uninstall loses the guest unless the email was verified |
-| Web | BFF route `/api/connect/session` manages the cookie; access tokens never reach browser JavaScript; logging out of the ERP does not clear the Connect cookie and vice versa |
+| Mobile | Party refresh token under `orbit.party.refresh.<env>`; Party HTTP client (shared by Connect and Toolkit screens), caches and providers live in a `PartyRuntime` container separate from the professional `SessionRuntime`; uninstall loses the guest unless the email was verified |
+| Web | No Party session on web (ADR-015) |
 
 ## 10. Tests that pin the lifecycle
 

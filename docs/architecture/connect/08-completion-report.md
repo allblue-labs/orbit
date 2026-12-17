@@ -1,65 +1,116 @@
-# CN-00 completion report
+# Relatório de conclusão — CN-00 e CN-00.A
 
-Date: 2026-12-17 · Baseline: `staging` @ `660931fc` · Worktree:
-`orbit.worktrees/cn-00-connect-architecture`, branch
-`docs/cn-00-connect-architecture` (local only).
+Data: 2026-12-17. Escopo exclusivamente documental.
 
-## Delivered
+## 1. Git
 
-Nine Markdown files under `docs/architecture/connect/`:
-
-| File | Content |
+| Item | Valor |
 |---|---|
-| `README.md` | Index, conventions, ownership |
-| `00-architecture-specification.md` | Repository audit with evidence, gaps G-01…G-09, bounded contexts, principals, data zones, decisions D-01…D-18, entitlement and suspension matrix, flags, NFRs |
-| `01-domain-model-and-state-machines.md` | ~30 proposed tables, 8 state machines, quote kinds, address levels L0–L2, ranking formula, retention, concurrency table |
-| `02-api-and-event-contracts.md` | Endpoints by audience, request/response shapes, error codes, outbox events, AI-ready pricing policy, draft, approval and validator contracts |
-| `03-security-and-access-matrix.md` | Invariants, threat model, RLS patterns and definer functions, per-actor matrix, 15 cross-tenant test scenarios, abuse limits, LGPD, web controls |
-| `04-guest-session-lifecycle.md` | Credential formats, issuance, rotation, expiry, verified recovery, account step-up, atomic merge algorithm, tests |
-| `05-ux-flows-and-visual-spec.md` | Reference interpretation, mobile/web IA and router rules, sheet detents, map spec, consumer and company journeys, tokens incl. dark scheme, responsive layouts, accessibility, copy |
-| `06-pr-roadmap.md` | CN-01…CN-09 with dependencies, scope per layer, acceptance criteria, failure states, focused tests, flags, rollback |
-| `07-shared-integration-decisions-and-blockers.md` | Toolkit decisions T-01…T-11, blockers B-01…B-11, defaults for open questions |
+| Base da auditoria | `staging` local @ `660931fc` |
+| CN-00 | branch `docs/cn-00-connect-architecture`, commit `978718f1`, publicado em `origin` |
+| CN-00.A | branch `docs/cn-00a-consolidacao-arquitetural`, criada a partir de CN-00 (contém o commit `978718f1`) |
+| `origin/staging` | `57962e98` — 68 commits à frente de `660931fc` |
+| `origin/main` | `4b9b626c` — 65 commits à frente de `660931fc` |
+| `origin/main` × `origin/staging` | divergentes: 6 commits só na main, 9 só na staging; merge-base `4a84cd8a` |
 
-## Most consequential findings
+`660931fc` é ancestral de `origin/staging` e de `origin/main` e não tem
+commits próprios. As branches de documentação só adicionam arquivos em
+`docs/architecture/connect/` e os ADRs 013–015, inexistentes nos dois remotos;
+não há conflito textual previsto. Base de integração recomendada:
+`origin/staging`. Nenhum merge ou rebase foi executado.
 
-1. Every piece of async, idempotency, notification, storage and device
-   infrastructure is tied to an organization or internal user. Connect needs
-   party-scoped equivalents (D-08, D-14, D-15). This is the main source of new
-   tables.
-2. No PostGIS in any environment and no map SDK in either client. Both are
-   infrastructure decisions (B-02, B-03); the design works without PostGIS.
-3. RLS already carries an actor type and a portal identity; adding two keys is
-   enough to express party ownership without touching existing policies.
-4. Toolkit has no artifacts in the repository; shell, identity and taxonomy
-   sharing are unresolved (T-01, T-02, T-04) and gate CN-01/CN-02.
+## 2. Decisões consolidadas
 
-## Constraints honoured
+- **Responsabilidades**: Connect é dono do Public App Shell mobile; Opus faz
+  todo o frontend web e Flutter (inclusive telas do Toolkit); Codex faz somente
+  o backend do Toolkit.
+- **Identidade**: Party é a identidade pública compartilhada do Orbit
+  (ADR-013), implementada no CN-01; Toolkit consome o contrato
+  `party-identity 1.0.0` ([09](09-shared-party-identity-contract.md)).
+  Consultas públicas não exigem sessão. Autenticação profissional, RBAC, RLS e
+  vínculos empresariais não mudam.
+- **Superfícies** (ADR-015): mobile concentra mapa, descoberta, solicitações,
+  comparação, comunicação, contratação, sessões de convidado e acesso
+  profissional; web é exclusivamente o portal profissional, sem mapa nem SDK
+  cartográfico. Localização e cobertura são configuradas no app, com
+  permissão `connect.profile.location.manage` e superfície `MOBILE`.
+- **Geoespacial** (ADR-014): Mapbox Maps SDK for Flutter, estilos Orbit
+  Light/Dark, geocodificação temporária opcional por proxy (sem armazenar),
+  PostgreSQL 17 + PostGIS no schema `postgis`, Redis para consultas próprias,
+  GeoJSON. Descoberta, cobertura, elegibilidade e matching no backend Orbit.
+- **Termos e privacidade** são gate de disponibilização pública (D-23).
 
-- Documentation only: no application code, migration, dependency or
-  configuration changed.
-- No Nexus files touched. No production access, deployment, commit, merge or
-  push.
-- Work isolated in a new worktree; the main checkout's uncommitted changes
-  were not touched.
-- Observed facts cite file paths; everything else is marked proposed. No
-  current API was described as existing unless found in code.
+## 3. Documentos alterados e criados
 
-## Not done (by design)
+| Arquivo | Mudança |
+|---|---|
+| `00-architecture-specification.md` | Reescrito: auditoria com `origin/staging`, relação Git, módulos, Party, revisão de reaproveitamento de infraestrutura, D-01…D-23, flags |
+| `01-domain-model-and-state-machines.md` | Tabelas de identidade movidas para Party; colunas `geography`; cobertura raio/polígono; matching em PostGIS; tabelas duplicadas removidas |
+| `02-api-and-event-contracts.md` | Descoberta em GeoJSON, proxy de geocodificação temporária, endpoints de localização/cobertura só mobile, cache Redis, eventos em `party_jobs` |
+| `03-security-and-access-matrix.md` | Controles de superfície, Mapbox e PostGIS; permissão de localização; funções de participante |
+| `04-guest-session-lifecycle.md` | Ciclo de vida do Party, só mobile; fusão com participantes |
+| `05-ux-flows-and-visual-spec.md` | Reescrito: shell mobile com Mapbox, seletor de pino, editor de cobertura, portal web sem mapa |
+| `06-pr-roadmap.md` | Reescrito: CN-01 identidade + PostGIS + mapa real; CN-02 perfis, coordenadas e áreas; CN-06 descoberta avançada só mobile; CN-07 distribuição regional e matching próprio |
+| `07-shared-integration-decisions-and-blockers.md` | Decisões com o Toolkit atualizadas; bloqueios B-01…B-14 |
+| `09-shared-party-identity-contract.md` | **Novo** — contrato para o Codex |
+| `10-geospatial-stack-operations-and-costs.md` | **Novo** — tokens, telemetria, dados próprios, instalação do PostGIS, backup/restore/rollback, homologação, projeções de custo |
+| `docs/adr/ADR-013…015` | **Novos** |
 
-- CN-01 not started.
-- No prototype screens or images; the reference image was interpreted, not
-  copied into the repository.
-- Diagrams not rendered locally; they use standard Mermaid syntax.
+## 4. Revisão de infraestrutura (redução de duplicação)
 
-## Verification limits
+Removidos do rascunho CN-00: BFF e cookie de convidado no web, tiles próprios,
+fallback `bbox`, cobertura por município, `connect_events`,
+`connect_request_attachments` e tabelas de identidade específicas do Connect.
+Fila, idempotência, notificações e instalações sem organização passam a
+existir uma única vez no módulo Party, para Connect e Toolkit.
 
-- Seeded role names were not enumerated; permission-to-role mapping in 03 §4.3
-  uses generic role labels to be resolved in CN-02.
-- The encryption helper behind `public_contact_submissions.encrypted_payload`
-  and the motion durations in `orbit_motion.dart` were located but not read;
-  CN-03 and CN-01 confirm them.
-- Performance targets are proposals, not measurements.
+## 5. PostGIS sem troca de major
 
-## Next step
+- Produção: trocar a imagem CloudNativePG `17.12 standard` pela variante
+  PostGIS da mesma 17.12 (PostGIS 3.6.x), em janela de manutenção (instância
+  única).
+- Local/staging: imagem PostGIS Debian 17 com a mesma minor do PostGIS.
+- Backup/restore: a imagem de backup (`postgres:17.12-trixie`) precisa do
+  pacote PostGIS **antes** de a extensão existir, senão a verificação semanal
+  de restore falha.
+- `spatial_ref_sys` fica no schema `postgis`, preservando o invariante de RLS
+  forçada em `public`.
+- Depois de `CREATE EXTENSION`, a imagem do banco não volta para variante sem
+  PostGIS; rollback é por flags e imagem da aplicação.
 
-Close T-01, T-02, B-02, B-04 and B-06 (consumer terms), then start CN-01.
+## 6. Custos (USD/mês, sem mapas web e sem geocodificação permanente)
+
+| Cenário | Total se só usuários do mapa contam MAU | Total se todo usuário do app conta |
+|---|---:|---:|
+| Lançamento (5 mil MAU) | $0 | $0 |
+| Crescimento (28 mil) | $0 | $12 |
+| Escala (95 mil) | $220 | $280 |
+| Expansão (225 mil) | ≤ $741 | ≤ $841 |
+
+Verificado: 25 mil MAU grátis no SDK mobile; 100 mil requisições grátis de
+geocodificação temporária e US$ 0,75 por mil depois. **Não verificado**:
+preço por MAU acima de 25 mil (usado US$ 4,00/mil como valor de planejamento)
+e o momento em que o MAU é contado (B-13).
+
+## 7. Bloqueios antes do CN-01
+
+B-01 revisão do contrato 09 pelo Codex · B-02 conta, estilos e tokens Mapbox ·
+B-03 tag/digest da imagem PostGIS 17.12 · B-04 atestação mobile · B-06
+minutas legais · B-12 termos da geocodificação temporária · B-13 contagem e
+preço de MAU · B-14 atualizar a base para `origin/staging`.
+
+## 8. Restrições
+
+Nenhum código, frontend, migration, dependência, configuração, Nexus ou
+infraestrutura foi alterado. Nenhum deploy. CN-01 não foi iniciado. Commit e
+push foram feitos por instrução explícita do usuário, que prevalece sobre a
+restrição "não realizar commit/push" do briefing.
+
+## 9. Limites da verificação
+
+- Tags da imagem `ghcr.io/cloudnative-pg/postgis` para 17.12 e a variante
+  equivalente a `standard` não foram confirmadas.
+- Nomes dos papéis semeados não foram enumerados; o mapeamento de permissões
+  é proposta.
+- Metas de desempenho são alvos, não medições.
+- Diagramas Mermaid não foram renderizados localmente.
