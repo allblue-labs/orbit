@@ -7,6 +7,14 @@ identity (ADR-013); the interface for products is in
 `sessions` and `customer_portal_sessions`, hashed tokens, audience-separated
 JWTs (ADR-005), rate limiting with PostgreSQL fallback.
 
+> **CN-01 revision.** As implemented, the lifecycle is simpler than below:
+> guest sessions are issued with an optional attestation nonce
+> (`LOW`/`ATTESTED`); conversion is by e-mail code with outcomes
+> `ATTACHED`/`MERGED`/`SIGNED_IN`, idempotent by challenge; merge moves
+> Connect preferences and re-points the device's sessions; there is no
+> participant registry, no recovery flow and no `party_jobs` purge yet.
+> The normative contract is [09](09-shared-party-identity-contract.md) 2.0.0.
+
 ## 1. Goals
 
 - A visitor can do everything except confirm a service without creating an

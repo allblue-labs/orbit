@@ -52,4 +52,16 @@ export const runtimeDefinerFunctions = new Set([
   'app_identity_invitation_by_hash(text)',
   'app_identity_biometric_owner(uuid,text)',
   'app_identity_cleanup_challenges()',
+  // CN-01 — Party (identidade pública do Orbit Connect).
+  'app_party_create_attestation_challenge(uuid,text,timestamp with time zone)',
+  'app_party_consume_attestation_challenge(uuid,text)',
+  'app_party_create_guest(uuid,uuid,uuid,text,text,text,text,timestamp with time zone,timestamp with time zone,uuid)',
+  'app_party_find_refresh(text)',
+  'app_party_rotate_session(uuid,text,text,timestamp with time zone,integer)',
+  'app_party_revoke_family(uuid,text,uuid)',
+  'app_party_resolve_session(uuid,uuid)',
+  'app_party_revoke_session(uuid,uuid)',
+  'app_party_create_account_challenge(uuid,uuid,text,text,timestamp with time zone)',
+  'app_party_complete_account(uuid,uuid,text,text,text,integer,timestamp with time zone,uuid)',
+  'app_party_erase(uuid,uuid)',
 ]);

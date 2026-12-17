@@ -33,6 +33,36 @@ const entries = [
   ],
   ['VALIDATION_ERROR', HttpStatus.BAD_REQUEST, 'Revise os campos informados.'],
   [
+    'PARTY_SESSION_INVALID',
+    HttpStatus.UNAUTHORIZED,
+    'Sua sessão expirou. Continue explorando normalmente.',
+  ],
+  [
+    'PARTY_ATTESTATION_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Não foi possível confirmar a integridade deste aplicativo. Atualize o app e tente novamente.',
+  ],
+  [
+    'PARTY_ACCOUNT_CONFLICT',
+    HttpStatus.CONFLICT,
+    'Esta conta já está vinculada a outro e-mail.',
+  ],
+  [
+    'PARTY_ACCOUNT_CODE_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Código inválido. Confira o código enviado para o seu e-mail.',
+  ],
+  [
+    'PARTY_ACCOUNT_CODE_EXPIRED',
+    HttpStatus.BAD_REQUEST,
+    'O código expirou. Solicite um novo código.',
+  ],
+  [
+    'PARTY_LEGAL_VERSION_OUTDATED',
+    HttpStatus.BAD_REQUEST,
+    'Aceite a versão atual dos Termos de Uso e da Política de Privacidade.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',

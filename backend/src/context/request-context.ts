@@ -7,6 +7,7 @@ export class RequestContext implements IRequestContext {
   readonly actorType: IRequestContext['actorType'];
   readonly userId: IRequestContext['userId'];
   readonly portalIdentityId: IRequestContext['portalIdentityId'];
+  readonly partyId: NonNullable<IRequestContext['partyId']> | null;
   readonly organizationId: IRequestContext['organizationId'];
   readonly customerId: IRequestContext['customerId'];
   readonly businessUnitId: IRequestContext['businessUnitId'];
@@ -45,6 +46,7 @@ export class RequestContext implements IRequestContext {
       values.actorType ?? (values.userId ? 'INTERNAL_USER' : 'ANONYMOUS');
     this.userId = values.userId;
     this.portalIdentityId = values.portalIdentityId ?? null;
+    this.partyId = values.partyId ?? null;
     this.organizationId = values.organizationId;
     this.customerId = values.customerId ?? null;
     this.businessUnitId = values.businessUnitId;

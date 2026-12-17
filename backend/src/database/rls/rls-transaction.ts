@@ -41,6 +41,7 @@ const CONTEXT_KEYS = [
   'app.roles',
   'app.permissions',
   'app.is_platform_admin',
+  'app.party_id',
 ] as const;
 
 const APPLY_CONTEXT = `SELECT ${CONTEXT_KEYS.map(
@@ -141,6 +142,7 @@ export class RlsTransaction implements ITransactionManager<PrismaTransactionClie
       context.roles,
       context.permissions,
       context.isPlatformAdmin,
+      context.partyId,
     );
   }
 }

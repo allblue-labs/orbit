@@ -54,6 +54,7 @@ dependencies:
   cryptography: ^2.9.0
   open_filex: ^5.0.0
   geocoding: ^5.0.1
+  mapbox_maps_flutter: ^3.37.1
 
 dev_dependencies:
   flutter_test:

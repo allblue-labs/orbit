@@ -3,6 +3,13 @@
 Status: approved direction (CN-00.A). **No endpoint in this document exists today.** Observed
 conventions that Connect adopts are marked [OBSERVED].
 
+> **CN-01 revision.** Implemented in CN-01: `GET /connect/config` and the
+> Party endpoints of [09 §5](09-shared-party-identity-contract.md). The
+> geocoding proxy and `CONNECT_GEOCODING_*` are **removed** (ADR-014
+> revised). Party idempotency, notifications and events below are Connect
+> designs for CN-03+, not shared Party services. `@Surfaces` is routing
+> metadata, not proof that a call came from the mobile app.
+
 ## 1. Conventions
 
 | Topic | Rule |
@@ -16,22 +23,19 @@ conventions that Connect adopts are marked [OBSERVED].
 | Pagination | Cursor based: `?cursor=&limit=` (≤ 50), response `{ items, nextCursor }` |
 | Caching | Public GETs: `Cache-Control: public, max-age=60, stale-while-revalidate=300`. All other: `private, no-store` |
 | IDs | UUIDv7 in paths. Public profile pages use `slug`. **No ID or slug authorizes anything by itself** |
-| Surfaces | Company management routes declare `@Surfaces('WEB', 'MOBILE', 'API')`; location and coverage writes declare `@Surfaces('MOBILE')` only [OBSERVED decorator] |
+| Surfaces | `@Surfaces` [OBSERVED decorator] only routes the request to the intended client experience. A client-supplied surface, header or parameter is **never** proof of origin; location and coverage writes are protected by permission, validation, audit and RLS |
 | Flags | Endpoints behind a disabled flag return `404 CONNECT_DISABLED` (public) or `503 CONNECT_WRITES_PAUSED` (writes) |
 
-## 2. Configuration, taxonomy and temporary geocoding
+## 2. Configuration and taxonomy
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/connect/config` | none | Flags, min app version, Mapbox style URIs, limits, legal document versions |
 | GET | `/connect/taxonomy` | none | Categories and equipment types with pt-BR labels, taxonomy version |
-| GET | `/connect/geocoding/forward?q=&proximity=lng,lat` | none or party; rate limited | **Optional, temporary** Mapbox geocoding proxy (`CONNECT_GEOCODING_ENABLED`). Returns at most 5 candidates `{ label, center: [lng, lat] }` used **only to move the map camera**. Responses carry `Cache-Control: no-store`; nothing is persisted, cached in Redis or logged (query text excluded from logs) |
 
-The geocoding proxy uses a server-side token restricted to geocoding scope
-([10 §3](10-geospatial-stack-operations-and-costs.md)). The persisted
-coordinate is always the pin the user confirms on the map (`MAP_PIN`) or the
-device position the user authorizes (`DEVICE_GPS`), never a geocoder result
-field.
+No geocoding endpoint exists. The persisted coordinate is always the pin
+the user positions on the map (`MAP_PIN`) or the device position the user
+authorizes (`DEVICE_GPS`).
 
 `GET /connect/config` response:
 
@@ -39,7 +43,7 @@ field.
 {
   "configVersion": 4,
   "features": { "partyWrites": true, "public": true, "requests": true, "messaging": true,
-                "audio": false, "quotes": true, "geocoding": false, "regional": false, "reviews": false },
+                "audio": false, "quotes": true, "regional": false, "reviews": false },
   "map": {
     "styleLight": "mapbox://styles/<orbit-account>/<orbit-light-id>",
     "styleDark": "mapbox://styles/<orbit-account>/<orbit-dark-id>",
@@ -318,7 +322,6 @@ Audit: each submit stores `validation` on the revision, `policyVersion`, and
 | `CONNECT_WRITES_PAUSED` | 503 | Write flag off |
 | `PARTY_*` | — | Identity errors (`PARTY_SESSION_INVALID`, `PARTY_SESSION_REUSED`, `PARTY_ACCOUNT_REQUIRED`, `PARTY_CONTACT_VERIFICATION_REQUIRED`, `PARTY_CHALLENGE_INVALID`, `PARTY_RESTRICTED`, `PARTY_WRITES_PAUSED`) are defined in [09 §8](09-shared-party-identity-contract.md) |
 | `CONNECT_LOCATION_INVALID` | 422 | Point outside Brazil bounds, GPS accuracy too low, or polygon invalid/too large |
-| `CONNECT_GEOCODING_UNAVAILABLE` | 503 | Proxy disabled or provider failing; client falls back to manual pin |
 | `CONNECT_RATE_LIMITED` | 429 | Includes `Retry-After` |
 | `CONNECT_PROFILE_NOT_FOUND` | 404 | Unknown or not discoverable (indistinguishable) |
 | `CONNECT_PROFILE_INCOMPLETE` | 422 | Publish checklist failed; `details[]` |

@@ -155,7 +155,10 @@ export async function withIntegrationEnvironment(work, isolation = {}) {
         "POSTGRES_PASSWORD",
         "--env",
         "POSTGRES_DB",
-        "postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0",
+        // Default: the same pinned image as before. An isolated PostGIS
+        // validation may opt in to another image explicitly; never a host DB.
+        process.env.ORBIT_E2E_POSTGRES_IMAGE ||
+          "postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0",
       ],
       { env },
     );

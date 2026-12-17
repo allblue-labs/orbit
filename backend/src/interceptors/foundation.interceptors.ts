@@ -24,6 +24,7 @@ interface FoundationRequest extends Request {
   requestContext?: IRequestContext;
   actorType?: IRequestContext['actorType'];
   portalIdentityId?: UUID;
+  partyId?: UUID;
   customerId?: UUID;
   organizationId?: UUID;
   businessUnitId?: UUID;
@@ -48,6 +49,7 @@ export class RequestContextInterceptor implements NestInterceptor {
       actorType: request.actorType,
       userId: request.user?.id ?? null,
       portalIdentityId: request.portalIdentityId ?? null,
+      partyId: request.partyId ?? null,
       organizationId: request.organizationId ?? null,
       customerId: request.customerId ?? null,
       businessUnitId: request.businessUnitId ?? null,

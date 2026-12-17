@@ -4,6 +4,15 @@ Status: **approved direction (CN-00.A, 2026-12-17)**, documentation only.
 Audit baseline: `staging` @ `660931fc` (see §2.5 for its relation to
 `origin/staging` and `origin/main`).
 
+> **CN-01 revision (2026-12-17).** Superseding items in this document:
+> Party serves **Connect only** (ADR-013 revised; Toolkit uses professional
+> auth, RBAC and entitlements); no shared `party_jobs`,
+> `party_notifications`, `party_installations`, idempotency records or
+> participant registry exist — Connect adds what it needs as its own tables;
+> **no geocoding of any kind** (ADR-014 revised); `@Surfaces` is routing
+> metadata, never proof of origin; the Toolkit tab shows benefits and CTAs
+> only. Flags actually implemented are in §9.
+
 ## 1. Purpose and boundaries
 
 Orbit Connect lets a member of the public, **in the Orbit mobile app**, find
@@ -27,10 +36,10 @@ Hard boundaries for every CN PR:
 - Commercial records live in PostgreSQL. Redis is a hot-path cache, never the
   only store.
 - Geospatial stack is fixed (ADR-014): Mapbox Maps SDK for Flutter, Mapbox
-  Studio styles *Orbit Light* / *Orbit Dark*, optional **temporary** Mapbox
-  Geocoding, PostgreSQL + PostGIS, Redis, GeoJSON. Not used: MapLibre,
-  Geoapify, Mapbox GL JS, self-hosted tiles, permanent geocoding, Search Box,
-  Directions, Matrix, external POI data.
+  Studio styles *Orbit Light* / *Orbit Dark*, PostgreSQL + PostGIS, Redis,
+  GeoJSON. Not used: Geocoding API (temporary or permanent), Search Box,
+  Directions, Matrix, external POI data, MapLibre, Geoapify, Mapbox GL JS,
+  self-hosted tiles.
 - No Nexus change. No infrastructure change in CN-00.
 
 ### 1.1 Ownership (approved)
@@ -143,14 +152,14 @@ flowchart LR
   end
   WEB["Orbit Web<br/>professional portal only"]
   subgraph API["NestJS API"]
-    PID["party (shared public identity)"]
+    PID["party (Connect public identity)"]
     CX["connect/*"]
     TKB["toolkit/* — Codex"]
     ERP[("existing ERP modules")]
   end
   DB[("PostgreSQL 17 + PostGIS<br/>RLS")]
   R[("Redis hot path")]
-  MB["Mapbox: SDK tiles/styles<br/>+ temporary geocoding (optional, via API proxy)"]
+  MB["Mapbox: SDK tiles/styles only"]
   PS -- "party token" --> API
   WS -- "user token" --> API
   WEB -- "BFF /api/orbit" --> API
@@ -159,7 +168,6 @@ flowchart LR
   CX --> ERP
   API --> DB
   API -. "cache, rate limits" .-> R
-  CX -. "geocode proxy, no storage" .-> MB
 ```
 
 ### 4.1 Modules (proposed)
@@ -174,7 +182,6 @@ flowchart LR
 | `connect/messaging` | Threads, messages, media |
 | `connect/engagements` | Acceptance, cancellation, ERP conversion, progress projection |
 | `connect/reputation`, `connect/moderation` | Reviews, reports, actions |
-| `connect/geocoding` | Optional temporary geocoding proxy (no persistence, no logging of queries) |
 
 ## 5. Principals
 
@@ -189,8 +196,8 @@ flowchart LR
 | Platform moderator | `INTERNAL_USER` + verified platform authority | existing | Moderation only |
 | Workers | `SYSTEM` | — | Distribution, expiry, notifications, aggregates |
 
-Party is **Orbit-wide** (ADR-013): Connect and Toolkit both use it; each
-product keeps its own tables, consent and authorization rules. It is not a
+Party is the **Connect** public identity (ADR-013, revised in CN-01). The
+Toolkit does not use it. It is not a
 `User` and not a portal identity; tokens are not interchangeable.
 
 ## 6. Data zones and infrastructure reuse
@@ -226,7 +233,7 @@ row ownership, not by query filters.
 
 | ID | Decision | Status |
 |---|---|---|
-| D-01 | Shared Party identity with guest/account assurance on one stable party ID; Connect and Toolkit consume it (ADR-013) | Approved |
+| D-01 | Party identity for Connect, guest → account on one party ID or merged into the existing account (ADR-013 revised) | Approved (revised CN-01) |
 | D-02 | Opaque 256-bit refresh secrets, SHA-256 at rest, short-lived audience-bound JWT; no public ID authorizes | Approved |
 | D-03 | Account authentication only when confirming an engagement (and reviewing) | Approved |
 | D-04 | RLS keys `app.party_id`, `app.party_assurance`; `actorType = PARTY` | Approved |
@@ -239,13 +246,13 @@ row ownership, not by query filters.
 | D-11 | Address levels L0/L1/L2; exact address only to the engaged company | Approved |
 | D-12 | `PlanCapability.CONNECT_MARKETPLACE` + `connect.*` permissions; opt-in profile per business unit | Approved |
 | D-13 | Live eligibility at distribution, quote submit, acceptance; discovery display may be ≤ 60 s stale | Approved |
-| D-14 | Party-side async via shared `party_jobs` | Approved |
-| D-15 | Company notifications reuse `notifications`; party notifications in shared `party_notifications` | Approved |
+| D-14 | Party-side async: Connect-owned queue when first needed (CN-03+), no shared queue | Revised CN-01 |
+| D-15 | Company notifications reuse `notifications`; party notifications in a Connect table when first needed | Revised CN-01 |
 | D-16 | Server-driven `GET /connect/config` | Approved |
 | D-17 | Commercial automation is contracts-only; validator applies to humans now | Approved |
 | D-18 | Mobile Party state in its own runtime, independent of professional `SessionRuntime` | Approved |
 | D-19 | **Web is professional-only**; consumer journeys and maps are mobile-only (ADR-015) | Approved |
-| D-20 | **Owned geodata**: business location set on the map or by authorized GPS; consumer site pinned by the user; only Orbit coordinates persisted; temporary geocoding results never stored or cached | Approved (ADR-014) |
+| D-20 | **Owned geodata**: business location set on the map or by authorized GPS; consumer site pinned by the user; only coordinates from authorized GPS or explicit user positioning persisted; no geocoding | Approved (ADR-014) |
 | D-21 | Discovery, proximity, coverage, eligibility and matching run in Orbit's backend over PostGIS; no external POI/search services | Approved |
 | D-22 | Discovery responses are GeoJSON, cached in Redis by quantized viewport + publication version | Approved |
 | D-23 | Terms of use and privacy notice for the public are a **release gate**: no flag that exposes public functionality may be enabled in production without the approved versions published | Approved |
@@ -263,12 +270,13 @@ row ownership, not by query filters.
 
 | Flag | Gates | Off behaviour |
 |---|---|---|
-| `PARTY_IDENTITY_ENABLED` | Party session issuance and all party writes (Connect and Toolkit) | `503 PARTY_WRITES_PAUSED`; reads of own data continue |
-| `CONNECT_PUBLIC_ENABLED` | Public App Shell, discovery, profiles | `404 CONNECT_DISABLED`; mobile keeps today's `/login` landing |
+| `PARTY_IDENTITY_ENABLED` (backend, CN-01) | Registers every `/party/**` route | Routes do not exist (`404`) |
+| `CONNECT_PUBLIC_ENABLED` (backend, CN-01) | Registers `GET /connect/config` (and later discovery) | `404`; the app keeps today's `/login` landing |
+| `ORBIT_CONNECT_SHELL` (app build define, CN-01) | Compiles the public shell into the app; **false by default** | Shell unreachable regardless of the server |
+| `PARTY_ATTESTATION_MODE` (backend, CN-01) | `observe` (default) or `enforce` | — |
 | `CONNECT_REQUESTS_ENABLED` | Direct requests | New requests refused |
 | `CONNECT_MESSAGING_ENABLED` / `CONNECT_AUDIO_ENABLED` | Messages / audio | Read-only / audio refused |
 | `CONNECT_QUOTES_ENABLED` | Quote submit and acceptance | Read-only |
-| `CONNECT_GEOCODING_ENABLED` | Temporary geocoding proxy | Address search hidden; manual pin only |
 | `CONNECT_REGIONAL_ENABLED` | Regional distribution | Direct only |
 | `CONNECT_REVIEWS_ENABLED` | Reviews | Hidden; stored |
 
@@ -283,13 +291,13 @@ is blocked by D-23 (legal gate) and by the homologation checklist in
 | Viewport discovery | p95 ≤ 250 ms at origin on cache miss, ≤ 30 ms on Redis hit; ≤ 300 features per response |
 | Caching | Discovery: Redis 60 s keyed by quantized viewport + filters + publication version. Party and company responses: `private, no-store` |
 | Map cost | Mapbox SDK initialized only when a map screen opens (10 §7) |
-| Availability | Redis outage → PostGIS direct; Mapbox outage → list mode; geocoding outage → manual pin |
-| Observability | Funnel metrics without PII; Mapbox usage alerts; geocoding proxy counters |
+| Availability | Redis outage → PostGIS direct; Mapbox outage → list mode |
+| Observability | Funnel metrics without PII; Mapbox per-token usage review |
 | Accessibility | WCAG 2.2 AA; every map action has a list equivalent |
 | Localisation | pt-BR, BRL |
 
 ## 11. Out of scope
 
 Payments; auctions; paid placement; separate consumer app; web consumer
-journeys and web maps; realtime chat; AI agents; Nexus; permanent geocoding;
+journeys and web maps; realtime chat; AI agents; Nexus; any geocoding;
 external POI data; video; offline map downloads.

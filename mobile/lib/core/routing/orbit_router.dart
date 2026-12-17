@@ -44,6 +44,10 @@ import '../../features/customers/presentation/customers_screen.dart';
 import '../../features/legal/data/legal_repository.dart';
 import '../../features/legal/presentation/legal_document_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/connect/application/connect_availability.dart';
+import '../../features/connect/presentation/connect_shell.dart';
+import '../../features/connect/presentation/connect_tabs.dart';
+import '../../features/connect/presentation/explore_screen.dart';
 import 'app_shell.dart';
 import 'orbit_page_route.dart';
 
@@ -201,6 +205,41 @@ RouteDecision? customerRouteDecision({
   return null;
 }
 
+/// O shell público do Orbit Connect (CN-01).
+///
+/// Desligado (padrão de build e de servidor), as rotas públicas não abrem para
+/// ninguém e o app se comporta exatamente como antes: sem sessão, login.
+/// Ligado, quem abre o app sem sessão profissional cai no mapa, e o acesso
+/// profissional continua a um toque. Quem já tem sessão da equipe segue
+/// direto para o workspace, como sempre.
+///
+/// `null`: o Connect não tem opinião; valem as regras da equipe.
+RouteDecision? connectRouteDecision({
+  required ConnectAvailability connect,
+  required bool teamSignedIn,
+  required String location,
+}) {
+  final public = isConnectPublicPath(location);
+  if (connect is ConnectEnabled) {
+    if (public) return const RouteDecision(null);
+    if (!teamSignedIn && location == OrbitRoutes.splash) {
+      return const RouteDecision(ConnectRoutes.explore);
+    }
+    return null;
+  }
+  // A configuração ainda não chegou (no máximo alguns segundos): quem não
+  // tem sessão espera na splash em vez de piscar o login e trocar de tela.
+  if (connect is ConnectPending && !teamSignedIn) {
+    return RouteDecision(
+      location == OrbitRoutes.splash ? null : OrbitRoutes.splash,
+    );
+  }
+  if (public) {
+    return RouteDecision(teamSignedIn ? OrbitRoutes.home : OrbitRoutes.login);
+  }
+  return null;
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final rootNavigatorKey = GlobalKey<NavigatorState>();
   final notifier = _AuthRefreshNotifier(ref);
@@ -230,6 +269,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         location: location,
       );
       if (cliente != null) return cliente.target;
+      final connect = connectRouteDecision(
+        connect: ref.read(connectAvailabilityProvider),
+        teamSignedIn: auth is AuthAuthenticated,
+        location: location,
+      );
+      if (connect != null) return connect.target;
       if (auth is AuthUnauthenticated) {
         return location == OrbitRoutes.login ? null : OrbitRoutes.login;
       }
@@ -279,6 +324,52 @@ final routerProvider = Provider<GoRouter>((ref) {
       OrbitPageRoute(
         path: OrbitRoutes.customerArea,
         builder: (context, state) => const PortalShellScreen(),
+      ),
+
+      /// O shell público do Connect. Sempre declarado — a árvore de rotas não
+      /// muda com a flag —, mas inalcançável com o Connect desligado
+      /// (`connectRouteDecision`). O mapa só é montado dentro de Explorar.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            ConnectShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: ConnectRoutes.explore,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ExploreScreen()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: ConnectRoutes.requests,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: RequestsScreen()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: ConnectRoutes.toolkit,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ToolkitScreen()),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: ConnectRoutes.account,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: AccountScreen()),
+              ),
+            ],
+          ),
+        ],
       ),
       OrbitPageRoute(
         path: OrbitRoutes.customerChangePassword,
@@ -530,15 +621,21 @@ class _AuthRefreshNotifier extends ChangeNotifier {
       portalSessionProvider,
       (_, __) => notifyListeners(),
     );
+    _connect = ref.listen<ConnectAvailability>(
+      connectAvailabilityProvider,
+      (_, __) => notifyListeners(),
+    );
   }
 
   late final ProviderSubscription<AuthState> _subscription;
   late final ProviderSubscription<PortalAuthState> _portal;
+  late final ProviderSubscription<ConnectAvailability> _connect;
 
   @override
   void dispose() {
     _subscription.close();
     _portal.close();
+    _connect.close();
     super.dispose();
   }
 }

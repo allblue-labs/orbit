@@ -6,6 +6,13 @@ Acesso profissional) sets the visual direction of the **mobile** Public App
 Shell. It is refined with the existing Orbit design system; it is not a pixel
 contract. Web is the professional portal only and has no map.
 
+> **CN-01 revision.** The Toolkit tab shows benefits and the CTAs
+> "Experimentar grátis por 15 dias" and "Já sou cliente Orbit" only; there
+> are no `/toolkit/**` public screens. No geocoding: manual navigation uses
+> Orbit's own city list ("Escolher cidade"). The shell is compiled only with
+> `ORBIT_CONNECT_SHELL=true` and is enabled only when `/connect/config`
+> answers. No custom telemetry switch: the SDK's own opt-out is kept.
+
 ## 1. Reference interpretation
 
 | Reference element | Keep | Refinement |
@@ -17,7 +24,7 @@ contract. Web is the professional portal only and has no map.
 | Company sheet | Yes | Adds response time and "Atende o seu endereço" when a site is known |
 | Proposals list with prices | Yes | Kind badge (Preço fechado / Estimativa / Visita técnica), validity, first available date; default order = arrival; primary action "Contratar esta proposta" with account step |
 | Conta → Acesso profissional | Yes | Conta holds Party status and professional access; existing login unchanged |
-| Floating nav Explorar / Pedidos / Toolkit / Conta | Yes | Badge on Pedidos; Toolkit screens built by Opus over Codex's backend |
+| Floating nav Explorar / Pedidos / Toolkit / Conta | Yes | Badge on Pedidos; Toolkit tab = benefits + CTAs to the existing trial sign-up and login |
 
 Colours match the existing brand (`OrbitColors.brand #156CDD` [OBSERVED]).
 
@@ -31,7 +38,7 @@ Colours match the existing brand (`OrbitColors.brand #156CDD` [OBSERVED]).
 | `/explorar/empresas/:slug` | Company profile |
 | `/explorar/solicitar` | Request wizard (above the shell) |
 | `/pedidos`, `/pedidos/:requestId`, `/pedidos/:requestId/comparar`, `/pedidos/:requestId/propostas/:quoteId`, `/pedidos/:requestId/conversa/:threadId`, `/pedidos/contratos/:engagementId` | Request centre and children |
-| `/toolkit/**` | Toolkit public screens |
+| `/toolkit` | Toolkit benefits and CTAs (no Toolkit feature) |
 | `/conta`, `/conta/verificar-email`, `/conta/entrar`, `/conta/privacidade` | Party account, verification, sign-in, privacy (telemetry switch, data export, deletion) |
 | `/inicio/area-proprietario/connect/**` | **Professional**: opportunities, threads, simple quotes, **location and coverage editor** |
 
@@ -113,7 +120,7 @@ detent and selection persist per tab; the handle is a button cycling detents
 | Ornaments | Logo + attribution always visible: margins above the collapsed sheet; moved to top-left below chips when Intermediate/Expanded |
 | Camera persistence | Last camera rounded to 3 decimals, local only |
 | Requests | Debounce 350 ms after camera idle, cancel in-flight, 1 concurrent, sequence check (10 §5) |
-| Region without permission | Last camera, else typed region label prompt ("Digite sua cidade ou CEP") using CEP text proxy and optional temporary geocoding to move the camera |
+| Region without permission | Last area, else "Escolher cidade" from Orbit's own city list; no geocoding |
 | Failure | Style/tiles failure → list mode "Não foi possível carregar o mapa." + "Ver como lista" |
 | SDK init | Token set and map created only when Explorar or the location editor opens |
 
@@ -126,7 +133,7 @@ com as empresas.") then the OS prompt. Denied → typed region + settings link.
 ### 3.5 Address and pin (consumer site and company base)
 
 1. Type CEP → street/district/city filled from the CEP proxy (text only).
-2. Optional "Buscar no mapa" → temporary geocoding moves the camera (flag).
+2. The user pans the map to the place (no geocoding).
 3. Full-screen pin picker: fixed centre pin, map moves under it; helper "Arraste
    o mapa até o local exato"; "Confirmar local" enabled only after the user
    moved the map or tapped "Está correto" (B-12 rule).
@@ -261,7 +268,6 @@ deferred (ADR-015).
 | No companies in view | "Nenhuma empresa nesta área ainda." + "Ampliar a busca" |
 | Offline | "Sem conexão. Mostrando o que já foi carregado." |
 | Map failed | "Não foi possível carregar o mapa." + "Ver como lista" |
-| Geocoding unavailable | "Busca de endereço indisponível. Arraste o mapa até o local." |
 | GPS imprecise | "Sua localização está imprecisa (±240 m). Ajuste o pino no mapa." |
 | Invalid coverage | "A área desenhada se cruza. Ajuste os pontos para continuar." |
 | Writes paused | "Pedidos estão temporariamente indisponíveis. Tente novamente em alguns minutos." |

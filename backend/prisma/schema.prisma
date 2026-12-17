@@ -6066,3 +6066,135 @@ model ProductFeedback {
   @@index([organizationId, userId, createdAt(sort: Desc)], map: "product_feedback_org_user")
   @@map("product_feedback")
 }
+
+// -----------------------------------------------------------------------------
+// CN-01 — Party: identidade pública do Orbit Connect. Sem organization_id.
+// Escritas de sessão/conversão/eliminação via funções app_party_* (DEFINER).
+// -----------------------------------------------------------------------------
+
+model Party {
+  id           String    @id @db.Uuid
+  kind         String    @default("GUEST") @db.VarChar(16)
+  status       String    @default("ACTIVE") @db.VarChar(16)
+  displayName  String?   @map("display_name") @db.VarChar(80)
+  mergedIntoId String?   @map("merged_into_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  mergedInto  Party?                   @relation("PartyMerge", fields: [mergedIntoId], references: [id])
+  absorbed    Party[]                  @relation("PartyMerge")
+  account     PartyAccount?
+  sessions    PartySession[]
+  challenges  PartyChallenge[]
+  consents    PartyConsent[]
+  preferences ConnectPartyPreference?
+
+  @@index([mergedIntoId])
+  @@map("parties")
+}
+
+model PartyAccount {
+  partyId         String   @id @map("party_id") @db.Uuid
+  normalizedEmail String   @unique @map("normalized_email") @db.VarChar(320)
+  emailVerifiedAt DateTime @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@map("party_accounts")
+}
+
+model PartySession {
+  id                  String    @id @db.Uuid
+  partyId             String    @map("party_id") @db.Uuid
+  familyId            String    @map("family_id") @db.Uuid
+  refreshTokenHash    String    @unique @map("refresh_token_hash") @db.Char(64)
+  previousRefreshHash String?   @map("previous_refresh_hash") @db.Char(64)
+  previousValidUntil  DateTime? @map("previous_valid_until") @db.Timestamptz(3)
+  platform            String    @db.VarChar(16)
+  assurance           String    @db.VarChar(16)
+  attestationProvider String?   @map("attestation_provider") @db.VarChar(24)
+  idleExpiresAt       DateTime  @map("idle_expires_at") @db.Timestamptz(3)
+  absoluteExpiresAt   DateTime  @map("absolute_expires_at") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt          DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  upgradedAt          DateTime? @map("upgraded_at") @db.Timestamptz(3)
+  revokedAt           DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokeReason        String?   @map("revoke_reason") @db.VarChar(32)
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([previousRefreshHash])
+  @@index([partyId])
+  @@index([familyId])
+  @@map("party_sessions")
+}
+
+model PartyChallenge {
+  id              String    @id @db.Uuid
+  purpose         String    @db.VarChar(24)
+  partyId         String?   @map("party_id") @db.Uuid
+  secretHash      String    @map("secret_hash") @db.Char(64)
+  normalizedEmail String?   @map("normalized_email") @db.VarChar(320)
+  attempts        Int       @default(0)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt      DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  party      Party?                   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  conversion PartyAccountConversion?
+
+  @@index([partyId])
+  @@index([expiresAt])
+  @@map("party_challenges")
+}
+
+model PartyAccountConversion {
+  challengeId   String   @id @map("challenge_id") @db.Uuid
+  sourcePartyId String   @map("source_party_id") @db.Uuid
+  targetPartyId String   @map("target_party_id") @db.Uuid
+  outcome       String   @db.VarChar(16)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  challenge PartyChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([sourcePartyId])
+  @@index([targetPartyId])
+  @@map("party_account_conversions")
+}
+
+model PartyConsent {
+  id         String   @id @db.Uuid
+  partyId    String   @map("party_id") @db.Uuid
+  document   String   @db.VarChar(16)
+  version    String   @db.VarChar(32)
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, document, version])
+  @@map("party_consents")
+}
+
+model PartyAuditEvent {
+  id         String   @id @db.Uuid
+  partyId    String   @map("party_id") @db.Uuid
+  action     String   @db.VarChar(48)
+  details    Json     @default("{}")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([partyId, occurredAt])
+  @@map("party_audit_events")
+}
+
+model ConnectPartyPreference {
+  partyId      String   @id @map("party_id") @db.Uuid
+  mapTheme     String   @default("SYSTEM") @map("map_theme") @db.VarChar(8)
+  homeAreaCode String?  @map("home_area_code") @db.VarChar(32)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@map("connect_party_preferences")
+}

@@ -1,138 +1,144 @@
 # Geospatial stack, operations and cost projections
 
-Status: approved stack (CN-00.A, ADR-014). Operational steps below are a
-**plan**; nothing was installed or changed in CN-00.A.
+Status: revised in CN-01 (2026-12-17, ADR-014 revised). §4 records what was
+validated **only in local, isolated containers**; nothing was changed in
+staging or production infrastructure.
 
 ## 1. Approved stack and exclusions
 
 | Layer | Approved | Not used |
 |---|---|---|
-| Mobile map | Mapbox Maps SDK for Flutter (`mapbox_maps_flutter`) | MapLibre, Mapbox GL JS, any web map SDK |
-| Styles | Mapbox Studio styles **Orbit Light** and **Orbit Dark**, owned by the Orbit Mapbox account | Self-hosted tiles, third-party styles |
-| Address search | Mapbox Geocoding API, **temporary** mode, optional, through the Orbit API proxy | Permanent geocoding, Search Box API, Geoapify |
-| Spatial engine | PostgreSQL 17 + PostGIS | Application-side geometry, external spatial services |
-| Cache | Existing Redis hot path | Caching of any Mapbox response |
-| Interchange | GeoJSON (RFC 7946, `[lng, lat]`, WGS 84) | Proprietary formats |
+| Mobile map | Official Mapbox Maps SDK for Flutter (`mapbox_maps_flutter` ^3.37), iOS and Android, initialized only when Explorar opens | MapLibre, Mapbox GL JS, any web map SDK |
+| Styles | Mapbox Studio styles **Orbit Light** and **Orbit Dark**, owned by the Orbit Mapbox account, served to the app by `GET /connect/config` | Self-hosted tiles, third-party styles |
+| Place navigation | Orbit's own list of cities (27 capitals in CN-01, `connect_areas.dart`), moves the camera only | **Geocoding API (temporary or permanent)**, Search Box API, Geoapify |
+| Spatial engine | PostgreSQL 17 + PostGIS (schema `postgis`) | Application-side geometry, external spatial services |
+| Cache | Existing Redis hot path (CN-02+) | Caching of any Mapbox response |
+| Interchange | GeoJSON (RFC 7946, `[lng, lat]`, WGS 84); clustered `GeoJsonSource` in the app | Proprietary formats |
 | Routing/POI | — | Directions, Matrix, Isochrone, POI datasets, any external business data for discovery |
+
+Mapbox is used **only to display and interact with the map**. Telemetry and
+billing follow the SDK's standard behaviour; Orbit does not disable, alter or
+work around them. Logo and attribution stay visible.
 
 ## 2. Owned geodata rules
 
 | Data | Origin | Stored |
 |---|---|---|
-| Business base location | Company member places a pin on the mobile map, or uses device GPS with OS permission and accuracy ≤ 100 m | `geography(Point,4326)` + `source` + who/when |
-| Business coverage | Drawn on the mobile map: radius around a centre, or polygon | `geography(Polygon,4326)` |
+| Business base location | Company member places a pin on the mobile map, or uses device GPS with OS permission and accuracy ≤ 100 m | `postgis.geography(Point,4326)` + `source` + who/when |
+| Business coverage | Drawn on the mobile map: radius around a centre, or polygon | `postgis.geography(Polygon,4326)` |
 | Business address text | Typed by the company | Text, never geocoded |
-| Consumer service site | Typed address + pin confirmed by the user on the map (or authorized GPS) | Encrypted address text + `geography(Point,4326)` |
-| Approximate locations (L1, approximate profiles) | Derived in PostGIS from Orbit's own points | `geography(Point,4326)` |
-| Geocoding candidates | Temporary Mapbox response used only to move the camera | **Never** stored, cached, logged or exported |
+| Consumer service site | Typed address + pin positioned explicitly by the user on the map (or authorized GPS) | Encrypted address text + `postgis.geography(Point,4326)` |
+| Visitor's area in CN-01 | Chosen from Orbit's city list | Only the city code (`home_area_code`), never coordinates |
+| Device position in CN-01 | GPS with OS permission, only to centre the camera | **Not stored** anywhere |
 
-The persisted coordinate is the map centre (or GPS fix) at the moment the user
-taps "Confirmar local". When geocoding moved the camera, the app requires a
-deliberate confirmation step ("Ajuste o pino no local exato") before saving.
-Whether a pin confirmed immediately after a geocoding jump is acceptable
-under Mapbox's temporary-geocoding terms is a **legal check (B-12)**; until
-cleared, the app requires the user to move or explicitly confirm the pin and
-records `MAP_PIN` only.
+A coordinate is persisted only when it comes from authorized GPS or from an
+explicit, independent positioning by the user on the map ("Confirmar
+local"). No provider result can become a persisted coordinate because no
+geocoding provider is called. The former B-12 question (temporary geocoding
+terms) is therefore closed.
 
-CEP: the web BFF's ViaCEP proxy [OBSERVED] is web-only. Mobile address entry
-may call ViaCEP through a new API proxy to fill street/district/city text
-(no coordinates involved), keeping the same privacy rules.
+CEP: the web BFF's ViaCEP proxy [OBSERVED] is web-only. A mobile CEP helper
+(text only, no coordinates) may be added in CN-03 through the API, keeping
+the same privacy rules.
 
 ## 3. Mapbox account, tokens and telemetry
 
 | Token | Type / scopes | Where | Rotation |
 |---|---|---|---|
-| Mobile Android — per environment | Public (`pk.`), scopes `styles:read`, `styles:tiles`, `fonts:read` only | Build-time define (`--dart-define`), not in repository | On leak or yearly |
-| Mobile iOS — per environment | Same as Android, separate token | Build-time | Same |
-| SDK download | Secret (`sk.`), `DOWNLOADS:READ` | CI secret / developer machine `~/.netrc` and Gradle properties; never committed | Yearly |
-| Geocoding proxy — per environment | Dedicated token used server-side only, no style scopes | Backend secret (`docs/release/secrets-runbook.md` [OBSERVED doc]) | Yearly |
+| Mobile Android — per environment | Public (`pk.`), scopes `styles:read`, `styles:tiles`, `fonts:read` only; restricted to the Android package name when the account allows | `--dart-define=MAPBOX_ACCESS_TOKEN=pk…` at build, never in the repository | On leak or yearly |
+| Mobile iOS — per environment | Same scopes, separate token, restricted to the bundle ID when allowed | Build-time define | Same |
+| Secret tokens (`sk.`) | **Not needed**: `mapbox_maps_flutter` 3.x downloads from public Maven/SPM; no secret goes into the app or the repository | — | — |
 | Studio / admin | Personal accounts with MFA | Mapbox account | — |
 
-Separate tokens per platform and environment make usage attributable and let
-a leaked token be revoked without affecting others. Mobile tokens cannot be
-URL-restricted, so monitoring and rotation are the controls.
+The app refuses any token that does not start with `pk.` and shows the
+"Mapa indisponível" state instead (`hasUsableMapboxToken`). Style URIs come
+from the backend (`CONNECT_MAPBOX_STYLE_LIGHT`, `CONNECT_MAPBOX_STYLE_DARK`,
+validated as `mapbox://styles/…`), so styles change without an app release.
 
-**Attribution:** the Mapbox logo and attribution button stay visible on every
-map. Because the bottom sheet and floating navigation cover the bottom edge,
-ornaments are repositioned with explicit margins above the collapsed sheet,
-and moved to the top-left under the search bar when the sheet is Expanded
-(05 §3.3).
+**Attribution:** the Mapbox logo and attribution button stay visible; their
+bottom margin follows the sheet and the floating navigation.
 
-**Telemetry:** the attribution dialog keeps Mapbox's telemetry opt-out entry;
-Conta → Privacidade adds a switch "Compartilhar dados anônimos de uso do mapa
-com a Mapbox" that calls the SDK's telemetry setting and persists the choice
-locally. Default follows the SDK default; the privacy notice discloses it
-(B-06).
+**Telemetry:** the SDK default is kept. The attribution dialog provides
+Mapbox's own opt-out; the public privacy notice must disclose it (legal gate
+B-06). No custom switch that changes SDK telemetry is shipped.
 
-**Usage alerts:** backend counters for geocoding proxy calls (per day, per
-environment) with alerts at 50 %, 80 % and 100 % of the free monthly volume;
-weekly review of Mapbox per-token statistics for MAU; account-level billing
-notifications configured if the account offers them (verify in B-13).
+**Usage control:** weekly review of per-token MAU in the Mapbox account;
+account billing alerts configured before production (B-13).
 
-## 4. PostGIS installation plan (same major version)
+## 4. PostgreSQL 17 + PostGIS — unified infrastructure strategy
 
-### 4.1 Current state [OBSERVED]
+### 4.1 Current state [OBSERVED, re-verified in CN-01]
 
-| Environment | Image | PostGIS available |
-|---|---|---|
-| Production | CNPG `ghcr.io/cloudnative-pg/postgresql:17.12-…-standard-trixie`, `instances: 1` | No |
-| Local / staging (compose) | `postgres:17.11-alpine3.24` via `POSTGRES_IMAGE` | No |
-| Backup + restore verification | `backend/Dockerfile` stage `pg-tools` = `postgres:17.12-trixie`; the weekly verify job starts a restore DB from this image | No |
-| Extensions in use | `pgcrypto` only | — |
+| Environment | Image | PostGIS | pgvector | pg_trgm |
+|---|---|---|---|---|
+| Production | CNPG `ghcr.io/cloudnative-pg/postgresql:17.12-…-standard-trixie` (`deploy/production/k8s/apps/orbit/database.yaml`) | **No** | 0.8.7 | yes (contrib) |
+| Local / staging (compose) | `postgres:17.11-alpine3.24` (`POSTGRES_IMAGE`) | No | No | yes |
+| Backup + restore verification | `backend/Dockerfile` stage `pg-tools` = `postgres:17.12-trixie@sha256:97fb5337…` | **No** — restoring a dump with PostGIS fails with `extension "postgis" is not available` (proven locally) | No | yes |
+| CNPG PostGIS image | `ghcr.io/cloudnative-pg/postgis:17-3.6-standard-trixie` (`sha256:73593f14…`) | 3.6.4 (PG 17.11) | 0.8.7 | yes |
+| PGDG apt today (trixie) | `postgresql-17-postgis-3`, `postgresql-17-pgvector` | **3.7.0** | **1.0.0** | — |
 
-### 4.2 Target
+The official `postgis/postgis` images are amd64-only; developers on arm64
+need the CNPG image or a locally built one.
 
-| Environment | Target image | Notes |
-|---|---|---|
-| Production | CNPG PostGIS image for **PostgreSQL 17.12** and **PostGIS 3.6.x**, trixie, pinned by digest (repository `ghcr.io/cloudnative-pg/postgis`; tag family `17.12-3.6.x-<timestamp>-<type>-trixie`) | No major upgrade. Verify that the published variant matches today's `standard` type; if only `minimal`/`system` exist for 17.12, choose the one whose extension set is a superset of what is used (`pgcrypto`) — B-03 |
-| Local / staging | `postgis/postgis:17-3.6` (Debian) via `POSTGRES_IMAGE`, pinned by digest | Alpine PostGIS builds differ from production's Debian builds; prefer Debian for parity |
-| Backup / restore | Same `postgres:17.12-trixie` base + `postgresql-17-postgis-3` from PGDG apt (same PostGIS minor as production) | Without it, restore verification fails as soon as the extension exists |
+### 4.2 What CN-01 ships (safe on every current image)
 
-PostGIS minor version must be identical across production, staging, local
-and backup images (3.6.x), and the PostgreSQL major stays 17.
+- Migration `20261217121000_cn01_postgis_foundation`: creates schema
+  `postgis` and `CREATE EXTENSION postgis WITH SCHEMA postgis` **only when**
+  `pg_available_extensions` lists it; otherwise a `NOTICE` and nothing else.
+  `app_postgis_available()` reports the state. No table depends on PostGIS
+  in CN-01.
+- `provision-database-roles`: when schema `postgis` exists, grants `USAGE`
+  on it and `SELECT` on `postgis.spatial_ref_sys` to the runtime role and
+  `orbit_backup`. `public` gets no PostGIS object, so the forced-RLS
+  invariant is untouched.
+- Runtime `search_path` stays `public`; code uses qualified names
+  (`postgis.ST_DWithin`, `::postgis.geography`).
+- `scripts/lib/integration-environment.mjs` accepts
+  `ORBIT_E2E_POSTGRES_IMAGE` to run the e2e suite on a PostGIS image.
 
-### 4.3 Schema placement
+### 4.3 Local validation evidence (isolated containers only)
 
-PostGIS creates `spatial_ref_sys` and functions. Installing it in `public`
-would add a table without forced RLS and break the provisioning invariant
-(161/164 tables with forced RLS, grants conditioned on it [OBSERVED]).
+| Check | Result |
+|---|---|
+| Party e2e on the default compose image (no PostGIS) | 9/9; migration logs the notice; `app_postgis_available() = false` |
+| Party e2e on a PostGIS image (`postgres:17.12-trixie` + PGDG `postgresql-17-postgis-3` + `postgresql-17-pgvector`, built locally) | 9/9; extension in schema `postgis`; runtime role (non-superuser, `search_path=public`) runs `ST_DWithin`, `ST_Distance`, `ST_Covers`, `ST_Transform`; reads `spatial_ref_sys` (8 500 rows) |
+| RLS with a `geography` column and GiST index, as runtime role | Isolation holds; index used |
+| `pg_dump` → restore into a PostGIS image | Schema, data, extension and `FORCE ROW LEVEL SECURITY` preserved |
+| Same dump → restore into the current backup image | **Fails** (`extension "postgis" is not available`) |
+| CNPG PostGIS image | PostGIS 3.6.4, vector 0.8.7, pg_trgm present (image has no entrypoint; initdb run manually) |
 
-Decision: `CREATE SCHEMA postgis; CREATE EXTENSION postgis WITH SCHEMA
-postgis VERSION '3.6.x';` executed by the migration owner (already superuser
-in CNPG bootstrap [OBSERVED `database.yaml` postInitSQL]).
+### 4.4 Shared decision with Codex (Toolkit uses pgvector/pg_trgm) — **step paused**
 
-- Runtime roles get `USAGE` on schema `postgis` and `SELECT` on
-  `postgis.spatial_ref_sys` (read-only catalog, same treatment as the observed
-  global catalogs `modules` and `pmoc_plan_name_options`).
-- Column types and functions are schema-qualified in migrations and
-  definer functions (`postgis.geography`, `postgis.ST_Covers`); `SECURITY
-  DEFINER` functions set `search_path = pg_catalog, public, postgis`.
-- The provisioning script and `integrity:check` [OBSERVED scripts] are
-  updated in CN-01 to recognize the `postgis` schema.
+One strategy for PostGIS, pgvector and pg_trgm, applied to database, restore
+and backup images together. Proposal:
 
-### 4.4 Rollout sequence (CN-01, each step with its own verification)
+| Item | Proposal |
+|---|---|
+| Database image | CNPG `postgis` **standard** variant for PG 17, pinned by digest (keeps pgvector and pg_trgm of today's `standard` image) |
+| Restore / backup image | Same CNPG image (or a trixie image with **exactly** the same PostGIS and pgvector versions), pinned by digest |
+| Versions | Identical extension versions across database, restore, backup, staging and local. Today they diverge (CNPG: PostGIS 3.6.4 / vector 0.8.7; PGDG apt: 3.7.0 / 1.0.0) — **this is the decision Codex must share** |
+| Minor PostgreSQL | CNPG PostGIS 17 tags currently carry 17.11 while production runs 17.12: confirm a 17.12 tag or accept the nearest available minor (no major change) |
+| Schemas | `postgis` for PostGIS; Codex decides the schema for `vector` and `pg_trgm` (recommendation: dedicated schema per extension, qualified calls, same grant pattern) |
+| Staging compose | Debian (glibc) image instead of alpine (musl) to match production collation; requires a reindex check of text indexes when switching |
+| PgBouncer | No change: extensions are server-side; `verify-pgbouncer` rerun after the switch |
+| Migration order | Opus: `20261217120000`, `20261217121000`. Codex's local `20261217173000_toolkit_foundation` sorts after them; any extension migration created by Codex must also be conditional or must run only after the image switch |
+| Permissions / RLS | Extension objects outside `public`; runtime gets `USAGE` + read-only catalog grants; RLS invariant check unchanged |
 
-| Step | Action | Verify | Reversible? |
+Not changed in CN-01: CNPG manifest, compose default image,
+`backend/Dockerfile` `pg-tools` stage. Codex's TK-05 note "não substituir
+imagem isoladamente" is respected.
+
+### 4.5 Rollout sequence, maintenance window and rollback (proposed)
+
+| Step | Action | Verify | Rollback |
 |---|---|---|---|
-| 1 | Backup image gains PostGIS packages | Build; run restore verification against current backups | Yes |
-| 2 | Local/staging compose switch to PostGIS image | Full E2E suite and `verify-pgbouncer` [OBSERVED script] on fresh DB; restore staging snapshot | Yes |
-| 3 | Production CNPG `imageName` → PostGIS image (same 17.12) in a maintenance window (single instance ⇒ restart) | `SELECT version()`; `SELECT * FROM pg_available_extensions WHERE name = 'postgis'`; health checks; PgBouncer reconnect | Yes, while the extension is not created |
-| 4 | Release containing the migration `CREATE EXTENSION postgis` + Connect geo tables (flags off) | `SELECT postgis_full_version()`; RLS invariant checks; app health | **No image rollback after this point** |
-| 5 | Immediately run backup + restore verification | Restored DB has extension and geo columns; spot query | — |
-| 6 | Enable flags in staging, homologate (§6), then production | §6 | Flags off |
-
-### 4.5 Backup, restore, rollback
-
-- Logical dumps include `CREATE SCHEMA postgis` / `CREATE EXTENSION postgis`;
-  restore targets must have the same or newer PostGIS minor installed.
-- The restore runbook (`docs/release/backup-restore.md` [OBSERVED]) gains a
-  pre-check: `pg_available_extensions` contains `postgis` on the target.
-- Rollback after step 4: disable Connect flags and roll back the application
-  image; **keep** the PostGIS image and extension. Dropping the extension
-  requires dropping all Connect geography columns first and is treated as a
-  forward migration, not a rollback.
-- Rolling the database image back to a non-PostGIS image after step 4 is
-  forbidden (server fails to load objects depending on the extension).
+| 0 | Codex + Opus sign the version matrix (§4.4) | Recorded in 07 | — |
+| 1 | Backup/restore image switched to the agreed image | Weekly restore verification against a current backup | Previous image |
+| 2 | Staging compose switched to the agreed Debian image; reindex check | Full e2e, `verify-pgbouncer`, staging snapshot restore | Previous image |
+| 3 | **Maintenance window** (production, single instance ⇒ restart, ~5–10 min, off-peak, announced): fresh backup; CNPG `imageName` → agreed image (same PG 17 minor or nearest) | `SELECT version()`; `pg_available_extensions` has postgis, vector, pg_trgm; health checks; PgBouncer reconnects | Revert `imageName` (safe: no PostGIS object exists yet) |
+| 4 | Run the idempotent block of `20261217121000` (or the CN-02 geo migration, which requires the extension) | `app_postgis_available()`; `postgis_full_version()`; RLS invariant; app health | `DROP EXTENSION postgis; DROP SCHEMA postgis` while no table uses it |
+| 5 | Immediate backup + restore verification | Restored DB has the extension | — |
+| 6 | After the first geography column (CN-02): image rollback to a non-PostGIS image is **forbidden**; rollback = flags off + previous application image | — | Forward fix only |
 
 ## 5. Performance design
 
@@ -147,25 +153,23 @@ in CNPG bootstrap [OBSERVED `database.yaml` postInitSQL]).
 | Client source | One `GeoJsonSource` with `cluster: true`, `clusterRadius` 50, `clusterMaxZoom` 14; updates via `setStyleSourceProperty`/data replacement, never annotation recreation |
 | Map instance | One `MapWidget` kept alive in the Explorar branch of `StatefulShellRoute.indexedStack`; theme change swaps the style URI, does not recreate the map |
 | Requests | Camera-idle debounce 350 ms; in-flight request cancelled (Dio `CancelToken`) when a newer viewport is issued; at most 1 concurrent viewport request; responses older than the latest sequence number discarded |
-| Geocoding | Search on submit only (no keystroke autocomplete), minimum 4 characters, max 1 call per submit, `limit=5`, `country=BR`, `proximity` = current camera |
+| Search | Only Orbit's own database (companies, services, Orbit city list). No Mapbox search or geocoding call exists in the app or backend |
 | SDK initialization | Access token set and `MapWidget` created only when a map screen opens (cost control, §7) |
 
 ## 6. Homologation checklist (staging, before any production flag)
 
-- [ ] Steps 1–5 of §4.4 executed in staging; evidence recorded under
-      `docs/release/`.
+- [ ] §4.4 matrix signed by Codex and Opus; §4.5 steps 1–5 in staging with
+      evidence under `docs/release/`.
 - [ ] RLS invariant check passes with the `postgis` schema present.
-- [ ] Viewport p95 targets met with synthetic data; cache hit rate observed.
-- [ ] Mapbox styles Light/Dark reviewed for contrast (05 §9); attribution
-      visible in all sheet states on small and large phones.
-- [ ] Telemetry opt-out works and persists.
-- [ ] Geocoding proxy: no query text in logs, `no-store` headers, Redis has
-      no geocoding keys, alerts fire in a test.
-- [ ] Location editor: GPS accuracy gate, polygon validation errors,
-      `MOBILE`-only surface enforced (web call returns `403`).
-- [ ] Backup + restore verification green after extension creation.
-- [ ] Legal: public terms and privacy notice published with versions in
-      `/connect/config` (release gate D-23).
+- [ ] Real Mapbox tokens (`pk.`, per platform and environment) and published
+      Orbit Light/Dark styles; map rendered on a physical Android and iOS
+      device; logo and attribution visible in all sheet states.
+- [ ] Usage visible per token in the Mapbox account; billing alert set.
+- [ ] Play Integrity and App Attest configured (`PARTY_ATTESTATION_MODE`
+      decided), native integration in the app, store privacy labels (B-11).
+- [ ] E-mail provider configured for account codes.
+- [ ] Legal: public terms and privacy notice published; versions match
+      `LEGAL_DOCUMENT_VERSION` and `/connect/config` (release gate D-23).
 
 ## 7. Cost projections (USD per month)
 
@@ -173,45 +177,33 @@ in CNPG bootstrap [OBSERVED `database.yaml` postInitSQL]).
 
 | Item | Price | Source status |
 |---|---|---|
-| Maps SDK for mobile | First 25 000 MAU free | Verified on mapbox.com/pricing (2026-12-17) |
-| Maps SDK above 25 000 MAU | `P_mau` per 1 000 MAU; **planning value $4.00** for 25 001–125 000 | **Not verified** in this session; confirm on the pricing page (B-13) |
-| Temporary geocoding | 100 000 requests free; then $0.75 per 1 000 (volume discounts above) | Verified on Mapbox geocoding pages (2026-12-17) |
-| Permanent geocoding | Not used | — |
+| Maps SDK for mobile | First **25 000 MAU free** per month | Verified on Mapbox pricing documentation (2026-12-17) |
+| Maps SDK above 25 000 MAU | `P_mau` per 1 000 MAU; **planning value $4.00** for every paid MAU (upper bound) | Paid-tier rate **not confirmed** in public docs during CN-01; confirm in the account (B-13) |
+| Geocoding, Search Box, Directions, Matrix | **Not used — $0** | Excluded by ADR-014 |
 | Web maps (GL JS loads) | Not used — $0 | Web is professional-only |
-| PostGIS, Redis | No license; runs on existing database and Redis | — |
+| PostGIS, pgvector, pg_trgm, Redis | No license; existing database and Redis | — |
 
-### 7.2 MAU counting risk
+Maps SDK MAUs include the vector/raster tile requests made by the SDK
+(offline downloads excluded, not used).
 
-Mapbox documents that a user counts as an MAU when they open an app that uses
-the Maps SDK. The Orbit app is also used daily by technicians. Two cases are
-projected:
+### 7.2 MAU counting
 
-- **(a) map viewers only** — achieved if MAU counting starts at SDK
-  initialization and the app initializes the SDK lazily (§5);
-- **(b) every app user** — if counting happens at app open regardless.
-
-Which case applies must be confirmed with Mapbox before launch (B-13). If (b)
-applies, the alternative is to keep counting under control by isolating the
-SDK initialization, not by adding a second map provider.
+A device counts as an MAU when the app initializes the Maps SDK. The app
+creates the `MapWidget` and sets the token only when Explorar is shown with
+the Connect shell on, so professionals who never open Explorar are not
+counted (case a). If Mapbox confirms counting at app open (case b), the
+professional base is added (B-13).
 
 ### 7.3 Scenarios
 
-Assumptions: geocoding used only for address entry (≈ 1.5 calls per request
-wizard, 3 per profile setup) and only when the flag is on.
+| Scenario | Public MAU | Professional MAU | Maps (a) | Maps (b) |
+|---|---:|---:|---:|---:|
+| S1 Launch | 3 000 | 2 000 | $0 | $0 |
+| S2 Growth | 20 000 | 8 000 | $0 | $12 |
+| S3 Scale | 80 000 | 15 000 | $220 | $280 |
+| S4 Expansion | 200 000 | 25 000 | ≤ $700 | ≤ $800 |
 
-| Scenario | Public MAU | Professional MAU | Requests / month | Maps (a) | Maps (b) | Geocoding calls | Geocoding cost | Total (a) / (b) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| S1 Launch | 3 000 | 2 000 | 1 000 | $0 | $0 | ≈ 2 000 | $0 | **$0 / $0** |
-| S2 Growth | 20 000 | 8 000 | 8 000 | $0 | $12 | ≈ 13 000 | $0 | **$0 / $12** |
-| S3 Scale | 80 000 | 15 000 | 30 000 | $220 | $280 | ≈ 47 000 | $0 | **$220 / $280** |
-| S4 Expansion | 200 000 | 25 000 | 100 000 | ≤ $700 | ≤ $800 | ≈ 155 000 | ≈ $41 | **≤ $741 / ≤ $841** |
-
-Maps figures above 25 000 MAU use the unverified planning value $4.00 per
-1 000 for every paid MAU, so S4 is an upper bound (tiers above 125 000 are
-cheaper). Formula: `maps = max(0, MAU − 25 000) / 1 000 × P_mau`;
-`geocoding = max(0, calls − 100 000) / 1 000 × 0.75`.
-
-Compared with the CN-00 draft: no web map loads, no tile hosting, and no
-permanent geocoding, so the only variable costs are mobile MAU and optional
-temporary geocoding. Disabling `CONNECT_GEOCODING_ENABLED` brings geocoding
-cost to zero at any scale (manual pin only).
+Formula: `maps = max(0, MAU − 25 000) / 1 000 × P_mau`. S3/S4 use the
+planning value for every paid MAU, so they are upper bounds (higher tiers are
+cheaper). There is no other variable map cost: no geocoding, search or
+routing calls exist.

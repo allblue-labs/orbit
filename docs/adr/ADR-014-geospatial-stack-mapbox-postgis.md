@@ -1,44 +1,45 @@
 # ADR-014 — Mapa Mapbox no Flutter, dados geográficos próprios em PostGIS
 
-- Status: accepted (CN-00.A)
+- Status: accepted (CN-00.A), **revisada no CN-01**
 - Data: 2026-12-17
 
 ## Contexto
 
 O Connect precisa de mapa público, localização de empresas, áreas de
-atendimento, proximidade e distribuição regional. O Orbit não tem SDK
-cartográfico nem PostGIS (produção usa CloudNativePG `17.12 standard`; local e
-staging usam `postgres:17.11-alpine`; o backup usa `postgres:17.12-trixie`).
+atendimento, proximidade e distribuição regional. Produção usa CloudNativePG
+`17.12 standard` (traz pgvector 0.8.7 e pg_trgm, **sem** PostGIS); local e
+staging usam `postgres:17.11-alpine`; o backup/restore usa
+`postgres:17.12-trixie`, também sem PostGIS.
 
 ## Decisão
 
-- Mapa: Mapbox Maps SDK for Flutter, com estilos *Orbit Light* e *Orbit Dark*
-  no Mapbox Studio. Sem mapa no web.
-- Busca de endereço: Mapbox Geocoding API em modo **temporário**, opcional,
-  por proxy da API Orbit; resultados só movem a câmera e nunca são
-  armazenados, cacheados ou registrados em log.
-- Dados: localização empresarial definida no mapa ou por GPS autorizado;
-  endereços digitados pelos usuários; somente coordenadas confirmadas pelo
-  usuário são persistidas, em PostGIS (`geography`, SRID 4326, índices GiST),
-  no schema dedicado `postgis`.
-- Descoberta, proximidade, cobertura, elegibilidade e matching executam no
-  backend Orbit sobre esses dados. Redis faz cache das consultas próprias.
-  GeoJSON é o formato de troca.
-- Não utilizar MapLibre, Geoapify, Mapbox GL JS, tiles próprios,
-  geocodificação permanente, Search Box, Directions, Matrix nem POIs externos.
-- PostGIS é instalado na mesma major do PostgreSQL (17), com a mesma minor do
-  PostGIS em produção, staging, local e imagem de backup.
+- Mapa: SDK oficial Mapbox Maps for Flutter (iOS e Android), inicializado sob
+  demanda na aba Explorar, com estilos *Orbit Light* e *Orbit Dark*. A Mapbox
+  serve **apenas** para visualização e interação com o mapa. Sem mapa no web.
+- **Não utilizar**: Geocoding API (temporária ou permanente), Search Box,
+  Directions, Matrix, POIs externos para descoberta de empresas, Mapbox GL JS,
+  MapLibre, Geoapify, tiles próprios.
+- Coordenadas persistidas vêm só de GPS autorizado ou de posicionamento
+  explícito e independente feito pelo usuário no mapa. Navegação manual usa
+  uma lista própria de cidades (sem geocodificação) e não grava coordenadas.
+- Busca comercial usa exclusivamente a base do Orbit.
+- Dados: PostGIS (`geography`, SRID 4326, GiST) no schema dedicado `postgis`,
+  com chamadas qualificadas; `search_path` do runtime não muda.
+- A migração do CN-01 cria a extensão **somente se** a imagem a oferecer; a
+  troca de imagem de banco, restore e backup é decisão conjunta com o Codex
+  (PostGIS + pgvector + pg_trgm), com versões idênticas e fixadas por digest.
+- Telemetria e cobrança seguem o comportamento padrão do SDK; o Orbit não as
+  altera nem contorna. Logo e atribuição permanecem visíveis.
 
 ## Consequências
 
-- o custo variável fica restrito a MAU do SDK mobile e, opcionalmente, à
-  geocodificação temporária;
-- a ordem de implantação importa: imagem de backup e restore com PostGIS antes
-  de `CREATE EXTENSION`; depois da extensão criada, a imagem do banco não volta
-  para uma variante sem PostGIS;
+- o custo variável fica restrito a MAU do SDK mobile (gratuito até 25 mil);
+- a ordem de implantação importa: imagem de restore e de backup com PostGIS
+  antes de criar a extensão em produção; depois de criada, o banco não volta
+  para uma imagem sem PostGIS;
 - `spatial_ref_sys` fica fora de `public`, preservando o invariante de RLS
   forçada nas tabelas da aplicação;
-- tokens separados por plataforma e ambiente, escopos mínimos, atribuição
-  visível e opção de desativar telemetria são obrigatórios.
+- tokens públicos (`pk.*`) por ambiente e plataforma, com escopos mínimos e
+  restrição por bundle/pacote; nenhum token secreto no aplicativo.
 
 Detalhes: `docs/architecture/connect/10-geospatial-stack-operations-and-costs.md`.

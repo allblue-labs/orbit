@@ -1,0 +1,1831 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/party/attestation/challenges": {
+      "post": {
+        "operationId": "PartySessionsController_attestationChallenge_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyPlatformDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyAttestationChallengeReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Party Sessions"
+        ]
+      }
+    },
+    "/api/v1/party/sessions/guest": {
+      "post": {
+        "operationId": "PartySessionsController_guest_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartyGuestSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartySessionReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Party Sessions"
+        ]
+      }
+    },
+    "/api/v1/party/sessions/refresh": {
+      "post": {
+        "operationId": "PartySessionsController_refresh_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyRefreshDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartySessionReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Party Sessions"
+        ]
+      }
+    },
+    "/api/v1/party/sessions/logout": {
+      "post": {
+        "operationId": "PartySessionsController_logout_api/v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party Sessions"
+        ]
+      }
+    },
+    "/api/v1/party/me": {
+      "get": {
+        "operationId": "PartyMeController_me_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyMeReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party"
+        ]
+      },
+      "delete": {
+        "operationId": "PartyMeController_erase_api/v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party"
+        ]
+      }
+    },
+    "/api/v1/party/me/preferences": {
+      "put": {
+        "operationId": "PartyMeController_preferences_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePartyPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyMeReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party"
+        ]
+      }
+    },
+    "/api/v1/party/accounts/challenges": {
+      "post": {
+        "operationId": "PartyAccountsController_challenge_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPartyAccountChallengeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyAccountChallengeReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party Accounts"
+        ]
+      }
+    },
+    "/api/v1/party/accounts/complete": {
+      "post": {
+        "operationId": "PartyAccountsController_complete_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletePartyAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyAccountCompletionReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Party Accounts"
+        ]
+      }
+    },
+    "/api/v1/connect/config": {
+      "get": {
+        "operationId": "ConnectConfigController_config_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConfigReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Orbit Connect — Party e configuração pública (CN-01)",
+    "description": "",
+    "version": "party-identity 2.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "party": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "PublicValidationIssueDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "email"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "REQUIRED",
+              "UNKNOWN_FIELD",
+              "INVALID_FORMAT",
+              "INVALID_TYPE",
+              "INVALID_VALUE",
+              "MIN_LENGTH",
+              "MAX_LENGTH",
+              "OUT_OF_RANGE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Informe um e-mail válido."
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ]
+      },
+      "PublicErrorDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "VALIDATION_ERROR",
+              "SALE_STOCK_INSUFFICIENT",
+              "SALE_PAYMENT_TOTAL_MISMATCH",
+              "SALE_CONFIRMATION_CHANGED",
+              "SALE_RECEIPT_DATE_INVALID",
+              "MOBILE_PUSH_UPGRADE_REQUIRED",
+              "UNAUTHORIZED",
+              "INVALID_CREDENTIALS",
+              "EMAIL_VERIFICATION_REQUIRED",
+              "PASSWORD_RESET_INVALID",
+              "PUBLIC_CONTACT_CONFLICT",
+              "PUBLIC_CONTACT_UNAVAILABLE",
+              "PARTY_SESSION_INVALID",
+              "PARTY_ATTESTATION_REQUIRED",
+              "PARTY_ACCOUNT_CONFLICT",
+              "PARTY_ACCOUNT_CODE_INVALID",
+              "PARTY_ACCOUNT_CODE_EXPIRED",
+              "PARTY_LEGAL_VERSION_OUTDATED",
+              "ACCOUNT_LOCKED",
+              "MFA_REQUIRED",
+              "MFA_INVALID",
+              "BIOMETRIC_INVALID",
+              "BIOMETRIC_CHALLENGE_EXPIRED",
+              "BIOMETRIC_REGISTRATION_INVALID",
+              "SECURITY_CONFIRMATION_REQUIRED",
+              "SECURITY_PASSWORD_INVALID",
+              "SECURITY_MFA_INVALID",
+              "FORBIDDEN",
+              "ATTENDANCE_NOT_ASSIGNED",
+              "PMOC_ACTION_FORBIDDEN",
+              "PMOC_TECHNICAL_REVIEW_FORBIDDEN",
+              "PMOC_TECHNICAL_REVIEW_PENDING",
+              "PMOC_REPORT_MANAGED",
+              "PMOC_REVIEW_CREDENTIAL_REQUIRED",
+              "PMOC_REVIEW_SIGNATURE_REQUIRED",
+              "PMOC_ATTENDANCE_UNAVAILABLE",
+              "PMOC_EQUIPMENT_INACTIVE",
+              "PMOC_TECHNICAL_RESPONSIBLE_REQUIRED",
+              "PMOC_AIR_QUALITY_PARAMETER_LABEL_REQUIRED",
+              "PMOC_AIR_QUALITY_LIMIT_INVALID",
+              "PMOC_AIR_QUALITY_COLLECTED_AT_INVALID",
+              "PMOC_AIR_QUALITY_ENVIRONMENT_UNKNOWN",
+              "PMOC_AIR_QUALITY_LIMIT_FORBIDDEN",
+              "PMOC_AIR_QUALITY_ASSESSMENT_VOIDED",
+              "PMOC_AIR_QUALITY_ACTION_RESOLVED",
+              "PMOC_AIR_QUALITY_VERIFICATION_INVALID",
+              "PMOC_AIR_QUALITY_COLLECTOR_REQUIRED",
+              "PMOC_AIR_QUALITY_MEMBER_UNKNOWN",
+              "PMOC_AIR_QUALITY_REPORT_MISSING",
+              "PMOC_AIR_QUALITY_REPORT_OUTDATED",
+              "PMOC_AIR_QUALITY_REPORT_APPROVED",
+              "PMOC_AIR_QUALITY_REPORT_FORBIDDEN",
+              "PMOC_AIR_QUALITY_REPORT_INCOMPLETE",
+              "PMOC_AIR_QUALITY_REPORT_MANAGED",
+              "PMOC_AIR_QUALITY_REPORT_NOT_APPROVED",
+              "PMOC_ACTIVITY_FREQUENCY_FORBIDDEN",
+              "PMOC_ACTIVITY_UNKNOWN",
+              "PMOC_ACTIVITY_COVERAGE_UNKNOWN",
+              "PMOC_ACTIVITY_FREQUENCY_REVOKED",
+              "PMOC_REPORT_NOT_UNDER_REVIEW",
+              "PMOC_REPORT_NOT_RETURNED",
+              "PMOC_REPORT_CORRECTION_EMPTY",
+              "PMOC_REPORT_CORRECTION_FORBIDDEN",
+              "PMOC_REPORT_RETURNED",
+              "PMOC_DOSSIER_PERIOD_INVALID",
+              "OPERATION_PERIOD_EMPTY",
+              "PREVENTIVE_CHECKLIST_NOT_GENERAL",
+              "QUOTE_PROPOSAL_UNAVAILABLE",
+              "QUOTE_DOCUMENT_INTEGRITY",
+              "SURFACE_NOT_ALLOWED",
+              "ORGANIZATION_SUSPENDED",
+              "ORGANIZATION_UNAVAILABLE",
+              "ORGANIZATION_REACTIVATION_REQUIRES_SUBSCRIPTION",
+              "SUBSCRIPTION_EXPIRED",
+              "SUBSCRIPTION_PAYMENT_REQUIRED",
+              "ENTITY_NOT_FOUND",
+              "CONFLICT",
+              "OPERATION_COMPLETED_RESCHEDULE",
+              "SCHEDULING_CONFLICT",
+              "REGISTRATION_DOCUMENT_ALREADY_EXISTS",
+              "REGISTRATION_EMAIL_ALREADY_EXISTS",
+              "REGISTRATION_CHALLENGE_FAILED",
+              "REGISTRATION_EMAIL_DISPOSABLE",
+              "REGISTRATION_EMAIL_DOMAIN_INVALID",
+              "REGISTRATION_ORGANIZATION_NAME_UNAVAILABLE",
+              "REGISTRATION_CONFLICT",
+              "REGISTRATION_USE_EXISTING_ACCOUNT",
+              "LEGAL_DOCUMENT_VERSION_MISMATCH",
+              "BUSINESS_UNIT_NAME_ALREADY_EXISTS",
+              "RESOURCE_VERSION_CONFLICT",
+              "STALE_VERSION",
+              "IDEMPOTENCY_MISMATCH",
+              "BUSINESS_RULE_VIOLATION",
+              "REQUEST_REJECTED",
+              "RATE_LIMITED",
+              "CUSTOMER_DOCUMENT_ALREADY_EXISTS",
+              "WALK_IN_CUSTOMER_DOCUMENT_EXISTS",
+              "WALK_IN_ASSET_IDENTIFIER_EXISTS",
+              "WALK_IN_ASSET_SERIAL_EXISTS",
+              "WALK_IN_CONFLICT",
+              "CUSTOMER_PRIMARY_CONTACT_ALREADY_EXISTS",
+              "PORTAL_INVITATION_INVALID",
+              "PORTAL_RESET_INVALID",
+              "SERVICE_REQUEST_NOT_EDITABLE",
+              "SERVICE_REQUEST_CLOSED",
+              "PORTAL_ACCESS_EXISTS",
+              "PORTAL_EMAIL_TAKEN",
+              "PORTAL_ACCESS_LOCAL_PART_INVALID",
+              "PORTAL_EMAIL_DELIVERY_UNAVAILABLE",
+              "ARTIFACT_EXECUTION_INCOMPLETE",
+              "ARTIFACT_EXECUTION_NOT_EDITABLE",
+              "INVALID_ARTIFACT_EXECUTION_TRANSITION",
+              "RENDERER_NOT_SUPPORTED",
+              "SIGNATURE_MISSING",
+              "SERVICE_REQUEST_NOT_CANCELLABLE",
+              "SERVICE_REQUEST_INVALID_TRANSITION",
+              "SERVICE_REQUEST_CONVERSION_NOT_ALLOWED",
+              "SERVICE_REQUEST_ALREADY_CONVERTED",
+              "CANCELLATION_NOT_ALLOWED",
+              "INVALID_STATUS_TRANSITION",
+              "CONVERSION_NOT_ALLOWED",
+              "REQUEST_ALREADY_CONVERTED",
+              "BUSINESS_UNIT_SCOPE_MISMATCH",
+              "PLAN_CAPABILITY_NOT_AVAILABLE",
+              "PLAN_LIMIT_REACHED",
+              "PLAN_USAGE_LIMIT_REACHED",
+              "PLAN_CONFIGURATION_INVALID",
+              "SUBSCRIPTION_NOT_FOUND",
+              "SUBSCRIPTION_NOT_ACTIVE",
+              "SUBSCRIPTION_INVALID_TRANSITION",
+              "PLAN_CHANGE_NOT_ALLOWED",
+              "TRIAL_NOT_ELIGIBLE",
+              "BILLING_NOT_CONFIGURED",
+              "BILLING_CONFIGURATION_INVALID",
+              "BILLING_CUSTOMER_NOT_AVAILABLE",
+              "BILLING_CHECKOUT_NOT_ALLOWED",
+              "BILLING_PROVIDER_UNAVAILABLE",
+              "BILLING_WEBHOOK_INVALID",
+              "EVIDENCE_LIMIT_REACHED",
+              "UPLOAD_EXPIRED",
+              "FILE_INVALID",
+              "FILE_TOO_LARGE",
+              "PAYLOAD_TOO_LARGE",
+              "STORAGE_SIGNATURE_INVALID",
+              "INTERNAL_ERROR",
+              "INTERNAL_SERVER_ERROR",
+              "SERVICE_UNAVAILABLE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Revise os campos informados."
+          },
+          "status": {
+            "type": "number",
+            "example": 400
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PublicValidationIssueDto"
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "retryAfterSeconds": {
+                    "type": "number",
+                    "example": 60
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "status"
+        ]
+      },
+      "PublicErrorEnvelopeDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "$ref": "#/components/schemas/PublicErrorDto"
+          },
+          "requestId": {
+            "type": "string",
+            "example": "019..."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "success",
+          "error",
+          "requestId",
+          "timestamp"
+        ]
+      },
+      "PartyPlatformDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          }
+        },
+        "required": [
+          "platform"
+        ]
+      },
+      "PartyAttestationChallengeReadModel": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nonce": {
+            "type": "string",
+            "description": "Nonce de uso único, base64url."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attestationAvailable": {
+            "type": "boolean",
+            "description": "Se o servidor consegue verificar a prova desta plataforma. Falso: a sessão nasce com garantia LOW."
+          }
+        },
+        "required": [
+          "challengeId",
+          "nonce",
+          "expiresAt",
+          "attestationAvailable"
+        ]
+      },
+      "PartyAttestationEvidenceDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "PLAY_INTEGRITY",
+              "APP_ATTEST"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "keyId": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "provider",
+          "token"
+        ]
+      },
+      "CreatePartyGuestSessionDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ]
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "attestation": {
+            "$ref": "#/components/schemas/PartyAttestationEvidenceDto"
+          }
+        },
+        "required": [
+          "platform"
+        ]
+      },
+      "PartySummarySchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GUEST",
+              "ACCOUNT"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ]
+      },
+      "PartySessionReadModel": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaco, uso único, prefixo pr_."
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900
+          },
+          "refreshExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "party": {
+            "$ref": "#/components/schemas/PartySummarySchema"
+          },
+          "assurance": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "ATTESTED"
+            ]
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "tokenType",
+          "expiresIn",
+          "refreshExpiresAt",
+          "party",
+          "assurance"
+        ]
+      },
+      "PartyRefreshDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
+      "PartyMeIdentitySchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GUEST",
+              "ACCOUNT"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "createdAt"
+        ]
+      },
+      "PartyMeSessionSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assurance": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "ATTESTED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "assurance"
+        ]
+      },
+      "PartyPreferencesSchema": {
+        "type": "object",
+        "properties": {
+          "mapTheme": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ]
+          },
+          "homeAreaCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "mapTheme"
+        ]
+      },
+      "PartyMeReadModel": {
+        "type": "object",
+        "properties": {
+          "actorType": {
+            "type": "string",
+            "enum": [
+              "PARTY"
+            ]
+          },
+          "party": {
+            "$ref": "#/components/schemas/PartyMeIdentitySchema"
+          },
+          "session": {
+            "$ref": "#/components/schemas/PartyMeSessionSchema"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PartyPreferencesSchema"
+          }
+        },
+        "required": [
+          "actorType",
+          "party",
+          "session",
+          "preferences"
+        ]
+      },
+      "SavePartyPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "mapTheme": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ]
+          },
+          "homeAreaCode": {
+            "type": "object",
+            "nullable": true,
+            "pattern": "^[a-z0-9-]{2,32}$"
+          }
+        },
+        "required": [
+          "mapTheme"
+        ]
+      },
+      "RequestPartyAccountChallengeDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "PartyAccountChallengeReadModel": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "challengeId",
+          "expiresAt"
+        ]
+      },
+      "CompletePartyAccountDto": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "termsVersion": {
+            "type": "string",
+            "description": "Versão aceita dos Termos de Uso."
+          },
+          "privacyVersion": {
+            "type": "string",
+            "description": "Versão aceita da Política de Privacidade."
+          }
+        },
+        "required": [
+          "challengeId",
+          "code",
+          "termsVersion",
+          "privacyVersion"
+        ]
+      },
+      "PartyAccountCompletionReadModel": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ATTACHED",
+              "MERGED",
+              "SIGNED_IN"
+            ]
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "Verdadeiro quando é a repetição de uma conclusão já aplicada."
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "replayed",
+          "partyId",
+          "accessToken",
+          "expiresIn",
+          "tokenType"
+        ]
+      },
+      "ConnectMapStylesSchema": {
+        "type": "object",
+        "properties": {
+          "light": {
+            "type": "string",
+            "example": "mapbox://styles/mapbox/light-v11"
+          },
+          "dark": {
+            "type": "string",
+            "example": "mapbox://styles/mapbox/dark-v11"
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ]
+      },
+      "ConnectMapSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "mapbox"
+            ]
+          },
+          "styles": {
+            "$ref": "#/components/schemas/ConnectMapStylesSchema"
+          }
+        },
+        "required": [
+          "provider",
+          "styles"
+        ]
+      },
+      "ConnectFeaturesSchema": {
+        "type": "object",
+        "properties": {
+          "identity": {
+            "type": "boolean",
+            "description": "Sessão de visitante e conta do Connect."
+          },
+          "discovery": {
+            "type": "boolean",
+            "description": "Perfis comerciais no mapa (CN-02)."
+          },
+          "requests": {
+            "type": "boolean",
+            "description": "Pedidos de orçamento (CN-03+)."
+          }
+        },
+        "required": [
+          "identity",
+          "discovery",
+          "requests"
+        ]
+      },
+      "ConnectLegalSchema": {
+        "type": "object",
+        "properties": {
+          "termsVersion": {
+            "type": "string"
+          },
+          "privacyVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "termsVersion",
+          "privacyVersion"
+        ]
+      },
+      "ConnectConfigReadModel": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "map": {
+            "$ref": "#/components/schemas/ConnectMapSchema"
+          },
+          "features": {
+            "$ref": "#/components/schemas/ConnectFeaturesSchema"
+          },
+          "legal": {
+            "$ref": "#/components/schemas/ConnectLegalSchema"
+          }
+        },
+        "required": [
+          "version",
+          "map",
+          "features",
+          "legal"
+        ]
+      }
+    }
+  }
+}

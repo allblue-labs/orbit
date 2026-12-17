@@ -37,7 +37,15 @@ flowchart LR
 
 ## CN-01 — Public identity, PostGIS foundation and real mobile map
 
-**Goal.** The shared Party identity exists and is consumable by Toolkit; the
+> **CN-01 as delivered (2026-12-17).** Scope was reduced by the CN-01
+> decisions: Party is Connect-only (no participant registry, `party_jobs`,
+> notifications or idempotency records); no geocoding or CEP proxy; no
+> taxonomy endpoint yet; PostGIS migration is conditional and the image switch
+> waits for the shared decision with Codex (10 §4.4); the shell is compiled
+> only with `ORBIT_CONNECT_SHELL=true`; no custom telemetry switch. See
+> [11](11-cn01-completion-report.md) for what was built and validated.
+
+**Goal.** The Party identity exists for Connect; the
 database has PostGIS on PostgreSQL 17; the mobile app shows the Public App
 Shell with a real Mapbox map, theme-aware styles, region selection and
 professional access.
@@ -67,7 +75,6 @@ legal drafts for staging (B-06).
 - Anonymous Explorar creates no Party session; the first write creates one.
 - Refresh rotation and reuse detection; account attach and atomic merge with
   replay safety; merged source token rejected.
-- Toolkit can register a participant (demonstrated by a test participant).
 - Map: theme switch keeps the same map instance; attribution visible in all
   detents; telemetry opt-out persists.
 - No Mapbox token in the repository; per-platform tokens injected at build.

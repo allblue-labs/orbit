@@ -218,8 +218,10 @@ transaction.
 - **Web**: professional portal only. No Party token, cookie, BFF route, public
   page or CSP change for maps. Connect management calls go through the
   existing BFF `/api/orbit/**` with the internal session [OBSERVED].
-- **Location and coverage writes** declare `@Surfaces('MOBILE')`; the same
-  member calling from web receives `403`.
+- **Location and coverage writes** are protected by permission
+  (`connect.profile.location.manage`), validation, audit and RLS.
+  `@Surfaces`, headers and parameters only select the client experience and
+  are **never** treated as proof that a request came from the mobile app.
 - **Mobile**: Party token in secure storage (09 §9); professional token
   handling unchanged.
 
@@ -229,8 +231,8 @@ transaction.
 |---|---|
 | Token leak from app binary | Public tokens with minimal scopes (`styles:read`, `styles:tiles`, `fonts:read`), one per platform and environment, rotation runbook, usage monitoring |
 | SDK download token leak | Secret token only in CI secrets / developer `~/.netrc`, never in the repository |
-| Geocoding abuse or cost spike | Server-side proxy with its own token, per-IP and per-party rate limits, flag kill switch, usage alerts |
-| Storing temporary geocoding results | Proxy never persists, caches or logs query text or results; responses `no-store`; test asserts no Redis keys |
+| Geocoding results stored or billed | Not possible: no geocoding, search or routing API is called (ADR-014 revised) |
+| Spoofed client origin | Abuse controls rely on rate limits, Party credentials and verified attestation; never on `MOBILE` headers or parameters |
 | Location spoofing by a company | Location writes require `connect.profile.location.manage`, are audited (`audit_logs` with before/after point), and moderation can suspend profiles; GPS fixes above 100 m accuracy refused |
 | Malicious geometry | Server-side `ST_IsValid`, vertex and area limits, Brazil bounding check; GeoJSON parsed with strict schema |
 | Exposure of exact company base | `display_location` only in public responses for approximate profiles |

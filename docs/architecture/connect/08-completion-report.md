@@ -2,6 +2,9 @@
 
 Data: 2026-12-17. Escopo exclusivamente documental.
 
+> Registro histórico. As decisões sobre Toolkit, Party compartilhado e
+> geocodificação foram revistas no CN-01 — ver [11](11-cn01-completion-report.md).
+
 ## 1. Git
 
 | Item | Valor |

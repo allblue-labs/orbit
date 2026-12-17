@@ -36,6 +36,13 @@ interface RoleAttributes {
   rolcreaterole: boolean;
 }
 
+async function postgisSchemaExists(admin: Client): Promise<boolean> {
+  const result = await admin.query<{ present: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis' AND n.nspname = 'postgis') AS present",
+  );
+  return result.rows[0]?.present === true;
+}
+
 async function provision(): Promise<void> {
   const adminUrl = directDatabaseUrl();
   const appUser = required('APP_DATABASE_USER');
@@ -143,6 +150,17 @@ async function provision(): Promise<void> {
     await admin.query(
       `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`,
     );
+    /**
+     * PostGIS (CN-01) mora no schema dedicado `postgis`, sem PUBLIC. O runtime
+     * só precisa chamar as funções qualificadas e ler `spatial_ref_sys`; não
+     * ganha `CREATE` nem escrita ali. Sem a extensão, nada a conceder.
+     */
+    if (await postgisSchemaExists(admin)) {
+      await admin.query(`GRANT USAGE ON SCHEMA postgis TO ${role}`);
+      await admin.query(
+        `GRANT SELECT ON TABLE postgis.spatial_ref_sys TO ${role}`,
+      );
+    }
     // Reconcile privileges by the effective signature, including on upgrades.
     await admin.query('BEGIN');
     await admin.query('SET LOCAL search_path = pg_catalog, public');
@@ -247,6 +265,12 @@ async function provision(): Promise<void> {
       await admin.query(
         'GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO orbit_backup',
       );
+      if (await postgisSchemaExists(admin)) {
+        await admin.query('GRANT USAGE ON SCHEMA postgis TO orbit_backup');
+        await admin.query(
+          'GRANT SELECT ON TABLE postgis.spatial_ref_sys TO orbit_backup',
+        );
+      }
     }
 
     /** Cobre o que a próxima migration criar antes deste script rodar de novo. */
