@@ -330,10 +330,24 @@ export class QuoteAcceptanceService {
     >,
     origin: SignatureRequestOrigin,
   ) {
+    return this.respondForPortal(
+      actor,
+      id,
+      { ...input, decision: 'APPROVE' },
+      origin,
+    );
+  }
+
+  async respondForPortal(
+    actor: CustomerPortalActor,
+    id: string,
+    input: Omit<QuoteAcceptanceResponseDto, 'signerEmail'>,
+    origin: SignatureRequestOrigin,
+  ) {
     const hash = await this.portalHash(actor, id);
     return this.respondByHash(
       hash,
-      { ...input, decision: 'APPROVE' },
+      input,
       {
         origin,
         ip: origin.ip ?? undefined,
@@ -480,7 +494,7 @@ export class QuoteAcceptanceService {
           'Não foi possível conferir a assinatura do cliente.',
           'QUOTE_DOCUMENT_INTEGRITY',
         );
-      bytes = await this.acceptedDocuments.render(bytes, {
+      bytes = await this.acceptedDocuments.renderInPlace(bytes, {
         code: (link.snapshot as unknown as QuoteAcceptanceSnapshot).code,
         signerName: link.signerName!,
         signedAt: link.respondedAt!,

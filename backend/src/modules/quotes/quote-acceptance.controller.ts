@@ -32,6 +32,7 @@ import { QuoteDocumentExports } from './quote-document-exports';
 import {
   QuoteAcceptanceResponseDto,
   QuotePortalSignatureDto,
+  QuotePortalResponseDto,
 } from './quote-acceptance.dto';
 
 @Public()
@@ -73,6 +74,22 @@ export class QuotePortalAcceptanceController {
     @Body() input: QuotePortalSignatureDto,
   ) {
     return this.acceptance.approveForPortal(
+      this.actor(request),
+      id,
+      input,
+      signatureRequestOrigin(request),
+    );
+  }
+
+  @Post(':id/response')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  respond(
+    @Req() request: CustomerPortalRequest,
+    @Param('id', ParseUUIDv7Pipe) id: string,
+    @Body() input: QuotePortalResponseDto,
+  ) {
+    return this.acceptance.respondForPortal(
       this.actor(request),
       id,
       input,

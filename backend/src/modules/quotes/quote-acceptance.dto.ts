@@ -58,3 +58,8 @@ export class QuotePortalSignatureDto extends OmitType(
   QuoteAcceptanceResponseDto,
   ['decision', 'signerEmail', 'reason'] as const,
 ) {}
+
+export class QuotePortalResponseDto extends OmitType(
+  QuoteAcceptanceResponseDto,
+  ['signerEmail'] as const,
+) {}

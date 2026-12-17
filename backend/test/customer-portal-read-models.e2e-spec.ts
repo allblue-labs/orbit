@@ -505,12 +505,11 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       .parse(binaryParser)
       .expect(200);
     const signedDocument = await PDFDocument.load(signedPdf.body as Buffer);
-    expect(signedDocument.getPageCount()).toBe(
-      (await PDFDocument.load(original.body as Buffer)).getPageCount() + 1,
+    const originalDocument = await PDFDocument.load(original.body as Buffer);
+    expect(signedDocument.getPageCount()).toBe(originalDocument.getPageCount());
+    expect(imagensNasPaginas(signedDocument)).toBe(
+      imagensNasPaginas(originalDocument) + 1,
     );
-    expect(
-      imagensNasPaginas(signedDocument) - imagensNasPaginas(signedDocument, -1),
-    ).toBeGreaterThan(0);
     expect(signedPdf.headers['content-disposition']).toContain('-assinado.pdf');
     const staffQuote = await internal(
       api().get(`/api/v1/quotes/${own.quoteId}`),
@@ -563,6 +562,43 @@ describe('Customer Portal operational Read Models (e2e)', () => {
     expect(otherList.body.data).toMatchObject({
       pending: [],
       signed: [{ id: other.id, signerName: 'Cliente B' }],
+    });
+
+    const toReject = await publish(customerIdA, 703);
+    const toRevise = await publish(customerIdA, 704);
+    for (const [proposal, decision, status] of [
+      [toReject, 'REJECT', 'REJECTED'],
+      [toRevise, 'REQUEST_CHANGES', 'DRAFT'],
+    ] as const) {
+      const reply = `${path}/${proposal.id}/response`;
+      const body = {
+        decision,
+        signerName: 'Cliente A',
+        reason: 'Rever a proposta de manutenção',
+      };
+      await portal(api().post(reply), portalTokenB).send(body).expect(404);
+      await portal(api().post(reply))
+        .send({ ...body, reason: 'x' })
+        .expect(400);
+      const responded = await portal(api().post(reply)).send(body).expect(200);
+      expect(responded.body.data).toMatchObject({
+        state: 'COMPLETED',
+        response: {
+          decision,
+          signerName: body.signerName,
+          reason: body.reason,
+        },
+      });
+      expect(
+        await prisma.quote.findUniqueOrThrow({
+          where: { id: proposal.quoteId },
+        }),
+      ).toMatchObject({ status });
+    }
+    const afterResponses = await portal(api().get(path)).expect(200);
+    expect(afterResponses.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: own.id }],
     });
   });
 
@@ -1257,10 +1293,10 @@ function cnpj(): string {
   return `${base}${first}${digit(`${base}${first}`)}`;
 }
 
-/** Quantas imagens as páginas desenham (até `end`, como em `slice`). */
-function imagensNasPaginas(document: PDFDocument, end?: number): number {
+/** Quantas imagens as páginas desenham. */
+function imagensNasPaginas(document: PDFDocument): number {
   let total = 0;
-  for (const page of document.getPages().slice(0, end)) {
+  for (const page of document.getPages()) {
     const xobjects = page.node
       .Resources()
       ?.lookupMaybe(PDFName.of('XObject'), PDFDict);
