@@ -106,22 +106,50 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('AGUARDANDO ASSINATURA'), findsOneWidget);
-    expect(find.text('Revisar e assinar'), findsOneWidget);
+    expect(find.text('Revisar proposta'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     final receipts = find.widgetWithText(ChoiceChip, 'Recibos');
     await tester.ensureVisible(receipts);
     await tester.tap(receipts);
     await tester.pumpAndSettle();
-    expect(find.text('Revisar e assinar'), findsOneWidget);
+    expect(find.text('Revisar proposta'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Orçamentos'));
     await tester.pumpAndSettle();
-    expect(find.text('Revisar e assinar'), findsOneWidget);
+    expect(find.text('Revisar proposta'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Revisar e assinar'));
+    await tester.tap(find.text('Revisar proposta'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Conferir PDF'));
+    for (final action in ['Pedir alterações', 'Recusar']) {
+      final button = find.widgetWithText(TextButton, action);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.text(
+          action == 'Recusar' ? 'Motivo da recusa' : 'O que precisa mudar?',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.widgetWithText(
+          FilledButton,
+          action == 'Recusar' ? 'Confirmar recusa' : 'Enviar pedido',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Descreva o motivo (ao menos 5 caracteres).'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Voltar'));
+      await tester.pumpAndSettle();
+    }
+    await tester.drag(find.byType(ListView), const Offset(0, 650));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Conferir PDF').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Esta proposta não está mais pendente'), findsOneWidget);
     await tester.tap(find.text('Voltar a Documentos'));
@@ -206,14 +234,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Revisar e assinar'));
+      await tester.tap(find.text('Revisar proposta'));
       await tester.pumpAndSettle();
       expect(find.text('Conferir PDF'), findsOneWidget);
       final submit = find.widgetWithText(FilledButton, 'Assinar e aprovar');
       final name = find.byType(TextFormField).first;
       await tester.enterText(name, 'Cliente Teste');
-      await tester.ensureVisible(find.byType(SwitchListTile));
-      await tester.tap(find.text('Usar assinatura salva no perfil'));
+      await tester.ensureVisible(find.text('Usar assinatura salva'));
+      await tester.tap(find.text('Usar assinatura salva'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(submit);
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);

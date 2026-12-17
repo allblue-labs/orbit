@@ -149,7 +149,7 @@ class PortalQuoteDocumentCard extends ConsumerWidget {
                 ),
               ),
               icon: const Icon(Icons.draw_outlined),
-              label: const Text('Revisar e assinar'),
+              label: const Text('Revisar proposta'),
             ),
         ],
       ),
@@ -247,6 +247,83 @@ class _QuoteSignScreen extends ConsumerStatefulWidget {
   ConsumerState<_QuoteSignScreen> createState() => _QuoteSignScreenState();
 }
 
+class _QuoteResponseDialog extends StatelessWidget {
+  _QuoteResponseDialog({required this.changes, required this.name});
+
+  final bool changes;
+  final String name;
+  final _form = GlobalKey<FormState>();
+
+  @override
+  Widget build(BuildContext context) {
+    var signer = name;
+    var reason = '';
+    return AlertDialog(
+      scrollable: true,
+      title: Text(changes ? 'Pedir alterações' : 'Recusar orçamento'),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              changes
+                  ? 'Descreva o que a empresa deve revisar antes de reenviar a proposta.'
+                  : 'Sua resposta será enviada à empresa com o motivo informado.',
+            ),
+            const SizedBox(height: OrbitSpacing.md),
+            TextFormField(
+              initialValue: name,
+              maxLength: 180,
+              decoration: const InputDecoration(
+                labelText: 'Seu nome',
+                counterText: '',
+              ),
+              validator: (value) =>
+                  (value ?? '').trim().length < 3 ? 'Informe seu nome.' : null,
+              onSaved: (value) => signer = value!.trim(),
+            ),
+            const SizedBox(height: OrbitSpacing.sm),
+            TextFormField(
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 2000,
+              decoration: InputDecoration(
+                labelText: changes
+                    ? 'O que precisa mudar?'
+                    : 'Motivo da recusa',
+                alignLabelWithHint: true,
+              ),
+              validator: (value) => (value ?? '').trim().length < 5
+                  ? 'Descreva o motivo (ao menos 5 caracteres).'
+                  : null,
+              onSaved: (value) => reason = value!.trim(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Voltar'),
+        ),
+        FilledButton(
+          style: changes
+              ? null
+              : FilledButton.styleFrom(backgroundColor: context.orbit.danger),
+          onPressed: () {
+            if (!_form.currentState!.validate()) return;
+            _form.currentState!.save();
+            Navigator.pop(context, (name: signer, reason: reason));
+          },
+          child: Text(changes ? 'Enviar pedido' : 'Confirmar recusa'),
+        ),
+      ],
+    );
+  }
+}
+
 class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
   final _form = GlobalKey<FormState>();
   final _pad = OrbitSignatureController();
@@ -254,8 +331,9 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
   late final TextEditingController _name;
   bool _consent = false;
   bool _useStored = false;
-  bool _sending = false;
+  String? _progress;
   String? _error;
+  bool get _sending => _progress != null;
 
   @override
   void initState() {
@@ -280,7 +358,7 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
     final signerName = _name.text.trim();
     final signerDocument = _document.text.trim();
     setState(() {
-      _sending = true;
+      _progress = 'Registrando assinatura…';
       _error = null;
     });
     try {
@@ -326,7 +404,46 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
         );
       });
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  Future<void> _respond({required bool changes}) async {
+    final response = await showDialog<({String name, String reason})>(
+      context: context,
+      builder: (_) => _QuoteResponseDialog(changes: changes, name: _name.text),
+    );
+    if (!mounted || _sending || response == null) return;
+    final repository = ref.read(portalRepositoryProvider);
+    setState(() {
+      _progress = 'Enviando resposta…';
+      _error = null;
+    });
+    try {
+      await repository.respondToQuote(
+        widget.proposal.id,
+        requestChanges: changes,
+        signerName: response.name,
+        reason: response.reason,
+      );
+      if (!mounted || ref.read(portalRepositoryProvider) != repository) return;
+      ref.invalidate(portalQuoteProposalsProvider);
+      ref.invalidate(portalDocumentsProvider);
+      final messages = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messages.showSnackBar(
+        SnackBar(
+          content: Text(
+            changes ? 'Pedido de alterações enviado.' : 'Orçamento recusado.',
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ref.invalidate(portalQuoteProposalsProvider);
+      setState(() => _error = OrbitException.publicCopyForAny(error));
+    } finally {
+      if (mounted) setState(() => _progress = null);
     }
   }
 
@@ -344,7 +461,7 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
-        title: const Text('Assinar orçamento', style: OrbitType.sectionTitle),
+        title: const Text('Revisar orçamento', style: OrbitType.sectionTitle),
       ),
       body: isStale
           ? Center(
@@ -385,6 +502,30 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
                                   ),
                             icon: const Icon(Icons.picture_as_pdf_outlined),
                             label: const Text('Conferir PDF'),
+                          ),
+                          const SizedBox(height: OrbitSpacing.xs),
+                          Wrap(
+                            spacing: OrbitSpacing.sm,
+                            runSpacing: OrbitSpacing.xs,
+                            children: [
+                              TextButton.icon(
+                                onPressed: _sending
+                                    ? null
+                                    : () => _respond(changes: true),
+                                icon: const Icon(Icons.edit_note_outlined),
+                                label: const Text('Pedir alterações'),
+                              ),
+                              TextButton.icon(
+                                onPressed: _sending
+                                    ? null
+                                    : () => _respond(changes: false),
+                                icon: const Icon(Icons.close),
+                                label: const Text('Recusar'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: palette.danger,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -429,18 +570,39 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const PortalBlockTitle('Assinatura'),
+                          const PortalBlockTitle('Aprovar e assinar'),
                           if (hasStored)
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Usar assinatura salva no perfil',
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: OrbitSpacing.sm,
                               ),
-                              value: useStored,
-                              onChanged: _sending
-                                  ? null
-                                  : (value) =>
-                                        setState(() => _useStored = value),
+                              child: Wrap(
+                                spacing: OrbitSpacing.sm,
+                                runSpacing: OrbitSpacing.xs,
+                                children: [
+                                  ChoiceChip(
+                                    label: const Text('Desenhar assinatura'),
+                                    selected: !useStored,
+                                    onSelected: _sending
+                                        ? null
+                                        : (_) => setState(
+                                            () => _useStored = false,
+                                          ),
+                                  ),
+                                  ChoiceChip(
+                                    label: const Text('Usar assinatura salva'),
+                                    selected: useStored,
+                                    onSelected: _sending
+                                        ? null
+                                        : (_) =>
+                                              setState(() => _useStored = true),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (useStored)
+                            const Text(
+                              'A assinatura do seu perfil será aplicada ao orçamento.',
                             ),
                           if (!useStored) ...[
                             OrbitSignaturePad(
@@ -500,11 +662,7 @@ class _QuoteSignScreenState extends ConsumerState<_QuoteSignScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.draw_outlined),
-                      label: Text(
-                        _sending
-                            ? 'Registrando assinatura…'
-                            : 'Assinar e aprovar',
-                      ),
+                      label: Text(_progress ?? 'Assinar e aprovar'),
                     ),
                   ],
                 ),

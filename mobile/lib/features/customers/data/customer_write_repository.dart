@@ -50,5 +50,20 @@ class QuoteLine {
   final String? unit;
   final String? catalogItemId;
 
-  double get total => quantity * unitPrice;
+  // O backend arredonda cada linha antes da soma. Calcule em milésimos de
+  // unidade e centavos para que um meio centavo não se perca no double.
+  BigInt get _totalCents {
+    final quantityMillis = BigInt.from((quantity * 1000).round());
+    final priceCents = BigInt.from((unitPrice * 100).round());
+    return (quantityMillis * priceCents + BigInt.from(500)) ~/
+        BigInt.from(1000);
+  }
+
+  double get total => _totalCents.toDouble() / 100;
+
+  static double subtotal(Iterable<QuoteLine> lines) =>
+      lines
+          .fold(BigInt.zero, (sum, line) => sum + line._totalCents)
+          .toDouble() /
+      100;
 }

@@ -259,6 +259,22 @@ class PortalRepository {
     );
   }
 
+  Future<void> respondToQuote(
+    String id, {
+    required bool requestChanges,
+    required String signerName,
+    required String reason,
+  }) async {
+    await _client.post<Map<String, dynamic>>(
+      '/portal/me/quotes/${Uri.encodeComponent(id)}/response',
+      body: {
+        'decision': requestChanges ? 'REQUEST_CHANGES' : 'REJECT',
+        'signerName': signerName,
+        'reason': reason,
+      },
+    );
+  }
+
   /* ----------------------------- Contratos ----------------------------- */
 
   Future<PortalContracts> contracts() async => PortalContracts.fromJson(

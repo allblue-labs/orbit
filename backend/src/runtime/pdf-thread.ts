@@ -35,6 +35,7 @@ export type PdfTask =
   | 'pmoc'
   | 'report'
   | 'accepted-quote'
+  | 'inline-quote-acceptance'
   | 'equipment';
 
 /** O que o job concede à renderização: tempo, sinal de cancelamento e vagas. */

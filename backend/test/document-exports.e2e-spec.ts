@@ -375,6 +375,11 @@ describe('Exportação assíncrona de documentos (e2e)', () => {
       tenant.token,
     ).expect(201);
     const { token } = (link.body as Envelope<{ token: string }>).data;
+    const original = await PDFDocument.load(
+      await downloaded({
+        url: `http://orbit.test/api/v1/public/quotes/proposals/${token}/document`,
+      }),
+    );
     const signatureBase64 = (
       await sharp({
         create: { width: 12, height: 12, channels: 4, background: '#334455' },
@@ -401,7 +406,7 @@ describe('Exportação assíncrona de documentos (e2e)', () => {
     expect(ready.status).toBe('COMPLETED');
     expect(ready.fileName).toMatch(/-assinado\.pdf$/);
     const pdf = await PDFDocument.load(await downloaded(ready.download!));
-    expect(pdf.getPageCount()).toBeGreaterThan(1);
+    expect(pdf.getPageCount()).toBe(original.getPageCount());
   }, 120000);
 
   it('etiqueta do equipamento em PNG, com os mesmos parâmetros da rota síncrona', async () => {
