@@ -7,6 +7,7 @@
 import {
   buildSuggestedCode,
   canTransition,
+  contractSignatureStatus,
   coverageEndFromDuration,
   customerSlug,
   evaluateCompliance,
@@ -514,5 +515,34 @@ describe('PR-FX-03 — projeção da programação', () => {
       '2026-01-22',
       '2026-01-29',
     ]);
+  });
+});
+
+describe('contractSignatureStatus', () => {
+  const now = new Date('2026-12-12T12:00:00.000Z');
+  it('sem envio, o contrato não foi enviado', () => {
+    expect(contractSignatureStatus(null, now)).toBe('NOT_SENT');
+  });
+  it('assinado vale mesmo com o prazo do link vencido', () => {
+    expect(
+      contractSignatureStatus(
+        { signedAt: new Date('2026-12-01'), expiresAt: new Date('2026-12-02') },
+        now,
+      ),
+    ).toBe('SIGNED');
+  });
+  it('envio no prazo aguarda o cliente; vencido pede novo envio', () => {
+    expect(
+      contractSignatureStatus(
+        { signedAt: null, expiresAt: new Date('2026-12-13') },
+        now,
+      ),
+    ).toBe('PENDING');
+    expect(
+      contractSignatureStatus(
+        { signedAt: null, expiresAt: new Date('2026-12-11') },
+        now,
+      ),
+    ).toBe('EXPIRED');
   });
 });

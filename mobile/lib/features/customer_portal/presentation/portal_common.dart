@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/design/orbit_primitives.dart';
 import '../../../core/errors/orbit_exception.dart';
 import '../../../core/theme/orbit_theme.dart';
+import '../../artifact/application/artifact_providers.dart';
+import '../../artifact/application/document_downloader.dart';
 import '../../artifact/data/document_file.dart';
 import '../../artifact/data/document_name.dart';
 import '../application/portal_session.dart';
@@ -99,10 +101,12 @@ Future<void> openPortalPdf(
   download,
   required String fileName,
   String? subject,
+  bool preview = false,
 }) async {
   final mensageiro = ScaffoldMessenger.maybeOf(context);
   final origem = _origem(context);
   final me = ref.read(portalMeProvider);
+  final viewer = preview ? ref.read(documentDeliveryProvider) : null;
   final files = TemporaryDocumentFileStore(
     scopeKey: 'portal-${me?.identityId ?? 'anonimo'}',
   );
@@ -123,6 +127,13 @@ Future<void> openPortalPdf(
     }
     final path = await files.write(baixado.fileName ?? fileName, baixado.bytes);
     mensageiro?.hideCurrentSnackBar();
+    if (viewer != null) {
+      final result = await viewer.open(path);
+      if (result.phase == DownloadPhase.error && result.error != null) {
+        throw result.error!;
+      }
+      return;
+    }
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(path, mimeType: 'application/pdf')],

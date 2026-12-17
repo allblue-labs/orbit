@@ -684,6 +684,57 @@ class ServiceRequest {
 /* Contratos de PMOC                                                   */
 /* ------------------------------------------------------------------ */
 
+class PortalQuoteProposal {
+  const PortalQuoteProposal({
+    required this.id,
+    required this.code,
+    required this.title,
+    required this.emitterName,
+    required this.total,
+    required this.currency,
+    required this.expiresAt,
+    required this.signedAt,
+    required this.signerName,
+  });
+
+  factory PortalQuoteProposal.fromJson(Map<String, dynamic> json) =>
+      PortalQuoteProposal(
+        id: json['id'] as String,
+        code: _str(json['code']),
+        title: _str(json['title']),
+        emitterName: _str(json['emitterName']),
+        total: _str(json['total']),
+        currency: _str(json['currency']),
+        expiresAt: _date(json['expiresAt']),
+        signedAt: _date(json['signedAt']),
+        signerName: _strOrNull(json['signerName']),
+      );
+
+  final String id;
+  final String code;
+  final String title;
+  final String emitterName;
+  final String total;
+  final String currency;
+  final DateTime? expiresAt;
+  final DateTime? signedAt;
+  final String? signerName;
+}
+
+class PortalQuoteProposals {
+  const PortalQuoteProposals({required this.pending, required this.signed});
+
+  factory PortalQuoteProposals.fromJson(
+    Map<String, dynamic> json,
+  ) => PortalQuoteProposals(
+    pending: _list(json['pending']).map(PortalQuoteProposal.fromJson).toList(),
+    signed: _list(json['signed']).map(PortalQuoteProposal.fromJson).toList(),
+  );
+
+  final List<PortalQuoteProposal> pending;
+  final List<PortalQuoteProposal> signed;
+}
+
 enum PortalContractStatus { pending, signed }
 
 /// Um contrato de PMOC enviado ao cliente — aguardando assinatura ou assinado.

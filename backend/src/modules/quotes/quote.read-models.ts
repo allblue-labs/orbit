@@ -151,6 +151,8 @@ export interface QuoteReadModel {
    * não releem o documento; quem precisa dele relê a proposta.
    */
   document: QuoteDocumentReadModel | null;
+  /** Há uma cópia congelada assinada pelo cliente, no app ou por link. */
+  customerAccepted: boolean;
   convertedAt: string | null;
   sentAt: string | null;
   sentBy: QuoteActorReadModel | null;

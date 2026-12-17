@@ -115,4 +115,24 @@ void main() {
     expect(saved?['responsibilityType'], 'TRT');
     expect(saved?['responsibilityNumber'], '12345-PE');
   });
+
+  test('PMOC ativo sem contrato assinado aparece como pendente', () {
+    OwnerRow plano(String status, String? assinatura) => {
+      'status': status,
+      if (assinatura != null) 'contractSignature': {'status': assinatura},
+    };
+    expect(pmocBadge(plano('ACTIVE', 'SIGNED'))?.label, 'Ativo');
+    expect(pmocBadge(plano('ACTIVE', 'PENDING'))?.label, 'Pendente');
+    expect(
+      pmocSignatureNote(plano('ACTIVE', 'PENDING')),
+      'Aguardando assinatura do cliente',
+    );
+    expect(
+      pmocSignatureNote(plano('ACTIVE', 'NOT_SENT')),
+      'Contrato ainda não enviado ao cliente',
+    );
+    /* Rascunho continua rascunho; servidor antigo, sem o campo, mostra o status. */
+    expect(pmocBadge(plano('DRAFT', 'NOT_SENT'))?.label, 'Rascunho');
+    expect(pmocBadge(plano('ACTIVE', null))?.label, 'Ativo');
+  });
 }

@@ -4207,6 +4207,209 @@
         }
       }
     },
+    "/api/v1/corporate-admin/analytics/usage/organizations": {
+      "get": {
+        "operationId": "corporateAdminUsageOrganizations",
+        "summary": "Uso de cada organização num mês",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "description": "Consumo de cota no mês civil UTC, técnicos ativos e, no mês corrente, contagens de alocação, comparados aos limites do retrato da assinatura. Paginação por cursor em organizationId.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/NexusAdministratorId"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "planCode",
+            "in": "query",
+            "required": false,
+            "description": "Plano da assinatura vigente no fim do mês (ou no momento da consulta, para o mês corrente).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FinanceIncludeOrganizationName"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "nextCursor da página anterior.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "x-required-capability": "analytics:usage:read",
+        "responses": {
+          "200": {
+            "description": "Consulta de uso concluída.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorporateUsageOrganizationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/corporate-admin/analytics/usage/plans": {
+      "get": {
+        "operationId": "corporateAdminUsagePlans",
+        "summary": "Resumo mensal de uso por plano",
+        "tags": [
+          "Administração corporativa"
+        ],
+        "description": "Até 12 meses. Totais somam todas as organizações do plano; mediana e p90 consideram só as ativas no mês.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/NexusAdministratorId"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "planCode",
+            "in": "query",
+            "required": false,
+            "description": "Plano da assinatura vigente no fim do mês (ou no momento da consulta, para o mês corrente).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$"
+            }
+          }
+        ],
+        "x-required-capability": "analytics:usage:read",
+        "responses": {
+          "200": {
+            "description": "Consulta de uso concluída.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identificador da requisição ou correlação reconhecida pelo Orbit.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorporateUsagePlansResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/CorporateValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/corporate-admin/support/tickets": {
       "get": {
         "operationId": "corporateAdminSupportTickets",
@@ -6064,6 +6267,7 @@
                       "analytics:lifecycle:read",
                       "analytics:revenue:read",
                       "analytics:trials:read",
+                      "analytics:usage:read",
                       "connection:read",
                       "diagnostics:integrations:read",
                       "diagnostics:operations:read",
@@ -11961,6 +12165,370 @@
           }
         }
       },
+      "CorporateUsageConsumption": {
+        "type": "object",
+        "description": "Nos meses encerrados, used continua disponível, mas limit e utilizationPercent são nulos e limitStatus é UNKNOWN.",
+        "additionalProperties": false,
+        "required": [
+          "used",
+          "limit",
+          "limitStatus",
+          "utilizationPercent"
+        ],
+        "properties": {
+          "used": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "limitStatus": {
+            "enum": [
+              "LIMITED",
+              "UNLIMITED",
+              "UNKNOWN"
+            ]
+          },
+          "utilizationPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "CorporateUsageDistribution": {
+        "type": "object",
+        "required": [
+          "total",
+          "median",
+          "p90"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "median": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "p90": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "CorporateUsageOrganization": {
+        "type": "object",
+        "description": "A assinatura é a corrente ou última no momento da consulta, não um retrato do mês consultado.",
+        "required": [
+          "organizationId",
+          "createdAt",
+          "subscription",
+          "activeTechnicians",
+          "usage",
+          "allocation",
+          "attention"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationName": {
+            "type": "string",
+            "description": "Só com includeOrganizationName=true."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subscription": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "planCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "trialEndsAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "activeTechnicians": {
+            "type": "integer"
+          },
+          "usage": {
+            "type": "object",
+            "description": "Por recurso de uso (SERVICE_ORDERS_CREATED, PMOC_DOCUMENTS_ISSUED, RVT_DOCUMENTS_ISSUED, OTHER_DOCUMENTS_ISSUED, AUTOMATION_RUNS, AI_COMPUTE).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CorporateUsageConsumption"
+            }
+          },
+          "allocation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Só no mês corrente: FIELD_TECHNICIANS, PLATFORM_USERS, ACTIVE_CUSTOMERS, ACTIVE_EQUIPMENT.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CorporateUsageConsumption"
+            }
+          },
+          "attention": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Recursos com uso a partir de 80% do limite."
+          }
+        }
+      },
+      "CorporateUsageOrganizations": {
+        "type": "object",
+        "required": [
+          "source",
+          "asOf",
+          "month",
+          "current",
+          "planCode",
+          "definitions",
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "source": {
+            "const": "ORBIT_USAGE_LEDGER_AND_OPERATIONS"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "planCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "definitions": {
+            "type": "object"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorporateUsageOrganization"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "CorporateUsagePlans": {
+        "type": "object",
+        "required": [
+          "source",
+          "asOf",
+          "period",
+          "planCode",
+          "definitions",
+          "months"
+        ],
+        "properties": {
+          "source": {
+            "const": "ORBIT_USAGE_LEDGER_AND_OPERATIONS"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "period": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+              }
+            }
+          },
+          "planCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "definitions": {
+            "type": "object"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "current",
+                "plans"
+              ],
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^(?!0000)\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "current": {
+                  "type": "boolean"
+                },
+                "plans": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "planCode",
+                      "organizations",
+                      "bySubscriptionStatus",
+                      "activeOrganizations",
+                      "activeTechnicians",
+                      "usage",
+                      "serviceOrdersPerActiveTechnician",
+                      "organizationsNearTechnicianLimit"
+                    ],
+                    "properties": {
+                      "planCode": {
+                        "type": "string",
+                        "description": "NO_SUBSCRIPTION quando a organização não tem assinatura no período."
+                      },
+                      "organizations": {
+                        "type": "integer"
+                      },
+                      "bySubscriptionStatus": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer"
+                        }
+                      },
+                      "activeOrganizations": {
+                        "type": "integer"
+                      },
+                      "activeTechnicians": {
+                        "$ref": "#/components/schemas/CorporateUsageDistribution"
+                      },
+                      "usage": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/CorporateUsageDistribution"
+                        }
+                      },
+                      "serviceOrdersPerActiveTechnician": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "organizationsNearTechnicianLimit": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CorporateUsageOrganizationsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CorporateUsageOrganizations"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CorporateUsagePlansResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "success",
+          "data",
+          "requestId",
+          "timestamp"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CorporateUsagePlans"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CorporateAnalyticsDelinquencyResponse": {
         "type": "object",
         "additionalProperties": false,
@@ -14107,6 +14675,7 @@
                 "analytics:lifecycle:read",
                 "analytics:revenue:read",
                 "analytics:trials:read",
+                "analytics:usage:read",
                 "connection:read",
                 "diagnostics:integrations:read",
                 "diagnostics:operations:read",
@@ -14155,6 +14724,7 @@
                 "analytics:lifecycle:read",
                 "analytics:revenue:read",
                 "analytics:trials:read",
+                "analytics:usage:read",
                 "connection:read",
                 "diagnostics:integrations:read",
                 "diagnostics:operations:read",

@@ -27,6 +27,11 @@ export const quoteAcceptanceService = {
       `/quotes/${id}/acceptance-link`,
       {},
     ),
+  requestInApp: (id: string) =>
+    apiClient.post<{ customerAppAccess: boolean; expiresAt: string }>(
+      `/quotes/${id}/signature-request`,
+      {},
+    ),
   latest: (id: string) =>
     apiClient.get<QuoteCustomerResponseReadModel | null>(
       `/quotes/${id}/customer-response`,

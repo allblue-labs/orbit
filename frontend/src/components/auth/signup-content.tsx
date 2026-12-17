@@ -1,5 +1,6 @@
 "use client";
 import { ConfirmEmail } from "@/components/auth/confirm-email";
+import { SignupTurnstile } from "./signup-turnstile";
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
@@ -70,6 +71,8 @@ const registrationConflicts: Readonly<
 > = {
   REGISTRATION_DOCUMENT_ALREADY_EXISTS: { field: "documentNumber", step: 2 },
   REGISTRATION_EMAIL_ALREADY_EXISTS: { field: "email", step: 1 },
+  REGISTRATION_EMAIL_DISPOSABLE: { field: "email", step: 1 },
+  REGISTRATION_EMAIL_DOMAIN_INVALID: { field: "email", step: 1 },
   REGISTRATION_ORGANIZATION_NAME_UNAVAILABLE: {
     field: "organizationName",
     step: 2,
@@ -283,10 +286,16 @@ export function SignupContent({
   catalog,
   legalVersion,
   initialSelection = { planKey: "", billingInterval: "MONTHLY" },
+  turnstileSiteKey,
+  turnstileRequired = false,
+  turnstileNonce,
 }: {
   catalog: PlanCatalog;
   legalVersion: string;
   initialSelection?: { planKey: string; billingInterval: BillingIntervalCode };
+  turnstileSiteKey?: string;
+  turnstileRequired?: boolean;
+  turnstileNonce?: string;
 }) {
   const createAccount = useRegister();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -298,6 +307,9 @@ export function SignupContent({
   /** O CEP não faz parte do cadastro; só preenche o endereço da matriz. */
   const [cep, setCep] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0);
+  const needsTurnstile = turnstileRequired || !!turnstileSiteKey;
   const {
     register,
     handleSubmit,
@@ -348,11 +360,16 @@ export function SignupContent({
   }
 
   async function submit(values: FormValues) {
+    if (needsTurnstile && !turnstileToken) {
+      document.getElementById("signup-security-check")?.focus();
+      return;
+    }
     setRegistrationError(null);
     const { confirmPassword: _, terms: __, ...payload } = values;
     try {
       const pending = await createAccount.mutateAsync({
         ...payload,
+        ...(turnstileToken ? { "cf-turnstile-response": turnstileToken } : {}),
         acceptTerms: values.terms,
         termsVersion: legalVersion,
         privacyVersion: legalVersion,
@@ -382,6 +399,11 @@ export function SignupContent({
       if (conflict) {
         setError(conflict.field, { type: "server", message });
         setStep(conflict.step);
+      }
+    } finally {
+      if (needsTurnstile) {
+        setTurnstileToken(null);
+        setTurnstileAttempt((attempt) => attempt + 1);
       }
     }
   }
@@ -921,6 +943,28 @@ export function SignupContent({
               </motion.div>
             </AnimatePresence>
 
+            {step === LAST_STEP && turnstileSiteKey && (
+              <div
+                id="signup-security-check"
+                role="group"
+                tabIndex={-1}
+                aria-label="Verificação de segurança"
+              >
+                <SignupTurnstile
+                  key={turnstileAttempt}
+                  siteKey={turnstileSiteKey}
+                  nonce={turnstileNonce}
+                  onToken={setTurnstileToken}
+                />
+              </div>
+            )}
+            {step === LAST_STEP && turnstileRequired && !turnstileSiteKey && (
+              <p role="alert" className="text-sm text-destructive">
+                A verificação do cadastro está indisponível. Tente novamente mais
+                tarde.
+              </p>
+            )}
+
             <div className="mt-10 flex items-center justify-between border-t border-border pt-6">
               <Button
                 type="button"
@@ -941,7 +985,9 @@ export function SignupContent({
                   key="submit-registration"
                   type="submit"
                   size="lg"
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting || (turnstileRequired && !turnstileSiteKey)
+                  }
                 >
                   {isSubmitting ? (
                     <Loader2 className="size-4 animate-spin" />

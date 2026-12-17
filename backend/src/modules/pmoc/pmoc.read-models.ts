@@ -189,6 +189,17 @@ export interface PmocPlanSummaryReadModel {
    * primeira mudança do domínio.
    */
   allowedTransitions: readonly string[];
+  /**
+   * A assinatura do contrato pelo cliente, na versão atual do plano.
+   *
+   * Plano ativo sem `SIGNED` é o PMOC "pendente": já gera trabalho, mas o
+   * contrato espera o cliente. `expiresAt` só vem com envio aguardando.
+   */
+  contractSignature: {
+    status: 'SIGNED' | 'PENDING' | 'EXPIRED' | 'NOT_SENT';
+    signedAt: string | null;
+    expiresAt: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -412,8 +423,23 @@ export type PmocSignatureLinkStateReadModel =
 export interface PmocSignatureLinkReadModel {
   /** O segredo. Compõe a URL que o contratante recebe; não é persistido em claro. */
   readonly token: string;
+  /**
+   * A URL pública pronta, para o app (que não conhece o domínio da web).
+   * `null` quando o servidor não tem o endereço público configurado.
+   */
+  readonly url: string | null;
   readonly expiresAt: string;
   readonly planCode: string;
+}
+
+/** O pedido de assinatura pelo app do cliente. Sem token: não há link. */
+export interface PmocSignatureRequestReadModel {
+  readonly planCode: string;
+  readonly expiresAt: string;
+  /** `true` quando já havia um envio no prazo e ele foi mantido. */
+  readonly reused: boolean;
+  /** O cliente tem acesso ao app para ver e assinar o pedido. */
+  readonly customerAppAccess: boolean;
 }
 
 /**

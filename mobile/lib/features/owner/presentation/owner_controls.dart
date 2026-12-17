@@ -147,6 +147,7 @@ class OwnerFormField {
     this.label, {
     this.initial,
     this.required = false,
+    this.readOnly = false,
     this.maxLength = 220,
     this.lines = 1,
     this.keyboard,
@@ -170,6 +171,7 @@ class OwnerFormField {
   final String label;
   final Object? initial;
   final bool required;
+  final bool readOnly;
   final int maxLength;
   final int lines;
   final TextInputType? keyboard;
@@ -488,7 +490,7 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
                   DropdownMenuItem(value: item.key, child: Text(item.value)),
             )
             .toList(),
-        onChanged: _saving
+        onChanged: _saving || field.readOnly
             ? null
             : (value) => setState(() => _values[field.key] = value),
       );

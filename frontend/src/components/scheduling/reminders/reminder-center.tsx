@@ -324,13 +324,14 @@ function ReminderRow({
       />
 
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="flex flex-wrap items-center gap-2">
+        {/* `div`, não `p`: o Badge é um `div` e `p > div` quebra a hidratação. */}
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">{rule.title}</span>
           <Badge variant="outline" className="font-mono text-[10px]">
             {rule.type}
           </Badge>
           {!active ? <Badge variant="secondary">Desativado</Badge> : null}
-        </p>
+        </div>
 
         <p className="text-xs text-muted-foreground">
           Próximo em {formatZonedDateTime(rule.nextAt, timeZone)}

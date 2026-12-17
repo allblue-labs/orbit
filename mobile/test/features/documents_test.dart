@@ -7,6 +7,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit_operator/core/contracts/mobile_field_contracts.dart';
+import 'package:orbit_operator/core/presentation/orbit_format.dart';
+import 'package:orbit_operator/core/time/orbit_timezone.dart';
 import 'package:orbit_operator/features/documents/application/documents_providers.dart';
 import 'package:orbit_operator/features/documents/data/documents_repository.dart';
 import 'package:orbit_operator/features/documents/presentation/document_open_sheet.dart';
@@ -64,26 +66,30 @@ void main() {
   });
 
   group('rótulo do dia', () {
-    final agora = DateTime(2026, 9, 8, 9);
+    // O rótulo segue o fuso da empresa, não o da máquina que roda o teste:
+    // os instantes vão em UTC e o fuso fica fixo em Recife (UTC-3).
+    final recife = OrbitDateTimeFormat(
+      OrbitTimezone.resolve(const ['America/Recife']),
+    );
+    final agora = DateTime.utc(2026, 9, 8, 12); // 09h em Recife
+    String rotulo(DateTime instante) =>
+        rotuloDoDia(instante, agora: agora, format: recife);
 
     test('hoje e ontem, porque é assim que se pensa a data em campo', () {
-      expect(rotuloDoDia(DateTime(2026, 9, 8, 23), agora: agora), 'Hoje');
-      expect(rotuloDoDia(DateTime(2026, 9, 7, 1), agora: agora), 'Ontem');
+      expect(rotulo(DateTime.utc(2026, 9, 9, 2)), 'Hoje'); // 23h do dia 8
+      expect(rotulo(DateTime.utc(2026, 9, 7, 4)), 'Ontem'); // 01h do dia 7
     });
 
     test('o mesmo dia dá o mesmo rótulo — é o que junta o grupo', () {
       expect(
-        rotuloDoDia(DateTime(2026, 9, 4, 8), agora: agora),
-        rotuloDoDia(DateTime(2026, 9, 4, 22), agora: agora),
+        rotulo(DateTime.utc(2026, 9, 4, 11)), // 08h do dia 4
+        rotulo(DateTime.utc(2026, 9, 5, 1)), // 22h do dia 4
       );
     });
 
     test('o ano só aparece quando não é o corrente', () {
-      expect(rotuloDoDia(DateTime(2026, 9, 4), agora: agora), '4 de setembro');
-      expect(
-        rotuloDoDia(DateTime(2025, 12, 30), agora: agora),
-        '30 de dezembro de 2025',
-      );
+      expect(rotulo(DateTime.utc(2026, 9, 4, 15)), '4 de setembro');
+      expect(rotulo(DateTime.utc(2025, 12, 30, 15)), '30 de dezembro de 2025');
     });
   });
 

@@ -39,6 +39,10 @@ async function render() {
       return new QuoteAcceptedDocumentService().render(
         ...(args as Parameters<QuoteAcceptedDocumentService['render']>),
       );
+    case 'inline-quote-acceptance':
+      return new QuoteAcceptedDocumentService().renderInPlace(
+        ...(args as Parameters<QuoteAcceptedDocumentService['renderInPlace']>),
+      );
     case 'equipment':
       return new EquipmentQrRenderer().render(
         ...(args as Parameters<EquipmentQrRenderer['render']>),

@@ -361,7 +361,7 @@ export function QuotesList({
                       <div className="flex items-center justify-end gap-1">
                         {/* A proposta emitida, para baixar ou mandar ao
                             cliente sem abrir o orçamento. */}
-                        {quote.document ? (
+                        {quote.document && !quote.customerAccepted ? (
                           <IssuedDocumentActions
                             executionId={quote.document.executionId}
                             renderStatus={quote.document.renderStatus}

@@ -149,8 +149,12 @@ export function SubscriptionSettingsTab() {
   const [reconsultas, setReconsultas] = useState(0);
   const [destinoEsperado, setDestinoEsperado] = useState(readBillingTarget);
   const assinaturaRecebida = overview.data?.subscription;
+  // Um checkout concluído pode vincular o Stripe sem encerrar o trial.
   const confirmou =
-    assinaturaRecebida?.status === "ACTIVE" &&
+    assinaturaRecebida != null &&
+    (assinaturaRecebida.status === "ACTIVE" ||
+      (assinaturaRecebida.status === "TRIALING" &&
+        overview.data?.subscriptionLinkedToProvider === true)) &&
     (!destinoEsperado ||
       (assinaturaRecebida.id === destinoEsperado.subscriptionId &&
         assinaturaRecebida.planCode === destinoEsperado.planCode &&
@@ -159,14 +163,15 @@ export function SubscriptionSettingsTab() {
   const aguardandoConfirmacao =
     (voltouDoCheckout || !!destinoEsperado) && reconsultas < TENTATIVAS_APOS_CHECKOUT && !confirmou;
 
+  const { refetch: refetchOverview } = overview;
   useEffect(() => {
     if (!aguardandoConfirmacao) return;
     const timer = setTimeout(() => {
       setReconsultas((atual) => atual + 1);
-      void overview.refetch().then(() => refreshSession());
+      void refetchOverview().then(() => refreshSession());
     }, INTERVALO_DE_RECONSULTA_MS);
     return () => clearTimeout(timer);
-  }, [aguardandoConfirmacao, reconsultas, overview, refreshSession]);
+  }, [aguardandoConfirmacao, reconsultas, refetchOverview, refreshSession]);
 
   useEffect(() => {
     if ((voltouDoCheckout || destinoEsperado) && confirmou) {

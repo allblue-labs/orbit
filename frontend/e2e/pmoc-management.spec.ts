@@ -233,7 +233,7 @@ test("editar o plano salva e o servidor confirma", async ({ page }) => {
    * links e falhava por ambiguidade.
    */
   const novo = `${plan.name} — revisado`;
-  await dialog.getByLabel("Nome").fill(novo);
+  await dialog.getByLabel("Nome", { exact: true }).fill(novo);
   await dialog.getByRole("button", { name: "Salvar" }).click();
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await settled(page);

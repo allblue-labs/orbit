@@ -17,15 +17,29 @@
  * As sobreposições desenhadas aqui são **layout**, não detecção de conflito:
  * quem diz que dois eventos conflitam é `GET /scheduling/conflicts`.
  */
-import type { DayBucket, DaySegment } from "@/lib/scheduling";
+import { useState } from "react";
+
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { layoutDay, type DayBucket, type DaySegment } from "@/lib/scheduling";
 import { cn } from "@/lib/utils";
 import { laneGeometry } from "@/lib/scheduling-lane-geometry";
 import { EventBlock } from "./event-block";
 
-const HOUR_HEIGHT = 48;
+/** 40px por hora: um evento de 30 min ainda mostra o título sem inflar a grade. */
+const HOUR_HEIGHT = 40;
 const MINUTES_IN_DAY = 24 * 60;
 /** Primeira hora visível ao abrir — a grade rola sozinha até aqui. */
 const FOCUS_HOUR = 7;
+/**
+ * Quantos agendamentos simultâneos cabem lado a lado. Na semana a coluna tem
+ * ~170px: dois blocos ainda mostram título; o resto vira "+N".
+ */
+const WEEK_MAX_LANES = 2;
+const DAY_MAX_LANES = 5;
 
 export interface TimeGridProps {
   days: readonly string[];
@@ -62,6 +76,7 @@ export function TimeGrid({
        */
       className="glass-panel overflow-x-auto rounded-xl"
     >
+      <div className={days.length > 1 ? "min-w-[42rem]" : undefined}>
       {renderHeader ? (
         <div
           className="grid border-b border-border"
@@ -69,7 +84,7 @@ export function TimeGrid({
         >
           <div />
           {days.map((day) => (
-            <div key={day} className="border-l border-border px-2 py-2">
+            <div key={day} className="min-w-0 border-l border-border px-1 py-1">
               {renderHeader(day)}
             </div>
           ))}
@@ -85,7 +100,7 @@ export function TimeGrid({
             Dia todo
           </div>
           {days.map((day, index) => (
-            <div key={day} className="space-y-1 border-l border-border p-1">
+            <div key={day} className="min-w-0 space-y-0.5 border-l border-border p-1">
               {allDayRows[index].map((segment) => (
                 <EventBlock
                   key={`${segment.occurrence.occurrenceId}-allday`}
@@ -94,7 +109,7 @@ export function TimeGrid({
                   conflictCount={conflicts.get(segment.occurrence.eventId) ?? 0}
                   selected={selectedEventId === segment.occurrence.eventId}
                   onSelect={onSelect}
-                  variant="inline"
+                  variant="chip"
                 />
               ))}
             </div>
@@ -103,7 +118,7 @@ export function TimeGrid({
       ) : null}
 
       <div
-        className="max-h-[36rem] overflow-y-auto"
+        className="max-h-[34rem] overflow-y-auto"
         ref={(node) => {
           /**
            * Rola até a manhã ao montar. Callback de ref em vez de efeito: é
@@ -123,6 +138,7 @@ export function TimeGrid({
             <DayColumn
               key={day}
               segments={buckets.get(day)?.timed ?? []}
+              maxLanes={days.length > 1 ? WEEK_MAX_LANES : DAY_MAX_LANES}
               timeZone={timeZone}
               conflicts={conflicts}
               selectedEventId={selectedEventId}
@@ -130,6 +146,7 @@ export function TimeGrid({
             />
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -151,20 +168,49 @@ function HourGutter() {
   );
 }
 
+/** Altura de um atendimento na grade: uma linha (horário + título). */
+const OPERATION_HEIGHT = 20;
+/** Altura mínima de qualquer bloco, para o título continuar legível. */
+const MIN_HEIGHT = 18;
+/** Tira do "+N" à direita de um grupo que transbordou. */
+const OVERFLOW_WIDTH = "2.25rem";
+const pxToMinutes = (px: number) => (px / HOUR_HEIGHT) * 60;
+
+function blockHeight(segment: DaySegment): number {
+  if (segment.occurrence.type === "OPERATION") return OPERATION_HEIGHT;
+  const raw =
+    ((segment.endMinute - segment.startMinute) / MINUTES_IN_DAY) *
+    24 *
+    HOUR_HEIGHT;
+  return Math.max(raw, MIN_HEIGHT);
+}
+
 function DayColumn({
   segments,
   timeZone,
   conflicts,
   selectedEventId,
+  maxLanes,
   onSelect,
 }: {
   segments: readonly DaySegment[];
   timeZone: string;
   conflicts: ReadonlyMap<string, number>;
   selectedEventId: string | null;
+  maxLanes: number;
   onSelect: (eventId: string) => void;
 }) {
-  const lanes = assignLanes(segments);
+  /**
+   * Faixas calculadas pela altura desenhada: um atendimento de 8h ocupa uma
+   * linha na grade e não deve espremer o que vem duas horas depois.
+   */
+  const layout = layoutDay(segments, {
+    maxLanes,
+    visualEndMinute: (segment) =>
+      segment.startMinute + pxToMinutes(blockHeight(segment)),
+  });
+  const topOf = (minute: number) =>
+    (minute / MINUTES_IN_DAY) * 24 * HOUR_HEIGHT;
 
   return (
     <div
@@ -182,26 +228,25 @@ function DayColumn({
         />
       ))}
 
-      {lanes.map(({ segment, lane, lanes: total }) => {
-        const top = (segment.startMinute / MINUTES_IN_DAY) * 24 * HOUR_HEIGHT;
-        const rawHeight =
-          ((segment.endMinute - segment.startMinute) / MINUTES_IN_DAY) *
-          24 *
-          HOUR_HEIGHT;
-
-        const { left, width } = laneGeometry(lane, total);
+      {layout.placed.map(({ segment, lane, lanes: total, overflowed }) => {
+        /**
+         * Grupo que transbordou: as faixas visíveis dividem a coluna menos a
+         * tira do "+N", em vez de meia coluna cada.
+         */
+        const { left, width } = overflowed
+          ? {
+              left: `calc(${lane} * (100% - ${OVERFLOW_WIDTH}) / ${total})`,
+              width: `calc((100% - ${OVERFLOW_WIDTH}) / ${total})`,
+            }
+          : laneGeometry(lane, total);
 
         return (
           <div
             key={`${segment.occurrence.occurrenceId}-${segment.startMinute}`}
             className="absolute px-0.5 focus-within:z-20 hover:z-20"
             style={{
-              top,
-              /** Altura mínima para o bloco continuar legível. */
-              height:
-                segment.occurrence.type === "OPERATION"
-                  ? Math.min(Math.max(rawHeight, 22), 34)
-                  : Math.max(rawHeight, 22),
+              top: topOf(segment.startMinute),
+              height: blockHeight(segment),
               left,
               width,
               /** Quem começa mais tarde fica por cima, como na leitura. */
@@ -219,55 +264,83 @@ function DayColumn({
           </div>
         );
       })}
+
+      {layout.overflow.map((group) => {
+        const left = `calc(100% - ${OVERFLOW_WIDTH})`;
+        const width = OVERFLOW_WIDTH;
+        return (
+          <div
+            key={`overflow-${group.startMinute}-${group.segments[0]?.occurrence.occurrenceId}`}
+            className="absolute px-0.5"
+            style={{
+              top: topOf(group.startMinute),
+              height: OPERATION_HEIGHT,
+              left,
+              width,
+              zIndex: group.lane + 1,
+            }}
+          >
+            <OverflowBlock
+              segments={group.segments}
+              timeZone={timeZone}
+              conflicts={conflicts}
+              selectedEventId={selectedEventId}
+              onSelect={onSelect}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-/**
- * Distribui segmentos sobrepostos em faixas lado a lado.
- *
- * Algoritmo de varredura: cada segmento ocupa a primeira faixa livre naquele
- * instante. É posicionamento visual — o número de faixas de um grupo define a
- * largura de cada bloco.
- */
-function assignLanes(
-  segments: readonly DaySegment[],
-): readonly { segment: DaySegment; lane: number; lanes: number }[] {
-  const ordered = [...segments].sort(
-    (left, right) => left.startMinute - right.startMinute,
+/** "+N": os agendamentos que não couberam lado a lado, listados ao abrir. */
+function OverflowBlock({
+  segments,
+  timeZone,
+  conflicts,
+  selectedEventId,
+  onSelect,
+}: {
+  segments: readonly DaySegment[];
+  timeZone: string;
+  conflicts: ReadonlyMap<string, number>;
+  selectedEventId: string | null;
+  onSelect: (eventId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex h-full w-full items-center justify-center rounded bg-primary/15 px-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/25"
+          aria-label={`Mais ${segments.length} agendamento(s) neste horário`}
+        >
+          +{segments.length}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 space-y-0.5 p-1.5" align="start">
+        <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
+          {segments.length} agendamento(s) a mais
+        </p>
+        <div className="max-h-64 space-y-0.5 overflow-y-auto">
+          {segments.map((segment) => (
+            <EventBlock
+              key={segment.occurrence.occurrenceId}
+              segment={segment}
+              timeZone={timeZone}
+              conflictCount={conflicts.get(segment.occurrence.eventId) ?? 0}
+              selected={selectedEventId === segment.occurrence.eventId}
+              onSelect={(eventId) => {
+                setOpen(false);
+                onSelect(eventId);
+              }}
+              variant="chip"
+            />
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
-  const result: { segment: DaySegment; lane: number; lanes: number }[] = [];
-
-  let group: typeof result = [];
-  let groupEnd = -1;
-
-  const closeGroup = () => {
-    const total = Math.max(1, ...group.map((entry) => entry.lane + 1));
-    for (const entry of group) entry.lanes = total;
-    group = [];
-  };
-
-  for (const segment of ordered) {
-    if (segment.startMinute >= groupEnd) {
-      closeGroup();
-      groupEnd = segment.endMinute;
-    } else {
-      groupEnd = Math.max(groupEnd, segment.endMinute);
-    }
-
-    const taken = new Set(
-      group
-        .filter((entry) => entry.segment.endMinute > segment.startMinute)
-        .map((entry) => entry.lane),
-    );
-    let lane = 0;
-    while (taken.has(lane)) lane += 1;
-
-    const entry = { segment, lane, lanes: lane + 1 };
-    group.push(entry);
-    result.push(entry);
-  }
-  closeGroup();
-
-  return result;
 }

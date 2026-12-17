@@ -20,6 +20,7 @@ import '../../artifact/application/artifact_providers.dart';
 import '../application/customer_write_providers.dart';
 import '../../walk_in/presentation/widgets/walk_in_equipment_sheet.dart';
 import '../data/customer_write_repository.dart';
+import 'quote_items_sheet.dart';
 
 Future<bool> showNewQuoteSheet(
   BuildContext context,
@@ -102,8 +103,7 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
     super.dispose();
   }
 
-  double get _subtotal =>
-      _lines.fold(0, (sum, line) => sum + (line.total * 100).round() / 100);
+  double get _subtotal => QuoteLine.subtotal(_lines);
   double? get _discountValue {
     final value = double.tryParse(_discount.text.replaceAll(',', '.'));
     return value != null && value.isFinite ? value : null;
@@ -280,37 +280,16 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
     }
   }
 
-  Future<void> _addLine({Map<String, dynamic>? catalog}) async {
-    final line = await showModalBottomSheet<QuoteLine>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: context.orbit.background,
-      builder: (context) => SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: _FolhaDeLinha(catalog: catalog),
-        ),
-      ),
+  Future<void> _addItems() async {
+    final lines = await showQuoteItemsSheet(
+      context,
+      remaining: mobileQuoteItemLimit - _lines.length,
     );
-    if (line != null && mounted) {
-      setState(() {
-        _lines.add(line);
-        _reviewed = false;
-      });
-    }
-  }
-
-  Future<void> _pickCatalog() async {
-    final item = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const _CatalogPicker(),
-    );
-    if (item != null && mounted) await _addLine(catalog: item);
+    if (lines == null || !mounted) return;
+    setState(() {
+      _lines.addAll(lines);
+      _reviewed = false;
+    });
   }
 
   String? _issue(int step) => switch (step) {
@@ -688,27 +667,62 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              OutlinedButton.icon(
-                onPressed: _pickCatalog,
-                icon: const Icon(Icons.search),
-                label: const Text('Selecionar do catálogo'),
+              OrbitCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Itens do orçamento', style: OrbitType.sectionTitle),
+                    const SizedBox(height: OrbitSpacing.xs),
+                    Text(
+                      _lines.isEmpty
+                          ? 'Escolha itens do catálogo ou inclua um serviço avulso.'
+                          : '${_lines.length} ${_lines.length == 1 ? 'item' : 'itens'} · Subtotal ${OrbitFormat.currency(_subtotal)}',
+                      style: OrbitType.caption.copyWith(
+                        color: context.orbit.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: OrbitSpacing.md),
+                    FilledButton.tonalIcon(
+                      onPressed: _lines.length < mobileQuoteItemLimit
+                          ? _addItems
+                          : null,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Adicionar serviços e materiais'),
+                    ),
+                  ],
+                ),
               ),
-              TextButton.icon(
-                onPressed: () => _addLine(),
-                icon: const Icon(Icons.add),
-                label: const Text('Adicionar item manual'),
-              ),
-              if (_lines.isEmpty)
-                const Text('Adicione ao menos um serviço ou material.'),
               for (var i = 0; i < _lines.length; i++)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: OrbitSpacing.ms),
+                  padding: const EdgeInsets.only(top: OrbitSpacing.sm),
                   child: OrbitCard(
+                    padding: const EdgeInsets.only(
+                      left: OrbitSpacing.md,
+                      top: OrbitSpacing.ms,
+                      bottom: OrbitSpacing.ms,
+                    ),
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            '${_lines[i].description}\n${OrbitFormat.number(_lines[i].quantity)} × ${OrbitFormat.currency(_lines[i].unitPrice)}',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _lines[i].description,
+                                style: OrbitType.itemTitle,
+                              ),
+                              const SizedBox(height: OrbitSpacing.xs),
+                              Text(
+                                '${OrbitFormat.number(_lines[i].quantity)} × ${OrbitFormat.currency(_lines[i].unitPrice)}',
+                                style: OrbitType.caption.copyWith(
+                                  color: context.orbit.inkMuted,
+                                ),
+                              ),
+                              Text(
+                                OrbitFormat.currency(_lines[i].total),
+                                style: OrbitType.itemTitle,
+                              ),
+                            ],
                           ),
                         ),
                         IconButton(
@@ -716,7 +730,7 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
                             _lines.removeAt(i);
                             _reviewed = false;
                           }),
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const Icon(Icons.close),
                           tooltip: 'Remover item',
                         ),
                       ],
@@ -885,206 +899,6 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CatalogPicker extends ConsumerStatefulWidget {
-  const _CatalogPicker();
-  @override
-  ConsumerState<_CatalogPicker> createState() => _CatalogPickerState();
-}
-
-class _CatalogPickerState extends ConsumerState<_CatalogPicker> {
-  String _search = '';
-  @override
-  Widget build(BuildContext context) {
-    final catalog = ref.watch(mobileQuoteCatalogProvider(_search));
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .75,
-        child: Padding(
-          padding: const EdgeInsets.all(OrbitSpacing.gutter),
-          child: Column(
-            children: [
-              Text('Serviços e materiais', style: OrbitType.sectionTitle),
-              const SizedBox(height: OrbitSpacing.md),
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Pesquisar por nome ou SKU',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (v) => setState(() => _search = v),
-              ),
-              const SizedBox(height: OrbitSpacing.md),
-              Expanded(
-                child: catalog.when(
-                  data: (items) => items.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Nenhum item encontrado. Você pode adicionar um item manual.',
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: items.length,
-                          itemBuilder: (_, i) => ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: OrbitSpacing.sm,
-                            ),
-                            title: Text(items[i]['name'] as String),
-                            subtitle: Text(
-                              '${items[i]['sku'] ?? ''} · ${OrbitFormat.currency(double.tryParse('${items[i]['salePrice']}') ?? 0)}',
-                            ),
-                            trailing: const Icon(Icons.add_circle_outline),
-                            onTap: () => Navigator.of(context).pop(items[i]),
-                          ),
-                        ),
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Column(
-                    children: [
-                      Text(OrbitException.publicCopyForAny(e)),
-                      TextButton(
-                        onPressed: () =>
-                            ref.invalidate(mobileQuoteCatalogProvider(_search)),
-                        child: const Text('Tentar novamente'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Uma linha nova: descrição, quantidade e preço unitário.
-class _FolhaDeLinha extends StatefulWidget {
-  const _FolhaDeLinha({this.catalog});
-
-  final Map<String, dynamic>? catalog;
-
-  @override
-  State<_FolhaDeLinha> createState() => _FolhaDeLinhaState();
-}
-
-class _FolhaDeLinhaState extends State<_FolhaDeLinha> {
-  final _descricao = TextEditingController();
-  final _quantidade = TextEditingController(text: '1');
-  final _preco = TextEditingController();
-
-  @override
-  void dispose() {
-    _descricao.dispose();
-    _quantidade.dispose();
-    _preco.dispose();
-    super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    final item = widget.catalog;
-    if (item != null) {
-      _descricao.text = item['name'] as String;
-      _preco.text = (double.tryParse('${item['salePrice']}') ?? 0)
-          .toStringAsFixed(2)
-          .replaceAll('.', ',');
-    }
-  }
-
-  double? get _qtd => double.tryParse(_quantidade.text.replaceAll(',', '.'));
-  double? get _unit => double.tryParse(_preco.text.replaceAll(',', '.'));
-
-  bool get _valido =>
-      _descricao.text.trim().length >= 2 &&
-      (_qtd?.isFinite ?? false) &&
-      (_qtd ?? 0) > 0 &&
-      (_qtd ?? 0) <= 9999999 &&
-      ((_qtd! * 1000).round() / 1000 == _qtd) &&
-      (_unit?.isFinite ?? false) &&
-      (_unit ?? -1) >= 0 &&
-      (_unit ?? 0) <= 999999999.99 &&
-      ((_unit! * 100).round() / 100 == _unit);
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.orbit;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.gutter,
-          0,
-          OrbitSpacing.gutter,
-          OrbitSpacing.md,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Item do orçamento',
-              style: OrbitType.sectionTitle.copyWith(color: palette.ink),
-            ),
-            const SizedBox(height: OrbitSpacing.lg),
-            TextField(
-              controller: _descricao,
-              maxLength: 255,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Descrição'),
-            ),
-            const SizedBox(height: OrbitSpacing.ms),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _quantidade,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(labelText: 'Quantidade'),
-                  ),
-                ),
-                const SizedBox(width: OrbitSpacing.ms),
-                Expanded(
-                  child: TextField(
-                    controller: _preco,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Preço unitário',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: OrbitSpacing.lg),
-            FilledButton(
-              onPressed: _valido
-                  ? () => Navigator.of(context).pop(
-                      QuoteLine(
-                        description: _descricao.text,
-                        quantity: _qtd!,
-                        unitPrice: _unit!,
-                        catalogItemId: widget.catalog?['id'] as String?,
-                        unit: widget.catalog?['unit'] as String?,
-                      ),
-                    )
-                  : null,
-              child: const Text('Adicionar item'),
-            ),
-          ],
         ),
       ),
     );

@@ -219,6 +219,7 @@ describe('Service address, sector and operation equipment (e2e)', () => {
       data: [
         expect.objectContaining({
           startsAt: firstStart,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
           source: expect.objectContaining({ entityId: id }),
         }),
       ],
@@ -237,7 +238,9 @@ describe('Service address, sector and operation equipment (e2e)', () => {
     expect(previous).toMatchObject({
       id,
       title: 'Atendimento com retorno',
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
       technicianName: expect.any(String),
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
       serviceOrderCode: expect.stringMatching(/^OS-\d+$/),
       observations: ['Filtro substituído.'],
     });
@@ -271,6 +274,7 @@ describe('Service address, sector and operation equipment (e2e)', () => {
       data: [
         expect.objectContaining({
           startsAt: secondStart,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
           source: expect.objectContaining({ entityId: id }),
         }),
       ],

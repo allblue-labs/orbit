@@ -26,7 +26,9 @@ class PortalShellScreen extends ConsumerStatefulWidget {
   ConsumerState<PortalShellScreen> createState() => _PortalShellScreenState();
 }
 
-class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
+class _PortalShellScreenState extends ConsumerState<PortalShellScreen>
+    with WidgetsBindingObserver {
+  static const _documentsTab = 4;
   int _pagina = 0;
 
   static const _titulos = [
@@ -38,11 +40,40 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(portalQuoteProposalsProvider);
+    }
+  }
+
+  void _openPage(int index) {
+    if (index == _documentsTab && _pagina != _documentsTab) {
+      ref.invalidate(portalQuoteProposalsProvider);
+    }
+    setState(() => _pagina = index);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.orbit;
     final me = ref.watch(portalMeProvider);
     final pendentes =
         ref.watch(portalContractsProvider).valueOrNull?.pending.length ?? 0;
+    final pendingQuotes =
+        ref.watch(portalQuoteProposalsProvider).valueOrNull?.pending.length ??
+        0;
     return BiometricOfferGate(
       audience: BiometricAudience.customer,
       settingsHint: 'Perfil → Conta',
@@ -75,7 +106,7 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
         body: IndexedStack(
           index: _pagina,
           children: [
-            PortalHomePage(onOpenTab: (tab) => setState(() => _pagina = tab)),
+            PortalHomePage(onOpenTab: _openPage),
             const PortalServiceRequestsPage(),
             const PortalEquipmentPage(),
             const PortalContractsPage(),
@@ -84,7 +115,7 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _pagina,
-          onDestinationSelected: (indice) => setState(() => _pagina = indice),
+          onDestinationSelected: _openPage,
           destinations: [
             const NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -114,9 +145,15 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
               ),
               label: 'Contratos',
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.description_outlined),
-              selectedIcon: Icon(Icons.description),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: pendingQuotes > 0,
+                child: const Icon(Icons.description_outlined),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: pendingQuotes > 0,
+                child: const Icon(Icons.description),
+              ),
               label: 'Documentos',
             ),
           ],

@@ -2,6 +2,7 @@ import {
   HORAS_DE_VALIDADE,
   MOTIVO_DO_ESTADO,
   estadoDoLink,
+  pmocContractLink,
   validadeDoLink,
 } from './pmoc-signature-link';
 
@@ -114,5 +115,27 @@ describe('a validade', () => {
     expect(validadeDoLink(sabado).getTime()).toBeGreaterThan(
       new Date('2026-10-05T09:00:00.000Z').getTime(),
     );
+  });
+});
+
+describe('pmocContractLink', () => {
+  const original = process.env.IDENTITY_PUBLIC_WEB_URL;
+  afterEach(() => {
+    process.env.IDENTITY_PUBLIC_WEB_URL = original;
+  });
+
+  it('monta a URL pública do contrato a partir do domínio da web', () => {
+    process.env.IDENTITY_PUBLIC_WEB_URL =
+      'https://app.example.test/qualquer?x=1';
+    expect(pmocContractLink('abc-123_x')).toBe(
+      'https://app.example.test/contrato/abc-123_x',
+    );
+  });
+
+  it('sem domínio configurado, não inventa um link', () => {
+    delete process.env.IDENTITY_PUBLIC_WEB_URL;
+    expect(pmocContractLink('abc')).toBeNull();
+    process.env.IDENTITY_PUBLIC_WEB_URL = 'não é url';
+    expect(pmocContractLink('abc')).toBeNull();
   });
 });

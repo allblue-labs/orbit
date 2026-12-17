@@ -7,10 +7,17 @@ import { PmocGuidelinesDocument } from "@/components/compliance/pmoc-guidelines-
 import { PMOC_GUIDELINES } from "@/components/compliance/pmoc-guidelines.content";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/routes";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Diretrizes de PMOC — Orbit",
+  title: "PMOC: diretrizes do Plano de Manutenção, Operação e Controle — Orbit",
   description: PMOC_GUIDELINES.summary,
+  alternates: { canonical: "/compliance/pmoc" },
+  openGraph: pageOpenGraph(
+    "/compliance/pmoc",
+    "Diretrizes de PMOC — Orbit",
+    PMOC_GUIDELINES.summary,
+  ),
 };
 
 /**

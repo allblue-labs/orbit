@@ -18,6 +18,9 @@ import { RecurringAuthorizationService } from './recurring-authorization.service
 import { OperationScheduleService } from './operation-schedule.service';
 import { OperationScheduleController } from './operation-schedule.controller';
 import { RecurrenceEngine } from '../scheduling/recurrence.engine';
+import { DocumentContextBuilder } from '../artifact-rendering/document-context.builder';
+import { OperationPeriodController } from './operation-period.controller';
+import { OperationPeriodExports } from './operation-period-exports';
 
 @Module({
   /* `StorageModule` porque o registro de campo assina as URLs das imagens: a
@@ -29,12 +32,15 @@ import { RecurrenceEngine } from '../scheduling/recurrence.engine';
     OperationCancellationController,
     RecurringAuthorizationController,
     OperationController,
+    OperationPeriodController,
     ChecklistController,
   ],
   providers: [
     OperationScheduleService,
     RecurrenceEngine,
     OperationRepository,
+    OperationPeriodExports,
+    DocumentContextBuilder,
     OperationService,
     OperationStorageService,
     ChecklistRepository,

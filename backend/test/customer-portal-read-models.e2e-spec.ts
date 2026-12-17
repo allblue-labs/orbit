@@ -22,6 +22,7 @@ import {
 import { generateUuidV7 } from '../src/utils';
 import { adminPrisma, disconnectAdminPrisma } from './support/admin-prisma';
 import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import sharp from 'sharp';
 
 jest.setTimeout(180_000);
 
@@ -363,6 +364,244 @@ describe('Customer Portal operational Read Models (e2e)', () => {
     await portal(api().get(`/api/v1/portal/me/pmoc/${pmocIdB}`)).expect(404);
   });
 
+  it('aprova e assina um orçamento próprio no app; o mesmo aceite encerra o link', async () => {
+    const signatureBase64 = (
+      await sharp({
+        create: { width: 12, height: 12, channels: 4, background: '#334455' },
+      })
+        .png()
+        .toBuffer()
+    ).toString('base64');
+    const publish = async (customerId: string, number: number) => {
+      const quote = await prisma.quote.create({
+        data: {
+          organizationId: organizationIdA,
+          businessUnitId: unitIdA,
+          customerId,
+          createdById: ownerIdA,
+          number,
+          code: `ORC-${number}`,
+          title: 'Limpeza de equipamento',
+          total: 250,
+          subtotal: 250,
+          validUntil: new Date('2099-12-31'),
+          items: {
+            create: {
+              organizationId: organizationIdA,
+              kind: 'SERVICE',
+              description: 'Limpeza e revisão',
+              quantity: 1,
+              unitPrice: 250,
+              total: 250,
+            },
+          },
+        },
+      });
+      const result = await internal(
+        api().post(`/api/v1/quotes/${quote.id}/acceptance-link`),
+      ).expect(201);
+      const row = await prisma.quoteAcceptanceLink.findFirstOrThrow({
+        where: { quoteId: quote.id },
+        select: { id: true },
+      });
+      return {
+        id: row.id,
+        code: quote.code,
+        quoteId: quote.id,
+        token: (result.body as Envelope<{ token: string }>).data.token,
+      };
+    };
+    const own = await publish(customerIdA, 701);
+    const other = await publish(customerIdB, 702);
+    const sent = await internal(
+      api().post(`/api/v1/quotes/${own.quoteId}/signature-request`),
+    ).expect(201);
+    expect(sent.body.data).toMatchObject({ customerAppAccess: true });
+    expect(
+      await prisma.quoteAcceptanceLink.count({
+        where: { quoteId: own.quoteId },
+      }),
+    ).toBe(1);
+    const replaced = await internal(
+      api().post(`/api/v1/quotes/${own.quoteId}/acceptance-link`),
+    ).expect(201);
+    const staleId = own.id;
+    own.token = (replaced.body as Envelope<{ token: string }>).data.token;
+    own.id = (
+      await prisma.quoteAcceptanceLink.findFirstOrThrow({
+        where: { quoteId: own.quoteId, revokedAt: null },
+        select: { id: true },
+      })
+    ).id;
+    const path = '/api/v1/portal/me/quotes';
+    const action = `${path}/${own.id}/signature`;
+    const pdf = `${path}/${own.id}/document`;
+    const publicProposal = `/api/v1/public/quotes/proposals/${own.token}`;
+    const sign = {
+      signerName: 'Cliente A',
+      signatureBase64,
+      consentAccepted: true,
+      evidence: { location: { status: 'DENIED' } },
+    };
+
+    await api().get(path).expect(401);
+    await portal(api().get(path), internalTokenA).expect(401);
+    const list = await portal(api().get(path)).expect(200);
+    expect(list.headers['cache-control']).toBe('no-store');
+    expect(list.body.data.pending).toEqual([
+      expect.objectContaining({ id: own.id, code: own.code, total: '250.00' }),
+    ]);
+    expect(JSON.stringify(list.body)).not.toContain(own.token);
+    expect(JSON.stringify(list.body)).not.toContain(other.id);
+    await portal(api().get(pdf), portalTokenB).expect(404);
+    const stale = await portal(api().get(`${path}/${staleId}/document`)).expect(
+      409,
+    );
+    expect(stale.body.error.code).toBe('QUOTE_PROPOSAL_UNAVAILABLE');
+    await portal(api().post(action), portalTokenB).send(sign).expect(404);
+    await portal(api().post(action))
+      .send({ ...sign, consentAccepted: false })
+      .expect(400);
+
+    const original = await portal(api().get(pdf))
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    const accepted = await portal(api().post(action)).send(sign).expect(200);
+    expect(accepted.body.data).toMatchObject({
+      state: 'COMPLETED',
+      response: { decision: 'APPROVE', signerName: 'Cliente A' },
+    });
+
+    await api()
+      .post(`${publicProposal}/response`)
+      .send({ ...sign, signerName: 'Segunda tentativa', decision: 'APPROVE' })
+      .expect(201);
+    const response = await api().get(publicProposal).expect(200);
+    expect(response.body.data).toMatchObject({
+      state: 'COMPLETED',
+      response: { decision: 'APPROVE', signerName: 'Cliente A' },
+    });
+    expect(
+      await prisma.domainEvent.count({
+        where: { entityId: own.quoteId, type: 'quote.approved' },
+      }),
+    ).toBe(1);
+    const link = await prisma.quoteAcceptanceLink.findUniqueOrThrow({
+      where: { id: own.id },
+    });
+    expect(link.signatureEvidence).toMatchObject({
+      channel: 'CUSTOMER_APP',
+      location: { status: 'DENIED' },
+    });
+
+    const signed = await portal(api().get(path)).expect(200);
+    expect(signed.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: own.id, signerName: 'Cliente A' }],
+    });
+    const signedPdf = await portal(api().get(pdf))
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    const signedDocument = await PDFDocument.load(signedPdf.body as Buffer);
+    const originalDocument = await PDFDocument.load(original.body as Buffer);
+    expect(signedDocument.getPageCount()).toBe(originalDocument.getPageCount());
+    expect(imagensNasPaginas(signedDocument)).toBe(
+      imagensNasPaginas(originalDocument) + 1,
+    );
+    expect(signedPdf.headers['content-disposition']).toContain('-assinado.pdf');
+    const staffQuote = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}`),
+    ).expect(200);
+    expect(staffQuote.body.data.customerAccepted).toBe(true);
+    const staffPdf = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}/document`),
+    )
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect(staffPdf.headers['content-disposition']).toContain('-assinado.pdf');
+    expect(
+      (await PDFDocument.load(staffPdf.body as Buffer)).getPageCount(),
+    ).toBe((await PDFDocument.load(signedPdf.body as Buffer)).getPageCount());
+    const owner = await prisma.user.findUniqueOrThrow({
+      where: { id: ownerIdA },
+      select: { email: true },
+    });
+    const mobileLogin = await api()
+      .post('/api/v1/identity/login')
+      .send({ email: owner.email, password: PASSWORD, client: 'MOBILE' })
+      .expect(200);
+    const mobileToken = (mobileLogin.body as Envelope<{ accessToken: string }>)
+      .data.accessToken;
+    const ownerQuotes = await internal(
+      api().get(`/api/v1/quotes?customerId=${customerIdA}`),
+      mobileToken,
+    )
+      .set('x-orbit-mobile-management', '1')
+      .expect(200);
+    expect(ownerQuotes.body.data.data).toEqual([
+      expect.objectContaining({ id: own.quoteId, customerAccepted: true }),
+    ]);
+    const ownerPdf = await internal(
+      api().get(`/api/v1/quotes/${own.quoteId}/document`),
+      mobileToken,
+    )
+      .set('x-orbit-mobile-management', '1')
+      .buffer(true)
+      .parse(binaryParser)
+      .expect(200);
+    expect(ownerPdf.headers['content-disposition']).toContain('-assinado.pdf');
+
+    await api()
+      .post(`/api/v1/public/quotes/proposals/${other.token}/response`)
+      .send({ ...sign, signerName: 'Cliente B', decision: 'APPROVE' })
+      .expect(201);
+    const otherList = await portal(api().get(path), portalTokenB).expect(200);
+    expect(otherList.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: other.id, signerName: 'Cliente B' }],
+    });
+
+    const toReject = await publish(customerIdA, 703);
+    const toRevise = await publish(customerIdA, 704);
+    for (const [proposal, decision, status] of [
+      [toReject, 'REJECT', 'REJECTED'],
+      [toRevise, 'REQUEST_CHANGES', 'DRAFT'],
+    ] as const) {
+      const reply = `${path}/${proposal.id}/response`;
+      const body = {
+        decision,
+        signerName: 'Cliente A',
+        reason: 'Rever a proposta de manutenção',
+      };
+      await portal(api().post(reply), portalTokenB).send(body).expect(404);
+      await portal(api().post(reply))
+        .send({ ...body, reason: 'x' })
+        .expect(400);
+      const responded = await portal(api().post(reply)).send(body).expect(200);
+      expect(responded.body.data).toMatchObject({
+        state: 'COMPLETED',
+        response: {
+          decision,
+          signerName: body.signerName,
+          reason: body.reason,
+        },
+      });
+      expect(
+        await prisma.quote.findUniqueOrThrow({
+          where: { id: proposal.quoteId },
+        }),
+      ).toMatchObject({ status });
+    }
+    const afterResponses = await portal(api().get(path)).expect(200);
+    expect(afterResponses.body.data).toMatchObject({
+      pending: [],
+      signed: [{ id: own.id }],
+    });
+  });
+
   it('assina o contrato de PMOC pela área do cliente, sem atravessar clientes', async () => {
     const pngBase64 =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -479,15 +718,14 @@ describe('Customer Portal operational Read Models (e2e)', () => {
       .expect(200);
     expect((comAceite.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
     expect(comAceite.headers['content-disposition']).toContain('assinado');
-    /* A assinatura vai no quadro do próprio contrato, e não só na página de
-       aceite acrescentada ao final: as páginas do contrato ganham a imagem da
-       assinatura em relação ao PDF que foi enviado. */
+    /* A assinatura vai no quadro do próprio contrato, uma vez só: o contrato
+       reemitido não ganha página de aceite repetindo a mesma assinatura. */
     const contratoAssinado = await PDFDocument.load(comAceite.body as Buffer);
     const contratoEnviado = await PDFDocument.load(enviado.body as Buffer);
     expect(contratoAssinado.getPageCount()).toBe(
-      contratoEnviado.getPageCount() + 1,
+      contratoEnviado.getPageCount(),
     );
-    expect(imagensNasPaginas(contratoAssinado, -1)).toBe(
+    expect(imagensNasPaginas(contratoAssinado)).toBe(
       imagensNasPaginas(contratoEnviado) + 1,
     );
 
@@ -1055,10 +1293,10 @@ function cnpj(): string {
   return `${base}${first}${digit(`${base}${first}`)}`;
 }
 
-/** Quantas imagens as páginas desenham (até `end`, como em `slice`). */
-function imagensNasPaginas(document: PDFDocument, end?: number): number {
+/** Quantas imagens as páginas desenham. */
+function imagensNasPaginas(document: PDFDocument): number {
   let total = 0;
-  for (const page of document.getPages().slice(0, end)) {
+  for (const page of document.getPages()) {
     const xobjects = page.node
       .Resources()
       ?.lookupMaybe(PDFName.of('XObject'), PDFDict);

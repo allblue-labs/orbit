@@ -14,6 +14,8 @@ import { REGISTRATION_LEGAL_ACCEPTANCE } from './helpers/legal-acceptance';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -24,6 +26,11 @@ import { memberFixture } from './support/member-fixture';
 import { RequestContext, RequestContextStorage } from './../src/context';
 import type { UUID } from './../src/contracts';
 import { RlsTransaction } from './../src/database';
+import { FileObjectService } from './../src/modules/storage/file-object.service';
+import {
+  STORAGE_PROVIDER,
+  type StorageProvider,
+} from './../src/modules/storage/storage.types';
 
 const digits = (length: number): string =>
   Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
@@ -353,6 +360,55 @@ describe('Exportação assíncrona de documentos (e2e)', () => {
     await http().get(`${base}/${token}/document`).expect(200);
   }, 120000);
 
+  it('o download do orçamento aprovado na área da empresa usa a cópia assinada', async () => {
+    await drain();
+    const quote = await createQuote(tenant);
+    await auth(http().post(`/api/v1/quotes/${quote.id}/items`), tenant.token)
+      .send({
+        description: 'Revisão do equipamento',
+        quantity: 1,
+        unitPrice: 250,
+      })
+      .expect(201);
+    const link = await auth(
+      http().post(`/api/v1/quotes/${quote.id}/acceptance-link`),
+      tenant.token,
+    ).expect(201);
+    const { token } = (link.body as Envelope<{ token: string }>).data;
+    const original = await PDFDocument.load(
+      await downloaded({
+        url: `http://orbit.test/api/v1/public/quotes/proposals/${token}/document`,
+      }),
+    );
+    const signatureBase64 = (
+      await sharp({
+        create: { width: 12, height: 12, channels: 4, background: '#334455' },
+      })
+        .png()
+        .toBuffer()
+    ).toString('base64');
+    await http()
+      .post(`/api/v1/public/quotes/proposals/${token}/response`)
+      .send({
+        decision: 'APPROVE',
+        signerName: 'Cliente de teste',
+        consentAccepted: true,
+        signatureBase64,
+      })
+      .expect(201);
+    const result = await auth(
+      http().post(`/api/v1/quotes/${quote.id}/document/exports`),
+      tenant.token,
+    ).expect(202);
+    const { exportId } = (result.body as Envelope<Accepted>).data;
+    await drain();
+    const ready = await status(tenant, exportId);
+    expect(ready.status).toBe('COMPLETED');
+    expect(ready.fileName).toMatch(/-assinado\.pdf$/);
+    const pdf = await PDFDocument.load(await downloaded(ready.download!));
+    expect(pdf.getPageCount()).toBe(original.getPageCount());
+  }, 120000);
+
   it('etiqueta do equipamento em PNG, com os mesmos parâmetros da rota síncrona', async () => {
     const created = await auth(http().post('/api/v1/assets'), tenant.token)
       .send({
@@ -415,6 +471,159 @@ describe('Exportação assíncrona de documentos (e2e)', () => {
       .expect(200);
     return response.body as Buffer;
   }
+
+  it('histórico de OS: filtra a conclusão no fuso local, anexa o PDF emitido e isola o cliente', async () => {
+    await drain();
+    const admin = adminPrisma();
+    const owner = await admin.user.findUniqueOrThrow({
+      where: { email: tenant.email },
+    });
+    const scope = {
+      organizationId: tenant.organizationId,
+      businessUnitId: tenant.businessUnitId,
+    };
+    await admin.businessUnit.update({
+      where: { id: tenant.businessUnitId },
+      data: { timezone: 'America/Recife' },
+    });
+    const order = (
+      title: string,
+      serviceOrderNumber: number | null,
+      completedAt: string,
+      status = 'COMPLETED',
+    ) =>
+      admin.operation.create({
+        data: {
+          ...scope,
+          title,
+          code: randomUUID(),
+          kind: 'MAINTENANCE',
+          createdById: owner.id,
+          customerId: tenant.customerId,
+          serviceOrderNumber,
+          completedAt: new Date(completedAt),
+          status,
+        },
+      });
+    const first = await order(
+      'Manutenção concluída no início do mês',
+      8001,
+      '2026-01-01T03:00:00Z',
+    );
+    await order(
+      'Visita concluída na última noite do mês',
+      8002,
+      '2026-02-01T02:59:59Z',
+    );
+    await order('Fora do intervalo', 8003, '2026-02-01T03:00:00Z');
+    await order('Cancelada', 8004, '2025-12-20T15:00:00Z', 'CANCELLED');
+    await order('Operação sem numeração de OS', null, '2025-12-21T15:00:00Z');
+
+    const original = await PDFDocument.create();
+    original.addPage([430, 650]).drawText('Documento emitido');
+    original.addPage([440, 650]).drawText('Evidências da execução');
+    const bytes = Buffer.from(await original.save());
+    const storage = app.get<StorageProvider>(STORAGE_PROVIDER);
+    const mimeType = 'application/pdf';
+    const bucket = storage.defaultBucket;
+    const objectKey = `manifests/${tenant.organizationId}/${randomUUID()}.pdf`;
+    await storage.put({ bucket, objectKey, mimeType, body: bytes });
+    const hash = FileObjectService.hash(bytes);
+    const file = await admin.storageFile.create({
+      data: {
+        ...scope,
+        provider: storage.name,
+        bucket,
+        objectKey,
+        fileName: 'emitido.pdf',
+        mimeType,
+        sizeBytes: bytes.length,
+        sha256: hash,
+        status: 'AVAILABLE',
+        createdById: owner.id,
+      },
+    });
+    const template = await admin.artifactTemplate.create({
+      data: {
+        organizationId: tenant.organizationId,
+        name: 'Ordem de Serviço',
+        key: 'os-periodo-teste',
+        artifactType: 'SERVICE_ORDER',
+        versions: {
+          create: { version: 1, organizationId: tenant.organizationId },
+        },
+      },
+      include: { versions: true },
+    });
+    const snapshot = await admin.artifactSnapshot.create({
+      data: {
+        organizationId: tenant.organizationId,
+        templateId: template.id,
+        templateVersionId: template.versions[0]!.id,
+        templateVersion: 1,
+        templateKey: template.key,
+        templateName: template.name,
+        artifactType: template.artifactType,
+        structureHash: hash,
+      },
+    });
+    const execution = await admin.artifactExecution.create({
+      data: {
+        ...scope,
+        operationId: first.id,
+        customerId: tenant.customerId,
+        templateId: template.id,
+        snapshotId: snapshot.id,
+        createdById: owner.id,
+        title: first.title,
+        code: first.code,
+      },
+    });
+    await admin.artifactManifest.create({
+      data: {
+        ...scope,
+        executionId: execution.id,
+        snapshotId: snapshot.id,
+        templateId: template.id,
+        templateVersion: 1,
+        revision: 1,
+        status: 'ISSUED',
+        renderer: 'test',
+        contentHash: hash,
+        sourceHash: hash,
+        fileId: file.id,
+        isActive: true,
+        issuedAt: first.completedAt,
+        createdById: owner.id,
+      },
+    });
+
+    const path = `/api/v1/customers/${tenant.customerId}/operation-period/exports`;
+    const post = (token: string, from: string, to: string) =>
+      auth(http().post(path), token).send({ from, to });
+    await post(tenant.token, '2025-12-31', '2026-01-31').expect(400);
+    await post(neighbour.token, '2026-01-01', '2026-01-31').expect(404);
+    const empty = await post(tenant.token, '2025-12-01', '2025-12-31').expect(
+      400,
+    );
+    expect(JSON.stringify(empty.body)).toContain('OPERATION_PERIOD_EMPTY');
+    const mobile = await login(tenant.email, tenant.password, 'MOBILE');
+    const result = await post(mobile, '2026-01-01', '2026-01-31').expect(202);
+    const { exportId } = (result.body as Envelope<Accepted>).data;
+    await drain();
+    await status(neighbour, exportId, 404);
+    const ready = await status({ ...tenant, token: mobile }, exportId);
+    expect(ready).toMatchObject({
+      kind: 'OPERATION_PERIOD',
+      status: 'COMPLETED',
+      fileName: 'historico-os-2026-01-01-2026-01-31.pdf',
+    });
+    const report = await PDFDocument.load(await downloaded(ready.download!));
+    expect(
+      report.getPages().map((page) => Math.round(page.getWidth())),
+    ).toEqual([595, 430, 440]);
+    expect(await storage.get({ bucket, objectKey })).toEqual(bytes);
+  }, 120000);
 
   it('plano PMOC: 202, processamento, consulta e PDF pela URL assinada', async () => {
     await drain();

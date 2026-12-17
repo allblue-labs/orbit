@@ -33,6 +33,7 @@
  */
 import Link from "next/link";
 import { ContactSection } from "./contact-section";
+import { LANDING_FAQ } from "./landing-faq";
 import {
   UsersRound,
   ArrowRight,
@@ -490,8 +491,8 @@ function Rodape() {
           <div className="max-w-xs">
             <OrbitLogo />
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              O ERP de operações para quem faz manutenção em campo: ordem de
-              serviço, PMOC e visita técnica no mesmo cadastro.
+              Software de gestão para empresas de refrigeração e climatização:
+              ordem de serviço, PMOC e visita técnica no mesmo cadastro.
             </p>
           </div>
 
@@ -569,7 +570,7 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
                 quem ainda não sabe o que ele faz. Isto diz para quem é.
               */}
               <p className="font-mono text-xs tracking-[0.14em] text-muted-foreground uppercase">
-                ERP de operações · refrigeração e climatização
+                Software de gestão · refrigeração e climatização (HVAC-R)
               </p>
               <h1 className="mt-4 font-display text-4xl leading-[1.06] font-bold tracking-tight text-balance text-foreground sm:text-5xl">
                 Do contrato ao documento assinado,{" "}
@@ -913,6 +914,43 @@ export function LandingContent({ catalog }: { catalog: PlanCatalog }) {
 
           <div className="mt-10">
             <PricingPlans catalog={catalog} variant="resumo" />
+          </div>
+        </section>
+
+        {/* ------------------------------------------------------------ */}
+        {/*
+          Perguntas frequentes — as dúvidas de quem chega pela busca,
+          respondidas com o que o produto faz hoje.
+        */}
+        {/* ------------------------------------------------------------ */}
+        <section
+          id="perguntas"
+          aria-labelledby="perguntas-titulo"
+          className="border-t border-border bg-muted/30"
+        >
+          <div className="mx-auto w-full max-w-3xl px-4 py-20 sm:px-6">
+            <h2
+              id="perguntas-titulo"
+              className="font-display text-3xl font-bold tracking-tight text-foreground"
+            >
+              Perguntas frequentes
+            </h2>
+            <div className="mt-8 divide-y divide-border border-y border-border">
+              {LANDING_FAQ.map((item) => (
+                <details key={item.pergunta} className="group py-4">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-foreground">
+                    {item.pergunta}
+                    <ChevronDown
+                      className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                      aria-hidden
+                    />
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    {item.resposta}
+                  </p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -33,7 +33,9 @@ test("a página conta a cadeia de um atendimento, na ordem", async ({
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await settled(page);
-  await expect(page).toHaveTitle("Orbit | Gestão de serviços e manutenção");
+  await expect(page).toHaveTitle(
+    "Orbit | Software de gestão para refrigeração e climatização (HVAC-R)",
+  );
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute(
     "content",
     "pt_BR",
@@ -69,7 +71,8 @@ test("a página conta a cadeia de um atendimento, na ordem", async ({
     ],
     [
       "App Store",
-      process.env.ORBIT_MOBILE_APP_STORE_URL || "https://apps.apple.com/br/app/orbit-hvac-r/id6841488526",
+      process.env.ORBIT_MOBILE_APP_STORE_URL ||
+        "https://apps.apple.com/br/app/orbit-hvac-r/id6841488526",
     ],
   ]) {
     const link = mobile.getByRole("link", {

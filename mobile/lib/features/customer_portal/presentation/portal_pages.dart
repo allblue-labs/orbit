@@ -13,6 +13,7 @@ import '../data/portal_contracts.dart';
 import 'portal_common.dart';
 import 'portal_contracts_page.dart';
 import 'portal_detail_sheets.dart';
+import 'portal_quote_proposals.dart';
 import 'portal_widgets.dart';
 import 'service_requests_page.dart';
 
@@ -42,7 +43,8 @@ class PortalHomePage extends ConsumerWidget {
         ref
           ..invalidate(portalSummaryProvider)
           ..invalidate(portalRecentOperationsProvider)
-          ..invalidate(portalContractsProvider);
+          ..invalidate(portalContractsProvider)
+          ..invalidate(portalQuoteProposalsProvider);
         await ref.read(portalRecentOperationsProvider.future);
       },
       child: ListView(
@@ -67,6 +69,7 @@ class PortalHomePage extends ConsumerWidget {
           ),
           const SizedBox(height: OrbitSpacing.lg),
           PortalPendingContractsBanner(onOpen: () => onOpenTab(3)),
+          PortalPendingQuoteBanner(onOpen: () => onOpenTab(4)),
           resumo.when(
             loading: () => const SectionLoading(lines: 2),
             error: (error, _) => SectionError(
@@ -239,11 +242,25 @@ class PortalDocumentsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categoria = ref.watch(portalDocumentCategoryProvider);
     final documentos = ref.watch(portalDocumentsProvider);
+    final proposals = ref.watch(portalQuoteProposalsProvider).valueOrNull;
+    final showQuotes =
+        categoria == null || categoria == PortalDocumentCategory.quote;
+    final signed = showQuotes
+        ? proposals?.signed ?? const <PortalQuoteProposal>[]
+        : const <PortalQuoteProposal>[];
+    final proposalCodes = {
+      for (final proposal in [...?proposals?.pending, ...?proposals?.signed])
+        proposal.code,
+    }..remove('');
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(portalDocumentsProvider);
-        await ref.read(portalDocumentsProvider.future);
+        ref.invalidate(portalQuoteProposalsProvider);
+        await Future.wait([
+          ref.read(portalDocumentsProvider.future),
+          ref.read(portalQuoteProposalsProvider.future),
+        ]);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -253,6 +270,8 @@ class PortalDocumentsPage extends ConsumerWidget {
           OrbitSpacing.xl,
         ),
         children: [
+          const PortalPendingQuoteSection(),
+          const PortalBlockTitle('Documentos emitidos'),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -284,19 +303,38 @@ class PortalDocumentsPage extends ConsumerWidget {
               error: error,
               onRetry: () => ref.invalidate(portalDocumentsProvider),
             ),
-            data: (page) => page.items.isEmpty
-                ? SectionEmpty(
-                    icon: Icons.description_outlined,
-                    message: categoria == null
-                        ? 'Nenhum documento emitido ainda. Relatórios, recibos e orçamentos aparecem aqui assim que forem emitidos.'
-                        : 'Nenhum documento em ${categoria.label}.',
-                  )
-                : PortalCardList(
-                    children: [
-                      for (final documento in page.items)
-                        PortalDocumentRow(document: documento),
-                    ],
-                  ),
+            data: (page) {
+              final items =
+                  [
+                    for (final proposal in signed)
+                      (
+                        date: proposal.signedAt,
+                        widget: PortalQuoteDocumentCard(proposal: proposal),
+                      ),
+                    for (final document in page.items)
+                      if (document.category != PortalDocumentCategory.quote ||
+                          !proposalCodes.contains(document.code))
+                        (
+                          date: document.issuedAt,
+                          widget: PortalDocumentRow(document: document),
+                        ),
+                  ]..sort(
+                    (a, b) => (b.date?.millisecondsSinceEpoch ?? 0).compareTo(
+                      a.date?.millisecondsSinceEpoch ?? 0,
+                    ),
+                  );
+              if (items.isEmpty) {
+                return SectionEmpty(
+                  icon: Icons.description_outlined,
+                  message: categoria == null
+                      ? 'Nenhum documento emitido ainda. Relatórios, recibos e orçamentos aparecem aqui assim que forem emitidos.'
+                      : 'Nenhum documento em ${categoria.label}.',
+                );
+              }
+              return PortalCardList(
+                children: items.map((item) => item.widget).toList(),
+              );
+            },
           ),
         ],
       ),

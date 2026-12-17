@@ -75,7 +75,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -91,6 +90,8 @@ import {
   useOperation,
   useUpdateOperation,
 } from "@/hooks/operations/use-operations";
+import { DateTimeConfirmField } from "@/components/scheduling/event-form.dialog";
+import dateTimeStyles from "@/components/scheduling/event-form.module.css";
 import { instantFromZoned, zonedParts } from "@/lib/scheduling";
 import { useSession } from "@/providers/session-provider";
 import { actionAuthority, availableTransitions } from "@/registry";
@@ -353,11 +354,12 @@ function RescheduleForm({
       */}
       <div className="space-y-2">
         <Label htmlFor="reschedule-start">Início</Label>
-        <Input
+        <DateTimeConfirmField
           id="reschedule-start"
-          type="datetime-local"
+          timeSelectClassName={dateTimeStyles.timeSelect}
           value={start}
-          onChange={(event) => setStart(event.target.value)}
+          timeZone={timeZone}
+          onChange={setStart}
         />
       </div>
 

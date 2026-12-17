@@ -119,6 +119,7 @@ describe('CustomerService', () => {
     expect(repository.update).toHaveBeenCalledWith(
       'customer-id',
       expect.not.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
         documentNumber: expect.anything(),
       }),
     );

@@ -67,3 +67,27 @@ export const HORAS_DE_VALIDADE = 72;
 export function validadeDoLink(agora = new Date()): Date {
   return new Date(agora.getTime() + HORAS_DE_VALIDADE * 60 * 60 * 1000);
 }
+
+/**
+ * O endereço público do contrato, para quem não tem o domínio da web.
+ *
+ * A web monta o link com a própria origem. O app não sabe por qual domínio a
+ * instalação atende, então o servidor devolve a URL pronta a partir de
+ * `IDENTITY_PUBLIC_WEB_URL` (o mesmo domínio dos convites). Sem a variável, ou
+ * com ela inválida, `null`: o app avisa em vez de montar um link morto.
+ */
+export function pmocContractLink(token: string): string | null {
+  const base = process.env.IDENTITY_PUBLIC_WEB_URL?.trim();
+  if (!base) return null;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  url.pathname = `/contrato/${encodeURIComponent(token)}`;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}

@@ -122,6 +122,7 @@ describe('FieldAssignmentOutbox', () => {
         expect(enqueue.mock.calls[0]).toEqual([
           expect.objectContaining({
             actorUserId: 'replacement',
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
             payload: expect.objectContaining({
               workItemId: 'PMOC:source:overridden',
             }),

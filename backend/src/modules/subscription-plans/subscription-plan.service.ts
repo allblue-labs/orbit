@@ -92,7 +92,9 @@ export class SubscriptionPlanService {
     const key = `orbit:v1:org:${organizationId}:plan:${checked.billingVersion}`;
     const cached = await hotpath.read<CachedEntitlements>(key);
     if (cached && cached.expiresAt > Date.now()) {
-      const { expiresAt: _expiresAt, ...value } = cached;
+      const value: Omit<CachedEntitlements, 'expiresAt'> &
+        Partial<Pick<CachedEntitlements, 'expiresAt'>> = { ...cached };
+      delete value.expiresAt;
       return {
         ...value,
         currentPeriodStart: value.currentPeriodStart

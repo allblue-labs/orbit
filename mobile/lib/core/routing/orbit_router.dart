@@ -383,6 +383,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   OrbitPageRoute(
                     path: 'planos-pmoc/:planId/contrato',
+                    /* Na pilha de cima, com a Área do proprietário: sem a
+                       chave, a tela abria no navegador do shell, por baixo
+                       da área, e parecia voltar para ela. */
+                    parentNavigatorKey: rootNavigatorKey,
                     builder: (context, state) => OwnerNotificationRecordScreen(
                       recordId: state.pathParameters['planId']!,
                       kind: OwnerNotificationRecordKind.pmocContract,
@@ -390,6 +394,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   OrbitPageRoute(
                     path: 'orcamentos/:quoteId/resposta',
+                    /* Na pilha de cima, com a Área do proprietário: sem a
+                       chave, a tela abria no navegador do shell, por baixo
+                       da área, e parecia voltar para ela. */
+                    parentNavigatorKey: rootNavigatorKey,
                     builder: (context, state) => OwnerNotificationRecordScreen(
                       recordId: state.pathParameters['quoteId']!,
                       kind: OwnerNotificationRecordKind.quoteResponse,

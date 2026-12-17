@@ -34,6 +34,8 @@ class OwnerRecords extends StatefulWidget {
     this.amount,
     this.emptyMessage,
     this.embedded = false,
+    this.header,
+    this.reloadKey,
   });
 
   final String title;
@@ -64,6 +66,12 @@ class OwnerRecords extends StatefulWidget {
 
   /// Dentro de outra tela (uma aba): sem barra de título nem fundo próprios.
   final bool embedded;
+
+  /// Entre a busca e a lista, como os filtros de Operações.
+  final Widget? header;
+
+  /// Mudou, a lista recarrega mantendo a busca (um filtro trocado).
+  final Object? reloadKey;
 
   @override
   State<OwnerRecords> createState() => _OwnerRecordsState();
@@ -172,6 +180,12 @@ class _OwnerRecordsState extends State<OwnerRecords> {
   }
 
   @override
+  void didUpdateWidget(covariant OwnerRecords oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloadKey != widget.reloadKey) _refresh();
+  }
+
+  @override
   void dispose() {
     _query.dispose();
     super.dispose();
@@ -213,6 +227,7 @@ class _OwnerRecordsState extends State<OwnerRecords> {
               ),
             ),
           ),
+        ?widget.header,
         Expanded(
           child: FutureBuilder(
             future: _first,

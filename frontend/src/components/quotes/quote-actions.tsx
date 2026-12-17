@@ -21,6 +21,7 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FileDown } from "lucide-react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import { QuoteReasonDialog } from "./quote-reason.dialog";
 import { useAction } from "@/actions";
 import {
   useIssueQuoteDocument,
+  useQuoteDocument,
   useQuoteTransition,
 } from "@/hooks/quotes/use-quotes";
 import { ROUTES } from "@/lib/routes";
@@ -49,6 +51,7 @@ export function QuoteActions({ quote }: { quote: Quote }) {
 
   const transition = useQuoteTransition(quote.id);
   const issueDocument = useIssueQuoteDocument(quote.id);
+  const download = useQuoteDocument(quote.id);
   const router = useRouter();
   const [pending, setPending] = useState<Pending>(null);
 
@@ -68,7 +71,10 @@ export function QuoteActions({ quote }: { quote: Quote }) {
    * regra que o servidor aplica, não uma segunda cópia dela.
    */
   const showIssue =
-    issue.allowed && quote.status !== "DRAFT" && !quote.document;
+    issue.allowed &&
+    quote.status !== "DRAFT" &&
+    !quote.document &&
+    !quote.customerAccepted;
 
   const anything =
     showSend ||
@@ -77,6 +83,7 @@ export function QuoteActions({ quote }: { quote: Quote }) {
     showCancel ||
     showConvert ||
     showIssue ||
+    quote.customerAccepted ||
     quote.document !== null;
 
   if (!anything) {
@@ -139,7 +146,19 @@ export function QuoteActions({ quote }: { quote: Quote }) {
           terminou — com um documento em rascunho que ninguém recebeu.
         */}
         {/* Já emitida: o documento sai daqui, sem ir até a execução. */}
-        {quote.document ? (
+        {quote.customerAccepted ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={download.isPending}
+            onClick={() => download.mutate(undefined)}
+          >
+            <FileDown className="size-4" />
+            {download.isPending
+              ? "Preparando PDF…"
+              : "Baixar orçamento assinado"}
+          </Button>
+        ) : quote.document ? (
           <IssuedDocumentActions
             executionId={quote.document.executionId}
             renderStatus={quote.document.renderStatus}
@@ -191,6 +210,7 @@ export function QuoteActions({ quote }: { quote: Quote }) {
       </div>
 
       <MutationError error={transition.error} />
+      <MutationError error={download.error} />
 
       <QuoteReasonDialog
         open={pending === "reject"}

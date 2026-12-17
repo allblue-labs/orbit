@@ -273,6 +273,7 @@ export class SchedulingRepository {
         select: {
           id: true,
           code: true,
+          kind: true,
           title: true,
           description: true,
           status: true,

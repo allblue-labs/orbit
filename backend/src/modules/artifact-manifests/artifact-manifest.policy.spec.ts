@@ -84,7 +84,10 @@ describe('ArtifactManifestPolicy', () => {
         /Aguarde a aprovação/,
       );
       expect(() =>
-        policy.assertCanDownload({ ...manifest('ISSUED', 'file', true), execution }),
+        policy.assertCanDownload({
+          ...manifest('ISSUED', 'file', true),
+          execution,
+        }),
       ).toThrow(/Aguarde a aprovação/);
     });
 

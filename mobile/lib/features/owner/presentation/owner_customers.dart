@@ -5,6 +5,8 @@ import '../../../core/design/orbit_primitives.dart';
 import '../data/owner_repository.dart';
 import 'owner_controls.dart';
 import 'owner_login.dart';
+import 'owner_operation_period.dart';
+import 'owner_quotes.dart';
 import 'owner_records.dart';
 import 'owner_tools.dart';
 
@@ -51,6 +53,24 @@ Future<bool> _customerActions(
           'Acesso do cliente',
           Icons.key_outlined,
           () => _customerAccess(context, tools, row),
+        ),
+      if (tools.can('operations', 'operations.read') &&
+          tools.session.hasPermission('customers.read') &&
+          tools.session.hasPermission('artifact_manifests.read') &&
+          tools.session.hasCapability('operations.read'))
+        OwnerAction(
+          'Relatório de atendimentos',
+          Icons.picture_as_pdf_outlined,
+          () async {
+            await showOwnerOperationPeriod(context, tools, row);
+            return false;
+          },
+        ),
+      if (tools.can('quotes', 'quotes.read'))
+        OwnerAction(
+          'Orçamentos',
+          Icons.request_quote_outlined,
+          () => openOwnerQuotes(context, tools, customer: row),
         ),
       OwnerAction('Endereços', Icons.location_on_outlined, () async {
         await ownerOpenRecords(context, _addresses(tools, row));
@@ -122,8 +142,9 @@ Future<bool> _customerAccess(
             'Gerar nova senha?',
             'A senha atual deixa de valer. O cliente entra novamente com a senha temporária.',
             label: 'Gerar nova senha',
-          ))
+          )) {
             return false;
+          }
           await showCredentials(
             await tools.repo.create('$identityPath/password', {}),
           );
@@ -135,8 +156,9 @@ Future<bool> _customerAccess(
             'Desativar acesso?',
             'As sessões do cliente serão encerradas. Você poderá ativar o acesso novamente.',
             label: 'Desativar',
-          ))
+          )) {
             return false;
+          }
           await tools.repo.post('$identityPath/disable');
           return true;
         }),
@@ -495,6 +517,15 @@ Future<bool> _assetForm(
   OwnerRow? customer,
 }) {
   final row = current ?? {};
+  final category = row['category'] as String? ?? 'EQUIPMENT';
+  final categoryLabel = switch (category) {
+    'EQUIPMENT' => 'Equipamento',
+    'VEHICLE' => 'Veículo',
+    'TOOL' => 'Ferramenta',
+    'FACILITY' => 'Instalação',
+    'OTHER' => 'Outro',
+    _ => category,
+  };
   return ownerForm(
     context,
     title: current == null
@@ -511,15 +542,9 @@ Future<bool> _assetForm(
       OwnerFormField(
         'category',
         'Categoria',
-        initial: row['category'] ?? 'EQUIPMENT',
-        required: true,
-        choices: const {
-          'EQUIPMENT': 'Equipamento',
-          'VEHICLE': 'Veículo',
-          'TOOL': 'Ferramenta',
-          'FACILITY': 'Instalação',
-          'OTHER': 'Outro',
-        },
+        initial: category,
+        readOnly: true,
+        choices: {category: categoryLabel},
       ),
       OwnerFormField(
         'manufacturer',
@@ -543,10 +568,12 @@ Future<bool> _assetForm(
     ],
     save: (values, _) {
       final input = Map<String, dynamic>.of(values)
+        ..remove('category')
         ..removeWhere((_, value) => value == null);
       return current == null
           ? tools.repo.post('/assets', {
               ...input,
+              'category': 'EQUIPMENT',
               'businessUnitId': tools.unitId,
               'customerId': ownerId(customer!),
             })

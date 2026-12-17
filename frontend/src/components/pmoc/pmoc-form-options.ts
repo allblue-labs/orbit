@@ -21,7 +21,7 @@ export const ENVIRONMENT_ACTIVITIES = [
   "Auditório",
   "Quarto ou dormitório",
   "Laboratório",
-  "Sala de servidores ou equipamentos",
+  "Sala de TI ou de equipamentos",
   "Depósito ou almoxarifado",
 ] as const;
 

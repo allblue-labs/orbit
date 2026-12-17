@@ -346,6 +346,26 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'Período inválido para o dossiê: use datas reais, até hoje e no máximo cinco anos.',
   ],
+  [
+    'OPERATION_PERIOD_EMPTY',
+    HttpStatus.BAD_REQUEST,
+    'Nenhuma ordem de serviço concluída neste período.',
+  ],
+  [
+    'PREVENTIVE_CHECKLIST_NOT_GENERAL',
+    HttpStatus.BAD_REQUEST,
+    'Desmarque Checklist geral. Adicione este roteiro de manutenção preventiva manualmente quando ele se aplicar à OS.',
+  ],
+  [
+    'QUOTE_PROPOSAL_UNAVAILABLE',
+    HttpStatus.CONFLICT,
+    'Esta proposta expirou ou foi substituída. Volte a Documentos no app ou peça o link atualizado.',
+  ],
+  [
+    'QUOTE_DOCUMENT_INTEGRITY',
+    HttpStatus.CONFLICT,
+    'Não foi possível verificar a integridade deste orçamento. Solicite o documento à empresa.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *
@@ -404,6 +424,21 @@ const entries = [
     'REGISTRATION_DOCUMENT_ALREADY_EXISTS',
     HttpStatus.CONFLICT,
     'Este CPF ou CNPJ já está vinculado a uma conta do Orbit. Entre na conta existente para continuar a assinatura ou cadastrar outras organizações, conforme os limites do plano. Se precisar de ajuda para recuperar o acesso, contate o suporte.',
+  ],
+  [
+    'REGISTRATION_CHALLENGE_FAILED',
+    HttpStatus.FORBIDDEN,
+    'Não foi possível verificar a proteção do cadastro. Tente novamente.',
+  ],
+  [
+    'REGISTRATION_EMAIL_DISPOSABLE',
+    HttpStatus.BAD_REQUEST,
+    'Use um e-mail permanente para receber o link de confirmação.',
+  ],
+  [
+    'REGISTRATION_EMAIL_DOMAIN_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Não foi possível validar o domínio deste e-mail. Confira o endereço e tente novamente.',
   ],
   [
     'REGISTRATION_EMAIL_ALREADY_EXISTS',

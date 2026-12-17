@@ -1149,19 +1149,34 @@ contractTest(
         parameters.some((p) => p.name === 'Idempotency-Key' && p.required),
         write,
       );
-      const { schema, example } = op.responses[status].content['application/json'];
+      const { schema, example } =
+        op.responses[status].content['application/json'];
       const validate = ajv.getSchema(base + schemaPointer(schema.$ref));
       assert.ok(validate(example), JSON.stringify(validate.errors));
       assert.equal(
-        validate({ ...example, data: { ...example.data, keyHash: 'synthetic' } }),
+        validate({
+          ...example,
+          data: { ...example.data, keyHash: 'synthetic' },
+        }),
         false,
       );
       if (op.requestBody) {
         const body = op.requestBody.content['application/json'];
-        const validateBody = ajv.getSchema(base + schemaPointer(body.schema.$ref));
-        assert.ok(validateBody(body.example), JSON.stringify(validateBody.errors));
-        assert.equal(validateBody({ ...body.example, stripePriceId: 'price_x' }), false);
-        assert.equal(validateBody({ ...body.example, reason: undefined }), false);
+        const validateBody = ajv.getSchema(
+          base + schemaPointer(body.schema.$ref),
+        );
+        assert.ok(
+          validateBody(body.example),
+          JSON.stringify(validateBody.errors),
+        );
+        assert.equal(
+          validateBody({ ...body.example, stripePriceId: 'price_x' }),
+          false,
+        );
+        assert.equal(
+          validateBody({ ...body.example, reason: undefined }),
+          false,
+        );
       }
     }
     assert.equal(api.paths[planManagement + '/{code}'].delete, undefined);
@@ -1174,27 +1189,55 @@ contractTest(
     ]) {
       const op = api.paths[access + suffix][method];
       assert.equal(op['x-required-capability'], capability);
-      const parameters = op.parameters.map((p) => (p.$ref ? resolve(p.$ref) : p));
+      const parameters = op.parameters.map((p) =>
+        p.$ref ? resolve(p.$ref) : p,
+      );
       const write = method !== 'get';
       assert.equal(
         parameters.some((p) => p.name === 'Idempotency-Key' && p.required),
         write,
       );
-      const { schema, example } = op.responses['200'].content['application/json'];
+      const { schema, example } =
+        op.responses['200'].content['application/json'];
       const validate = ajv.getSchema(base + schemaPointer(schema.$ref));
       assert.ok(validate(example), JSON.stringify(validate.errors));
-      assert.equal(validate({ ...example, data: { ...example.data, keyHash: 'synthetic' } }), false);
+      assert.equal(
+        validate({
+          ...example,
+          data: { ...example.data, keyHash: 'synthetic' },
+        }),
+        false,
+      );
       if (op.requestBody) {
         const body = op.requestBody.content['application/json'];
-        const validateBody = ajv.getSchema(base + schemaPointer(body.schema.$ref));
-        assert.ok(validateBody(body.example), JSON.stringify(validateBody.errors));
-        assert.equal(validateBody({ ...body.example, providerSubscriptionId: 'sub_x' }), false);
-        assert.equal(validateBody({ ...body.example, reason: undefined }), false);
+        const validateBody = ajv.getSchema(
+          base + schemaPointer(body.schema.$ref),
+        );
+        assert.ok(
+          validateBody(body.example),
+          JSON.stringify(validateBody.errors),
+        );
+        assert.equal(
+          validateBody({ ...body.example, providerSubscriptionId: 'sub_x' }),
+          false,
+        );
+        assert.equal(
+          validateBody({ ...body.example, reason: undefined }),
+          false,
+        );
       }
     }
-    const linkSchema = ajv.getSchema(base + schemaPointer('#/components/schemas/CheckoutLinkReceipt'));
-    const linkExample = api.paths[access + '/checkout-link'].post.responses['200'].content['application/json'].example.data;
-    assert.equal(linkSchema({ ...linkExample, checkoutUrl: 'https://evil.example/c/pay' }), false);
+    const linkSchema = ajv.getSchema(
+      base + schemaPointer('#/components/schemas/CheckoutLinkReceipt'),
+    );
+    const linkExample =
+      api.paths[access + '/checkout-link'].post.responses['200'].content[
+        'application/json'
+      ].example.data;
+    assert.equal(
+      linkSchema({ ...linkExample, checkoutUrl: 'https://evil.example/c/pay' }),
+      false,
+    );
     const completionGrants = {
       '/tenant-provisionings': 'organizations:provisioning:read',
       '/subscriptions': 'subscriptions:read',

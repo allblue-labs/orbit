@@ -2,20 +2,64 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/config/environment.dart';
+import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/owner/data/owner_repository.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_controls.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_login.dart';
+import 'package:orbit_operator/features/owner/presentation/owner_notification_record_screen.dart';
 import 'package:orbit_operator/features/owner/presentation/owner_screen.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
 
 void main() {
+  test('o repositório dura até o fim do escopo da sessão', () async {
+    final adapter = ScriptedAdapter(
+      (_) async => jsonResponse({
+        'success': true,
+        'data': {'id': 'pmoc-1'},
+      }),
+    );
+    final sessionClient = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    ).scoped();
+    final container = ProviderContainer(
+      overrides: [
+        apiClientProvider.overrideWithValue(sessionClient),
+        sessionProvider.overrideWithValue(
+          sessionFrom(isOrganizationOwner: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final repository = container.read(ownerRepositoryProvider);
+    await container.pump();
+
+    expect(await repository.read('/pmoc/plans/pmoc-1'), {'id': 'pmoc-1'});
+
+    sessionClient.closeScope();
+    await expectLater(
+      repository.read('/pmoc/plans/pmoc-1'),
+      throwsA(
+        isA<OrbitException>().having(
+          (error) => error.code,
+          'code',
+          'SESSION_CHANGED',
+        ),
+      ),
+    );
+  });
+
   test('formata domínio canônico e sugere o login dos técnicos', () {
     expect(ownerOrganizationDomain('  Clímã -- Nórte  '), 'clima-norte.com');
     expect(ownerSuggestedLogin('João', 'da Silva'), 'joao.silva');
@@ -213,6 +257,79 @@ void main() {
     expect(find.text('Entradas e saídas'), findsNothing);
   });
 
+  testWidgets('pede o histórico semanal do cliente e explica período vazio', (
+    tester,
+  ) async {
+    await initializeDateFormatting('pt_BR');
+    const customer = {'id': 'cliente-1', 'legalName': 'Clínica das Acácias'};
+    final requests = <OwnerRow>[];
+    final adapter = ScriptedAdapter((request) async {
+      final path = request.uri.path;
+      if (path.endsWith('/cliente-1/operation-period/exports')) {
+        expect(request.method, 'POST');
+        requests.add(Map<String, dynamic>.from(request.data as Map));
+        return jsonResponse({
+          'success': false,
+          'error': {
+            'code': 'OPERATION_PERIOD_EMPTY',
+            'message': 'Nenhuma ordem de serviço concluída neste período.',
+          },
+        }, status: 400);
+      }
+      final payload = path.endsWith('/customers/cliente-1')
+          ? customer
+          : {
+              'data': [customer],
+            };
+      return jsonResponse({'success': true, 'data': payload});
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'customers', 'operations'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Clientes',
+      'Clínica das Acácias',
+      'Relatório de atendimentos',
+      'Últimos 7 dias',
+      'Gerar e salvar PDF',
+    ]) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    final period = requests.single;
+    final from = DateTime.parse('${period['from']}T00:00:00Z');
+    final to = DateTime.parse('${period['to']}T00:00:00Z');
+    expect(to.difference(from).inDays, 6);
+    expect(
+      find.text('Nenhuma ordem de serviço concluída neste período.'),
+      findsOneWidget,
+    );
+    expect(find.text('Gerar e salvar PDF'), findsOneWidget);
+  });
+
   testWidgets('valida cada etapa e conserva os dados ao voltar', (
     tester,
   ) async {
@@ -261,6 +378,88 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
     expect(saved, {'title': 'Manutenção', 'notes': 'Acesso pela recepção'});
+  });
+
+  testWidgets('lista os orçamentos do cliente e solicita assinatura no app', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    const customer = {'id': 'cliente-1', 'legalName': 'Clínica das Acácias'};
+    const quote = {
+      'id': 'quote-1',
+      'title': 'Substituição de ventilador',
+      'code': 'ORC-000001',
+      'status': 'SENT',
+      'transitions': {'canApprove': true},
+    };
+    final adapter = ScriptedAdapter((request) async {
+      final path = request.uri.path;
+      final Object payload;
+      if (path.endsWith('/customers/cliente-1')) {
+        payload = customer;
+      } else if (path.endsWith('/quotes')) {
+        requests.add(
+          request.uri.queryParameters['customerId'] ?? 'sem cliente',
+        );
+        payload = {
+          'data': [quote],
+        };
+      } else if (path.endsWith('/quotes/quote-1')) {
+        payload = quote;
+      } else if (path.endsWith('/quotes/quote-1/signature-request')) {
+        requests.add(request.method);
+        payload = {'customerAppAccess': true};
+      } else {
+        payload = {
+          'data': [customer],
+        };
+      }
+      return jsonResponse({'success': true, 'data': payload});
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'customers', 'quotes'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final text in [
+      'Clientes',
+      'Clínica das Acácias',
+      'Orçamentos',
+      'Substituição de ventilador',
+    ]) {
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Conferir PDF'), findsOneWidget);
+    expect(find.text('Baixar PDF'), findsOneWidget);
+    await tester.tap(find.text('Solicitar assinatura no app'));
+    await tester.pumpAndSettle();
+    expect(requests, containsAllInOrder(['cliente-1', 'POST']));
+    expect(requests, isNot(contains('sem cliente')));
+    expect(
+      find.text('O orçamento está em Documentos no app do cliente.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('emite recibo com cliente selecionado ou pagador novo', (
@@ -364,4 +563,206 @@ void main() {
     expect(receipts.last, isNot(contains('customerId')));
     expect(receipts.last, isNot(contains('payerDocument')));
   });
+
+  testWidgets('operações numa tela só, com filtros de período e status', (
+    tester,
+  ) async {
+    final queries = <Map<String, dynamic>>[];
+    final adapter = ScriptedAdapter((request) async {
+      if (request.uri.path.endsWith('/operations')) {
+        queries.add(Map.of(request.uri.queryParameters));
+        return jsonResponse({
+          'success': true,
+          'data': {
+            'data': [
+              {
+                'id': 'op1',
+                'code': 'OS-001',
+                'status': 'IN_PROGRESS',
+                'title': 'Limpeza do split',
+                'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({
+        'success': true,
+        'data': {'data': []},
+      });
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerRepositoryProvider.overrideWithValue(
+            OwnerRepository(client, 'bu1'),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'operations'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Operações de hoje'), findsNothing);
+    await tester.tap(find.text('Operações e OS'));
+    await tester.pumpAndSettle();
+
+    expect(queries.last.containsKey('scheduledFrom'), isFalse);
+    expect(find.textContaining('Clínica Sol'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('owner-operations-period-today')));
+    await tester.pumpAndSettle();
+    expect(queries.last['scheduledFrom'], isNotNull);
+    expect(queries.last['scheduledTo'], isNotNull);
+    expect(
+      DateTime.parse(
+        queries.last['scheduledTo'] as String,
+      ).isAfter(DateTime.parse(queries.last['scheduledFrom'] as String)),
+      isTrue,
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const Key('owner-operations-status-IN_PROGRESS')),
+    );
+    await tester.tap(
+      find.byKey(const Key('owner-operations-status-IN_PROGRESS')),
+    );
+    await tester.pumpAndSettle();
+    expect(queries.last['status'], 'IN_PROGRESS');
+    expect(queries.last['scheduledFrom'], isNotNull);
+
+    await tester.ensureVisible(find.text('Limpar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Limpar'));
+    await tester.pumpAndSettle();
+    expect(queries.last.containsKey('status'), isFalse);
+    expect(queries.last.containsKey('scheduledFrom'), isFalse);
+  });
+
+  testWidgets(
+    'OS concluída oferece o documento; contrato tem ver, baixar e compartilhar',
+    (tester) async {
+      final adapter = ScriptedAdapter((request) async {
+        final path = request.uri.path;
+        if (path.endsWith('/operations')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'data': [
+                {
+                  'id': 'op1',
+                  'code': 'OS-001',
+                  'status': 'COMPLETED',
+                  'title': 'Limpeza do split',
+                  'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+                },
+              ],
+            },
+          });
+        }
+        if (path.endsWith('/operations/op1')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'id': 'op1',
+              'code': 'OS-001',
+              'status': 'COMPLETED',
+              'title': 'Limpeza do split',
+              'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+            },
+          });
+        }
+        if (path.endsWith('/pmoc/plans/p1')) {
+          return jsonResponse({
+            'success': true,
+            'data': {
+              'id': 'p1',
+              'code': 'PMOC-001',
+              'name': 'Plano Clínica',
+              'status': 'ACTIVE',
+              'customer': {'id': 'c1', 'name': 'Clínica Sol'},
+              'coveredEquipment': 2,
+              'contractSignature': {'status': 'PENDING'},
+            },
+          });
+        }
+        return jsonResponse({
+          'success': true,
+          'data': {'data': []},
+        });
+      });
+      final client = OrbitApiClient.create(
+        environment: OrbitEnvironment.fromDefines(),
+        storage: InMemoryTokenStorage(),
+        logger: const OrbitLogger(isProduction: true),
+        dio: Dio()..httpClientAdapter = adapter,
+        retryDio: Dio()..httpClientAdapter = adapter,
+      );
+      final overrides = [
+        apiClientProvider.overrideWithValue(client),
+        sessionProvider.overrideWithValue(
+          sessionFrom(isOrganizationOwner: true),
+        ),
+        ownerRepositoryProvider.overrideWithValue(
+          OwnerRepository(client, 'bu1'),
+        ),
+        ownerAccessProvider.overrideWith(
+          (_) async => const OwnerAccess({'operations', 'pmoc'}, false),
+        ),
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: overrides,
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const OwnerScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Operações e OS'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Limpeza do split'));
+      await tester.pumpAndSettle();
+      expect(find.text('Documento da OS'), findsOneWidget);
+
+      // Troca a árvore inteira: sem isso o Navigator antigo continua com
+      // a folha de ações aberta.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: overrides,
+          child: MaterialApp(
+            theme: OrbitTheme.light(),
+            home: const OwnerNotificationRecordScreen(
+              recordId: 'p1',
+              kind: OwnerNotificationRecordKind.pmocContract,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aguardando assinatura do cliente'), findsOneWidget);
+      for (final label in ['Visualizar', 'Baixar', 'Compartilhar']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('Pedir assinatura do cliente'), findsOneWidget);
+    },
+  );
 }

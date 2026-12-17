@@ -671,8 +671,30 @@ export class MobileFieldOperationService {
   private checklist(source: any) {
     const serviceSlot: 'PRIMARY' | 'SECONDARY' =
       source.serviceSlot === 'SECONDARY' ? 'SECONDARY' : 'PRIMARY';
-    const snapshot = source.templateSnapshot as { items?: any[] };
+    const snapshot = source.templateSnapshot as {
+      items?: any[];
+      additionalItemKeys?: string[];
+    };
     const items = Array.isArray(snapshot?.items) ? snapshot.items : [];
+    const additional = new Set(
+      Array.isArray(snapshot?.additionalItemKeys)
+        ? snapshot.additionalItemKeys
+        : [],
+    );
+    // Nos snapshots antigos, só inferimos extras se ainda temos a mesma
+    // versão do modelo. Não comparamos com um modelo editado posteriormente.
+    if (
+      !snapshot?.additionalItemKeys &&
+      source.template?.version === source.templateVersion &&
+      Array.isArray(source.template?.items)
+    ) {
+      const original = new Set(
+        source.template.items.map((item: { key: string }) => item.key),
+      );
+      for (const item of items) {
+        if (!original.has(item.key)) additional.add(item.key);
+      }
+    }
     const answers = source.answers as Record<string, unknown>;
     return {
       id: source.id,
@@ -690,6 +712,7 @@ export class MobileFieldOperationService {
         required: item.required ?? false,
         options: item.options ?? [],
         answer: answers[item.key] ?? null,
+        ...(additional.has(item.key) ? { additional: true as const } : {}),
       })),
     };
   }

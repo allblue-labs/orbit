@@ -3,6 +3,8 @@ import { CorporateCompletionService } from './corporate-completion.service';
 import { Module } from '@nestjs/common';
 import { CorporateAnalyticsController } from './corporate-analytics.controller';
 import { CorporateAnalyticsService } from './corporate-analytics.service';
+import { CorporateUsageController } from './corporate-usage.controller';
+import { CorporateUsageService } from './corporate-usage.service';
 import { CorporateSupportController } from './corporate-support.controller';
 import { CorporateSupportAccess } from './corporate-support-access.service';
 import { CorporateSupportTicketsService } from './corporate-support-tickets.service';
@@ -48,6 +50,7 @@ import { TechnicalCredentialService } from './technical-credential.service';
     CorporateSubscriptionAccessController,
     CorporateFinanceController,
     CorporateAnalyticsController,
+    CorporateUsageController,
     CorporateSupportController,
   ],
   providers: [
@@ -59,6 +62,7 @@ import { TechnicalCredentialService } from './technical-credential.service';
     CorporateSubscriptionAccessService,
     CorporateFinanceService,
     CorporateAnalyticsService,
+    CorporateUsageService,
     CorporateSupportAccess,
     CorporateSupportTicketsService,
     CorporateDiagnosticsService,

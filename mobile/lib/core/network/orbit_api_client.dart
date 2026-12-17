@@ -126,6 +126,7 @@ class OrbitApiClient {
   final Dio _dio;
   int? _boundGeneration;
   bool _closed = false;
+  bool Function()? _parentLease;
   bool _mobileManagement = false;
 
   /// Feature repositories keep this lease, never a client that can switch accounts.
@@ -135,17 +136,20 @@ class OrbitApiClient {
           authenticator: authenticator,
           apiBase: _apiBase,
         )
+        .._parentLease = _scopeIsCurrent
         .._boundGeneration = authenticator.generation
         .._mobileManagement = mobileManagement;
 
   void closeScope() => _closed = true;
 
+  bool _scopeIsCurrent() =>
+      !_closed &&
+      (_boundGeneration == null ||
+          _boundGeneration == authenticator.generation) &&
+      (_parentLease?.call() ?? true);
+
   void checkSession() {
-    if (_closed ||
-        (_boundGeneration != null &&
-            _boundGeneration != authenticator.generation)) {
-      throw SessionAuthenticator.changed;
-    }
+    if (!_scopeIsCurrent()) throw SessionAuthenticator.changed;
   }
 
   void _checkGeneration(int generation) {
@@ -158,10 +162,7 @@ class OrbitApiClient {
   Map<String, dynamic> _requestExtra(bool isPublic) => {
     if (isPublic) publicRequestKey: true,
     sessionGenerationKey: authenticator.generation,
-    sessionLeaseKey: () =>
-        !_closed &&
-        (_boundGeneration == null ||
-            _boundGeneration == authenticator.generation),
+    sessionLeaseKey: _scopeIsCurrent,
   };
 
   /// Traduz um endereço entregue pelo servidor para um que este aparelho

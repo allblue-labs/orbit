@@ -5,7 +5,7 @@
  * Handlers, middleware e Server Components passam por aqui; o browser jamais
  * alcança o NestJS diretamente.
  */
-import { ApiError, parseErrorEnvelope, toApiError } from "@/lib/api-error";
+import { ApiError, edgeResponseError, parseErrorEnvelope, toApiError } from "@/lib/api-error";
 import {
   clientOriginHeaders,
   currentProxyCorrelationId,
@@ -150,6 +150,8 @@ export function jsonBody(payload: unknown): BodyInit | null {
 
 /** Interpreta a resposta do backend: `data` no sucesso, `ApiError` na falha. */
 export async function unwrapEnvelope<T>(response: Response): Promise<T> {
+  const edgeError = edgeResponseError(response);
+  if (edgeError) throw edgeError;
   const requestId =
     response.headers.get("x-correlation-id") ??
     response.headers.get("x-request-id") ??

@@ -20,7 +20,6 @@ import type {
 } from '../document-exports/document-export.types';
 import { MobileQuoteService } from './mobile-quote.service';
 import { QuoteAcceptanceService } from './quote-acceptance.service';
-import { QuoteService } from './quote.service';
 
 @Injectable()
 export class QuoteDocumentExports
@@ -32,7 +31,6 @@ export class QuoteDocumentExports
     private readonly generators: DocumentExportGeneratorRegistry,
     private readonly exports: DocumentExportService,
     private readonly rls: RlsTransaction,
-    private readonly quotes: QuoteService,
     private readonly mobile: MobileQuoteService,
     private readonly acceptance: QuoteAcceptanceService,
   ) {}
@@ -90,7 +88,7 @@ export class QuoteDocumentExports
         contentType: 'application/pdf',
       };
     }
-    const document = await this.quotes.document(
+    const document = await this.acceptance.documentForStaff(
       row.entityId,
       row.organizationId,
     );

@@ -90,7 +90,7 @@ em um cofre ou KMS. Use o caminho do arquivo protegido ou a URI do KMS em
 ```bash
 ORBIT_RELEASE_DEPLOYMENT=production ORBIT_BUILD_BACKUP_IMAGE=true \
   ORBIT_RELEASE_SIGNING_KEY=/caminho/seguro/orbit-release.key \
-  ORBIT_RELEASE_PUBLIC_KEY=/caminho/confiavel/orbit-release.pub \
+  ORBIT_RELEASE_PUBLIC_KEY=deploy/production/orbit-release-signing.pub \
   ORBIT_RELEASE_OUTPUT=/caminho/privado/orbit-release bash deploy/staging/bin/build-push.sh
 ```
 
@@ -99,7 +99,15 @@ vulnerabilidades altas e críticas e a assinatura de cada digest. Guarde os
 relatórios `*.spdx.json`, `*.scan.json` e `*.signature.json` com a release.
 Com uma chave própria, a assinatura fica no registro privado e não é enviada
 ao log público do Sigstore. A verificação confere o digest com a chave
-pública confiável. [SBOM do BuildKit](https://docs.docker.com/build/metadata/attestations/sbom/) ·
+pública confiável. Para novas releases do Orbit, use a chave pública versionada
+em `deploy/production/orbit-release-signing.pub`. A chave anterior,
+`deploy/production/release-signing.pub`, continua em uso pelo Nexus e permite
+verificar imagens antigas do Orbit. Para rollback a uma release anterior à
+rotação, siga o [runbook de rollback](rollback-runbook.md) e verifique os
+digests do manifesto antigo com a chave anterior. Não use a chave antiga para
+validar uma release nova.
+
+[SBOM do BuildKit](https://docs.docker.com/build/metadata/attestations/sbom/) ·
 [Trivy](https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/) ·
 [Cosign](https://docs.sigstore.dev/cosign/verifying/verify/)
 
@@ -124,7 +132,7 @@ digests usando a chave pública instalada por um canal independente.
 ```bash
 set -o pipefail
 jq -er '.images[].digest' release.json | sort -u | while IFS= read -r image; do
-  cosign verify --key /caminho/confiavel/orbit-release.pub --insecure-ignore-tlog "$image" || exit 1
+  cosign verify --key /caminho/confiavel/orbit-release-signing.pub --insecure-ignore-tlog "$image" || exit 1
 done
 ```
 
