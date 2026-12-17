@@ -89,6 +89,15 @@ class OwnerRepository {
     maxBytes: 30 * 1024 * 1024,
   );
 
+  Future<({List<int> bytes, String? contentType, String? fileName})> quotePdf(
+    String quoteId,
+  ) => _client.getBytes(
+    url: Uri.parse('/api/v1/quotes/${Uri.encodeComponent(quoteId)}/document'),
+    headers: const {'x-orbit-mobile-management': '1'},
+    isPublic: false,
+    maxBytes: 30 * 1024 * 1024,
+  );
+
   Future<OwnerPage> list(String path, {OwnerRow? query}) async {
     final response = await _client.get<Object?>(path, query: query);
     if (response is List) return OwnerPage(ownerRows(response));

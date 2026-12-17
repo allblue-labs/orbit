@@ -15,6 +15,7 @@ import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -357,6 +358,50 @@ describe('Exportação assíncrona de documentos (e2e)', () => {
       .expect(404);
     /* A rota síncrona pública continua respondendo. */
     await http().get(`${base}/${token}/document`).expect(200);
+  }, 120000);
+
+  it('o download do orçamento aprovado na área da empresa usa a cópia assinada', async () => {
+    await drain();
+    const quote = await createQuote(tenant);
+    await auth(http().post(`/api/v1/quotes/${quote.id}/items`), tenant.token)
+      .send({
+        description: 'Revisão do equipamento',
+        quantity: 1,
+        unitPrice: 250,
+      })
+      .expect(201);
+    const link = await auth(
+      http().post(`/api/v1/quotes/${quote.id}/acceptance-link`),
+      tenant.token,
+    ).expect(201);
+    const { token } = (link.body as Envelope<{ token: string }>).data;
+    const signatureBase64 = (
+      await sharp({
+        create: { width: 12, height: 12, channels: 4, background: '#334455' },
+      })
+        .png()
+        .toBuffer()
+    ).toString('base64');
+    await http()
+      .post(`/api/v1/public/quotes/proposals/${token}/response`)
+      .send({
+        decision: 'APPROVE',
+        signerName: 'Cliente de teste',
+        consentAccepted: true,
+        signatureBase64,
+      })
+      .expect(201);
+    const result = await auth(
+      http().post(`/api/v1/quotes/${quote.id}/document/exports`),
+      tenant.token,
+    ).expect(202);
+    const { exportId } = (result.body as Envelope<Accepted>).data;
+    await drain();
+    const ready = await status(tenant, exportId);
+    expect(ready.status).toBe('COMPLETED');
+    expect(ready.fileName).toMatch(/-assinado\.pdf$/);
+    const pdf = await PDFDocument.load(await downloaded(ready.download!));
+    expect(pdf.getPageCount()).toBeGreaterThan(1);
   }, 120000);
 
   it('etiqueta do equipamento em PNG, com os mesmos parâmetros da rota síncrona', async () => {

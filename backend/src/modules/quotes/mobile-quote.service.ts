@@ -330,6 +330,9 @@ export class MobileQuoteService {
   }
 
   async document(actor: AuthenticatedIdentity, id: string) {
-    return this.quotes.document(id, await this.assertDocumentRead(actor, id));
+    return this.acceptance.documentForStaff(
+      id,
+      await this.assertDocumentRead(actor, id),
+    );
   }
 }

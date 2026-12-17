@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/location/signature_evidence.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
@@ -47,6 +48,7 @@ void main() {
     tester,
   ) async {
     final repo = _Repository();
+    var replaced = false;
     when(
       () => repo.authenticator,
     ).thenReturn(InMemorySessionAuthenticator.create());
@@ -60,8 +62,26 @@ void main() {
       ),
     );
     when(() => repo.quoteProposals()).thenAnswer(
-      (_) async => PortalQuoteProposals(pending: [_proposal()], signed: []),
+      (_) async => PortalQuoteProposals(
+        pending: replaced ? [] : [_proposal()],
+        signed: [],
+      ),
     );
+    when(() => repo.profile()).thenAnswer(
+      (_) async => const PortalProfile(
+        avatar: PortalMedia.none,
+        signature: PortalMedia.none,
+      ),
+    );
+    when(() => repo.quoteDocument('proposal-1')).thenAnswer((_) async {
+      replaced = true;
+      throw const OrbitException(
+        kind: OrbitErrorKind.http,
+        status: 409,
+        code: 'QUOTE_PROPOSAL_UNAVAILABLE',
+        publicMessage: 'Proposta substituída.',
+      );
+    });
 
     tester.view.physicalSize = const Size(340, 800);
     tester.view.devicePixelRatio = 1;
@@ -85,7 +105,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AGUARDANDO APROVAÇÃO'), findsOneWidget);
+    expect(find.text('AGUARDANDO ASSINATURA'), findsOneWidget);
     expect(find.text('Revisar e assinar'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -93,11 +113,20 @@ void main() {
     await tester.ensureVisible(receipts);
     await tester.tap(receipts);
     await tester.pumpAndSettle();
-    expect(find.text('Revisar e assinar'), findsNothing);
+    expect(find.text('Revisar e assinar'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Orçamentos'));
     await tester.pumpAndSettle();
     expect(find.text('Revisar e assinar'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Revisar e assinar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Conferir PDF'));
+    await tester.pumpAndSettle();
+    expect(find.text('Esta proposta não está mais pendente'), findsOneWidget);
+    await tester.tap(find.text('Voltar a Documentos'));
+    await tester.pumpAndSettle();
+    expect(find.text('AGUARDANDO ASSINATURA'), findsNothing);
   });
 
   testWidgets(
@@ -113,9 +142,17 @@ void main() {
       when(
         () => repo.documents(category: any(named: 'category'), limit: 50),
       ).thenAnswer(
-        (_) async => const PortalPage<PortalDocument>(
-          items: [],
-          total: 0,
+        (_) async => PortalPage<PortalDocument>(
+          items: [
+            PortalDocument.fromJson({
+              'id': 'original-unsigned',
+              'code': 'ORC-0042',
+              'category': 'quote',
+              'title': 'PDF sem assinatura',
+              'fileName': 'original.pdf',
+            }),
+          ],
+          total: 1,
           hasNextPage: false,
         ),
       );
@@ -207,7 +244,9 @@ void main() {
         ),
       ).called(1);
       expect(find.text('AGUARDANDO APROVAÇÃO'), findsNothing);
-      expect(find.text('ORÇAMENTOS ASSINADOS'), findsOneWidget);
+      expect(find.text('DOCUMENTOS EMITIDOS'), findsOneWidget);
+      expect(find.text('AGUARDANDO ASSINATURA'), findsNothing);
+      expect(find.text('PDF sem assinatura'), findsNothing);
       expect(find.text('Abrir PDF assinado'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

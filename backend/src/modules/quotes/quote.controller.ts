@@ -57,6 +57,8 @@ import { QuoteMapper } from './quote.mapper';
 import { QuoteEmissionService } from './quote-emission.service';
 import { QuoteService } from './quote.service';
 import { QuoteDocumentExports } from './quote-document-exports';
+import { QuoteAcceptanceService } from './quote-acceptance.service';
+import { MobileManagement } from '../../common/mobile-management';
 
 @ApiTags('Quotes')
 @Controller('quotes')
@@ -67,6 +69,7 @@ export class QuoteController {
     private readonly mapper: QuoteMapper,
     private readonly emission: QuoteEmissionService,
     private readonly documentExports: QuoteDocumentExports,
+    private readonly acceptance: QuoteAcceptanceService,
   ) {}
 
   @Patch(':id/mobile-access')
@@ -95,6 +98,7 @@ export class QuoteController {
   /* ---------------------------------------------------------------- */
 
   @Get()
+  @MobileManagement('quotes')
   @Capabilities('quotes.read')
   @Permissions('quotes.read')
   async list(@Req() request: IdentityRequest, @Query() query: QuoteQueryDto) {
@@ -133,6 +137,7 @@ export class QuoteController {
   }
 
   @Get(':id/document')
+  @MobileManagement('quotes')
   @Capabilities('quotes.read')
   @Permissions('quotes.read')
   async document(
@@ -140,7 +145,10 @@ export class QuoteController {
     @Req() request: IdentityRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<StreamableFile> {
-    const documento = await this.quotes.document(id, this.org(request));
+    const documento = await this.acceptance.documentForStaff(
+      id,
+      this.org(request),
+    );
 
     response.set({
       'Content-Type': documento.mimeType,
@@ -173,6 +181,7 @@ export class QuoteController {
   }
 
   @Get(':id')
+  @MobileManagement('quotes')
   @Capabilities('quotes.read')
   @Permissions('quotes.read')
   async detail(

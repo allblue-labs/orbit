@@ -356,6 +356,16 @@ const entries = [
     HttpStatus.BAD_REQUEST,
     'Desmarque Checklist geral. Adicione este roteiro de manutenção preventiva manualmente quando ele se aplicar à OS.',
   ],
+  [
+    'QUOTE_PROPOSAL_UNAVAILABLE',
+    HttpStatus.CONFLICT,
+    'Esta proposta expirou ou foi substituída. Volte a Documentos no app ou peça o link atualizado.',
+  ],
+  [
+    'QUOTE_DOCUMENT_INTEGRITY',
+    HttpStatus.CONFLICT,
+    'Não foi possível verificar a integridade deste orçamento. Solicite o documento à empresa.',
+  ],
   /**
    * A credencial está certa; o lugar é que não.
    *

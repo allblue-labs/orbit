@@ -23,7 +23,7 @@ import type { CustomerPortalActor } from '../customer-portal/customer-portal.typ
 import { FileObjectService } from '../storage/file-object.service';
 import { QuoteService } from './quote.service';
 import { QuoteMapper } from './quote.mapper';
-import { QuoteRepository } from './quote.repository';
+import { QuoteRepository, SIGNED_ACCEPTANCE } from './quote.repository';
 import { QuoteAcceptedDocumentService } from './quote-accepted-document.service';
 import type { QuoteAcceptanceResponseDto } from './quote-acceptance.dto';
 import type {
@@ -179,6 +179,40 @@ export class QuoteAcceptanceService {
     return { token, expiresAt: expiresAt.toISOString(), code: detail.code };
   }
 
+  async requestInApp(id: string, organizationId: string, actorId: string) {
+    const quote = await this.quotes.get(id, organizationId);
+    const { pending, customerAppAccess } = await this.rls.run(async (tx) => ({
+      pending:
+        quote.status === 'SENT'
+          ? await tx.quoteAcceptanceLink.findFirst({
+              where: {
+                organizationId,
+                quoteId: id,
+                quoteVersion: quote.updatedAt,
+                revokedAt: null,
+                respondedAt: null,
+                expiresAt: { gt: new Date() },
+              },
+              select: { expiresAt: true },
+            })
+          : null,
+      customerAppAccess:
+        (await tx.customerPortalIdentity.count({
+          where: {
+            organizationId,
+            customerId: quote.customer.id,
+            status: { in: ['ACTIVE', 'INVITED'] },
+            disabledAt: null,
+          },
+        })) > 0,
+    }));
+    // O app e o link público são dois canais para a mesma proposta.
+    const expiresAt =
+      pending?.expiresAt.toISOString() ??
+      (await this.create(id, organizationId, actorId)).expiresAt;
+    return { customerAppAccess, expiresAt };
+  }
+
   async latest(id: string, organizationId: string) {
     await this.quotes.get(id, organizationId);
     return this.rls.run(async (tx) => {
@@ -243,10 +277,7 @@ export class QuoteAcceptanceService {
       const signed = await tx.quoteAcceptanceLink.findMany({
         where: {
           ...own,
-          decision: 'APPROVE',
-          respondedAt: { not: null },
-          consentAccepted: true,
-          signatureFileId: { not: null },
+          ...SIGNED_ACCEPTANCE,
         },
         select,
         orderBy,
@@ -326,6 +357,7 @@ export class QuoteAcceptanceService {
       if (!['AVAILABLE', 'COMPLETED'].includes(view.state))
         throw new ConflictException(
           'Este link não permite baixar a proposta. Peça um link atualizado.',
+          'QUOTE_PROPOSAL_UNAVAILABLE',
         );
       return exports.request(
         {
@@ -377,6 +409,23 @@ export class QuoteAcceptanceService {
     });
   }
 
+  /** A cópia aprovada é a mesma no portal, no link e na área da empresa. */
+  async documentForStaff(quoteId: string, organizationId: string) {
+    const accepted = await this.rls.run(async (tx) => {
+      const link = await tx.quoteAcceptanceLink.findFirst({
+        where: {
+          quoteId,
+          organizationId,
+          quote: { deletedAt: null },
+          ...SIGNED_ACCEPTANCE,
+        },
+        orderBy: [{ respondedAt: 'desc' }, { id: 'desc' }],
+      });
+      return link ? this.renderDocument(tx, link) : null;
+    });
+    return accepted ?? this.quotes.document(quoteId, organizationId);
+  }
+
   private async buildDocument(
     tx: Prisma.TransactionClient,
     context: LinkContext,
@@ -386,7 +435,15 @@ export class QuoteAcceptanceService {
     if (!['AVAILABLE', 'COMPLETED'].includes(view.state))
       throw new ConflictException(
         'Este link não permite baixar a proposta. Peça um link atualizado.',
+        'QUOTE_PROPOSAL_UNAVAILABLE',
       );
+    return this.renderDocument(tx, link);
+  }
+
+  private async renderDocument(
+    tx: Prisma.TransactionClient,
+    link: QuoteAcceptanceLink,
+  ) {
     const file = await tx.storageFile.findFirstOrThrow({
       where: {
         id: link.documentFileId,
@@ -398,16 +455,17 @@ export class QuoteAcceptanceService {
     if (FileObjectService.hash(bytes) !== file.sha256)
       throw new ConflictException(
         'Não foi possível conferir o documento enviado.',
+        'QUOTE_DOCUMENT_INTEGRITY',
       );
-    if (
+    const signed =
       link.decision === 'APPROVE' &&
       link.respondedAt &&
       link.signatureFileId &&
-      link.consentAccepted
-    ) {
+      link.consentAccepted;
+    if (signed) {
       const signatureFile = await tx.storageFile.findFirstOrThrow({
         where: {
-          id: link.signatureFileId,
+          id: link.signatureFileId!,
           organizationId: link.organizationId,
           status: 'AVAILABLE',
           mimeType: { in: ['image/png', 'image/webp'] },
@@ -420,11 +478,12 @@ export class QuoteAcceptanceService {
       if (FileObjectService.hash(signature) !== signatureFile.sha256)
         throw new ConflictException(
           'Não foi possível conferir a assinatura do cliente.',
+          'QUOTE_DOCUMENT_INTEGRITY',
         );
       bytes = await this.acceptedDocuments.render(bytes, {
         code: (link.snapshot as unknown as QuoteAcceptanceSnapshot).code,
         signerName: link.signerName!,
-        signedAt: link.respondedAt,
+        signedAt: link.respondedAt!,
         originalSha256: file.sha256,
         signature,
         identityLines: signatureEvidenceLines(link.signatureEvidence),
@@ -432,7 +491,8 @@ export class QuoteAcceptanceService {
     }
     return {
       bytes,
-      fileName: `orcamento-${(link.snapshot as unknown as QuoteAcceptanceSnapshot).code.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`,
+      mimeType: 'application/pdf' as const,
+      fileName: `orcamento-${(link.snapshot as unknown as QuoteAcceptanceSnapshot).code.replace(/[^A-Za-z0-9_-]/g, '_')}${signed ? '-assinado' : ''}.pdf`,
     };
   }
 
@@ -500,6 +560,7 @@ export class QuoteAcceptanceService {
       if (before.state !== 'AVAILABLE')
         throw new ConflictException(
           'Este link não está mais disponível para resposta. Peça uma proposta atualizada.',
+          'QUOTE_PROPOSAL_UNAVAILABLE',
         );
       const file = signature
         ? await this.files.storeWith(tx, {

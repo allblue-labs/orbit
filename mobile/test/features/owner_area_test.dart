@@ -380,6 +380,88 @@ void main() {
     expect(saved, {'title': 'Manutenção', 'notes': 'Acesso pela recepção'});
   });
 
+  testWidgets('lista os orçamentos do cliente e solicita assinatura no app', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    const customer = {'id': 'cliente-1', 'legalName': 'Clínica das Acácias'};
+    const quote = {
+      'id': 'quote-1',
+      'title': 'Substituição de ventilador',
+      'code': 'ORC-000001',
+      'status': 'SENT',
+      'transitions': {'canApprove': true},
+    };
+    final adapter = ScriptedAdapter((request) async {
+      final path = request.uri.path;
+      final Object payload;
+      if (path.endsWith('/customers/cliente-1')) {
+        payload = customer;
+      } else if (path.endsWith('/quotes')) {
+        requests.add(
+          request.uri.queryParameters['customerId'] ?? 'sem cliente',
+        );
+        payload = {
+          'data': [quote],
+        };
+      } else if (path.endsWith('/quotes/quote-1')) {
+        payload = quote;
+      } else if (path.endsWith('/quotes/quote-1/signature-request')) {
+        requests.add(request.method);
+        payload = {'customerAppAccess': true};
+      } else {
+        payload = {
+          'data': [customer],
+        };
+      }
+      return jsonResponse({'success': true, 'data': payload});
+    });
+    final client = OrbitApiClient.create(
+      environment: OrbitEnvironment.fromDefines(),
+      storage: InMemoryTokenStorage(),
+      logger: const OrbitLogger(isProduction: true),
+      dio: Dio()..httpClientAdapter = adapter,
+      retryDio: Dio()..httpClientAdapter = adapter,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          sessionProvider.overrideWithValue(
+            sessionFrom(isOrganizationOwner: true),
+          ),
+          ownerAccessProvider.overrideWith(
+            (_) async => const OwnerAccess({'customers', 'quotes'}, false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: OrbitTheme.light(),
+          home: const OwnerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final text in [
+      'Clientes',
+      'Clínica das Acácias',
+      'Orçamentos',
+      'Substituição de ventilador',
+    ]) {
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Conferir PDF'), findsOneWidget);
+    expect(find.text('Baixar PDF'), findsOneWidget);
+    await tester.tap(find.text('Solicitar assinatura no app'));
+    await tester.pumpAndSettle();
+    expect(requests, containsAllInOrder(['cliente-1', 'POST']));
+    expect(requests, isNot(contains('sem cliente')));
+    expect(
+      find.text('O orçamento está em Documentos no app do cliente.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('emite recibo com cliente selecionado ou pagador novo', (
     tester,
   ) async {
