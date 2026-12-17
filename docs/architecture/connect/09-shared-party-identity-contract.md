@@ -152,6 +152,31 @@ function (CN-03+), in the same migration that creates them.
 | App Attest | Attestation object verified against the Apple App Attestation Root CA supplied by configuration (`PARTY_APP_ATTEST_*`), nonce extension, key ID, RP ID hash, counter and environment AAGUID |
 | No simulation | There is no test verifier in production code; nothing returns `ATTESTED` without a verified proof |
 
+### 7.1 Client attestation flow and external configuration (CN-01.A)
+
+| Step | Behaviour |
+|---|---|
+| 1 | `PartyClient.ensureSession` calls `POST /party/attestation/challenges { platform }` |
+| 2 | If `attestationAvailable` is false, it creates the guest session with `{ platform }` only — the platform SDK is not even called |
+| 3 | Otherwise `AppAttestation.attest(nonce)` (`mobile/lib/core/security/app_attestation.dart`) calls the native bridge `orbit/app_attestation`: Android `playIntegrity` (classic request, the server nonce as-is; `mobile/android/.../AppAttestationBridge.kt`), iOS `appAttest` (`DCAppAttestService.generateKey` + `attestKey` with `clientDataHash = SHA-256(nonce UTF-8)`; `mobile/ios/Runner/AppAttestationBridge.swift`) |
+| 4 | Evidence → body `{ platform, challengeId, nonce, attestation: { provider, token, keyId? } }`. Any platform failure (unsupported, not configured, network) → `null` → body `{ platform }`; the server decides (`observe` ⇒ `LOW`, `enforce` ⇒ `PARTY_ATTESTATION_REQUIRED`) |
+| — | The bridges validate the nonce format (43 base64url chars) and return only the platform token; nothing is evaluated or cached on the device, and nothing ever produces a proof without the platform SDK |
+
+Local exercise (no external configuration): Android emulator with Google
+Play → `UNAVAILABLE`, Google code −1 (`API_NOT_AVAILABLE`); iOS simulator →
+`UNSUPPORTED`; malformed nonce → `INVALID` on both; client falls back to
+`LOW` (`integration_test/app_attestation_probe_test.dart`,
+`test/core/party_client_attestation_test.dart`).
+
+External configuration required before `enforce` or any public activation
+(owner: release/platform; none of it is in the repository):
+
+| Platform | Configuration |
+|---|---|
+| Android | Google Cloud project with the Play Integrity API enabled and **linked in Play Console** (App integrity) to `com.allbluelabs.orbit`; app distributed by Play (internal testing track is enough); service account with permission to decode tokens → `PARTY_PLAY_INTEGRITY_SERVICE_ACCOUNT_B64`; `PARTY_PLAY_INTEGRITY_PACKAGE_NAME=com.allbluelabs.orbit`; release signing certificate SHA-256 → `PARTY_PLAY_INTEGRITY_CERT_DIGESTS`; optional build define `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER` (needed only outside Play distribution) |
+| iOS | App ID capability **App Attest**; entitlement `com.apple.developer.devicecheck.appattest-environment` (`development` for debug/TestFlight-dev builds, `production` for App Store/TestFlight) added to `Runner.entitlements`; `PARTY_APP_ATTEST_APP_ID=<TEAMID>.com.allbluelabs.orbit`; Apple App Attestation Root CA PEM → `PARTY_APP_ATTEST_ROOT_CA_B64`; `PARTY_APP_ATTEST_ENVIRONMENT` matching the entitlement |
+| Server | `PARTY_ATTESTATION_MODE=observe` until both platforms pass real-device homologation (gate); `enforce` only afterwards |
+
 ## 8. Errors (public catalog)
 
 | Code | HTTP |

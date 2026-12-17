@@ -19,6 +19,7 @@ import '../config/environment.dart';
 import '../contracts/party_contracts.dart';
 import '../errors/orbit_exception.dart';
 import '../errors/orbit_public_copy.dart';
+import '../security/app_attestation.dart';
 import 'orbit_interceptors.dart';
 
 abstract interface class PartyCredentialStore {
@@ -60,9 +61,11 @@ class PartyClient {
     required Dio dio,
     required PartyCredentialStore store,
     required String platform,
+    AppAttestation attestation = const PlatformAppAttestation(),
   }) : _dio = dio,
        _store = store,
-       _platform = platform;
+       _platform = platform,
+       _attestation = attestation;
 
   factory PartyClient.create(OrbitEnvironment environment) {
     final dio = Dio(
@@ -88,6 +91,7 @@ class PartyClient {
   final Dio _dio;
   final PartyCredentialStore _store;
   final String _platform;
+  final AppAttestation _attestation;
   String? _accessToken;
   Future<bool>? _refreshing;
 
@@ -99,9 +103,33 @@ class PartyClient {
     if (_accessToken != null) return;
     if (await _refresh()) return;
     final tokens = PartySessionTokens.fromJson(
-      await _post('/party/sessions/guest', {'platform': _platform}),
+      await _post('/party/sessions/guest', await _guestRequest()),
     );
     await _adopt(tokens);
+  }
+
+  /// Desafio de uso único + prova da plataforma, quando o servidor tem
+  /// verificador para ela. Sem prova, o pedido vai sem atestação e o servidor
+  /// decide (garantia baixa no modo observe; recusa no modo enforce).
+  Future<Map<String, dynamic>> _guestRequest() async {
+    final challenge = await _post('/party/attestation/challenges', {
+      'platform': _platform,
+    });
+    final challengeId = challenge['challengeId'];
+    final nonce = challenge['nonce'];
+    if (challenge['attestationAvailable'] != true ||
+        challengeId is! String ||
+        nonce is! String) {
+      return {'platform': _platform};
+    }
+    final evidence = await _attestation.attest(nonce);
+    if (evidence == null) return {'platform': _platform};
+    return {
+      'platform': _platform,
+      'challengeId': challengeId,
+      'nonce': nonce,
+      'attestation': evidence.toJson(),
+    };
   }
 
   Future<PartyMe?> meIfAny() async {

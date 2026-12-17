@@ -22,6 +22,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A00600000000000000000001 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A00600000000000000000002 /* FirebaseMessaging */; };
 		B9A39EFE103DDFDA8A19327A /* DeviceBiometricBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A39EFE103DDFDA8A19327B /* DeviceBiometricBridge.swift */; };
+		C4A7E11A2F0B4C1D9E3A5B60 /* AppAttestationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7E11A2F0B4C1D9E3A5B61 /* AppAttestationBridge.swift */; };
 		0B1A2C3D4E5F60718293A4B1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0B1A2C3D4E5F60718293A4B2 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
@@ -75,6 +76,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B03533783A507705FE52A893 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		B9A39EFE103DDFDA8A19327B /* DeviceBiometricBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBiometricBridge.swift; sourceTree = "<group>"; };
+		C4A7E11A2F0B4C1D9E3A5B61 /* AppAttestationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAttestationBridge.swift; sourceTree = "<group>"; };
 		C9D8968DC3837356ED9E5163 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E62BB0A72C957B19C0456028 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		EBF2523A6340E4D70E943FF2 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
@@ -180,6 +182,7 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				7884E8712EC3CC0400C636F3 /* PushBridge.swift */,
 				B9A39EFE103DDFDA8A19327B /* DeviceBiometricBridge.swift */,
+				C4A7E11A2F0B4C1D9E3A5B61 /* AppAttestationBridge.swift */,
 				7884E8722EC3CC0400C636F4 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				C9D8968DC3837356ED9E5163 /* PrivacyInfo.xcprivacy */,
@@ -430,6 +433,7 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				7884E8702EC3CC0700C636F3 /* PushBridge.swift in Sources */,
 				B9A39EFE103DDFDA8A19327A /* DeviceBiometricBridge.swift in Sources */,
+				C4A7E11A2F0B4C1D9E3A5B60 /* AppAttestationBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

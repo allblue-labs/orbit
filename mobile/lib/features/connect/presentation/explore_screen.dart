@@ -238,20 +238,33 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               ],
             ),
           ),
-          DraggableScrollableSheet(
-            controller: _sheet,
-            minChildSize: 0.2,
-            initialChildSize: 0.3,
-            maxChildSize: 0.86,
-            snap: true,
-            snapSizes: const [0.3, 0.62],
-            builder: (context, scroll) => _ExploreSheet(
-              scrollController: scroll,
-              area: _area,
-              locating: _locating,
-              onLocate: _phase == _MapPhase.ready ? _locate : null,
-              onChooseArea: _chooseArea,
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Recolhida, a folha ainda mostra alça, título, cidade e o
+              // botão de localização inteiros acima da barra flutuante — a
+              // fração depende da altura e da área segura de cada aparelho.
+              final collapsed =
+                  ((MediaQuery.paddingOf(context).bottom +
+                              connectNavigationReserve +
+                              exploreSheetPeek) /
+                          constraints.maxHeight)
+                      .clamp(0.2, 0.28);
+              return DraggableScrollableSheet(
+                controller: _sheet,
+                minChildSize: collapsed,
+                initialChildSize: 0.3,
+                maxChildSize: 0.86,
+                snap: true,
+                snapSizes: const [0.3, 0.62],
+                builder: (context, scroll) => _ExploreSheet(
+                  scrollController: scroll,
+                  area: _area,
+                  locating: _locating,
+                  onLocate: _phase == _MapPhase.ready ? _locate : null,
+                  onChooseArea: _chooseArea,
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -453,6 +466,10 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) => oldDelegate.color != color;
 }
 
+/// Altura do conteúdo que a folha recolhida mantém visível: alça, título com
+/// o botão de localização e a linha da cidade.
+const exploreSheetPeek = 84.0;
+
 class _ExploreSheet extends StatelessWidget {
   const _ExploreSheet({
     required this.scrollController,
@@ -491,100 +508,110 @@ class _ExploreSheet extends StatelessWidget {
           ),
         ],
       ),
-      child: ListView(
-        controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.md,
-          OrbitSpacing.sm,
-          OrbitSpacing.md,
-          connectNavigationReserve + OrbitSpacing.md,
+      // O conteúdo termina acima da barra flutuante: a faixa sob ela (e sob a
+      // área segura) mostra só a superfície da folha, nunca texto cortado.
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom:
+              MediaQuery.paddingOf(context).bottom + connectNavigationReserve,
         ),
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.borderStrong,
-                borderRadius: OrbitRadius.pill,
-              ),
+        child: ClipRect(
+          child: ListView(
+            controller: scrollController,
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.md,
+              OrbitSpacing.sm,
+              OrbitSpacing.md,
+              OrbitSpacing.md,
             ),
-          ),
-          const SizedBox(height: OrbitSpacing.ms),
-          Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Serviços por perto',
-                      style: OrbitType.sectionTitle.copyWith(
-                        color: palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    InkWell(
-                      onTap: onChooseArea,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.place_outlined,
-                            size: 16,
-                            color: palette.accent,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            identical(area, connectDefaultArea)
-                                ? 'Escolher cidade'
-                                : area.label,
-                            style: OrbitType.label.copyWith(
-                              color: palette.accent,
-                            ),
-                          ),
-                          Icon(
-                            Icons.expand_more,
-                            size: 18,
-                            color: palette.accent,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.borderStrong,
+                    borderRadius: OrbitRadius.pill,
+                  ),
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Usar minha localização',
-                onPressed: locating ? null : onLocate,
-                icon: locating
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location),
+              const SizedBox(height: OrbitSpacing.ms),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Serviços por perto',
+                          style: OrbitType.sectionTitle.copyWith(
+                            color: palette.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        InkWell(
+                          onTap: onChooseArea,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.place_outlined,
+                                size: 16,
+                                color: palette.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                identical(area, connectDefaultArea)
+                                    ? 'Escolher cidade'
+                                    : area.label,
+                                style: OrbitType.label.copyWith(
+                                  color: palette.accent,
+                                ),
+                              ),
+                              Icon(
+                                Icons.expand_more,
+                                size: 18,
+                                color: palette.accent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Usar minha localização',
+                    onPressed: locating ? null : onLocate,
+                    icon: locating
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.my_location),
+                  ),
+                ],
               ),
+              const SizedBox(height: OrbitSpacing.md),
+              SizedBox(
+                height: 40,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: OrbitSpacing.sm),
+                  itemBuilder: (_, index) => FilterChip(
+                    avatar: Icon(_categories[index].$1, size: 18),
+                    label: Text(_categories[index].$2),
+                    selected: false,
+                    onSelected: null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: OrbitSpacing.lg),
+              _NoResults(onChooseArea: onChooseArea),
             ],
           ),
-          const SizedBox(height: OrbitSpacing.md),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _categories.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(width: OrbitSpacing.sm),
-              itemBuilder: (_, index) => FilterChip(
-                avatar: Icon(_categories[index].$1, size: 18),
-                label: Text(_categories[index].$2),
-                selected: false,
-                onSelected: null,
-              ),
-            ),
-          ),
-          const SizedBox(height: OrbitSpacing.lg),
-          _NoResults(onChooseArea: onChooseArea),
-        ],
+        ),
       ),
     );
   }

@@ -491,7 +491,7 @@ describe('Party identity — CN-01 (e2e)', () => {
     expect(JSON.stringify(audit)).not.toContain(email);
   });
 
-  it('exposes PostGIS only through the dedicated schema, when the image has it', async () => {
+  it('exposes PostGIS only through the dedicated schema', async () => {
     await asRuntime({}, async (client) => {
       const available = (
         await client.query('SELECT app_postgis_available() AS ok')
@@ -499,7 +499,7 @@ describe('Party identity — CN-01 (e2e)', () => {
       const path = (await client.query('SHOW search_path')).rows[0]
         .search_path as string;
       expect(path).not.toContain('postgis');
-      if (!available) return;
+      expect(available).toBe(true);
       const distance = await client.query(
         `SELECT round(postgis.ST_Distance('SRID=4326;POINT(-34.88 -8.05)'::postgis.geography,
                                           'SRID=4326;POINT(-34.90 -8.06)'::postgis.geography)) AS meters,

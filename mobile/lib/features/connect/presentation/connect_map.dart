@@ -118,6 +118,17 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
     }
   }
 
+  /// O `MapWidget` só lê `styleUri` ao nascer. Quando o tema do sistema ou a
+  /// preferência de mapa muda com a aba aberta, o estilo é trocado aqui; o
+  /// `onStyleLoaded` reinstala a fonte GeoJSON e chama `onReady` de novo.
+  @override
+  void didUpdateWidget(MapboxConnectMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.styleUri != widget.styleUri) {
+      _map?.loadStyleURI(widget.styleUri);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MapWidget(
@@ -160,6 +171,9 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
             circleRadius: 18,
             circleStrokeColor: Colors.white.toARGB32(),
             circleStrokeWidth: 3,
+            // Estilos com iluminação 3D (Orbit Dark) escurecem camadas sem
+            // emissão: os pontos perdiam a cor da marca e o contorno.
+            circleEmissiveStrength: 1,
           ),
         );
         await map.addLayer(
@@ -170,6 +184,7 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
             textField: '{point_count_abbreviated}',
             textSize: 12,
             textColor: Colors.white.toARGB32(),
+            textEmissiveStrength: 1,
           ),
         );
         await map.addLayer(
@@ -184,6 +199,9 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
             circleRadius: 7,
             circleStrokeColor: Colors.white.toARGB32(),
             circleStrokeWidth: 3,
+            // Estilos com iluminação 3D (Orbit Dark) escurecem camadas sem
+            // emissão: os pontos perdiam a cor da marca e o contorno.
+            circleEmissiveStrength: 1,
           ),
         );
       }

@@ -277,6 +277,63 @@ void main() {
       },
     );
 
+    test(
+      'kill switch: shell ligado recolhe quando o servidor passa a responder 404',
+      () async {
+        var serverOn = true;
+        final controller = ConnectAvailabilityController(
+          buildEnabled: true,
+          source: _Source(() async => serverOn ? _config : null),
+          preferences: await SharedPreferences.getInstance(),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state, isA<ConnectEnabled>());
+        serverOn = false;
+        // O mesmo refresh que roda quando o app volta ao primeiro plano.
+        await controller.refresh();
+        expect(controller.state, isA<ConnectDisabled>());
+        // E o cache foi apagado: offline depois disso, continua desligado.
+        final offline = ConnectAvailabilityController(
+          buildEnabled: true,
+          source: _Source(() async => throw StateError('offline')),
+          preferences: await SharedPreferences.getInstance(),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(offline.state, isA<ConnectDisabled>());
+      },
+    );
+
+    test(
+      'cache offline expira: depois de 72 h sem servidor, desliga',
+      () async {
+        final preferences = await SharedPreferences.getInstance();
+        var now = DateTime.utc(2026, 12, 17, 12);
+        ConnectAvailabilityController(
+          buildEnabled: true,
+          source: _Source(() async => _config),
+          preferences: preferences,
+          clock: () => now,
+        );
+        await Future<void>.delayed(Duration.zero);
+        ConnectAvailabilityController offlineAt(DateTime moment) {
+          now = moment;
+          return ConnectAvailabilityController(
+            buildEnabled: true,
+            source: _Source(() async => throw StateError('offline')),
+            preferences: preferences,
+            clock: () => now,
+          );
+        }
+
+        final recent = offlineAt(DateTime.utc(2026, 12, 19, 12));
+        await Future<void>.delayed(Duration.zero);
+        expect(recent.state, isA<ConnectEnabled>());
+        final stale = offlineAt(DateTime.utc(2026, 12, 20, 13));
+        await Future<void>.delayed(Duration.zero);
+        expect(stale.state, isA<ConnectDisabled>());
+      },
+    );
+
     test('sem rede e sem cache, continua desligado', () async {
       final controller = ConnectAvailabilityController(
         buildEnabled: true,
@@ -378,6 +435,12 @@ void main() {
         expect(find.byKey(const Key('fake-map')), findsOneWidget);
         expect(find.text('mapbox://styles/mapbox/light-v11'), findsOneWidget);
         expect(find.text('Sou profissional'), findsOneWidget);
+        // O vazio fica no corpo da folha, acima da barra: aparece ao rolar.
+        await tester.scrollUntilVisible(
+          find.text('Nenhuma empresa publicada por aqui ainda'),
+          120,
+          scrollable: find.byType(Scrollable).last,
+        );
         expect(
           find.text('Nenhuma empresa publicada por aqui ainda'),
           findsOneWidget,
@@ -387,11 +450,45 @@ void main() {
     );
 
     testWidgets(
+      'Explorar: recolhida, a folha mantém título e localização acima da barra',
+      (tester) async {
+        tester.view.physicalSize = const Size(1206, 2622); // iPhone 17
+        tester.view.devicePixelRatio = 3;
+        tester.view.padding = const FakeViewPadding(bottom: 102);
+        addTearDown(tester.view.reset);
+        await pump(tester, const ExploreScreen());
+        await tester.fling(
+          find.text('Serviços por perto'),
+          const Offset(0, 600),
+          2000,
+        );
+        await tester.pumpAndSettle();
+        final navTop = 874 - 34 - connectNavigationReserve;
+        for (final finder in [
+          find.text('Serviços por perto'),
+          find.byTooltip('Usar minha localização'),
+          find.text('Escolher cidade'),
+        ]) {
+          expect(
+            tester.getRect(finder).bottom,
+            lessThanOrEqualTo(navTop),
+            reason: '$finder ficou sob a barra flutuante',
+          );
+        }
+      },
+    );
+
+    testWidgets(
       'Explorar sem token: mapa indisponível, navegação manual segue',
       (tester) async {
         await pump(tester, const ExploreScreen(), mapConfigured: false);
         expect(find.byKey(const Key('fake-map')), findsNothing);
         expect(find.text('Mapa indisponível no momento'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Explorar outra cidade'),
+          120,
+          scrollable: find.byType(Scrollable).last,
+        );
         expect(find.text('Explorar outra cidade'), findsOneWidget);
       },
     );

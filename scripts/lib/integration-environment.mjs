@@ -9,6 +9,29 @@ export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const backend = resolve(root, "backend");
 
 const runningCommands = new Set();
+
+/**
+ * Imagem PostgreSQL compartilhada do Orbit (CN-01.A): a mesma do banco, do
+ * backup e da restauração. Construída localmente a partir de backend/Dockerfile
+ * quando ainda não existe; ORBIT_E2E_POSTGRES_IMAGE escolhe outra explicitamente.
+ */
+export const ORBIT_POSTGRES_IMAGE =
+  "orbit-postgres:17.12-postgis3.6.4-pgvector0.8.7-r1";
+
+function ensurePostgresImage() {
+  const requested = process.env.ORBIT_E2E_POSTGRES_IMAGE;
+  if (requested) return requested;
+  try {
+    execFileSync("docker", ["image", "inspect", ORBIT_POSTGRES_IMAGE], {
+      stdio: "ignore",
+    });
+  } catch {
+    execFileSync(join(root, "deploy/postgres/build-image.sh"), ["--load"], {
+      stdio: "inherit",
+    });
+  }
+  return ORBIT_POSTGRES_IMAGE;
+}
 export function cancelRunningCommands() {
   for (const child of runningCommands) {
     try {
@@ -144,8 +167,15 @@ export async function withIntegrationEnvironment(work, isolation = {}) {
         "--cpus",
         "2",
         // Optional RAM-backed data for storage stress tests; never a host DB/volume.
+        // A imagem roda como uid 26: o initdb cria PGDATA num subdiretório do
+        // tmpfs (1777) em vez de tentar mudar o dono do ponto de montagem.
         ...(isolation.postgresTmpfs
-          ? ["--tmpfs", "/var/lib/postgresql/data:rw,size=512m"]
+          ? [
+              "--tmpfs",
+              "/var/lib/postgresql/data:rw,size=512m",
+              "--env",
+              "PGDATA=/var/lib/postgresql/data/pgdata",
+            ]
           : []),
         "--publish",
         "127.0.0.1::5432",
@@ -155,10 +185,8 @@ export async function withIntegrationEnvironment(work, isolation = {}) {
         "POSTGRES_PASSWORD",
         "--env",
         "POSTGRES_DB",
-        // Default: the same pinned image as before. An isolated PostGIS
-        // validation may opt in to another image explicitly; never a host DB.
-        process.env.ORBIT_E2E_POSTGRES_IMAGE ||
-          "postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0",
+        // Never a host DB: always a disposable container of the shared image.
+        ensurePostgresImage(),
       ],
       { env },
     );

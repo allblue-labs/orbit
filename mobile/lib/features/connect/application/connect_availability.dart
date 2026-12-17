@@ -9,13 +9,16 @@
 ///    responder 200. Um 404 é "desligado"; desligar no servidor recolhe o
 ///    shell sem publicar app novo.
 ///
-/// Sem rede, vale a última configuração lida (se houver). Nunca se liga o
-/// shell por suposição.
+/// A consulta acontece na abertura e sempre que o app volta ao primeiro
+/// plano. Sem rede, vale a última configuração lida há no máximo
+/// [ConnectAvailabilityController.cacheTtl]; depois disso o shell fica
+/// desligado até o servidor responder. Nunca se liga o shell por suposição.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,8 +50,10 @@ class ConnectAvailabilityController extends StateNotifier<ConnectAvailability> {
     required bool buildEnabled,
     ConnectConfigSource? source,
     SharedPreferences? preferences,
+    DateTime Function()? clock,
   }) : _source = source,
        _preferences = preferences,
+       _clock = clock ?? DateTime.now,
        super(buildEnabled ? const ConnectPending() : const ConnectDisabled()) {
     if (buildEnabled) unawaited(refresh());
   }
@@ -56,11 +61,19 @@ class ConnectAvailabilityController extends StateNotifier<ConnectAvailability> {
   /// Estado fixo, sem consulta — para testes e pré-visualização.
   ConnectAvailabilityController.fixed(super.state)
     : _source = null,
-      _preferences = null;
+      _preferences = null,
+      _clock = DateTime.now;
 
-  static const cacheKey = 'orbit.connect.config.v1';
+  static const cacheKey = 'orbit.connect.config.v2';
+  static const _legacyCacheKey = 'orbit.connect.config.v1';
+
+  /// Quanto tempo a última configuração vale sem conseguir falar com o
+  /// servidor. Limita o alcance de um aparelho offline depois de um desligamento.
+  static const cacheTtl = Duration(hours: 72);
+
   final ConnectConfigSource? _source;
   final SharedPreferences? _preferences;
+  final DateTime Function() _clock;
 
   Future<void> refresh() async {
     final source = _source;
@@ -68,6 +81,7 @@ class ConnectAvailabilityController extends StateNotifier<ConnectAvailability> {
       state = const ConnectDisabled();
       return;
     }
+    await _preferences?.remove(_legacyCacheKey);
     try {
       final config = await source.fetch().timeout(const Duration(seconds: 4));
       if (!mounted) return;
@@ -76,24 +90,39 @@ class ConnectAvailabilityController extends StateNotifier<ConnectAvailability> {
         state = const ConnectDisabled();
         return;
       }
-      await _preferences?.setString(cacheKey, jsonEncode(config.toJson()));
+      await _preferences?.setString(
+        cacheKey,
+        jsonEncode({
+          'savedAt': _clock().toUtc().toIso8601String(),
+          'config': config.toJson(),
+        }),
+      );
       state = ConnectEnabled(config);
     } on Object {
       if (!mounted) return;
-      final cached = _preferences?.getString(cacheKey);
-      if (cached == null) {
-        state = const ConnectDisabled();
-        return;
-      }
-      try {
-        state = ConnectEnabled(
-          ConnectConfig.fromJson(
-            (jsonDecode(cached) as Map).cast<String, dynamic>(),
-          ),
-        );
-      } on Object {
+      final cached = _cachedConfig();
+      // Uma falha passageira não derruba um shell já aberto; sem nada
+      // válido em memória ou em cache, fica desligado.
+      if (cached != null) {
+        state = ConnectEnabled(cached);
+      } else if (state is! ConnectEnabled) {
         state = const ConnectDisabled();
       }
+    }
+  }
+
+  ConnectConfig? _cachedConfig() {
+    final raw = _preferences?.getString(cacheKey);
+    if (raw == null) return null;
+    try {
+      final entry = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      final savedAt = DateTime.parse(entry['savedAt'] as String);
+      if (_clock().toUtc().difference(savedAt) > cacheTtl) return null;
+      return ConnectConfig.fromJson(
+        (entry['config'] as Map).cast<String, dynamic>(),
+      );
+    } on Object {
+      return null;
     }
   }
 }
@@ -106,11 +135,17 @@ final connectAvailabilityProvider =
         return ConnectAvailabilityController(buildEnabled: false);
       }
       final environment = ref.watch(environmentProvider);
-      return ConnectAvailabilityController(
+      final controller = ConnectAvailabilityController(
         buildEnabled: true,
         source: HttpConnectConfigSource.create(environment.apiBaseUrl),
         preferences: ref.watch(sharedPreferencesProvider),
       );
+      // Desligar no servidor vale na próxima volta ao app, sem reinício.
+      final lifecycle = AppLifecycleListener(
+        onResume: () => unawaited(controller.refresh()),
+      );
+      ref.onDispose(lifecycle.dispose);
+      return controller;
     });
 
 /// O mapa do Connect precisa de um token público (pk.*) por ambiente. Nunca

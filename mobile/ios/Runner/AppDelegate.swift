@@ -47,6 +47,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OrbitDeviceBiometrics") {
       DeviceBiometricBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OrbitAppAttestation") {
+      AppAttestationBridge.register(with: registrar)
+    }
 
     /// A ponte do push sobe junto com os plugins, e não no
     /// `didFinishLaunching`: ela precisa do `binaryMessenger`, que só existe
