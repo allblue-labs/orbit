@@ -1,5 +1,7 @@
 # Aquisição e matriz de fontes
 
+Atualização: [matriz ampliada e instruções do TK-02](TK-02-manual-acquisition.md).
+
 Levantamento original do TK-00 em 17/12/2026. Não houve importação nem autorização jurídica presumida. Prioridade combina utilidade e esforço. Formatos indicam páginas ou exportações esperadas; confirmar arquivo e licença antes da entrada. O acesso profissional ao Toolkit não substitui os direitos da fonte.
 
 |Prioridade e fonte|Cobertura e viabilidade|Aquisição manual e permissões|

@@ -24,13 +24,7 @@ export function eligible(
   now: Date,
 ) {
   if (status === 'ACTIVE') return capability;
-  return (
-    status === 'TRIALING' &&
-    !!start &&
-    !!end &&
-    start <= now &&
-    now < end
-  );
+  return status === 'TRIALING' && !!start && !!end && start <= now && now < end;
 }
 type Work<T> = (tx: PrismaTransactionClient, actor: string) => Promise<T>;
 
@@ -41,6 +35,37 @@ export class ToolkitAccess {
     private readonly subscriptions: SubscriptionService,
     private readonly rights: EntitlementService,
   ) {}
+  async eligibleMember(
+    tx: PrismaTransactionClient,
+    org: string,
+    actor: string,
+  ) {
+    const member = await tx.organizationMembership.findFirst({
+      where: {
+        organizationId: org,
+        userId: actor,
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!member) return false;
+    const now = new Date();
+    const subscription = await this.subscriptions.currentOrNull(org, now, tx);
+    if (!subscription) return false;
+    const effective = await this.rights.resolve(org, false);
+    return (
+      effective.source === 'SUBSCRIPTION' &&
+      effective.accessGranted &&
+      eligible(
+        subscription.effectiveStatus,
+        subscription.trialStartsAt,
+        subscription.trialEndsAt,
+        effective.capabilities.has(PlanCapability.TOOLKIT),
+        now,
+      )
+    );
+  }
   run<T>(req: IdentityRequest, editor: boolean, work: Work<T>): Promise<T> {
     if (
       process.env.ORBIT_TOOLKIT_ENABLED !== 'true' ||
@@ -69,37 +94,7 @@ export class ToolkitAccess {
     return this.rls.runAmbient(async (tx) => {
       if (editor)
         await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(7010173)`;
-      const check = async () => {
-        const member = await tx.organizationMembership.findFirst({
-          where: {
-            organizationId: org,
-            userId: identity.id,
-            status: 'ACTIVE',
-            deletedAt: null,
-          },
-          select: { id: true },
-        });
-        if (!member) return false;
-        const now = new Date();
-        const subscription = await this.subscriptions.currentOrNull(
-          org,
-          now,
-          tx,
-        );
-        if (!subscription) return false;
-        const effective = await this.rights.resolve(org, false);
-        return (
-          effective.source === 'SUBSCRIPTION' &&
-          effective.accessGranted &&
-          eligible(
-            subscription.effectiveStatus,
-            subscription.trialStartsAt,
-            subscription.trialEndsAt,
-            effective.capabilities.has(PlanCapability.TOOLKIT),
-            now,
-          )
-        );
-      };
+      const check = () => this.eligibleMember(tx, org, identity.id);
       const authorize = async () => {
         const allowed = await check().catch(() => {
           throw new ServiceUnavailableException(

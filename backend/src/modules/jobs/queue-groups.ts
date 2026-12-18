@@ -118,6 +118,7 @@ export function buildQueueGroups(
       name: 'core',
       queues: [
         JOB_QUEUES.artifactManifestIssued,
+        JOB_QUEUES.toolkitAcquisition,
         JOB_QUEUES.quoteStatusChanged,
         JOB_QUEUES.automationDispatch,
         JOB_QUEUES.automationAction,

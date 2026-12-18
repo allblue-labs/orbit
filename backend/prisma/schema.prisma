@@ -6087,6 +6087,8 @@ enum TkKind {
 }
 
 enum TkPurpose {
+  FETCH
+  MANUAL
   STORAGE
   EXTRACTION
   DISPLAY
@@ -6102,11 +6104,12 @@ enum TkAction {
 }
 
 model TkSource {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  owner     String
-  url       String       @unique
-  grants    TkGrant[]
-  documents TkDocument[]
+  acquisition TkPolicy?
+  id          String       @id @default(uuid(7)) @db.Uuid
+  owner       String
+  url         String       @unique
+  grants      TkGrant[]
+  documents   TkDocument[]
 
   @@map("tk_sources")
 }
@@ -6278,12 +6281,117 @@ model TkEvent {
 }
 
 model TkCommand {
-  organizationId String @db.Uuid
-  actorId String @db.Uuid
-  key String @db.Uuid
-  fingerprint String @db.Char(64)
-  result Json @db.JsonB
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  @@id([organizationId,actorId,key])
+  organizationId String   @db.Uuid
+  actorId        String   @db.Uuid
+  key            String   @db.Uuid
+  fingerprint    String   @db.Char(64)
+  result         Json     @db.JsonB
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([organizationId, actorId, key])
   @@map("tk_commands")
+}
+
+enum TkFormat {
+  JSON
+  CSV
+  PDF
+  XLSX
+  HTML
+}
+
+enum TkPolicyState {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REVOKED
+}
+
+enum TkRunState {
+  READY
+  RUNNING
+  PAUSED
+  CANCELLED
+  FAILED
+  COMPLETE
+}
+
+model TkPolicy {
+  sourceId        String        @id @db.Uuid
+  source          TkSource      @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  organizationId  String        @db.Uuid
+  authorId        String        @db.Uuid
+  domain          String
+  contentType     String
+  format          TkFormat
+  market          String
+  language        String
+  territory       String
+  terms           String
+  connector       String
+  urls            String[]
+  intervalSeconds Int
+  retentionDays   Int
+  state           TkPolicyState @default(PENDING)
+  nextAt          DateTime      @default(now()) @db.Timestamptz(3)
+  runs            TkRun[]
+
+  @@map("tk_policies")
+}
+
+model TkRun {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  sourceId       String       @db.Uuid
+  policy         TkPolicy     @relation(fields: [sourceId], references: [sourceId], onDelete: Restrict)
+  organizationId String       @db.Uuid
+  actorId        String       @db.Uuid
+  edition        String
+  custody        String
+  grantIds       String[]     @db.Uuid
+  manualHash     String?
+  state          TkRunState   @default(READY)
+  cursor         Int          @default(0)
+  attempt        Int          @default(0)
+  epoch          Int          @default(0)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+  attempts       TkAttempt[]
+  items          TkManifest[]
+
+  @@index([sourceId, createdAt])
+  @@map("tk_runs")
+}
+
+model TkAttempt {
+  id      String    @id @default(uuid(7)) @db.Uuid
+  runId   String    @db.Uuid
+  run     TkRun     @relation(fields: [runId], references: [id], onDelete: Restrict)
+  cursor  Int
+  epoch   Int
+  outcome String
+  retryAt DateTime? @db.Timestamptz(3)
+  at      DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([runId, at])
+  @@map("tk_attempts")
+}
+
+model TkManifest {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  runId       String   @db.Uuid
+  run         TkRun    @relation(fields: [runId], references: [id], onDelete: Restrict)
+  cursor      Int
+  origin      String
+  sha256      String   @db.Char(64)
+  objectKey   String
+  bucket      String
+  mime        String
+  bytes       Int
+  acquiredAt  DateTime @default(now()) @db.Timestamptz(3)
+  retainUntil DateTime @db.Timestamptz(3)
+  changed     Boolean
+
+  @@unique([runId, cursor])
+  @@index([sha256])
+  @@map("tk_manifests")
 }

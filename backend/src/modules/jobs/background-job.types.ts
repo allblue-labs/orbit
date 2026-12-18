@@ -30,6 +30,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 
 /** Filas conhecidas. Uma constante evita fila nomeada por engano. */
 export const JOB_QUEUES = {
+  toolkitAcquisition: 'toolkit.acquisition',
   artifactRender: 'artifact.render',
   /**
    * Manifesto emitido.

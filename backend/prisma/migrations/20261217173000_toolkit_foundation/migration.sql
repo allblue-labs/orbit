@@ -250,7 +250,7 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
-    EXECUTE format('REVOKE ALL ON %I FROM PUBLIC, orbit_app, orbit_worker',t);
+    EXECUTE format('REVOKE ALL ON %I FROM PUBLIC, orbit_app',t);
     EXECUTE format('GRANT SELECT, INSERT ON %I TO orbit_app',t);
     EXECUTE format($sql$CREATE POLICY toolkit_editor ON %I FOR ALL TO orbit_app
       USING (public.app_is_platform_admin() AND current_setting('app.tk_editor',true)='yes'
@@ -299,7 +299,7 @@ CREATE TABLE tk_commands (
 );
 ALTER TABLE tk_commands ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tk_commands FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON tk_commands FROM PUBLIC, orbit_app, orbit_worker;
+REVOKE ALL ON tk_commands FROM PUBLIC, orbit_app;
 GRANT SELECT, INSERT ON tk_commands TO orbit_app;
 CREATE POLICY tk_command_owner ON tk_commands FOR ALL TO orbit_app USING (
   public.app_is_platform_admin() AND current_setting('app.tk_editor',true)='yes'
