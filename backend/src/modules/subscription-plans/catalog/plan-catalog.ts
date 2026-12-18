@@ -62,6 +62,7 @@ const OPERACIONAL: readonly PlanCapability[] = [
   PlanCapability.OPERATIONS,
   PlanCapability.FIELD_OPERATIONS,
   PlanCapability.EQUIPMENT,
+  PlanCapability.TOOLKIT,
   PlanCapability.PMOC,
   PlanCapability.RVT,
   PlanCapability.ARTIFACTS,
