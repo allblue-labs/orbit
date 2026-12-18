@@ -132,7 +132,7 @@ COPY ops/backup-crypto/main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /orbit-backup-crypto .
 
 # --- Imagem PostgreSQL compartilhada do Orbit (CN-01.A) ----------------------
-# Contrato: docs/architecture/connect/12-postgresql-shared-image-contract.md.
+# Contrato: docs/architecture/platform/postgresql-shared-image.md.
 # Base = a mesma imagem CloudNativePG de produção (PostgreSQL 17.12, trixie,
 # uid 26, pgvector 0.8.7, contrib com pg_trgm e pgcrypto). Acrescenta só o
 # PostGIS 3.6.4 e o entrypoint oficial (Compose, e2e e restauração).
