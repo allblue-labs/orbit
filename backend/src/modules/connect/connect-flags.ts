@@ -12,6 +12,9 @@
  *   a identidade Party (PARTY_IDENTITY_ENABLED).
  * - CONNECT_CONVERSATIONS_ENABLED: conversas por solicitação e destinatário
  *   (CN-04). Exige CONNECT_REQUESTS_ENABLED.
+ * - CONNECT_PROPOSALS_ENABLED: propostas, negociação e contratação (CN-05).
+ *   Exige CONNECT_CONVERSATIONS_ENABLED (ajuste e avisos vivem na conversa).
+ *   Desligada até os termos de contratação serem aprovados.
  * - CONNECT_REGIONAL_REQUESTS_ENABLED: envio REGIONAL. Desligado até o CN-07
  *   distribuir de verdade; sem ele, rascunho regional existe mas não sai.
  */
@@ -40,3 +43,7 @@ export const connectRegionalRequestsEnabled = (
 export const connectConversationsEnabled = (environment: NodeJS.ProcessEnv) =>
   connectRequestsEnabled(environment) &&
   on(environment.CONNECT_CONVERSATIONS_ENABLED);
+
+export const connectProposalsEnabled = (environment: NodeJS.ProcessEnv) =>
+  connectConversationsEnabled(environment) &&
+  on(environment.CONNECT_PROPOSALS_ENABLED);

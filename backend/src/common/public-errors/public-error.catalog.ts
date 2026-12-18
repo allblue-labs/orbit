@@ -243,6 +243,91 @@ const entries = [
     'Esta versão dos termos não é a vigente. Atualize a página.',
   ],
   [
+    'CONNECT_PROPOSAL_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Proposta não encontrada.',
+  ],
+  [
+    'CONNECT_PROPOSAL_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise os campos destacados da proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_SENDABLE',
+    HttpStatus.CONFLICT,
+    'A proposta ainda não pode ser enviada. Revise os campos destacados.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_EDITABLE',
+    HttpStatus.CONFLICT,
+    'Esta versão já foi enviada e não pode mais ser alterada. Crie uma nova versão.',
+  ],
+  [
+    'CONNECT_PROPOSAL_STALE',
+    HttpStatus.CONFLICT,
+    'A proposta mudou desde que você abriu. Atualize e confira de novo.',
+  ],
+  [
+    'CONNECT_PROPOSAL_EXPIRED',
+    HttpStatus.CONFLICT,
+    'Esta proposta passou da validade. Peça uma nova versão à empresa.',
+  ],
+  [
+    'CONNECT_PROPOSAL_SUPERSEDED',
+    HttpStatus.CONFLICT,
+    'Existe uma versão mais nova desta proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_WITHDRAWN',
+    HttpStatus.CONFLICT,
+    'A empresa retirou esta proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_LIVE',
+    HttpStatus.CONFLICT,
+    'Esta proposta não está mais aberta.',
+  ],
+  [
+    'CONNECT_OPPORTUNITY_CLOSED',
+    HttpStatus.CONFLICT,
+    'Esta solicitação não está mais aberta.',
+  ],
+  [
+    'CONNECT_OPPORTUNITY_CONTRACTED',
+    HttpStatus.CONFLICT,
+    'Esta solicitação já foi contratada.',
+  ],
+  [
+    'CONNECT_ACCOUNT_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Para contratar, confirme seu e-mail e crie sua conta.',
+  ],
+  [
+    'CONNECT_COMPANY_INELIGIBLE',
+    HttpStatus.CONFLICT,
+    'A empresa não pode receber contratações pelo Connect no momento.',
+  ],
+  [
+    'CONNECT_CONTRACT_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Contratação não encontrada.',
+  ],
+  [
+    'CONNECT_CONTRACT_NOT_ACTIVE',
+    HttpStatus.CONFLICT,
+    'Esta contratação não está mais ativa.',
+  ],
+  [
+    'CONNECT_CONTACT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise os dados de contato e o endereço.',
+  ],
+  [
+    'CONNECT_ERP_CONVERSION_IN_PROGRESS',
+    HttpStatus.CONFLICT,
+    'Outra conversão desta contratação está em andamento. Aguarde alguns instantes.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',

@@ -121,6 +121,12 @@ export class ConnectMessageReadModel {
   systemCode!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String })
   systemText!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Versão da proposta a que a linha se refere (CN-05).',
+  })
+  proposalId!: string | null;
   @ApiProperty({ description: 'Conteúdo removido (retenção ou eliminação).' })
   redacted!: boolean;
   @ApiProperty({ type: [ConnectMessageAttachmentReadModel] })

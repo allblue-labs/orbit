@@ -36,6 +36,12 @@ import {
 } from '../src/modules/connect/connect-conversation.controller';
 import { ConnectConversationService } from '../src/modules/connect/connect-conversation.service';
 import { ConnectProviderTermsService } from '../src/modules/connect/connect-provider-terms.service';
+import {
+  ConnectCompanyProposalsController,
+  ConnectPartyProposalsController,
+} from '../src/modules/connect/connect-proposal.controller';
+import { ConnectProposalService } from '../src/modules/connect/connect-proposal.service';
+import { ConnectErpConversionService } from '../src/modules/connect/connect-erp-conversion.service';
 
 const OUTPUT = resolve(
   __dirname,
@@ -56,6 +62,8 @@ async function main(): Promise<void> {
       ConnectCompanyOpportunitiesController,
       ConnectPartyConversationsController,
       ConnectCompanyConversationsController,
+      ConnectPartyProposalsController,
+      ConnectCompanyProposalsController,
     ],
     providers: [
       { provide: PartyService, useValue: {} },
@@ -66,16 +74,18 @@ async function main(): Promise<void> {
       { provide: ConnectRequestService, useValue: {} },
       { provide: ConnectConversationService, useValue: {} },
       { provide: ConnectProviderTermsService, useValue: {} },
+      { provide: ConnectProposalService, useValue: {} },
+      { provide: ConnectErpConversionService, useValue: {} },
     ],
   }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
   app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
   const config = new DocumentBuilder()
     .setTitle(
-      'Orbit Connect — Party, configuração, presença comercial, solicitações e conversas',
+      'Orbit Connect — Party, configuração, presença comercial, solicitações, conversas, propostas e contratação',
     )
     .setVersion(
-      'party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0',
+      'party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0 · connect-proposals 1.0.0',
     )
     .addBearerAuth(
       { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },

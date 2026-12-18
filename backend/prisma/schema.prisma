@@ -6603,6 +6603,7 @@ model ConnectMessage {
   body            String?   @db.VarChar(2000)
   systemCode      String?   @map("system_code") @db.VarChar(40)
   actorSide       String?   @map("actor_side") @db.VarChar(12)
+  proposalId      String?   @map("proposal_id") @db.Uuid
   clientKey       String?   @map("client_key") @db.VarChar(100)
   payloadHash     String?   @map("payload_hash") @db.Char(64)
   attachmentCount Int       @default(0) @map("attachment_count") @db.SmallInt
@@ -6708,6 +6709,186 @@ model ConnectPartyDevice {
   updatedAt        DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
 
   @@map("connect_party_devices")
+}
+
+model ConnectProposal {
+  id                    String    @id @db.Uuid
+  recipientId           String    @map("recipient_id") @db.Uuid
+  requestId             String    @map("request_id") @db.Uuid
+  partyId               String    @map("party_id") @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  businessUnitId        String    @map("business_unit_id") @db.Uuid
+  version               Int
+  kind                  String    @db.VarChar(20)
+  status                String    @default("DRAFT") @db.VarChar(20)
+  title                 String    @db.VarChar(160)
+  summary               String?   @db.VarChar(2000)
+  currency              String    @default("BRL") @db.Char(3)
+  subtotal              Decimal   @default(0) @db.Decimal(14, 2)
+  feesTotal             Decimal   @default(0) @map("fees_total") @db.Decimal(14, 2)
+  discount              Decimal   @default(0) @db.Decimal(14, 2)
+  discountReason        String?   @map("discount_reason") @db.VarChar(300)
+  total                 Decimal   @default(0) @db.Decimal(14, 2)
+  paymentTerms          String?   @map("payment_terms") @db.VarChar(500)
+  paymentMethods        String[]  @default([]) @map("payment_methods") @db.VarChar(20)
+  maxInstallments       Int?      @map("max_installments") @db.SmallInt
+  validUntil            DateTime? @map("valid_until") @db.Timestamptz(3)
+  earliestStartDate     DateTime? @map("earliest_start_date") @db.Date
+  availabilityNote      String?   @map("availability_note") @db.VarChar(500)
+  estimatedDuration     String?   @map("estimated_duration") @db.VarChar(120)
+  warrantyDays          Int?      @map("warranty_days") @db.SmallInt
+  warrantyTerms         String?   @map("warranty_terms") @db.VarChar(1000)
+  materialsIncluded     Boolean   @default(false) @map("materials_included")
+  materialsNote         String?   @map("materials_note") @db.VarChar(1000)
+  notes                 String?   @db.VarChar(2000)
+  limitations           String?   @db.VarChar(2000)
+  provenance            Json      @default("{\"source\": \"HUMAN\"}")
+  policyVersion         String    @default("connect.pricing-policy.v1") @map("policy_version") @db.VarChar(40)
+  engineVersion         String    @default("1") @map("engine_version") @db.VarChar(20)
+  contentHash           String?   @map("content_hash") @db.Char(64)
+  createdByUserId       String?   @map("created_by_user_id") @db.Uuid
+  updatedByUserId       String?   @map("updated_by_user_id") @db.Uuid
+  sentByUserId          String?   @map("sent_by_user_id") @db.Uuid
+  sentAt                DateTime? @map("sent_at") @db.Timestamptz(3)
+  viewedAt              DateTime? @map("viewed_at") @db.Timestamptz(3)
+  decidedAt             DateTime? @map("decided_at") @db.Timestamptz(3)
+  withdrawnAt           DateTime? @map("withdrawn_at") @db.Timestamptz(3)
+  withdrawReason        String?   @map("withdraw_reason") @db.VarChar(500)
+  expiredAt             DateTime? @map("expired_at") @db.Timestamptz(3)
+  supersededAt          DateTime? @map("superseded_at") @db.Timestamptz(3)
+  supersededById        String?   @map("superseded_by_id") @db.Uuid
+  declineReason         String?   @map("decline_reason") @db.VarChar(40)
+  declineNote           String?   @map("decline_note") @db.VarChar(500)
+  adjustmentRequestedAt DateTime? @map("adjustment_requested_at") @db.Timestamptz(3)
+  rowVersion            Int       @default(1) @map("row_version")
+  createdAt             DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([recipientId, version], map: "connect_proposals_version_key")
+  @@index([requestId, status], map: "connect_proposals_request_idx")
+  @@map("connect_proposals")
+}
+
+model ConnectProposalItem {
+  id             String   @id @db.Uuid
+  proposalId     String   @map("proposal_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  position       Int      @db.SmallInt
+  kind           String   @db.VarChar(12)
+  description    String   @db.VarChar(240)
+  unit           String   @default("UN") @db.VarChar(12)
+  quantity       Decimal  @db.Decimal(14, 3)
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(14, 2)
+  discount       Decimal  @default(0) @db.Decimal(14, 2)
+  total          Decimal  @db.Decimal(14, 2)
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([proposalId, position], map: "connect_proposal_items_position_key")
+  @@map("connect_proposal_items")
+}
+
+model ConnectProposalEvent {
+  id             String   @id @db.Uuid
+  seq            BigInt   @default(autoincrement())
+  proposalId     String   @map("proposal_id") @db.Uuid
+  recipientId    String   @map("recipient_id") @db.Uuid
+  requestId      String   @map("request_id") @db.Uuid
+  partyId        String   @map("party_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  actorSide      String   @map("actor_side") @db.VarChar(12)
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String   @db.VarChar(30)
+  fromStatus     String?  @map("from_status") @db.VarChar(20)
+  toStatus       String?  @map("to_status") @db.VarChar(20)
+  reason         String?  @db.VarChar(60)
+  details        Json     @default("{}")
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@index([proposalId, seq], map: "connect_proposal_events_proposal_idx")
+  @@map("connect_proposal_events")
+}
+
+model ConnectContract {
+  id              String    @id @db.Uuid
+  requestId       String    @map("request_id") @db.Uuid
+  recipientId     String    @map("recipient_id") @db.Uuid
+  proposalId      String    @unique(map: "connect_contracts_proposal_key") @map("proposal_id") @db.Uuid
+  partyId         String    @map("party_id") @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  businessUnitId  String    @map("business_unit_id") @db.Uuid
+  status          String    @default("ACTIVE") @db.VarChar(20)
+  stage           String    @default("CONTRACTED") @db.VarChar(20)
+  total           Decimal   @db.Decimal(14, 2)
+  currency        String    @default("BRL") @db.Char(3)
+  proposalVersion Int       @map("proposal_version")
+  proposalHash    String    @map("proposal_hash") @db.Char(64)
+  idempotencyKey  String    @map("idempotency_key") @db.VarChar(160)
+  consentVersion  String    @map("consent_version") @db.VarChar(40)
+  acceptedAt      DateTime  @default(dbgenerated("clock_timestamp()")) @map("accepted_at") @db.Timestamptz(3)
+  scheduledFor    DateTime? @map("scheduled_for") @db.Timestamptz(3)
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(3)
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason    String?   @map("cancel_reason") @db.VarChar(60)
+  cancelledBySide String?   @map("cancelled_by_side") @db.VarChar(12)
+  rowVersion      Int       @default(1) @map("row_version")
+  createdAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([partyId, idempotencyKey], map: "connect_contracts_key")
+  @@map("connect_contracts")
+}
+
+model ConnectContractContact {
+  contractId     String    @id @map("contract_id") @db.Uuid
+  partyId        String    @map("party_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  businessUnitId String    @map("business_unit_id") @db.Uuid
+  fullName       String?   @map("full_name") @db.VarChar(120)
+  email          String?   @db.VarChar(320)
+  phone          String?   @db.VarChar(20)
+  address        Json?
+  consentVersion String    @map("consent_version") @db.VarChar(40)
+  consentedAt    DateTime  @default(dbgenerated("clock_timestamp()")) @map("consented_at") @db.Timestamptz(3)
+  redactedAt     DateTime? @map("redacted_at") @db.Timestamptz(3)
+
+  @@map("connect_contract_contacts")
+}
+
+model ConnectContractEvent {
+  id             String   @id @db.Uuid
+  seq            BigInt   @default(autoincrement())
+  contractId     String   @map("contract_id") @db.Uuid
+  partyId        String   @map("party_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  actorSide      String   @map("actor_side") @db.VarChar(12)
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String   @db.VarChar(30)
+  reason         String?  @db.VarChar(60)
+  details        Json     @default("{}")
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@index([contractId, seq], map: "connect_contract_events_contract_idx")
+  @@map("connect_contract_events")
+}
+
+model ConnectErpLink {
+  contractId      String   @id @map("contract_id") @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  businessUnitId  String   @map("business_unit_id") @db.Uuid
+  customerId      String?  @map("customer_id") @db.Uuid
+  customerReused  Boolean  @default(false) @map("customer_reused")
+  quoteId         String?  @map("quote_id") @db.Uuid
+  operationId     String?  @map("operation_id") @db.Uuid
+  status          String   @default("IN_PROGRESS") @db.VarChar(20)
+  claimedUntil    DateTime? @map("claimed_until") @db.Timestamptz(3)
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+
+  @@map("connect_erp_links")
 }
 
 enum TkKind {

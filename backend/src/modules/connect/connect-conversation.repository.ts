@@ -37,6 +37,7 @@ export interface MessageRow {
   senderSide: 'PARTY' | 'COMPANY' | 'SYSTEM';
   body: string | null;
   systemCode: string | null;
+  proposalId: string | null;
   clientKey: string | null;
   attachmentCount: number;
   redactedAt: Date | null;
@@ -95,7 +96,7 @@ const CONVERSATION_FROM = Prisma.sql`
 
 const MESSAGE_COLUMNS = Prisma.sql`
   m.id, m.seq::int AS seq, m.kind, m.sender_side AS "senderSide", m.body,
-  m.system_code AS "systemCode", m.client_key AS "clientKey",
+  m.system_code AS "systemCode", m.proposal_id AS "proposalId", m.client_key AS "clientKey",
   m.attachment_count::int AS "attachmentCount", m.redacted_at AS "redactedAt",
   m.contract_version::int AS "contractVersion", m.created_at AS "createdAt"`;
 

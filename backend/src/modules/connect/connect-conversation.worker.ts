@@ -9,7 +9,9 @@
  *    - consumidor: push nos aparelhos registrados pelo Party, com o link da
  *      conversa. Texto genérico; o app busca a mensagem pela API.
  *    Quem já leu até a sequência avisada não recebe nada.
- * 2. Retenção: conversa somente leitura há mais de N dias é encerrada e o
+ * 2. Validade das propostas (CN-05): versões vencidas expiram antes do
+ *    outbox, para o aviso sair no mesmo ciclo.
+ * 3. Retenção: conversa somente leitura há mais de N dias é encerrada e o
  *    conteúdo (corpos e anexos) apagado; os objetos vão para as lápides do
  *    CN-03, que o worker de solicitações remove do storage.
  */
@@ -34,7 +36,11 @@ import {
   ConnectConversationRepository,
   type ConversationOutboxItem,
 } from './connect-conversation.repository';
-import { connectConversationsEnabled } from './connect-flags';
+import {
+  connectConversationsEnabled,
+  connectProposalsEnabled,
+} from './connect-flags';
+import { ConnectProposalRepository } from './connect-proposal.repository';
 import { ConnectRequestRepository } from './connect-request.repository';
 import { connectOpportunityDeepLink } from './connect-request.worker';
 import { taxonomyLabel } from './connect-taxonomy';
@@ -66,6 +72,7 @@ export class ConnectConversationWorker
   constructor(
     private readonly repository: ConnectConversationRepository,
     private readonly requests: ConnectRequestRepository,
+    private readonly proposals: ConnectProposalRepository,
     private readonly notifications: NotificationService,
     private readonly push: PushNotificationService,
     private readonly contexts: RequestContextStorage,
@@ -102,16 +109,22 @@ export class ConnectConversationWorker
     await this.active;
   }
 
-  async tick(): Promise<{ notified: number; closed: number }> {
-    const summary = { notified: 0, closed: 0 };
+  async tick(): Promise<{
+    notified: number;
+    closed: number;
+    expired: number;
+  }> {
+    const summary = { notified: 0, closed: 0, expired: 0 };
     if (this.stopping || this.active) return summary;
     const work = (async () => {
+      if (connectProposalsEnabled(process.env))
+        summary.expired = await this.proposals.expire(100);
       summary.notified = await this.drain();
       summary.closed = await this.repository.retention(
         100,
         retentionDays(process.env),
       );
-      if (summary.notified || summary.closed)
+      if (summary.notified || summary.closed || summary.expired)
         this.logger.log(
           JSON.stringify({
             metric: 'connect_conversation_maintenance',

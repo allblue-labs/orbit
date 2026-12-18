@@ -6,6 +6,7 @@ import { Public } from '../../decorators';
 import {
   connectDiscoveryEnabled,
   connectConversationsEnabled,
+  connectProposalsEnabled,
   connectRegionalRequestsEnabled,
   connectRequestsEnabled,
 } from './connect-flags';
@@ -40,6 +41,11 @@ class ConnectFeaturesSchema {
       'Conversas por solicitação e empresa, e o registro do aparelho para avisos (CN-04).',
   })
   conversations!: boolean;
+  @ApiProperty({
+    description:
+      'Propostas, negociação e contratação (CN-05). Exige conversas.',
+  })
+  proposals!: boolean;
 }
 
 class ConnectLegalSchema {
@@ -84,6 +90,7 @@ export function connectConfig(
       requests: connectRequestsEnabled(environment),
       regionalRequests: connectRegionalRequestsEnabled(environment),
       conversations: connectConversationsEnabled(environment),
+      proposals: connectProposalsEnabled(environment),
     },
     legal: {
       termsVersion: LEGAL_DOCUMENT_VERSION,

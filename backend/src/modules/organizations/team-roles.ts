@@ -249,6 +249,14 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
         'connect.request.respond',
         'Responder oportunidades (ciência ou recusa)',
       ),
+      permission(
+        'connect.proposal.manage',
+        'Criar, enviar e retirar propostas do Connect',
+      ),
+      permission(
+        'connect.contract.convert',
+        'Converter contratações do Connect em cliente, orçamento e OS',
+      ),
     ],
   },
   {

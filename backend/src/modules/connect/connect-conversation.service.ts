@@ -110,6 +110,20 @@ const SYSTEM_TEXT: Record<string, string> = {
     'Conversa encerrada. O conteúdo foi removido pelo prazo de retenção.',
   CLOSED_PARTY_ERASED:
     'Conversa encerrada. O conteúdo foi removido a pedido do consumidor.',
+  PROPOSAL_SENT: 'A empresa enviou uma proposta.',
+  PROPOSAL_REVISED:
+    'A empresa enviou uma nova versão da proposta. A anterior foi substituída.',
+  PROPOSAL_WITHDRAWN: 'A empresa retirou a proposta.',
+  PROPOSAL_DECLINED: 'O consumidor recusou a proposta.',
+  PROPOSAL_ADJUSTMENT_REQUESTED: 'O consumidor pediu ajustes na proposta.',
+  PROPOSAL_EXPIRED: 'A proposta passou da validade.',
+  PROPOSAL_NOT_SELECTED:
+    'O consumidor contratou outra proposta para esta solicitação.',
+  PROPOSAL_ACCEPTED:
+    'Proposta aceita. Contratação registrada; os dados de contato foram liberados para a empresa.',
+  CONTRACT_SCHEDULED: 'A empresa agendou o atendimento.',
+  CONTRACT_COMPLETED: 'A empresa concluiu o atendimento.',
+  CONTRACT_CANCELLED: 'A contratação foi cancelada.',
 };
 
 const sha256 = (value: string | Buffer) =>
@@ -745,6 +759,7 @@ export class ConnectConversationService {
       body: row.redactedAt ? null : row.body,
       systemCode: row.systemCode,
       systemText: row.systemCode ? (SYSTEM_TEXT[row.systemCode] ?? null) : null,
+      proposalId: row.proposalId,
       redacted: row.redactedAt !== null,
       attachments: attachments
         .filter((file) => file.messageId === row.id)

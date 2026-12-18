@@ -61,6 +61,7 @@ describe('Connect/Party release exposure (CN-01)', () => {
       requests: false,
       regionalRequests: false,
       conversations: false,
+      proposals: false,
     });
   });
 });

@@ -1,6 +1,15 @@
 import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { QuotesModule } from '../quotes/quotes.module';
 import { PartyModule } from '../party/party.module';
+import { ConnectErpConversionService } from './connect-erp-conversion.service';
+import {
+  ConnectCompanyProposalsController,
+  ConnectPartyProposalsController,
+} from './connect-proposal.controller';
+import { ConnectProposalRepository } from './connect-proposal.repository';
+import { ConnectProposalService } from './connect-proposal.service';
 import { ConnectCompanyController } from './connect-company.controller';
 import { ConnectConfigController } from './connect-config.controller';
 import {
@@ -14,6 +23,7 @@ import { ConnectEligibilityService } from './connect-eligibility.service';
 import { ConnectEligibilityWorker } from './connect-eligibility.worker';
 import {
   connectConversationsEnabled,
+  connectProposalsEnabled,
   connectDiscoveryEnabled,
   connectProfilesEnabled,
   connectPublicEnabled,
@@ -40,7 +50,9 @@ type ControllerClass =
   | typeof ConnectPartyRequestsController
   | typeof ConnectCompanyOpportunitiesController
   | typeof ConnectPartyConversationsController
-  | typeof ConnectCompanyConversationsController;
+  | typeof ConnectCompanyConversationsController
+  | typeof ConnectPartyProposalsController
+  | typeof ConnectCompanyProposalsController;
 
 /**
  * Rotas do Connect por flag do backend. Rota de flag desligada não existe
@@ -58,6 +70,9 @@ type ControllerClass =
  *   `/connect/devices` (consumidor), `/connect/company/conversations/*`,
  *   `/connect/company/opportunities/:id/conversation` e
  *   `/connect/company/provider-terms` (CN-04).
+ * - CONNECT_PROPOSALS_ENABLED (+ conversas): `/connect/proposals/*`,
+ *   `/connect/contracts/*` (consumidor), `/connect/company/proposals/*`,
+ *   `/connect/company/contracts/*` e as propostas da oportunidade (CN-05).
  */
 export function connectControllers(
   environment: NodeJS.ProcessEnv,
@@ -86,11 +101,19 @@ export function connectControllers(
           ConnectCompanyConversationsController,
         ]
       : []),
+    ...(all || connectProposalsEnabled(environment)
+      ? [ConnectPartyProposalsController, ConnectCompanyProposalsController]
+      : []),
   ];
 }
 
 @Module({
-  imports: [PartyModule, NotificationsModule],
+  imports: [
+    PartyModule,
+    NotificationsModule,
+    OrganizationsModule,
+    QuotesModule,
+  ],
   controllers: connectControllers(process.env),
   providers: [
     ConnectProfileRepository,
@@ -104,6 +127,9 @@ export function connectControllers(
     ConnectProviderTermsService,
     ConnectConversationService,
     ConnectConversationWorker,
+    ConnectProposalRepository,
+    ConnectProposalService,
+    ConnectErpConversionService,
   ],
   exports: [ConnectEligibilityService],
 })

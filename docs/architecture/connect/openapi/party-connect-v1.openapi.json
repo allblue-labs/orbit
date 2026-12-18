@@ -5341,12 +5341,1312 @@
           "Connect — Conversas"
         ]
       }
+    },
+    "/api/v1/connect/proposals": {
+      "get": {
+        "operationId": "ConnectPartyProposalsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalListReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Propostas recebidas (todas as versões enviadas, mais novas antes)",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/proposals/{id}": {
+      "get": {
+        "operationId": "ConnectPartyProposalsController_detail_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Detalhe comercial; marca como visualizada",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/proposals/{id}/decline": {
+      "post": {
+        "operationId": "ConnectPartyProposalsController_decline_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineConnectProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/proposals/{id}/adjustments": {
+      "post": {
+        "operationId": "ConnectPartyProposalsController_adjust_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o mesmo resultado, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestProposalAdjustmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Pede ajustes pela conversa, ligado a esta versão",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/proposals/{id}/accept": {
+      "post": {
+        "operationId": "ConnectPartyProposalsController_accept_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o mesmo resultado, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptConnectProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectAcceptResultReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Aceita a proposta (conta confirmada; confirmação explícita; uma contratação por solicitação)",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/contracts": {
+      "get": {
+        "operationId": "ConnectPartyProposalsController_contracts_api/v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractListReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/contracts/{id}": {
+      "get": {
+        "operationId": "ConnectPartyProposalsController_contract_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/proposals": {
+      "get": {
+        "operationId": "ConnectCompanyProposalsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalListReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      },
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_create_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cria o rascunho da próxima versão (devolve o rascunho existente, se houver)",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/commercial-context": {
+      "get": {
+        "operationId": "ConnectCompanyProposalsController_context_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Contexto comercial versionado (sem dados pessoais) e política de preços vigente",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/proposals/preview": {
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_preview_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectProposalDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalPreviewReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Calcula totais e pendências sem gravar",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/proposals/{id}": {
+      "get": {
+        "operationId": "ConnectCompanyProposalsController_detail_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      },
+      "patch": {
+        "operationId": "ConnectCompanyProposalsController_update_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      },
+      "delete": {
+        "operationId": "ConnectCompanyProposalsController_remove_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/proposals/{id}/send": {
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_send_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Envia o rascunho (substitui a versão vigente; repetir não duplica)",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/proposals/{id}/withdraw": {
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_withdraw_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawConnectProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProposalReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/contracts": {
+      "get": {
+        "operationId": "ConnectCompanyProposalsController_contracts_api/v1",
+        "parameters": [
+          {
+            "name": "opportunityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractListReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/contracts/{id}": {
+      "get": {
+        "operationId": "ConnectCompanyProposalsController_contract_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/contracts/{id}/stage": {
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_stage_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectContractDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Agendar, concluir ou cancelar o atendimento",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/contracts/{id}/erp-conversion": {
+      "post": {
+        "operationId": "ConnectCompanyProposalsController_convert_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertConnectContractDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectContractReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Converte em cliente, orçamento aprovado e (opcional) OS do Orbit; idempotente",
+        "tags": [
+          "Connect — Propostas"
+        ]
+      }
     }
   },
   "info": {
-    "title": "Orbit Connect — Party, configuração, presença comercial, solicitações e conversas",
+    "title": "Orbit Connect — Party, configuração, presença comercial, solicitações, conversas, propostas e contratação",
     "description": "",
-    "version": "party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0",
+    "version": "party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0 · connect-proposals 1.0.0",
     "contact": {}
   },
   "tags": [],
@@ -5456,6 +6756,23 @@
               "CONNECT_PROVIDER_TERMS_REQUIRED",
               "CONNECT_PROVIDER_TERMS_NOT_PUBLISHED",
               "CONNECT_PROVIDER_TERMS_VERSION_INVALID",
+              "CONNECT_PROPOSAL_NOT_FOUND",
+              "CONNECT_PROPOSAL_INVALID",
+              "CONNECT_PROPOSAL_NOT_SENDABLE",
+              "CONNECT_PROPOSAL_NOT_EDITABLE",
+              "CONNECT_PROPOSAL_STALE",
+              "CONNECT_PROPOSAL_EXPIRED",
+              "CONNECT_PROPOSAL_SUPERSEDED",
+              "CONNECT_PROPOSAL_WITHDRAWN",
+              "CONNECT_PROPOSAL_NOT_LIVE",
+              "CONNECT_OPPORTUNITY_CLOSED",
+              "CONNECT_OPPORTUNITY_CONTRACTED",
+              "CONNECT_ACCOUNT_REQUIRED",
+              "CONNECT_COMPANY_INELIGIBLE",
+              "CONNECT_CONTRACT_NOT_FOUND",
+              "CONNECT_CONTRACT_NOT_ACTIVE",
+              "CONNECT_CONTACT_INVALID",
+              "CONNECT_ERP_CONVERSION_IN_PROGRESS",
               "ACCOUNT_LOCKED",
               "MFA_REQUIRED",
               "MFA_INVALID",
@@ -6085,6 +7402,10 @@
           "conversations": {
             "type": "boolean",
             "description": "Conversas por solicitação e empresa, e o registro do aparelho para avisos (CN-04)."
+          },
+          "proposals": {
+            "type": "boolean",
+            "description": "Propostas, negociação e contratação (CN-05). Exige conversas."
           }
         },
         "required": [
@@ -6092,7 +7413,8 @@
           "discovery",
           "requests",
           "regionalRequests",
-          "conversations"
+          "conversations",
+          "proposals"
         ]
       },
       "ConnectLegalSchema": {
@@ -9220,6 +10542,11 @@
             "type": "string",
             "nullable": true
           },
+          "proposalId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Versão da proposta a que a linha se refere (CN-05)."
+          },
           "redacted": {
             "type": "boolean",
             "description": "Conteúdo removido (retenção ou eliminação)."
@@ -9473,6 +10800,1066 @@
         "required": [
           "version"
         ]
+      },
+      "ConnectProposalTotalsReadModel": {
+        "type": "object",
+        "properties": {
+          "subtotal": {
+            "type": "string",
+            "example": "400.00"
+          },
+          "feesTotal": {
+            "type": "string",
+            "example": "35.00"
+          },
+          "discount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "435.00"
+          }
+        },
+        "required": [
+          "subtotal",
+          "feesTotal",
+          "discount",
+          "total"
+        ]
+      },
+      "ConnectProposalItemReadModel": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICE",
+              "LABOR",
+              "MATERIAL",
+              "VISIT",
+              "FEE"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1.000"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "150.00"
+          },
+          "discount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "150.00"
+          }
+        },
+        "required": [
+          "position",
+          "kind",
+          "description",
+          "unit",
+          "quantity",
+          "unitPrice",
+          "discount",
+          "total"
+        ]
+      },
+      "ConnectProposalEventReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actorSide": {
+            "type": "string",
+            "enum": [
+              "PARTY",
+              "COMPANY",
+              "SYSTEM"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "fromStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actorSide",
+          "action",
+          "label",
+          "createdAt"
+        ]
+      },
+      "ConnectProposalIssueReadModel": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ]
+      },
+      "ConnectProposalReadModel": {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "opportunityId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requestCode": {
+            "type": "string"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "companyLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "companySlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICE_QUOTE",
+              "TECHNICAL_VISIT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SENT",
+              "VIEWED",
+              "SUPERSEDED",
+              "WITHDRAWN",
+              "EXPIRED",
+              "DECLINED",
+              "ACCEPTED"
+            ]
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Versão vigente da empresa para o pedido."
+          },
+          "acceptable": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "example": "BRL"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ConnectProposalTotalsReadModel"
+          },
+          "discountReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalItemReadModel"
+            }
+          },
+          "paymentTerms": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PIX",
+                "CREDIT_CARD",
+                "DEBIT_CARD",
+                "CASH",
+                "BANK_SLIP",
+                "BANK_TRANSFER"
+              ]
+            }
+          },
+          "maxInstallments": {
+            "type": "number",
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "earliestStartDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "availabilityNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "estimatedDuration": {
+            "type": "string",
+            "nullable": true
+          },
+          "warrantyDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "warrantyTerms": {
+            "type": "string",
+            "nullable": true
+          },
+          "materialsIncluded": {
+            "type": "boolean"
+          },
+          "materialsNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "limitations": {
+            "type": "string",
+            "nullable": true
+          },
+          "contentHash": {
+            "type": "string",
+            "nullable": true,
+            "description": "Hash do conteúdo enviado; o aceite confere contra ele."
+          },
+          "source": {
+            "type": "string",
+            "description": "HUMAN (hoje) ou AGENT (contrato futuro)."
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "viewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "declineReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "withdrawReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustmentRequestedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "events": {
+            "description": "Histórico (só no detalhe).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalEventReadModel"
+            }
+          },
+          "sendIssues": {
+            "description": "Pendências para enviar (só rascunho, só empresa).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalIssueReadModel"
+            }
+          }
+        },
+        "required": [
+          "contractVersion",
+          "id",
+          "opportunityId",
+          "requestId",
+          "requestCode",
+          "serviceCode",
+          "version",
+          "kind",
+          "status",
+          "statusLabel",
+          "current",
+          "acceptable",
+          "title",
+          "currency",
+          "totals",
+          "items",
+          "paymentMethods",
+          "materialsIncluded",
+          "source",
+          "policyVersion",
+          "engineVersion",
+          "rowVersion",
+          "updatedAt"
+        ]
+      },
+      "ConnectProposalListReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalReadModel"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "DeclineConnectProposalDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "PRICE",
+              "TIMING",
+              "SCOPE",
+              "CHOSE_ANOTHER",
+              "GAVE_UP",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RequestProposalAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Mensagem enviada na conversa, ligada à versão."
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "ConnectContactAddressDto": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "complement": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "district": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "state": {
+            "type": "string",
+            "example": "SP"
+          },
+          "postalCode": {
+            "type": "string",
+            "example": "01310-100"
+          }
+        },
+        "required": [
+          "street",
+          "number",
+          "district",
+          "city",
+          "state",
+          "postalCode"
+        ]
+      },
+      "AcceptConnectProposalDto": {
+        "type": "object",
+        "properties": {
+          "contentHash": {
+            "type": "string",
+            "description": "Hash do conteúdo que a pessoa viu. Se a versão mudou, o aceite é recusado."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Confirmação explícita de proposta, empresa, valor e condições."
+          },
+          "shareContact": {
+            "type": "boolean",
+            "description": "Autorização de liberar nome, telefone e endereço à empresa contratada."
+          },
+          "fullName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "phone": {
+            "type": "string",
+            "example": "+5511999990000"
+          },
+          "address": {
+            "$ref": "#/components/schemas/ConnectContactAddressDto"
+          },
+          "email": {
+            "type": "string",
+            "description": "E-mail de contato (padrão: o e-mail verificado da conta Party)."
+          }
+        },
+        "required": [
+          "contentHash",
+          "confirmed",
+          "shareContact",
+          "fullName",
+          "phone",
+          "address"
+        ]
+      },
+      "ConnectContractContactReadModel": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "object",
+            "nullable": true
+          },
+          "redacted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "redacted"
+        ]
+      },
+      "ConnectContractEventReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actorSide": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actorSide",
+          "action",
+          "label",
+          "createdAt"
+        ]
+      },
+      "ConnectErpLinkReadModel": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "DONE"
+            ]
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerReused": {
+            "type": "boolean"
+          },
+          "quoteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "operationId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "customerReused"
+        ]
+      },
+      "ConnectContractReadModel": {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "opportunityId": {
+            "type": "string"
+          },
+          "proposalId": {
+            "type": "string"
+          },
+          "requestCode": {
+            "type": "string"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "proposalTitle": {
+            "type": "string"
+          },
+          "proposalKind": {
+            "type": "string"
+          },
+          "proposalVersion": {
+            "type": "number"
+          },
+          "companyLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "companySlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "CONTRACTED",
+              "SCHEDULED",
+              "IN_SERVICE",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "stageLabel": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string",
+            "example": "435.00"
+          },
+          "currency": {
+            "type": "string",
+            "example": "BRL"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduledFor": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
+            "type": "number"
+          },
+          "contact": {
+            "nullable": true,
+            "description": "Empresa: contato liberado pela contratação. Consumidor: o que ele autorizou.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectContractContactReadModel"
+              }
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectContractEventReadModel"
+            }
+          },
+          "erp": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectErpLinkReadModel"
+              }
+            ]
+          }
+        },
+        "required": [
+          "contractVersion",
+          "id",
+          "requestId",
+          "opportunityId",
+          "proposalId",
+          "requestCode",
+          "serviceCode",
+          "proposalTitle",
+          "proposalKind",
+          "proposalVersion",
+          "status",
+          "stage",
+          "stageLabel",
+          "total",
+          "currency",
+          "acceptedAt",
+          "rowVersion",
+          "events"
+        ]
+      },
+      "ConnectAcceptResultReadModel": {
+        "type": "object",
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/ConnectContractReadModel"
+          }
+        },
+        "required": [
+          "replayed",
+          "contract"
+        ]
+      },
+      "ConnectContractListReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectContractReadModel"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ConnectProposalItemDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICE",
+              "LABOR",
+              "MATERIAL",
+              "VISIT",
+              "FEE"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 12,
+            "example": "UN"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1.000",
+            "description": "Até 3 casas decimais."
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "150.00",
+            "description": "Em BRL, até 2 casas."
+          },
+          "discount": {
+            "type": "string",
+            "example": "0.00"
+          }
+        },
+        "required": [
+          "kind",
+          "description",
+          "quantity",
+          "unitPrice"
+        ]
+      },
+      "ConnectProposalDraftDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICE_QUOTE",
+              "TECHNICAL_VISIT"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "summary": {
+            "type": "object",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalItemDto"
+            }
+          },
+          "discount": {
+            "type": "object",
+            "example": "0.00",
+            "nullable": true
+          },
+          "discountReason": {
+            "type": "object",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "paymentTerms": {
+            "type": "object",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PIX",
+                "CREDIT_CARD",
+                "DEBIT_CARD",
+                "CASH",
+                "BANK_SLIP",
+                "BANK_TRANSFER"
+              ]
+            }
+          },
+          "maxInstallments": {
+            "type": "object",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 24
+          },
+          "validUntil": {
+            "type": "object",
+            "format": "date-time",
+            "nullable": true
+          },
+          "earliestStartDate": {
+            "type": "object",
+            "format": "date",
+            "nullable": true
+          },
+          "availabilityNote": {
+            "type": "object",
+            "maxLength": 240,
+            "nullable": true
+          },
+          "estimatedDuration": {
+            "type": "object",
+            "maxLength": 80,
+            "nullable": true
+          },
+          "warrantyDays": {
+            "type": "object",
+            "nullable": true,
+            "minimum": 0
+          },
+          "warrantyTerms": {
+            "type": "object",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "materialsIncluded": {
+            "type": "boolean"
+          },
+          "materialsNote": {
+            "type": "object",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "notes": {
+            "type": "object",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "limitations": {
+            "type": "object",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "items"
+        ]
+      },
+      "CreateConnectProposalDto": {
+        "type": "object",
+        "properties": {
+          "fromLatest": {
+            "type": "boolean",
+            "description": "Copia a versão mais recente como ponto de partida (nova versão). Sem conteúdo, nasce em branco do tipo pedido."
+          },
+          "content": {
+            "$ref": "#/components/schemas/ConnectProposalDraftDto"
+          }
+        }
+      },
+      "ConnectProposalPreviewReadModel": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "sendable": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalIssueReadModel"
+            }
+          },
+          "sendIssues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalIssueReadModel"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ConnectProposalTotalsReadModel"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProposalItemReadModel"
+            }
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "valid",
+          "sendable",
+          "issues",
+          "sendIssues",
+          "totals",
+          "items",
+          "policyVersion",
+          "engineVersion"
+        ]
+      },
+      "UpdateConnectProposalDto": {
+        "type": "object",
+        "properties": {
+          "expectedRowVersion": {
+            "type": "number",
+            "description": "Versão da linha lida (concorrência)."
+          },
+          "content": {
+            "$ref": "#/components/schemas/ConnectProposalDraftDto"
+          }
+        },
+        "required": [
+          "expectedRowVersion",
+          "content"
+        ]
+      },
+      "WithdrawConnectProposalDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 240
+          }
+        }
+      },
+      "UpdateConnectContractDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "SCHEDULE",
+              "COMPLETE",
+              "CANCEL"
+            ]
+          },
+          "scheduledFor": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER_REQUEST",
+              "COMPANY_UNAVAILABLE",
+              "SCOPE_CHANGED",
+              "OTHER"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "ConvertConnectContractDto": {
+        "type": "object",
+        "properties": {
+          "createOperation": {
+            "type": "boolean",
+            "description": "Também cria a ordem de serviço a partir do orçamento aprovado no ERP."
+          },
+          "customerId": {
+            "type": "string",
+            "description": "Reaproveitar um cliente já cadastrado (senão, procura ou cria)."
+          }
+        }
       }
     }
   }

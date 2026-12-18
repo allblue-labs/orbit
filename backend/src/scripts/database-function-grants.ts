@@ -92,4 +92,16 @@ export const runtimeDefinerFunctions = new Set([
   'app_connect_party_push_targets(uuid)',
   'app_connect_party_device_invalid(uuid)',
   'app_connect_party_device_register(uuid,text,text,text,text)',
+  // CN-05 — propostas, aceite e contratação.
+  'app_connect_proposal_is_draft(uuid)',
+  'app_connect_proposal_party_visible(uuid)',
+  'app_connect_contract_disclosed(uuid)',
+  'app_connect_proposal_send(uuid,uuid,uuid,text)',
+  'app_connect_proposal_view(uuid,uuid)',
+  'app_connect_proposal_withdraw(uuid,uuid,uuid,text)',
+  'app_connect_proposal_decline(uuid,uuid,text,text)',
+  'app_connect_proposal_adjustment(uuid,uuid,uuid)',
+  'app_connect_proposal_accept(uuid,uuid,text,text,jsonb,text,uuid)',
+  'app_connect_proposal_expire(integer)',
+  'app_connect_contract_update(uuid,uuid,uuid,text,timestamp with time zone,text,jsonb)',
 ]);

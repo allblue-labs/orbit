@@ -59,6 +59,14 @@ import {
   taxonomyService,
 } from './connect-taxonomy';
 
+/** Marca levantada pelo guard do CN-05 ao mexer numa oportunidade contratada. */
+const CONTRACTED_MARK = 'CONNECT_OPPORTUNITY_CONTRACTED';
+const contractedOpportunity = () =>
+  new ConflictException(
+    'Esta solicitação já foi contratada. Acompanhe pela contratação.',
+    'CONNECT_OPPORTUNITY_CONTRACTED',
+  );
+
 /* Limites (contrato 03 §6, CN-03). Sessão sem atestação tem teto menor. */
 export const REQUEST_LIMITS = {
   drafts: 5,
@@ -673,32 +681,41 @@ export class ConnectRequestService {
       note: string | null;
     },
   ): Promise<ConnectOpportunityReadModel> {
-    return this.repository.transaction(async (tx) => {
-      const recipient = await this.companyRecipient(tx, actor, id);
-      if (await this.repository.respondedWith(tx, id, input.action, input.key))
+    return this.repository
+      .transaction(async (tx) => {
+        const recipient = await this.companyRecipient(tx, actor, id);
+        if (
+          await this.repository.respondedWith(tx, id, input.action, input.key)
+        )
+          return this.companyDetail(tx, id);
+        const request = await this.repository.request(tx, recipient.requestId);
+        const allowed =
+          request?.status === 'SUBMITTED' &&
+          (input.action === 'ACKNOWLEDGED'
+            ? recipient.status === 'DELIVERED'
+            : ACTIVE_RECIPIENT.has(recipient.status));
+        if (!allowed) throw this.transitionInvalid();
+        if (
+          !(await this.repository.respond(tx, {
+            recipient,
+            expectedVersion: input.expectedVersion,
+            action: input.action,
+            userId: actor.userId,
+            reason: input.reason,
+            note: input.note,
+            key: input.key,
+            eventId: generateUuidV7(),
+          }))
+        )
+          throw this.versionConflict();
         return this.companyDetail(tx, id);
-      const request = await this.repository.request(tx, recipient.requestId);
-      const allowed =
-        request?.status === 'SUBMITTED' &&
-        (input.action === 'ACKNOWLEDGED'
-          ? recipient.status === 'DELIVERED'
-          : ACTIVE_RECIPIENT.has(recipient.status));
-      if (!allowed) throw this.transitionInvalid();
-      if (
-        !(await this.repository.respond(tx, {
-          recipient,
-          expectedVersion: input.expectedVersion,
-          action: input.action,
-          userId: actor.userId,
-          reason: input.reason,
-          note: input.note,
-          key: input.key,
-          eventId: generateUuidV7(),
-        }))
-      )
-        throw this.versionConflict();
-      return this.companyDetail(tx, id);
-    });
+      })
+      .catch((error: unknown) => {
+        // CN-05: o banco impede recusar uma oportunidade já contratada.
+        if (String((error as Error)?.message).includes(CONTRACTED_MARK))
+          throw contractedOpportunity();
+        throw error;
+      });
   }
 
   private async companyRecipient(
@@ -1116,6 +1133,8 @@ export class ConnectRequestService {
     switch (result.outcome) {
       case 'NOT_FOUND':
         throw this.notFound(id);
+      case 'CONTRACTED':
+        throw contractedOpportunity();
       case 'VERSION_CONFLICT':
         throw this.versionConflict();
       case 'INVALID_STATE':
