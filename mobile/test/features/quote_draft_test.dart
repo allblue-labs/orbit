@@ -33,4 +33,14 @@ void main() {
     );
     expect(linha.total, 0);
   });
+
+  test('arredonda meio centavo por linha antes de somar, como o backend', () {
+    const line = QuoteLine(
+      description: 'Serviço fracionado',
+      quantity: 0.29,
+      unitPrice: 0.50,
+    );
+    expect(line.total, 0.15);
+    expect(QuoteLine.subtotal([line, line]), 0.30);
+  });
 }

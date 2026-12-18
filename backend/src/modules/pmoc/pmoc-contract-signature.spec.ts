@@ -476,6 +476,36 @@ describe('assinatura pública do contrato de PMOC', () => {
       expect(documento.fileName).toBe('contrato-PMOC-0001-assinado.pdf');
     });
 
+    /**
+     * O defeito: o contrato reemitido já trazia a assinatura no quadro, e a
+     * página de aceite ao final repetia a mesma assinatura numa página nova.
+     */
+    it('com o contrato reemitido, a assinatura aparece uma vez, sem página extra', async () => {
+      const { service, repository, assinatura } = await preparar();
+      repository.signatureAcceptance.mockResolvedValue({
+        signer_name: 'Marina Duarte',
+        signer_document: null,
+        signed_at: new Date('2026-11-20T15:00:00.000Z'),
+        signature_bucket: 'orbit',
+        signature_object_key: 'assinatura.webp',
+        signature_sha256: hash(assinatura),
+      });
+      const reemitido = Buffer.from('%PDF-reemitido');
+      jest
+        .spyOn(
+          service as unknown as {
+            signedContractInPlace: (hash: string) => Promise<Buffer | null>;
+          },
+          'signedContractInPlace',
+        )
+        .mockResolvedValue(reemitido);
+
+      const documento = await service.publicContractDocument('token');
+
+      expect(documento.bytes.equals(reemitido)).toBe(true);
+      expect(documento.fileName).toBe('contrato-PMOC-0001-assinado.pdf');
+    });
+
     it('assinatura que não confere com o hash gravado é recusada', async () => {
       const { service, repository } = await preparar();
       repository.signatureAcceptance.mockResolvedValue({

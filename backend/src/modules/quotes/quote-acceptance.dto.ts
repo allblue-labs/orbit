@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { OmitType } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsEmail,
@@ -52,3 +53,13 @@ export class QuoteAcceptanceResponseDto {
   @IsObject()
   evidence?: Record<string, unknown>;
 }
+
+export class QuotePortalSignatureDto extends OmitType(
+  QuoteAcceptanceResponseDto,
+  ['decision', 'signerEmail', 'reason'] as const,
+) {}
+
+export class QuotePortalResponseDto extends OmitType(
+  QuoteAcceptanceResponseDto,
+  ['signerEmail'] as const,
+) {}

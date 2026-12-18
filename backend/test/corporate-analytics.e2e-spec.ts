@@ -468,23 +468,32 @@ describe('ADM-07.R.A commercial analytics (PostgreSQL)', () => {
       conversionRatePercent: null,
       coverage: { status: 'PARTIAL' },
     });
-    const inProgress = await contract({ missing: true });
     const today = new Date();
     const start = new Date(today.getTime() - day);
     const ends = new Date(today.getTime() + 20 * day);
+    /* A janela de hoje é compartilhada com todo cadastro feito pelas outras
+       suítes da mesma execução (o trial começa no cadastro). Por isso o teste
+       mede o acréscimo causado por este contrato, e não o total absoluto. */
+    const window = {
+      ...scope,
+      from: start.toISOString().slice(0, 10),
+      to: ends.toISOString().slice(0, 10),
+    };
+    const before = data(await get('trial-conversion', window).expect(200)) as {
+      startedOrganizations: number;
+      scheduledInProgressOrganizations: number;
+    };
+    const inProgress = await contract({ missing: true });
     await trial(
       inProgress,
       start.toISOString().slice(0, 10),
       ends.toISOString().slice(0, 10),
     );
-    const current = await get('trial-conversion', {
-      ...scope,
-      from: start.toISOString().slice(0, 10),
-      to: ends.toISOString().slice(0, 10),
-    }).expect(200);
+    const current = await get('trial-conversion', window).expect(200);
     expect(data(current)).toMatchObject({
-      startedOrganizations: 1,
-      scheduledInProgressOrganizations: 1,
+      startedOrganizations: before.startedOrganizations + 1,
+      scheduledInProgressOrganizations:
+        before.scheduledInProgressOrganizations + 1,
       eligibleOrganizations: 0,
     });
   });

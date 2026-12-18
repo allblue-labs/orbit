@@ -17,6 +17,7 @@ class AgendaEvent {
     required this.status,
     required this.priority,
     this.type,
+    this.operationKind,
   });
 
   factory AgendaEvent.fromJson(Map<String, dynamic> json) => AgendaEvent(
@@ -28,6 +29,7 @@ class AgendaEvent {
     status: json['status'] as String? ?? '',
     priority: json['priority'] as String? ?? 'NORMAL',
     type: json['type'] as String?,
+    operationKind: json['operationKind'] as String?,
   );
 
   final String id;
@@ -41,6 +43,50 @@ class AgendaEvent {
   final String status;
   final String priority;
   final String? type;
+
+  /// Espécie da operação (`PMOC`, `RVT`…) quando o compromisso é um
+  /// atendimento. Ausente em eventos comuns e em servidores antigos.
+  final String? operationKind;
+
+  /// Em que grupo da agenda o compromisso entra — cor do ponto no calendário
+  /// e filtro da tela.
+  AgendaCategory get category => AgendaCategory.of(type, operationKind);
+}
+
+/// Grupos da agenda no aplicativo.
+///
+/// Atendimentos de PMOC e de RVT chegam do servidor como `OPERATION`; o que
+/// os distingue é `operationKind`. Eventos da agenda (visita, reunião,
+/// lembrete) caem em "Compromissos", e bloqueios ficam à parte.
+enum AgendaCategory {
+  service('Atendimentos'),
+  pmoc('PMOC'),
+  rvt('RVT'),
+  appointment('Compromissos'),
+  block('Bloqueios');
+
+  const AgendaCategory(this.label);
+
+  final String label;
+
+  static const _serviceTypes = {
+    'OPERATION',
+    'SERVICE',
+    'MAINTENANCE',
+    'INSPECTION',
+    'INSTALLATION',
+    'UNINSTALLATION',
+  };
+
+  static AgendaCategory of(String? type, String? operationKind) {
+    final kind = operationKind?.toUpperCase();
+    final normalized = type?.toUpperCase();
+    if (kind == 'PMOC' || normalized == 'PMOC') return AgendaCategory.pmoc;
+    if (kind == 'RVT' || normalized == 'RVT') return AgendaCategory.rvt;
+    if (normalized == 'BLOCK') return AgendaCategory.block;
+    if (_serviceTypes.contains(normalized)) return AgendaCategory.service;
+    return AgendaCategory.appointment;
+  }
 }
 
 /// `GET /scheduling/agenda`.

@@ -1,6 +1,15 @@
 "use client";
 import { useState } from "react";
-import { Copy, Check, MessageCircle, ExternalLink } from "lucide-react";
+import {
+  Copy,
+  Check,
+  MessageCircle,
+  ExternalLink,
+  Loader2,
+  Smartphone,
+} from "lucide-react";
+import { useApiMutation } from "@/hooks/api/use-api-mutation";
+import { quoteAcceptanceService } from "@/services/quote-acceptance.service";
 import {
   Dialog,
   DialogContent,
@@ -13,17 +22,22 @@ import { Input } from "@/components/ui/input";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 export function CustomerLinkDialog({
+  quoteId,
   result,
   error,
   pending,
   onClose,
 }: {
+  quoteId: string;
   result: { token: string; code: string; expiresAt: string } | null;
   error: Parameters<typeof MutationError>[0]["error"];
   pending: boolean;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const sendToApp = useApiMutation(() =>
+    quoteAcceptanceService.requestInApp(quoteId),
+  );
   const { formatDateTime } = useDateFormatters();
   const url =
     result && typeof window !== "undefined"
@@ -36,6 +50,7 @@ export function CustomerLinkDialog({
       onOpenChange={(open) => {
         if (!open) {
           setCopied(false);
+          sendToApp.reset();
           onClose();
         }
       }}
@@ -89,6 +104,32 @@ export function CustomerLinkDialog({
                 </a>
               </Button>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => sendToApp.mutate(undefined)}
+              disabled={sendToApp.isPending || Boolean(sendToApp.data)}
+            >
+              {sendToApp.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : sendToApp.data?.customerAppAccess ? (
+                <Check />
+              ) : (
+                <Smartphone />
+              )}
+              {sendToApp.data?.customerAppAccess
+                ? "Disponível no app"
+                : "Enviar para o app"}
+            </Button>
+            <MutationError error={sendToApp.error} />
+            {sendToApp.data ? (
+              <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+                {sendToApp.data.customerAppAccess
+                  ? "O cliente já pode conferir e assinar o orçamento em Documentos no app. O link continua válido."
+                  : "Este cliente ainda não tem acesso ao app. Ative o acesso na página do cliente ou compartilhe o link acima."}
+              </p>
+            ) : null}
             <p className="text-sm text-muted-foreground">
               O cliente pode baixar a proposta, aprovar com assinatura, recusar
               ou pedir alterações. Ao gerar outro link, o anterior pendente

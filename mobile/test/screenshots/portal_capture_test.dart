@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:orbit_operator/app/providers.dart';
 import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
 import 'package:orbit_operator/features/customer_portal/data/portal_contracts.dart';
@@ -22,6 +23,8 @@ import 'package:orbit_operator/features/customer_portal/presentation/portal_shel
 import 'package:orbit_operator/features/customer_portal/presentation/service_request_wizard.dart';
 import 'package:orbit_operator/features/customer_portal/presentation/service_requests_page.dart';
 import 'package:orbit_operator/features/legal/data/legal_repository.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
 import 'harness.dart';
@@ -231,6 +234,33 @@ _Repo _repositorio({bool comAssinatura = false}) {
       limit: any(named: 'limit'),
     ),
   ).thenAnswer((_) async => _page(documentos));
+  when(() => repo.quoteProposals()).thenAnswer(
+    (_) async => PortalQuoteProposals.fromJson(const {
+      'pending': [
+        {
+          'id': 'proposta-pendente',
+          'code': 'ORC-0042',
+          'title': 'Manutenção dos equipamentos da unidade de Boa Viagem',
+          'emitterName': 'Clima Norte',
+          'total': '1499.90',
+          'currency': 'BRL',
+          'expiresAt': '2099-12-31T17:00:00Z',
+        },
+      ],
+      'signed': [
+        {
+          'id': 'proposta-assinada',
+          'code': 'ORC-0041',
+          'title': 'Limpeza das serpentinas da recepção',
+          'emitterName': 'Clima Norte',
+          'total': '540.00',
+          'currency': 'BRL',
+          'signedAt': '2026-12-16T15:00:00Z',
+          'signerName': 'Clínica Sol Nascente',
+        },
+      ],
+    }),
+  );
   when(() => repo.profile()).thenAnswer(
     (_) async => comAssinatura
         ? const PortalProfile(
@@ -255,8 +285,11 @@ _Repo _repositorio({bool comAssinatura = false}) {
   return repo;
 }
 
+late SharedPreferences _preferences;
+
 Widget _app(Widget home, _Repo repo) => ProviderScope(
   overrides: [
+    sharedPreferencesProvider.overrideWithValue(_preferences),
     portalTokenStorageProvider.overrideWithValue(InMemoryTokenStorage()),
     portalRepositoryProvider.overrideWithValue(repo),
     portalSessionProvider.overrideWith(
@@ -306,6 +339,13 @@ Future<void> _foto(WidgetTester tester, String nome) async {
 
 void main() {
   setUpAll(() async {
+    /* As capturas mostram o portal, não o assistente do primeiro acesso,
+       que tem teste próprio (first_steps_screen_test). */
+    SharedPreferences.setMockInitialValues({
+      'orbit.first_steps.shown.customer.${_me.organizationSlug}.${_me.identityId}':
+          true,
+    });
+    _preferences = await SharedPreferences.getInstance();
     await initializeDateFormatting('pt_BR');
   });
 
@@ -348,6 +388,24 @@ void main() {
         await tester.tap(find.text('Documentos').last);
         await tester.pumpAndSettle();
         await _foto(tester, '3_documentos');
+      });
+
+      testWidgets('assinatura de orçamento', (tester) async {
+        await carregarFontes();
+        prepararTela(tester);
+        await tester.pumpWidget(
+          _app(const PortalShellScreen(), _repositorio()),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Documentos').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Revisar e assinar'));
+        await tester.pumpAndSettle();
+        await _foto(tester, '3b_assinatura_orcamento');
+        await tester.drag(find.byType(ListView).last, const Offset(0, -620));
+        await tester.pumpAndSettle();
+        expect(find.text('Assinar e aprovar'), findsOneWidget);
+        await _foto(tester, '3c_aceite_orcamento');
       });
 
       testWidgets('ficha do atendimento', (tester) async {

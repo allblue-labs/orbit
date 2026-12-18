@@ -1,5 +1,21 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { LandingContent } from "@/components/landing/landing-content";
 import { carregarCatalogoPublico } from "@/server/public-plan-catalog";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  landingJsonLd,
+  pageOpenGraph,
+  serializeJsonLd,
+} from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: DEFAULT_TITLE,
+  description: DEFAULT_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: pageOpenGraph("/", DEFAULT_TITLE, DEFAULT_DESCRIPTION),
+};
 
 /**
  * Landing.
@@ -23,5 +39,18 @@ export const dynamic = "force-dynamic";
 
 export default async function LandingPage() {
   const catalog = await carregarCatalogoPublico();
-  return <LandingContent catalog={catalog} />;
+  const nonce = (await headers()).get("x-orbit-csp-nonce") ?? undefined;
+  return (
+    <>
+      {/* Dados estruturados para o Google: organização, site e produto. */}
+      <script
+        type="application/ld+json"
+        nonce={nonce}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(landingJsonLd(catalog)),
+        }}
+      />
+      <LandingContent catalog={catalog} />
+    </>
+  );
 }

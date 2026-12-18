@@ -14,6 +14,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   ClipboardCheck,
+  FileDown,
   FileStack,
   Plus,
   Workflow,
@@ -56,6 +57,8 @@ import {
   useListController,
 } from "@/workspace";
 import { useState } from "react";
+import { useSession } from "@/providers/session-provider";
+import { OperationPeriodDialog } from "../operation-period-dialog";
 
 /* ------------------------------------------------------------------ */
 /* Operações                                                           */
@@ -71,7 +74,19 @@ export function OperationsTab({
   const { formatDateTime } = useDateFormatters();
   const create = useAction("operation.create");
   const { timeZone } = useSchedulingTimeZone();
+  const session = useSession();
+  const reportTimeZone =
+    session.businessUnits.find(
+      (unit) => unit.id === session.scope.businessUnitId,
+    )?.timezone ?? "America/Recife";
+  const canExport =
+    session.subscriptionActive &&
+    session.hasCapability("operations.read") &&
+    ["customers.read", "operations.read", "artifact_manifests.read"].every(
+      session.hasPermission,
+    );
   const [formOpen, setFormOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const list = useListController<OperationQuery>({ limit: 10 });
   const query = useCustomerOperationsList(customerId, list.query);
 
@@ -90,6 +105,16 @@ export function OperationsTab({
         />
         <div className="flex flex-wrap items-center gap-3">
           <ResultSummary meta={meta} noun="operação" gender="f" />
+          {canExport ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setReportOpen(true)}
+            >
+              <FileDown className="size-4" aria-hidden />
+              Relatório de atendimentos
+            </Button>
+          ) : null}
           {create.allowed ? (
             <Button size="sm" onClick={() => setFormOpen(true)}>
               <Plus className="size-4" aria-hidden />
@@ -221,6 +246,14 @@ export function OperationsTab({
         timeZone={timeZone}
         prefill={{ customerId, customerLabel }}
       />
+      {reportOpen ? (
+        <OperationPeriodDialog
+          customerId={customerId}
+          customerLabel={customerLabel}
+          timeZone={reportTimeZone}
+          onClose={() => setReportOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

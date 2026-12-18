@@ -12,6 +12,7 @@ import 'owner_controls.dart';
 import 'owner_customers.dart';
 import 'owner_finance.dart';
 import 'owner_operations.dart';
+import 'owner_quotes.dart';
 import 'owner_records.dart';
 import 'owner_recurring.dart';
 import 'owner_sales.dart';
@@ -129,19 +130,6 @@ class _OwnerMenuState extends State<_OwnerMenu> {
       (
         'Hoje',
         [
-          if (areas.contains('operations'))
-            OwnerAction(
-              'Operações de hoje',
-              Icons.today_outlined,
-              description: 'O que está agendado para hoje',
-              () async {
-                await ownerOpenRecords(
-                  context,
-                  ownerOperations(tools, today: true),
-                );
-                return false;
-              },
-            ),
           if (areas.contains('authorization') &&
               tools.access.requiresAuthorization)
             OwnerAction(
@@ -156,12 +144,18 @@ class _OwnerMenuState extends State<_OwnerMenu> {
         'Atendimentos',
         [
           if (areas.contains('operations'))
-            _section(
-              context,
+            OwnerAction(
               'Operações e OS',
               Icons.assignment_outlined,
-              'Criar, reagendar e atribuir',
-              ownerOperations(tools),
+              description: 'Hoje, próximos dias e histórico, com filtros',
+              () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => OwnerOperationsScreen(tools: tools),
+                  ),
+                );
+                return false;
+              },
             ),
           if (areas.contains('pmoc'))
             _section(
@@ -186,10 +180,10 @@ class _OwnerMenuState extends State<_OwnerMenu> {
         [
           if (areas.contains('quotes'))
             OwnerAction(
-              'Novo orçamento',
+              'Orçamentos',
               Icons.request_quote_outlined,
-              description: 'Montar e enviar ao cliente',
-              () => ownerQuote(context, tools),
+              description: 'Consultar, baixar e enviar para assinatura',
+              () => openOwnerQuotes(context, tools),
             ),
           if (areas.contains('sales') && tools.unitId != null)
             _section(

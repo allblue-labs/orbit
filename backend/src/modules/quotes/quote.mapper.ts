@@ -103,6 +103,7 @@ export class QuoteMapper {
             title: source.operation.title,
           }
         : null,
+      customerAccepted: Boolean(source.acceptanceLinks?.length),
       document: source.issuedDocument
         ? {
             executionId: source.issuedDocument.id,

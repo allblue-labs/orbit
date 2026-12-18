@@ -210,9 +210,10 @@ function Body({
                 id="template-general-help"
                 className="text-xs text-muted-foreground"
               >
-                Serve para qualquer tipo de atendimento e vem selecionado nas
-                novas operações. O proprietário pode removê-lo ou escolher outros
-                modelos.
+                Vem selecionado em toda nova operação na web. Use apenas para
+                roteiros que servem a qualquer atendimento, como segurança.
+                Adicione roteiros específicos, como manutenção preventiva,
+                somente quando se aplicarem à OS.
               </p>
             </div>
           </div>

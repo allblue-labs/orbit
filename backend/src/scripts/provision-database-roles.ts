@@ -127,6 +127,8 @@ async function provision(): Promise<void> {
       WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m')`);
     for (const table of tablesForRuntime.rows) {
       const qualified = `public.${quoteIdentifier(table.table_name)}`;
+      // O Toolkit concede DML por coluna nas migrations. Não reabrir revisões imutáveis.
+      if (table.scoped && table.table_name.startsWith('tk_')) continue;
       if (table.scoped) {
         await admin.query(
           `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${qualified} TO ${role}`,

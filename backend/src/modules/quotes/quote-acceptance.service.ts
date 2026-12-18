@@ -19,16 +19,18 @@ import {
 import { HashHelper } from '../../helpers';
 import { generateUuidV7 } from '../../utils';
 import type { UUID } from '../../contracts';
+import type { CustomerPortalActor } from '../customer-portal/customer-portal.types';
 import { FileObjectService } from '../storage/file-object.service';
 import { QuoteService } from './quote.service';
 import { QuoteMapper } from './quote.mapper';
-import { QuoteRepository } from './quote.repository';
+import { QuoteRepository, SIGNED_ACCEPTANCE } from './quote.repository';
 import { QuoteAcceptedDocumentService } from './quote-accepted-document.service';
 import type { QuoteAcceptanceResponseDto } from './quote-acceptance.dto';
 import type {
   QuoteAcceptanceReadModel,
   QuoteAcceptanceSnapshot,
   QuoteCustomerDecision,
+  QuotePortalProposalReadModel,
 } from './quote-acceptance.read-models';
 
 interface LinkContext {
@@ -36,6 +38,13 @@ interface LinkContext {
   organization_id: UUID;
   business_unit_id: UUID;
   quote_id: UUID;
+  customerId?: UUID;
+}
+
+interface ResponseOrigin {
+  ip?: string;
+  userAgent?: string;
+  origin?: SignatureRequestOrigin;
 }
 
 @Injectable()
@@ -170,6 +179,40 @@ export class QuoteAcceptanceService {
     return { token, expiresAt: expiresAt.toISOString(), code: detail.code };
   }
 
+  async requestInApp(id: string, organizationId: string, actorId: string) {
+    const quote = await this.quotes.get(id, organizationId);
+    const { pending, customerAppAccess } = await this.rls.run(async (tx) => ({
+      pending:
+        quote.status === 'SENT'
+          ? await tx.quoteAcceptanceLink.findFirst({
+              where: {
+                organizationId,
+                quoteId: id,
+                quoteVersion: quote.updatedAt,
+                revokedAt: null,
+                respondedAt: null,
+                expiresAt: { gt: new Date() },
+              },
+              select: { expiresAt: true },
+            })
+          : null,
+      customerAppAccess:
+        (await tx.customerPortalIdentity.count({
+          where: {
+            organizationId,
+            customerId: quote.customer.id,
+            status: { in: ['ACTIVE', 'INVITED'] },
+            disabledAt: null,
+          },
+        })) > 0,
+    }));
+    // O app e o link público são dois canais para a mesma proposta.
+    const expiresAt =
+      pending?.expiresAt.toISOString() ??
+      (await this.create(id, organizationId, actorId)).expiresAt;
+    return { customerAppAccess, expiresAt };
+  }
+
   async latest(id: string, organizationId: string) {
     await this.quotes.get(id, organizationId);
     return this.rls.run(async (tx) => {
@@ -199,6 +242,121 @@ export class QuoteAcceptanceService {
     return this.scoped(token, (tx, context) => this.buildDocument(tx, context));
   }
 
+  async listForPortal(actor: CustomerPortalActor): Promise<{
+    pending: QuotePortalProposalReadModel[];
+    signed: QuotePortalProposalReadModel[];
+  }> {
+    const own = this.portalScope(actor);
+    const now = new Date();
+    const select = {
+      id: true,
+      snapshot: true,
+      quoteVersion: true,
+      expiresAt: true,
+      respondedAt: true,
+      signerName: true,
+      quote: { select: { updatedAt: true } },
+    } satisfies Prisma.QuoteAcceptanceLinkSelect;
+    const orderBy = [
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ] satisfies Prisma.QuoteAcceptanceLinkOrderByWithRelationInput[];
+    const [pending, signed] = await this.rls.run(async (tx) => {
+      const pending = await tx.quoteAcceptanceLink.findMany({
+        where: {
+          ...own,
+          quote: { ...own.quote, status: 'SENT' },
+          revokedAt: null,
+          respondedAt: null,
+          expiresAt: { gt: now },
+        },
+        select,
+        orderBy,
+        take: 100,
+      });
+      const signed = await tx.quoteAcceptanceLink.findMany({
+        where: {
+          ...own,
+          ...SIGNED_ACCEPTANCE,
+        },
+        select,
+        orderBy,
+        take: 100,
+      });
+      return [pending, signed] as const;
+    });
+    const summarize = (
+      row: (typeof pending)[number],
+    ): QuotePortalProposalReadModel => {
+      const { code, title, emitterName, total, currency } =
+        row.snapshot as unknown as QuoteAcceptanceSnapshot;
+      return {
+        id: row.id,
+        code,
+        title,
+        emitterName,
+        total,
+        currency,
+        expiresAt: row.expiresAt.toISOString(),
+        signedAt: row.respondedAt?.toISOString() ?? null,
+        signerName: row.signerName,
+      };
+    };
+    return {
+      pending: pending
+        .filter(
+          (row) => row.quoteVersion.getTime() === row.quote.updatedAt.getTime(),
+        )
+        .map(summarize),
+      signed: signed.map(summarize),
+    };
+  }
+
+  async documentForPortal(actor: CustomerPortalActor, id: string) {
+    const hash = await this.portalHash(actor, id);
+    return this.scopedHash(
+      hash,
+      (tx, context) => this.buildDocument(tx, context),
+      actor,
+    );
+  }
+
+  async approveForPortal(
+    actor: CustomerPortalActor,
+    id: string,
+    input: Omit<
+      QuoteAcceptanceResponseDto,
+      'decision' | 'reason' | 'signerEmail'
+    >,
+    origin: SignatureRequestOrigin,
+  ) {
+    return this.respondForPortal(
+      actor,
+      id,
+      { ...input, decision: 'APPROVE' },
+      origin,
+    );
+  }
+
+  async respondForPortal(
+    actor: CustomerPortalActor,
+    id: string,
+    input: Omit<QuoteAcceptanceResponseDto, 'signerEmail'>,
+    origin: SignatureRequestOrigin,
+  ) {
+    const hash = await this.portalHash(actor, id);
+    return this.respondByHash(
+      hash,
+      input,
+      {
+        origin,
+        ip: origin.ip ?? undefined,
+        userAgent: origin.userAgent ?? undefined,
+      },
+      actor,
+    );
+  }
+
   /**
    * Pede a exportação assíncrona do documento do link (202).
    *
@@ -213,6 +371,7 @@ export class QuoteAcceptanceService {
       if (!['AVAILABLE', 'COMPLETED'].includes(view.state))
         throw new ConflictException(
           'Este link não permite baixar a proposta. Peça um link atualizado.',
+          'QUOTE_PROPOSAL_UNAVAILABLE',
         );
       return exports.request(
         {
@@ -264,6 +423,23 @@ export class QuoteAcceptanceService {
     });
   }
 
+  /** A cópia aprovada é a mesma no portal, no link e na área da empresa. */
+  async documentForStaff(quoteId: string, organizationId: string) {
+    const accepted = await this.rls.run(async (tx) => {
+      const link = await tx.quoteAcceptanceLink.findFirst({
+        where: {
+          quoteId,
+          organizationId,
+          quote: { deletedAt: null },
+          ...SIGNED_ACCEPTANCE,
+        },
+        orderBy: [{ respondedAt: 'desc' }, { id: 'desc' }],
+      });
+      return link ? this.renderDocument(tx, link) : null;
+    });
+    return accepted ?? this.quotes.document(quoteId, organizationId);
+  }
+
   private async buildDocument(
     tx: Prisma.TransactionClient,
     context: LinkContext,
@@ -273,7 +449,15 @@ export class QuoteAcceptanceService {
     if (!['AVAILABLE', 'COMPLETED'].includes(view.state))
       throw new ConflictException(
         'Este link não permite baixar a proposta. Peça um link atualizado.',
+        'QUOTE_PROPOSAL_UNAVAILABLE',
       );
+    return this.renderDocument(tx, link);
+  }
+
+  private async renderDocument(
+    tx: Prisma.TransactionClient,
+    link: QuoteAcceptanceLink,
+  ) {
     const file = await tx.storageFile.findFirstOrThrow({
       where: {
         id: link.documentFileId,
@@ -285,16 +469,17 @@ export class QuoteAcceptanceService {
     if (FileObjectService.hash(bytes) !== file.sha256)
       throw new ConflictException(
         'Não foi possível conferir o documento enviado.',
+        'QUOTE_DOCUMENT_INTEGRITY',
       );
-    if (
+    const signed =
       link.decision === 'APPROVE' &&
       link.respondedAt &&
       link.signatureFileId &&
-      link.consentAccepted
-    ) {
+      link.consentAccepted;
+    if (signed) {
       const signatureFile = await tx.storageFile.findFirstOrThrow({
         where: {
-          id: link.signatureFileId,
+          id: link.signatureFileId!,
           organizationId: link.organizationId,
           status: 'AVAILABLE',
           mimeType: { in: ['image/png', 'image/webp'] },
@@ -307,11 +492,12 @@ export class QuoteAcceptanceService {
       if (FileObjectService.hash(signature) !== signatureFile.sha256)
         throw new ConflictException(
           'Não foi possível conferir a assinatura do cliente.',
+          'QUOTE_DOCUMENT_INTEGRITY',
         );
-      bytes = await this.acceptedDocuments.render(bytes, {
+      bytes = await this.acceptedDocuments.renderInPlace(bytes, {
         code: (link.snapshot as unknown as QuoteAcceptanceSnapshot).code,
         signerName: link.signerName!,
-        signedAt: link.respondedAt,
+        signedAt: link.respondedAt!,
         originalSha256: file.sha256,
         signature,
         identityLines: signatureEvidenceLines(link.signatureEvidence),
@@ -319,18 +505,24 @@ export class QuoteAcceptanceService {
     }
     return {
       bytes,
-      fileName: `orcamento-${(link.snapshot as unknown as QuoteAcceptanceSnapshot).code.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`,
+      mimeType: 'application/pdf' as const,
+      fileName: `orcamento-${(link.snapshot as unknown as QuoteAcceptanceSnapshot).code.replace(/[^A-Za-z0-9_-]/g, '_')}${signed ? '-assinado' : ''}.pdf`,
     };
   }
 
   async respond(
     token: string,
     input: QuoteAcceptanceResponseDto,
-    evidence: {
-      ip?: string;
-      userAgent?: string;
-      origin?: SignatureRequestOrigin;
-    },
+    evidence: ResponseOrigin,
+  ) {
+    return this.respondByHash(this.tokenHash(token), input, evidence);
+  }
+
+  private async respondByHash(
+    hash: string,
+    input: QuoteAcceptanceResponseDto,
+    evidence: ResponseOrigin,
+    actor?: CustomerPortalActor,
   ) {
     if (input.decision !== 'APPROVE' && (input.reason?.trim().length ?? 0) < 5)
       throw new ValidationException(
@@ -362,7 +554,10 @@ export class QuoteAcceptanceService {
         );
       }
     }
-    return this.scoped(token, async (tx, context) => {
+    const accept = async (
+      tx: Prisma.TransactionClient,
+      context: LinkContext,
+    ) => {
       await this.operational.assertOperational();
       // Mesma ordem de locks da geração; conteúdo e resposta são decididos juntos.
       await tx.$executeRaw`SELECT id FROM quotes WHERE id=${context.quote_id}::uuid AND organization_id=${context.organization_id}::uuid FOR UPDATE`;
@@ -379,6 +574,7 @@ export class QuoteAcceptanceService {
       if (before.state !== 'AVAILABLE')
         throw new ConflictException(
           'Este link não está mais disponível para resposta. Peça uma proposta atualizada.',
+          'QUOTE_PROPOSAL_UNAVAILABLE',
         );
       const file = signature
         ? await this.files.storeWith(tx, {
@@ -422,7 +618,8 @@ export class QuoteAcceptanceService {
               ? 'QUOTE_REJECTED'
               : 'QUOTE_CHANGES_REQUESTED',
         details: {
-          source: 'CUSTOMER_LINK',
+          source: actor ? 'CUSTOMER_APP' : 'CUSTOMER_LINK',
+          ...(actor ? { portalIdentityId: actor.identityId } : {}),
           signerName: input.signerName,
           linkId: link.id,
           documentFileId: link.documentFileId,
@@ -451,7 +648,7 @@ export class QuoteAcceptanceService {
           ...(input.decision === 'APPROVE' && evidence.origin
             ? {
                 signatureEvidence: buildSignatureEvidence({
-                  channel: 'PUBLIC_LINK',
+                  channel: actor ? 'CUSTOMER_APP' : 'PUBLIC_LINK',
                   origin: evidence.origin,
                   declared: input.evidence,
                   receivedAt: now,
@@ -461,7 +658,8 @@ export class QuoteAcceptanceService {
         },
       });
       return this.view(response, tx);
-    });
+    };
+    return this.scopedHash(hash, accept, actor);
   }
 
   private state(link: QuoteAcceptanceLink): QuoteAcceptanceReadModel['state'] {
@@ -514,22 +712,61 @@ export class QuoteAcceptanceService {
         organizationId: context.organization_id,
         quoteId: context.quote_id,
         businessUnitId: context.business_unit_id,
+        // Revalidate ownership after taking the quote lock on writes.
+        ...(context.customerId
+          ? { quote: { customerId: context.customerId, deletedAt: null } }
+          : {}),
       },
     });
     if (!link) throw new EntityNotFoundException('Proposta');
     return link;
   }
+  private portalScope(actor: CustomerPortalActor) {
+    return {
+      organizationId: actor.organizationId,
+      quote: {
+        organizationId: actor.organizationId,
+        customerId: actor.customerId,
+        deletedAt: null,
+      },
+    } as const;
+  }
+
+  private async portalHash(actor: CustomerPortalActor, id: string) {
+    const link = await this.rls.run((tx) =>
+      tx.quoteAcceptanceLink.findFirst({
+        where: { id, ...this.portalScope(actor) },
+        select: { tokenHash: true },
+      }),
+    );
+    if (!link) throw new EntityNotFoundException('Proposta');
+    return link.tokenHash;
+  }
+
+  private tokenHash(token: string): string {
+    if (!/^[A-Za-z0-9_-]{64}$/.test(token))
+      throw new EntityNotFoundException('Proposta');
+    return HashHelper.sha256(token);
+  }
+
   private async scoped<T>(
     token: string,
     work: (tx: Prisma.TransactionClient, context: LinkContext) => Promise<T>,
   ): Promise<T> {
-    if (!/^[A-Za-z0-9_-]{64}$/.test(token))
-      throw new EntityNotFoundException('Proposta');
+    return this.scopedHash(this.tokenHash(token), work);
+  }
+
+  private async scopedHash<T>(
+    hash: string,
+    work: (tx: Prisma.TransactionClient, context: LinkContext) => Promise<T>,
+    actor?: CustomerPortalActor,
+  ): Promise<T> {
     const rows = await this.prisma.$queryRaw<
       LinkContext[]
-    >`SELECT * FROM app_quote_acceptance_resolve(${HashHelper.sha256(token)})`;
+    >`SELECT * FROM app_quote_acceptance_resolve(${hash})`;
     const context = rows[0];
-    if (!context) throw new EntityNotFoundException('Proposta');
+    if (!context || (actor && context.organization_id !== actor.organizationId))
+      throw new EntityNotFoundException('Proposta');
     return this.contexts.run(
       new RequestContext({
         requestId: generateUuidV7(),
@@ -544,7 +781,10 @@ export class QuoteAcceptanceService {
         userAgent: null,
         locale: 'pt-BR',
       }),
-      () => this.rls.runAmbient((tx) => work(tx, context)),
+      () =>
+        this.rls.runAmbient((tx) =>
+          work(tx, { ...context, customerId: actor?.customerId }),
+        ),
     );
   }
 }

@@ -13,6 +13,7 @@ import {
   noteBlock,
 } from '../artifact-rendering/renderers/pdf/kit/blocks';
 import { signatureBlock } from '../artifact-rendering/renderers/pdf/kit/media-blocks';
+import { stampQuoteAcceptance } from './quote-inline-acceptance.pdf';
 
 /**
  * Os textos da página de aceite. O padrão é o do orçamento; o contrato de PMOC
@@ -54,6 +55,15 @@ export interface CustomerAcceptance {
 /** Mantém todas as páginas da proposta congelada e acrescenta seu aceite. */
 @Injectable()
 export class QuoteAcceptedDocumentService {
+  renderInPlace(
+    original: Buffer,
+    acceptance: CustomerAcceptance,
+  ): Promise<Buffer> {
+    if (shouldOffloadPdf())
+      return renderPdfInThread('inline-quote-acceptance', original, acceptance);
+    return stampQuoteAcceptance(original, acceptance);
+  }
+
   async render(
     original: Buffer,
     acceptance: CustomerAcceptance,

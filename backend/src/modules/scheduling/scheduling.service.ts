@@ -406,6 +406,7 @@ export class SchedulingService {
           ({ userId }) => ({ userId, role: 'AUXILIARY_TECHNICIAN' }),
         ),
         recurring: false,
+        operationKind: operation.kind,
       });
     }
     return rows;

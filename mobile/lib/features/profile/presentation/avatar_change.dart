@@ -80,8 +80,9 @@ Future<bool> pickCropAndSaveAvatar(
     );
     return false;
   } on Object {
-    if (context.mounted)
+    if (context.mounted) {
       avisar('Não foi possível abrir a foto. Tente novamente.');
+    }
     return false;
   }
 }

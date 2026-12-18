@@ -57,7 +57,7 @@ class EvidenceSection extends ConsumerWidget {
           (items) => slot == null
               ? items
               : items
-                    .where((item) => (item.serviceSlot ?? 'PRIMARY') == slot)
+                    .where((item) => item.serviceSlot == slot)
                     .toList(growable: false),
         );
     final pending =

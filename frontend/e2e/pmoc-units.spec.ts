@@ -114,17 +114,17 @@ test("o owner cadastra a unidade e o assistente a declara no plano", async ({
   await expect(page.getByText(/1 de \d+ marcada/)).toBeVisible();
 
   await page.getByLabel("Endereço da instalação").fill("Rua da Estação, 120");
-  await page.getByLabel("Estabelecimento climatizado").fill("Polo Oeste");
+  await page.getByLabel("Nome do local (opcional)").fill("Polo Oeste");
   await page.getByRole("button", { name: "Adicionar ambiente" }).click();
   await expect(page.getByRole("button", { name: "Continuar" })).toBeDisabled();
   await page.getByLabel("Nome do ambiente").fill("Sala de reuniões Oeste");
-  await page.getByLabel("Ocupantes fixos").fill("0");
-  await page.getByLabel("Área climatizada").fill("42,5");
+  await page.getByLabel("Pessoas que trabalham ali").fill("0");
+  await page.getByLabel("Área (m²)").fill("42,5");
   await page
-    .getByLabel("Orientações para falhas e emergências")
+    .getByLabel("Outras orientações (opcional)")
     .fill("Avisar a central pelo ramal 234.");
   await page
-    .getByLabel("Referência do projeto de instalação")
+    .getByLabel("Projeto de instalação (opcional)")
     .fill("PROJ-OESTE-001");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByText("Etapa 6 de 6 — Revisão")).toBeVisible();

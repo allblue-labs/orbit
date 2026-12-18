@@ -66,6 +66,10 @@ export class LoginDto {
 }
 
 export class RegisterOrganizationDto {
+  // Validation belongs to Siteverify; malformed or missing tokens return 403.
+  @IsOptional()
+  'cf-turnstile-response'?: unknown;
+
   @ApiProperty()
   @IsOptional()
   @IsBoolean()
@@ -82,8 +86,9 @@ export class RegisterOrganizationDto {
   privacyVersion?: string;
 
   @ApiProperty()
-  @Transform(normalizeEmail)
+  @Transform(trim)
   @IsEmail()
+  @MaxLength(320)
   email!: string;
 
   @ApiProperty()

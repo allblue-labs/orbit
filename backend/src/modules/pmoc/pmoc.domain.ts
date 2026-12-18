@@ -66,6 +66,29 @@ export function canTransition(from: string, to: PlanStatus): boolean {
   return (PLAN_TRANSITIONS[from as PlanStatus] ?? []).includes(to);
 }
 
+/**
+ * Em que pé está a assinatura do contrato pelo cliente.
+ *
+ * - `SIGNED`: o cliente assinou esta versão do plano.
+ * - `PENDING`: há um envio no prazo esperando o cliente (link ou app).
+ * - `EXPIRED`: o último envio venceu sem assinatura; é preciso enviar de novo.
+ * - `NOT_SENT`: nada foi enviado para esta versão.
+ *
+ * Plano ativo sem `SIGNED` é o "pendente" que o dono vê: o PMOC já gera
+ * trabalho, mas o contrato ainda espera o cliente.
+ */
+export type ContractSignatureStatus =
+  'SIGNED' | 'PENDING' | 'EXPIRED' | 'NOT_SENT';
+
+export function contractSignatureStatus(
+  current: { signedAt: Date | null; expiresAt: Date } | null | undefined,
+  now = new Date(),
+): ContractSignatureStatus {
+  if (!current) return 'NOT_SENT';
+  if (current.signedAt) return 'SIGNED';
+  return current.expiresAt > now ? 'PENDING' : 'EXPIRED';
+}
+
 /** Só rascunho aceita edição de vigência e periodicidade. Ver o serviço. */
 export const EDITABLE_STATUSES: readonly string[] = [
   'DRAFT',

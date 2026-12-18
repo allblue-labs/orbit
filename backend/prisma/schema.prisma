@@ -864,6 +864,7 @@ model PlanUsageEvent {
 
   @@unique([organizationId, resource, sourceType, sourceId], map: "plan_usage_events_source_unique")
   @@index([organizationId, resource, windowStart, windowEnd])
+  @@index([occurredAt, organizationId, resource], map: "plan_usage_events_analytics_occurred")
   @@map("plan_usage_events")
 }
 
@@ -6064,4 +6065,374 @@ model ProductFeedback {
 
   @@index([organizationId, userId, createdAt(sort: Desc)], map: "product_feedback_org_user")
   @@map("product_feedback")
+}
+
+enum TkKind {
+  MANUFACTURER
+  CATEGORY
+  FAMILY
+  MODEL
+  VARIANT
+  COMPONENT
+  COMPRESSOR
+  SENSOR
+  CURVE
+  REFRIGERANT
+  ERROR_CODE
+  UNIVERSAL_CONTROL
+  SYMPTOM
+  PROCEDURE
+  COMPATIBILITY
+  ALIAS
+}
+
+enum TkPurpose {
+  DERIVATIVE
+  FETCH
+  MANUAL
+  STORAGE
+  EXTRACTION
+  DISPLAY
+  EMBEDDING
+  OFFLINE
+}
+
+enum TkAction {
+  SUBMITTED
+  QUARANTINED
+  APPROVED
+  WITHDRAWN
+}
+
+model TkSource {
+  acquisition TkPolicy?
+  id          String       @id @default(uuid(7)) @db.Uuid
+  owner       String
+  url         String       @unique
+  grants      TkGrant[]
+  documents   TkDocument[]
+
+  @@map("tk_sources")
+}
+
+model TkGrant {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sourceId  String    @db.Uuid
+  source    TkSource  @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  purpose   TkPurpose
+  proof     String
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+
+  @@index([sourceId, purpose])
+  @@map("tk_grants")
+}
+
+model TkDocument {
+  id       String      @id @default(uuid(7)) @db.Uuid
+  sourceId String      @db.Uuid
+  source   TkSource    @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  title    String
+  editions TkEdition[]
+
+  @@unique([sourceId, title])
+  @@map("tk_documents")
+}
+
+model TkEdition {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  documentId String       @db.Uuid
+  document   TkDocument   @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  edition    String
+  language   String
+  market     String
+  sha256     String       @db.Char(64)
+  evidence   TkEvidence[]
+
+  @@unique([documentId, edition, language, market])
+  @@map("tk_editions")
+}
+
+model TkEvidence {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  editionId  String        @db.Uuid
+  edition    TkEdition     @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  locator    String
+  page       Int?
+  tableName  String?
+  assertions TkAssertion[]
+
+  @@map("tk_evidence")
+}
+
+model TkEntity {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  kind       TkKind
+  identifier String
+  market     String
+  suffix     String
+  namespace  String
+  revisions  TkRevision[]
+
+  @@unique([kind, namespace, identifier, market, suffix])
+  @@map("tk_entities")
+}
+
+model TkRevision {
+  candidates TkCandidate[]
+  id              String        @id @default(uuid(7)) @db.Uuid
+  entityId        String        @db.Uuid
+  entity          TkEntity      @relation(fields: [entityId], references: [id], onDelete: Restrict)
+  version         Int
+  authorId        String        @db.Uuid
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  designation     String
+  conditions      String
+  segment         String?
+  voltageV        Decimal?      @db.Decimal(16, 6)
+  capacityW       Decimal?      @db.Decimal(16, 6)
+  displacementCm3 Decimal?      @db.Decimal(16, 6)
+  resistanceOhm   Decimal?      @db.Decimal(16, 6)
+  betaK           Decimal?      @db.Decimal(16, 6)
+  referenceK      Decimal?      @db.Decimal(16, 6)
+  composition     String?
+  firmware        String?
+  procedureText   String?
+  risk            String?
+  parentId        String?       @db.Uuid
+  parent          TkRevision?   @relation("parent", fields: [parentId], references: [id], onDelete: Restrict)
+  children        TkRevision[]  @relation("parent")
+  targetId        String?       @db.Uuid
+  target          TkRevision?   @relation("target", fields: [targetId], references: [id], onDelete: Restrict)
+  incoming        TkRevision[]  @relation("target")
+  assertions      TkAssertion[]
+  decisions       TkDecision[]
+  members         TkMember[]
+
+  @@unique([entityId, version])
+  @@unique([id, entityId])
+  @@map("tk_revisions")
+}
+
+model TkAssertion {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  revisionId     String     @db.Uuid
+  revision       TkRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  field          String
+  original       String
+  originalUnit   String?
+  normalized     String
+  unit           String?
+  transformation String
+  evidenceId     String     @db.Uuid
+  evidence       TkEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+
+  @@unique([revisionId, field, evidenceId])
+  @@map("tk_assertions")
+}
+
+model TkDecision {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  revisionId String     @db.Uuid
+  revision   TkRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  action     TkAction
+  actorId    String     @db.Uuid
+  reason     String
+  at         DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([revisionId, action])
+  @@map("tk_decisions")
+}
+
+model TkRelease {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  generation  Int        @unique
+  publisherId String     @db.Uuid
+  reason      String
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  members     TkMember[]
+
+  @@map("tk_releases")
+}
+
+model TkMember {
+  entityId     String     @db.Uuid
+  payload      Json       @db.JsonB
+  expiresAt    DateTime   @db.Timestamptz(3)
+  dependencies String[]   @db.Uuid
+  grants       String[]   @db.Uuid
+  releaseId    String     @db.Uuid
+  release      TkRelease  @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  revisionId   String     @db.Uuid
+  revision     TkRevision @relation(fields: [revisionId, entityId], references: [id, entityId], onDelete: Restrict)
+
+  @@id([releaseId, revisionId])
+  @@unique([releaseId, entityId])
+  @@map("tk_members")
+}
+
+model TkEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String   @db.Uuid
+  subjectId  String   @db.Uuid
+  topic      String
+  reason     String
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("tk_events")
+}
+
+model TkCommand {
+  organizationId String   @db.Uuid
+  actorId        String   @db.Uuid
+  key            String   @db.Uuid
+  fingerprint    String   @db.Char(64)
+  result         Json     @db.JsonB
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([organizationId, actorId, key])
+  @@map("tk_commands")
+}
+
+enum TkFormat {
+  PNG
+  JPEG
+  JSON
+  CSV
+  PDF
+  XLSX
+  HTML
+}
+
+enum TkPolicyState {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REVOKED
+}
+
+enum TkRunState {
+  READY
+  RUNNING
+  PAUSED
+  CANCELLED
+  FAILED
+  COMPLETE
+}
+
+model TkPolicy {
+  sourceId        String        @id @db.Uuid
+  source          TkSource      @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  organizationId  String        @db.Uuid
+  authorId        String        @db.Uuid
+  domain          String
+  contentType     String
+  format          TkFormat
+  market          String
+  language        String
+  territory       String
+  terms           String
+  connector       String
+  urls            String[]
+  intervalSeconds Int
+  retentionDays   Int
+  state           TkPolicyState @default(PENDING)
+  nextAt          DateTime      @default(now()) @db.Timestamptz(3)
+  runs            TkRun[]
+
+  @@map("tk_policies")
+}
+
+model TkRun {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  sourceId       String       @db.Uuid
+  policy         TkPolicy     @relation(fields: [sourceId], references: [sourceId], onDelete: Restrict)
+  organizationId String       @db.Uuid
+  actorId        String       @db.Uuid
+  edition        String
+  custody        String
+  grantIds       String[]     @db.Uuid
+  manualHash     String?
+  state          TkRunState   @default(READY)
+  cursor         Int          @default(0)
+  attempt        Int          @default(0)
+  epoch          Int          @default(0)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+  attempts       TkAttempt[]
+  items          TkManifest[]
+
+  @@index([sourceId, createdAt])
+  @@map("tk_runs")
+}
+
+model TkAttempt {
+  id      String    @id @default(uuid(7)) @db.Uuid
+  runId   String    @db.Uuid
+  run     TkRun     @relation(fields: [runId], references: [id], onDelete: Restrict)
+  cursor  Int
+  epoch   Int
+  outcome String
+  retryAt DateTime? @db.Timestamptz(3)
+  at      DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([runId, at])
+  @@map("tk_attempts")
+}
+
+model TkManifest {
+  batches TkBatch[]
+  id          String   @id @default(uuid(7)) @db.Uuid
+  runId       String   @db.Uuid
+  run         TkRun    @relation(fields: [runId], references: [id], onDelete: Restrict)
+  cursor      Int
+  origin      String
+  sha256      String   @db.Char(64)
+  objectKey   String
+  bucket      String
+  mime        String
+  bytes       Int
+  acquiredAt  DateTime @default(now()) @db.Timestamptz(3)
+  retainUntil DateTime @db.Timestamptz(3)
+  changed     Boolean
+
+  @@unique([runId, cursor])
+  @@index([sha256])
+  @@map("tk_manifests")
+}
+
+model TkBatch {
+  id String @id @default(uuid(7)) @db.Uuid
+  manifestId String @db.Uuid
+  manifest TkManifest @relation(fields:[manifestId],references:[id],onDelete:Restrict)
+  fingerprint String @unique
+  actorId String @db.Uuid
+  extractor String
+  grantIds String[] @db.Uuid
+  complete Boolean @default(false)
+  candidates TkCandidate[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@map("tk_batches")
+}
+
+model TkCandidate {
+  id String @id @default(uuid(7)) @db.Uuid
+  batchId String @db.Uuid
+  batch TkBatch @relation(fields:[batchId],references:[id],onDelete:Restrict)
+  position Int
+  version Int
+  kind TkKind?
+  identifier String
+  scope String
+  authorId String @db.Uuid
+  fields Json
+  issues String[]
+  decision String?
+  reviewerId String? @db.Uuid
+  revisionId String? @db.Uuid
+  revision TkRevision? @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([batchId,position,version])
+  @@index([scope,identifier])
+  @@map("tk_candidates")
 }

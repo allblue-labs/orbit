@@ -24,9 +24,9 @@
  * ## O que não é calculado aqui
  *
  * As ocorrências futuras. O formulário monta a regra; expandir é do
- * `RecurrenceEngine`. Os atalhos de 3, 6 e 12 meses apenas **preenchem a data
+ * `RecurrenceEngine`. Os atalhos de data (amanhã a 1 ano) apenas **preenchem a data
  * do primeiro disparo** — aritmética de calendário no fuso da unidade, não
- * previsão.
+ * previsão. O campo de data em si está em `reminder-when-field.tsx`.
  */
 import { useState } from "react";
 
@@ -58,6 +58,7 @@ import {
   useUpdateSchedulingEvent,
 } from "@/hooks/scheduling/use-scheduling";
 import { addZonedMonths, instantFromZoned, zonedParts } from "@/lib/scheduling";
+import { ReminderWhenField } from "./reminder-when-field";
 import {
   SCHEDULING_LIMITS,
   SUGGESTED_EVENT_TYPES,
@@ -75,12 +76,6 @@ const REMINDER_SOURCE = {
 
 /** Duração nominal do lembrete, em minutos. */
 const REMINDER_MINUTES = 30;
-
-const PERIOD_SHORTCUTS = [
-  { months: 3, label: "3 meses" },
-  { months: 6, label: "6 meses" },
-  { months: 12, label: "12 meses" },
-];
 
 const FREQUENCY_LABELS: Readonly<Record<RecurrenceFrequency, string>> = {
   DAILY: "dias",
@@ -248,56 +243,39 @@ function ReminderForm({
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="reminder-type" required>Tipo de operação</Label>
-            <Input
-              id="reminder-type"
-              required
-              list="reminder-type-options"
-              value={form.type}
-              maxLength={SCHEDULING_LIMITS.typeMaxLength}
-              onChange={(event) =>
-                edit({ type: event.target.value.toUpperCase() })
-              }
-              className="font-mono text-sm"
-            />
-            <datalist id="reminder-type-options">
-              {SUGGESTED_EVENT_TYPES.map((type) => (
-                <option key={type} value={type} />
-              ))}
-            </datalist>
-            <p className="text-xs text-muted-foreground">
-              Texto livre: não há catálogo de tipos.
-            </p>
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="reminder-when" required>
+            Quando lembrar
+          </Label>
+          <ReminderWhenField
+            id="reminder-when"
+            value={form.whenLocal}
+            timeZone={timeZone}
+            onChange={(whenLocal) => edit({ whenLocal })}
+          />
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="reminder-when" required>Quando lembrar</Label>
-            <Input
-              id="reminder-when"
-              required
-              type="datetime-local"
-              value={form.whenLocal}
-              onChange={(event) => edit({ whenLocal: event.target.value })}
-            />
-            <div className="flex flex-wrap gap-1">
-              {PERIOD_SHORTCUTS.map((shortcut) => (
-                <Button
-                  key={shortcut.months}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() =>
-                    edit({ whenLocal: inMonths(shortcut.months, timeZone) })
-                  }
-                >
-                  daqui a {shortcut.label}
-                </Button>
-              ))}
-            </div>
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="reminder-type" required>Tipo de operação</Label>
+          <Input
+            id="reminder-type"
+            required
+            list="reminder-type-options"
+            value={form.type}
+            maxLength={SCHEDULING_LIMITS.typeMaxLength}
+            onChange={(event) =>
+              edit({ type: event.target.value.toUpperCase() })
+            }
+            className="font-mono text-sm"
+          />
+          <datalist id="reminder-type-options">
+            {SUGGESTED_EVENT_TYPES.map((type) => (
+              <option key={type} value={type} />
+            ))}
+          </datalist>
+          <p className="text-xs text-muted-foreground">
+            Texto livre: não há catálogo de tipos.
+          </p>
         </div>
 
         <div className="space-y-3 rounded-lg border border-border p-3">

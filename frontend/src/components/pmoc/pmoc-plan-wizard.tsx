@@ -59,10 +59,7 @@ import {
   usePmocPlanActivation,
   usePmocPlanNameOptions,
 } from "@/hooks/pmoc/use-pmoc";
-import {
-  useFieldTechnicians,
-  useTechnicalResponsibles,
-} from "@/hooks/workforce/use-workforce";
+import { useTechnicalResponsibles } from "@/hooks/workforce/use-workforce";
 import { PROFESSIONAL_ROLES } from "@/registry";
 import { useSession } from "@/providers/session-provider";
 import { useActiveScope } from "@/providers/use-active-scope";
@@ -118,9 +115,6 @@ const FREQUENCIA_PADRAO = {
   unit: PmocFrequencyUnit.MONTHS,
 } as const;
 
-/** `Select` não aceita item de valor vazio; este é o "ninguém ainda". */
-const SEM_TECNICO = "__none__";
-
 /** A saída do catálogo: quem escolhe isto digita o próprio nome. */
 const NOME_OUTROS = "__outros__";
 
@@ -144,7 +138,6 @@ export function PmocPlanWizard({
   /* O dono é o Responsável Técnico padrão; a sessão é quem sabe quem ele é. */
   const session = useSession();
   const customers = useCustomersList({ limit: 100 });
-  const tecnicos = useFieldTechnicians();
   const nomeOpcoes = usePmocPlanNameOptions();
 
   /** O que está marcado no seletor — um rótulo do catálogo, ou "Outros". */
@@ -202,7 +195,6 @@ export function PmocPlanWizard({
   const [cadencia, setCadencia] = useState<CadenciaKey>(() =>
     cadenciaDoIntervalo(FREQUENCIA_PADRAO.amount, FREQUENCIA_PADRAO.unit),
   );
-  const [tecnicoId, setTecnicoId] = useState("");
   const [selecionados, setSelecionados] = useState<readonly Asset[]>([]);
 
   /** As unidades que este plano atende — ids de `PmocUnit`. */
@@ -454,7 +446,6 @@ export function PmocPlanWizard({
         endsOn: projecao.endsOn ?? undefined,
         frequencyAmount: Number(frequenciaAmount),
         frequencyUnit: frequenciaUnit,
-        ...(tecnicoId ? { technicianUserId: tecnicoId } : {}),
         technicalResponsibleUserId: rtId,
         responsibilityRecord: responsibility,
         reviewRequired,
@@ -911,10 +902,7 @@ export function PmocPlanWizard({
               codigo={codigoEditado ? code.trim() : codigoExibido}
               codigoEditado={codigoEditado}
               planoNome={name.trim() || "Plano sem nome"}
-              tecnicoNome={
-                (tecnicos.data ?? []).find((pessoa) => pessoa.id === tecnicoId)
-                  ?.name ?? null
-              }
+              tecnicoNome={null}
               unidadesMarcadas={unidades.length}
               responsavelTecnicoNome={
                 candidatosRT.find((pessoa) => pessoa.id === rtId)?.name ?? null

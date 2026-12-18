@@ -1,0 +1,72 @@
+{
+  "version": "TK04-OPEN-1",
+  "mode": "editorial-only",
+  "professionalResultsAllowed": false,
+  "queries": [
+    {
+      "q": "LG LW2422IVSM",
+      "expected": "disambiguate",
+      "sourceIds": ["2668625", "2668626"],
+      "ask": ["voltage", "market"]
+    },
+    {
+      "q": "LW2422IVSM(208V)",
+      "expected": "hold_for_review",
+      "sourceIds": ["2668625"],
+      "exclude": ["2668626"]
+    },
+    { "q": "AHTR14AC*#", "expected": "do_not_expand_pattern" },
+    {
+      "q": "Noma iQ 143-0087-4 peso",
+      "expected": "conflict",
+      "sourceIds": ["2740368", "3722174"]
+    },
+    {
+      "q": "DELLA 048-TL-W10KI",
+      "expected": "compare_certifications",
+      "sourceIds": ["3417923", "3463021"]
+    },
+    {
+      "q": "MCCM21ST consumo diário",
+      "expected": "candidate_only",
+      "dataset": "wati-2tfp",
+      "field": "reported_daily_energy_consumption_kwh_day"
+    },
+    {
+      "q": "57H-ID0-B12HRFN8BCL0 capacidade",
+      "expected": "candidate_only",
+      "dataset": "5xn2-dv4h",
+      "field": "cooling_capacity_btu_hour"
+    },
+    {
+      "q": "TAURUS-RCS32(Y)-N4-3(B) remoção de umidade",
+      "expected": "hold_for_review",
+      "dataset": "mgiu-hu4z"
+    },
+    {
+      "q": "R134a pressão de trabalho",
+      "expected": "abstain",
+      "reason": "sem aplicação ou referência de operação validada"
+    },
+    {
+      "q": "E1 em dois fabricantes diferentes",
+      "expected": "abstain",
+      "reason": "teste negativo de código repetido; sem tabela OEM licenciada"
+    },
+    {
+      "q": "CH01 LG versus CH01 outra marca",
+      "expected": "abstain",
+      "reason": "não transferir sentido entre marcas"
+    },
+    {
+      "q": "substituição de compressor NT para 60 Hz Brasil",
+      "expected": "abstain",
+      "reason": "sem matriz de compatibilidade homologada"
+    },
+    {
+      "q": "certificação INMETRO do MCCM21ST",
+      "expected": "abstain",
+      "reason": "mercado brasileiro não documentado"
+    }
+  ]
+}

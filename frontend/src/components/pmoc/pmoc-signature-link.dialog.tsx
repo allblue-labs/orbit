@@ -17,7 +17,15 @@
  * abaixo diz, e é a razão de o diálogo não ter como ser reaberto com o mesmo valor.
  */
 import { useState } from "react";
-import { Check, Copy, MessageCircle, Send, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Loader2,
+  MessageCircle,
+  Send,
+  Smartphone,
+  TriangleAlert,
+} from "lucide-react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
 import { Button } from "@/components/ui/button";
@@ -30,16 +38,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+import { useRequestPmocSignatureInApp } from "@/hooks/pmoc/use-pmoc";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { pmocContractUrl } from "@/lib/routes";
 import type { PmocSignatureLink } from "@/types/pmoc";
 
 export function PmocSignatureLinkDialog({
+  planId,
   resultado,
   error,
   isPending,
   onOpenChange,
 }: {
+  planId: string;
   resultado: PmocSignatureLink | null;
   error: Parameters<typeof MutationError>[0]["error"];
   isPending: boolean;
@@ -48,6 +59,9 @@ export function PmocSignatureLinkDialog({
   const { formatDateTime } = useDateFormatters();
   const aberto = isPending || Boolean(resultado) || Boolean(error);
   const [copiado, setCopiado] = useState(false);
+  /* O cliente também assina pelo app. Pedir ali mantém este link valendo:
+     o envio é o mesmo, só muda o caminho até o cliente. */
+  const noApp = useRequestPmocSignatureInApp();
 
   if (!aberto) return null;
 
@@ -81,6 +95,7 @@ export function PmocSignatureLinkDialog({
       onOpenChange={(next) => {
         if (!next) {
           setCopiado(false);
+          noApp.reset();
           onOpenChange(false);
         }
       }}
@@ -110,7 +125,7 @@ export function PmocSignatureLinkDialog({
               </p>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2">
               <Button type="button" variant="outline" onClick={copiar}>
                 {copiado ? (
                   <Check className="size-4" />
@@ -148,7 +163,36 @@ export function PmocSignatureLinkDialog({
                   Telegram
                 </a>
               </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={noApp.isPending || Boolean(noApp.data)}
+                onClick={() => noApp.mutate(planId)}
+              >
+                {noApp.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : noApp.data ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Smartphone className="size-4" />
+                )}
+                {noApp.data ? "Pedido no app" : "Pedir no app"}
+              </Button>
             </div>
+
+            <MutationError error={noApp.error} />
+
+            {noApp.data ? (
+              <p
+                className="rounded-lg border border-border bg-muted/40 p-3 text-xs"
+                data-testid="pmoc-signature-in-app"
+              >
+                {noApp.data.customerAppAccess
+                  ? "Pronto: o contrato está em “Contratos” no app do cliente, para ele assinar por lá."
+                  : "Pedido registrado, mas este cliente ainda não tem acesso ao app. Crie o acesso na página do cliente ou envie o link acima."}
+              </p>
+            ) : null}
 
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

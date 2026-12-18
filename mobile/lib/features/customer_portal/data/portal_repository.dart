@@ -225,6 +225,56 @@ class PortalRepository {
     );
   }
 
+  Future<PortalQuoteProposals> quoteProposals() async =>
+      PortalQuoteProposals.fromJson(
+        await _client.get<Map<String, dynamic>>('/portal/me/quotes'),
+      );
+
+  Future<({List<int> bytes, String? contentType, String? fileName})>
+  quoteDocument(String id) => _client.getBytes(
+    url: Uri.parse(
+      '/api/v1/portal/me/quotes/${Uri.encodeComponent(id)}/document',
+    ),
+    isPublic: false,
+    maxBytes: 50 * 1024 * 1024,
+  );
+
+  Future<void> approveQuote(
+    String id, {
+    required String signerName,
+    String? signerDocument,
+    required Uint8List signaturePng,
+    required Map<String, Object?> evidence,
+  }) async {
+    await _client.post<Map<String, dynamic>>(
+      '/portal/me/quotes/${Uri.encodeComponent(id)}/signature',
+      body: {
+        'signerName': signerName,
+        if (signerDocument != null && signerDocument.isNotEmpty)
+          'signerDocument': signerDocument,
+        'signatureBase64': base64Encode(signaturePng),
+        'consentAccepted': true,
+        'evidence': evidence,
+      },
+    );
+  }
+
+  Future<void> respondToQuote(
+    String id, {
+    required bool requestChanges,
+    required String signerName,
+    required String reason,
+  }) async {
+    await _client.post<Map<String, dynamic>>(
+      '/portal/me/quotes/${Uri.encodeComponent(id)}/response',
+      body: {
+        'decision': requestChanges ? 'REQUEST_CHANGES' : 'REJECT',
+        'signerName': signerName,
+        'reason': reason,
+      },
+    );
+  }
+
   /* ----------------------------- Contratos ----------------------------- */
 
   Future<PortalContracts> contracts() async => PortalContracts.fromJson(

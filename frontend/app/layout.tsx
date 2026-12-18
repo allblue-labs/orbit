@@ -18,6 +18,14 @@ import {
   THEME_COOKIE,
   parseThemeCookie,
 } from "@/components/layout/theme-cookie";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  SEO_KEYWORDS,
+  SITE_NAME,
+  SITE_ORIGIN,
+  isProductionSite,
+} from "@/lib/seo";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const spaceGrotesk = Space_Grotesk({
@@ -30,31 +38,58 @@ const ibmPlexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
-const title = "Orbit | Gestão de serviços e manutenção";
-const description =
-  "Gerencie clientes, equipamentos, orçamentos e equipes de campo. Acompanhe ordens de serviço, PMOC, visitas técnicas e relatórios em um só lugar.";
-
-export const metadata: Metadata = {
-  title,
-  description,
-  openGraph: {
-    title,
-    description,
-    siteName: "Orbit",
-    locale: "pt_BR",
-    type: "website",
-  },
-  twitter: { card: "summary_large_image", title, description },
-  /**
-   * O símbolo do Orbit na aba do navegador.
-   *
-   * Era um `.ico` do logotipo completo — a palavra "Orbit" reduzida a 16px
-   * vira um borrão. `app/icon.png` é a convenção do App Router e o Next
-   * publica o `<link rel="icon">` a partir dele; a entrada explícita abaixo
-   * cobre quem procura `/icon.png` direto.
-   */
-  icons: { icon: "/icon.png" },
-};
+/**
+ * Metadados por requisição, e não constantes.
+ *
+ * A mesma imagem roda na staging e na produção: é em tempo de execução que
+ * se sabe se o site pode ser indexado (ver `@/lib/seo`). Fora de produção,
+ * todas as páginas saem com `noindex`; em produção, as áreas privadas
+ * recebem também `X-Robots-Tag` no `proxy.ts`.
+ */
+export function generateMetadata(): Metadata {
+  const production = isProductionSite();
+  return {
+    metadataBase: new URL(SITE_ORIGIN),
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    applicationName: SITE_NAME,
+    keywords: [...SEO_KEYWORDS],
+    category: "business",
+    robots: production
+      ? {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+          },
+        }
+      : { index: false, follow: false, nocache: true },
+    openGraph: {
+      title: DEFAULT_TITLE,
+      description: DEFAULT_DESCRIPTION,
+      siteName: SITE_NAME,
+      locale: "pt_BR",
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: DEFAULT_TITLE,
+      description: DEFAULT_DESCRIPTION,
+    },
+    /**
+     * O símbolo do Orbit na aba do navegador.
+     *
+     * Era um `.ico` do logotipo completo — a palavra "Orbit" reduzida a 16px
+     * vira um borrão. `app/icon.png` é a convenção do App Router e o Next
+     * publica o `<link rel="icon">` a partir dele; a entrada explícita abaixo
+     * cobre quem procura `/icon.png` direto.
+     */
+    icons: { icon: "/icon.png" },
+  };
+}
 
 export default async function RootLayout({
   children,

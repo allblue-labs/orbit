@@ -6,32 +6,36 @@
  * ## Fluxo
  *
  * ```
- * fuso da unidade ──> janela da visão ──> query key ──> hooks ──> BFF ──> backend
+ * fuso da unidade ──> período ──> query key ──> hooks ──> BFF ──> backend
  *                                                  │
  *     ocorrências · conflitos · inteligência ◄──────┘
  *                          │
  *                 normalização por dia local
  *                          │
- *              dia · semana · mês · lista
+ *        grade de horas (≤ 7 dias) · grade de semanas · lista
  * ```
  *
  * A janela e o fuso entram na query key, então trocar de período ou de unidade
  * é uma consulta nova — e voltar ao período anterior reaproveita o cache.
  *
+ * ## Período, não "visão"
+ *
+ * A pessoa escolhe o período — 7 dias (padrão, a semana atual), 15 dias,
+ * 1 mês ou um intervalo manual — e se quer vê-lo em calendário ou em lista.
+ * O calendário se adapta ao tamanho: até 7 dias é a grade de horas; acima
+ * disso, a grade de semanas com eventos em linhas compactas. Clicar em um dia
+ * abre só aquele dia na grade de horas.
+ *
  * ## Componentes desacoplados da fonte
  *
- * As quatro visões recebem `ReadonlyMap<string, DayBucket>` e não sabem de
- * onde vieram os dados. É o que permitirá reaproveitá-las no aplicativo móvel
- * com cache offline, sem tocar em nenhuma grade.
+ * As visões recebem `ReadonlyMap<string, DayBucket>` e não sabem de onde
+ * vieram os dados — o que permite reaproveitá-las no aplicativo móvel.
  *
- * ## Dois arranjos, um workspace
+ * ## Análise sob demanda
  *
- * `layout="workspace"` é a visão de trabalho: grade e, ao lado, os painéis de
- * análise que o backend publica (conflitos, disponibilidade, inteligência).
- * `layout="calendar"` é a visão de calendário: a mesma grade ocupando a
- * largura inteira, sem a coluna de análise, para quem quer só enxergar a
- * semana. **Nenhum componente é duplicado** — muda a moldura, não a fonte nem
- * as visões.
+ * Conflitos, disponibilidade e inteligência abrem numa coluna ao lado pelo
+ * botão "Análise". A contagem de conflitos fica no botão, então o aviso não
+ * some quando a coluna está fechada.
  *
  * ## O que **não** acontece aqui
  *
@@ -42,7 +46,6 @@
 import { useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
 
-import { EmptyState } from "@/components/feedback/states";
 import { PanelError, PanelLoading } from "@/components/panels";
 import {
   useSchedulingCalendars,
@@ -52,18 +55,23 @@ import {
   useSchedulingOccurrences,
 } from "@/hooks/scheduling/use-scheduling";
 import {
-  buildViewWindow,
   chronological,
   conflictsByEvent,
-  describeWindow,
-  enumerateDays,
+  customPeriod,
+  dayKeyToInstant,
+  describePeriod,
   groupByDay,
-  monthGridDays,
-  shiftReference,
-  startOfZonedDay,
+  periodGridDays,
+  periodLength,
+  periodWindow,
+  presetPeriod,
+  shiftPeriod,
+  TIME_GRID_MAX_DAYS,
   toIsoRange,
   zonedDateKey,
-  type SchedulingView,
+  addZonedDays,
+  type AgendaPeriod,
+  type PeriodPreset,
 } from "@/lib/scheduling";
 import { useSession } from "@/providers/session-provider";
 import { useAction } from "@/actions";
@@ -84,28 +92,32 @@ import {
   SchedulingFilters,
   type SchedulingFiltersValue,
 } from "./scheduling-filters";
-import { SchedulingToolbar } from "./scheduling-toolbar";
+import { SchedulingToolbar, type AgendaDisplay } from "./scheduling-toolbar";
 import { useSchedulingTimeZone } from "./use-scheduling-timezone";
 import { ListView } from "./views/list-view";
-import { MonthView } from "./views/month-view";
+import { PeriodGridView } from "./views/period-grid";
 import { TimeGrid } from "./views/time-grid";
 
-export type SchedulingLayout = "workspace" | "calendar";
+interface PeriodState {
+  period: AgendaPeriod;
+  /** Fuso em que o período foi calculado. */
+  timeZone: string;
+  /** A pessoa já mexeu no período? Se não, ele acompanha o fuso resolvido. */
+  touched: boolean;
+}
 
-export function SchedulingWorkspace({
-  layout = "workspace",
-  initialView = "WEEK",
-}: {
-  layout?: SchedulingLayout;
-  initialView?: SchedulingView;
-} = {}) {
+export function SchedulingWorkspace() {
   const session = useSession();
   const { businessUnitId } = useActiveScope();
   const { timeZone, origin: timeZoneOrigin } = useSchedulingTimeZone();
 
-  const showAnalysisPanels = layout === "workspace";
-  const [view, setView] = useState<SchedulingView>(initialView);
-  const [reference, setReference] = useState(() => new Date());
+  const [display, setDisplay] = useState<AgendaDisplay>("CALENDAR");
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [periodState, setPeriodState] = useState<PeriodState>(() => ({
+    period: presetPeriod("WEEK", new Date(), timeZone),
+    timeZone,
+    touched: false,
+  }));
   const [filters, setFilters] = useState<SchedulingFiltersValue>({});
   const [labels, setLabels] = useState<{ customer?: string; asset?: string }>(
     {},
@@ -117,10 +129,22 @@ export function SchedulingWorkspace({
     zonedDateKey(new Date(), timeZone),
   );
 
+  /**
+   * O fuso da agenda pode chegar depois da primeira renderização (preferência
+   * da conta, unidade). Enquanto a pessoa não mexeu no período, a semana
+   * atual é recalculada no fuso certo.
+   */
+  const period =
+    !periodState.touched && periodState.timeZone !== timeZone
+      ? presetPeriod("WEEK", new Date(), timeZone)
+      : periodState.period;
+  const setPeriod = (next: AgendaPeriod) =>
+    setPeriodState({ period: next, timeZone, touched: true });
+
   /** Exigências declaradas no Action Registry, não repetidas aqui. */
   const canManage = useAction("scheduling-event.create").allowed;
   const canSeeIntelligence =
-    showAnalysisPanels &&
+    showAnalysis &&
     session.hasPermission("scheduling.intelligence.read") &&
     session.hasCapability("scheduling.intelligence") &&
     session.canUseProductFeature(
@@ -128,31 +152,35 @@ export function SchedulingWorkspace({
       PRODUCT_FEATURE.SCHEDULING_INTELLIGENCE,
     );
 
+  const length = periodLength(period);
+  const useTimeGrid = display === "CALENDAR" && length <= TIME_GRID_MAX_DAYS;
+  const useWeekGrid = display === "CALENDAR" && !useTimeGrid;
+
   const window = useMemo(
-    () => buildViewWindow(view, reference, timeZone),
-    [view, reference, timeZone],
+    () => periodWindow(period, timeZone),
+    [period, timeZone],
   );
 
   /**
-   * A visão mensal consulta a **grade** inteira, não o mês: as bordas
-   * pertencem a outros meses e precisam aparecer preenchidas.
+   * A grade de semanas consulta a **grade** inteira, não só o período: as
+   * bordas aparecem esmaecidas, mas preenchidas.
    */
-  const gridDays = useMemo(
-    () => (view === "MONTH" ? monthGridDays(reference, timeZone) : window.days),
-    [view, reference, timeZone, window.days],
+  const days = useMemo(
+    () => (useWeekGrid ? periodGridDays(period, timeZone) : window.days),
+    [useWeekGrid, period, timeZone, window.days],
   );
 
   const query = useMemo<SchedulingEventQuery>(() => {
-    const range =
-      view === "MONTH"
-        ? {
-            from: startOfZonedDay(
-              new Date(`${gridDays[0]}T12:00:00Z`),
-              timeZone,
-            ).toISOString(),
-            to: window.to.toISOString(),
-          }
-        : toIsoRange(window);
+    const range = useWeekGrid
+      ? {
+          from: dayKeyToInstant(days[0], timeZone).toISOString(),
+          to: addZonedDays(
+            dayKeyToInstant(days[days.length - 1], timeZone),
+            1,
+            timeZone,
+          ).toISOString(),
+        }
+      : toIsoRange(window);
 
     return {
       ...range,
@@ -163,24 +191,16 @@ export function SchedulingWorkspace({
       assetId: filters.assetId,
       status: filters.status,
     };
-  }, [view, window, gridDays, timeZone, filters, businessUnitId]);
+  }, [useWeekGrid, days, window, timeZone, filters, businessUnitId]);
 
   const calendars = useSchedulingCalendars(query.businessUnitId);
   const occurrences = useSchedulingOccurrences(query);
   const conflicts = useSchedulingConflicts(query);
   const availability = useSchedulingAvailability(
     { businessUnitId: query.businessUnitId, userId: filters.userId },
-    showAnalysisPanels,
+    showAnalysis,
   );
   const intelligence = useSchedulingIntelligence(query, canSeeIntelligence);
-
-  const days = useMemo(
-    () =>
-      view === "MONTH"
-        ? gridDays
-        : enumerateDays(window.from, window.to, timeZone),
-    [view, gridDays, window, timeZone],
-  );
 
   const buckets = useMemo(
     () => groupByDay(occurrences.data ?? [], days, timeZone),
@@ -213,22 +233,44 @@ export function SchedulingWorkspace({
     setFormOpen(true);
   };
 
+  const openDay = (dayKey: string) => {
+    setPeriod(customPeriod(dayKey, dayKey, timeZone));
+    setDisplay("CALENDAR");
+  };
+
+  const goToday = () => {
+    if (period.kind !== "CUSTOM") {
+      setPeriod(presetPeriod(period.kind, new Date(), timeZone));
+      return;
+    }
+    const start = todayKey;
+    const end = zonedDateKey(
+      addZonedDays(dayKeyToInstant(start, timeZone), length - 1, timeZone),
+      timeZone,
+    );
+    setPeriod(customPeriod(start, end, timeZone));
+  };
+
   return (
     /** A gutter da página é do `SchedulingTabs`; aqui, só o ritmo interno. */
-    <div className="space-y-6">
+    <div className="space-y-4">
       <SchedulingToolbar
-        view={view}
-        periodLabel={describeWindow(view, window)}
+        period={period}
+        periodLabel={describePeriod(period, timeZone)}
+        display={display}
         timeZone={timeZone}
         timeZoneOrigin={timeZoneOrigin}
         canManage={canManage}
-        onViewChange={setView}
-        onShift={(direction) =>
-          setReference((current) =>
-            shiftReference(view, current, direction, timeZone),
-          )
+        showAnalysis={showAnalysis}
+        conflictCount={conflicts.data?.length ?? 0}
+        onDisplayChange={setDisplay}
+        onPreset={(preset: PeriodPreset) =>
+          setPeriod(presetPeriod(preset, new Date(), timeZone))
         }
-        onToday={() => setReference(new Date())}
+        onCustom={setPeriod}
+        onShift={(direction) => setPeriod(shiftPeriod(period, direction, timeZone))}
+        onToday={goToday}
+        onToggleAnalysis={() => setShowAnalysis((current) => !current)}
         onCreate={() => openCreate()}
       />
 
@@ -259,12 +301,20 @@ export function SchedulingWorkspace({
 
       <div
         className={
-          showAnalysisPanels
+          showAnalysis
             ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]"
             : "grid gap-6"
         }
       >
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-2">
+          {isEmpty && display === "CALENDAR" ? (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CalendarClock className="size-3.5" aria-hidden />
+              Nada agendado neste período. Ajuste os filtros, mude o período ou
+              crie um evento.
+            </p>
+          ) : null}
+
           {occurrences.isPending ? (
             <PanelLoading rows={8} />
           ) : occurrences.error ? (
@@ -272,30 +322,7 @@ export function SchedulingWorkspace({
               error={occurrences.error}
               onRetry={() => void occurrences.refetch()}
             />
-          ) : isEmpty && view !== "MONTH" ? (
-            <EmptyState
-              icon={<CalendarClock className="size-5" />}
-              title="Nada agendado neste período"
-              description="Ajuste os filtros, mude o período ou crie um evento."
-            />
-          ) : view === "MONTH" ? (
-            <MonthView
-              days={days}
-              buckets={buckets}
-              reference={reference}
-              timeZone={timeZone}
-              conflicts={conflictIndex}
-              selectedEventId={selectedEventId}
-              todayKey={todayKey}
-              onSelect={setSelectedEventId}
-              onOpenDay={(dayKey) => {
-                setReference(
-                  startOfZonedDay(new Date(`${dayKey}T12:00:00Z`), timeZone),
-                );
-                setView("DAY");
-              }}
-            />
-          ) : view === "LIST" ? (
+          ) : display === "LIST" ? (
             <ListView
               days={days}
               buckets={buckets}
@@ -304,6 +331,18 @@ export function SchedulingWorkspace({
               selectedEventId={selectedEventId}
               todayKey={todayKey}
               onSelect={setSelectedEventId}
+            />
+          ) : useWeekGrid ? (
+            <PeriodGridView
+              days={days}
+              buckets={buckets}
+              period={period}
+              timeZone={timeZone}
+              conflicts={conflictIndex}
+              selectedEventId={selectedEventId}
+              todayKey={todayKey}
+              onSelect={setSelectedEventId}
+              onOpenDay={openDay}
             />
           ) : (
             <TimeGrid
@@ -314,12 +353,13 @@ export function SchedulingWorkspace({
               selectedEventId={selectedEventId}
               onSelect={setSelectedEventId}
               renderHeader={
-                view === "WEEK"
+                days.length > 1
                   ? (dayKey) => (
                       <DayHeader
                         dayKey={dayKey}
                         timeZone={timeZone}
                         today={dayKey === todayKey}
+                        onOpen={() => openDay(dayKey)}
                       />
                     )
                   : undefined
@@ -328,7 +368,7 @@ export function SchedulingWorkspace({
           )}
         </div>
 
-        {showAnalysisPanels ? (
+        {showAnalysis ? (
           <div className="min-w-0 space-y-6">
             <ConflictsPanel
               query={conflicts}
@@ -388,26 +428,46 @@ function DayHeader({
   dayKey,
   timeZone,
   today,
+  onOpen,
 }: {
   dayKey: string;
   timeZone: string;
   today: boolean;
+  onOpen: () => void;
 }) {
-  const label = new Intl.DateTimeFormat("pt-BR", {
+  const instant = new Date(`${dayKey}T12:00:00Z`);
+  const weekday = new Intl.DateTimeFormat("pt-BR", {
     timeZone,
     weekday: "short",
-    day: "2-digit",
-  }).format(new Date(`${dayKey}T12:00:00Z`));
+  })
+    .format(instant)
+    .replace(".", "");
 
   return (
-    <p
-      className={
-        today
-          ? "text-xs font-semibold text-primary"
-          : "text-xs text-muted-foreground"
-      }
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Ver só este dia"
+      className="flex w-full items-center justify-center gap-1.5 rounded-md py-0.5 transition-colors hover:bg-surface-strong"
     >
-      {label}
-    </p>
+      <span
+        className={
+          today
+            ? "text-[10px] font-semibold tracking-wide text-primary uppercase"
+            : "text-[10px] tracking-wide text-muted-foreground uppercase"
+        }
+      >
+        {weekday}
+      </span>
+      <span
+        className={
+          today
+            ? "flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums"
+            : "text-sm font-medium tabular-nums"
+        }
+      >
+        {dayKey.slice(8, 10).replace(/^0/, "")}
+      </span>
+    </button>
   );
 }

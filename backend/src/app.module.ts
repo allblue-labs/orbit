@@ -13,6 +13,7 @@ import { PrismaModule } from './database';
 import { IdentityModule } from './modules/identity/identity.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
+import { ToolkitModule } from './modules/toolkit/toolkit.module';
 import { TechnicalCatalogsModule } from './modules/technical-catalogs/technical-catalogs.module';
 import { WorkforceModule } from './modules/workforce/workforce.module';
 import { CommissionsModule } from './modules/commissions/commissions.module';
@@ -69,6 +70,7 @@ import {
     IdentityModule,
     OrganizationsModule,
     TechnicalCatalogsModule,
+    ToolkitModule,
     WorkforceModule,
     CommissionsModule,
     FinancialModule,

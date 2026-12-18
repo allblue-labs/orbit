@@ -37,6 +37,12 @@ export type SchedulingOccurrenceReadModel = {
   } | null;
   auxiliaryTechnicians: Array<{ userId: string; role: 'AUXILIARY_TECHNICIAN' }>;
   recurring: boolean;
+  /**
+   * Espécie da operação (`PMOC`, `RVT`, `CORRECTIVE`…) quando a ocorrência
+   * é um atendimento; ausente nos eventos da agenda. Permite à interface
+   * distinguir PMOC e RVT de uma OS sem ler o título.
+   */
+  operationKind?: string | null;
 };
 
 export type AgendaReadModel = {

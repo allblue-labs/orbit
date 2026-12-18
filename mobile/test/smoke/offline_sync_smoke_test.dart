@@ -375,10 +375,17 @@ void main() {
           assignToActor: false,
         );
 
+        /// Um técnico, e não o dono: o dono executa qualquer atendimento da
+        /// empresa, então com a sessão dele o servidor passava da designação
+        /// e respondia conflito de versão.
+        final technician = SyncRepository(
+          client: await provisioner.fieldTechnician(suite: 'FL05SCOPE'),
+        );
+
         /// Envelope impecável: versão plausível, instante de agora, payload
         /// correto. O que o servidor recusa é a **designação**, revalidada no
         /// momento do replay — criar o comando offline não concede direito.
-        final response = await sync.push([
+        final response = await technician.push([
           note(foreign.operationId, DateTime.now().toUtc().toIso8601String()),
         ]);
 

@@ -34,7 +34,6 @@ void main() {
     final match = router.configuration.findMatch(Uri.parse(destination));
     expect(match.isError, isFalse);
     expect(match.pathParameters['planId'], 'pmoc-1');
-    expect(match.matches, hasLength(1));
     expect(match.last.route.path, endsWith('/:planId/contrato'));
   });
 

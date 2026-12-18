@@ -406,7 +406,9 @@ describe('ORB-NX-03 operational suspension (real HTTP / restricted PostgreSQL)',
           isActive: true,
           trialDays: 45,
           promotion: 'Condição especial',
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
           prices: expect.objectContaining({
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- matcher assimétrico do Jest
             MONTHLY: expect.objectContaining({
               amountMinor: 8900,
               listAmountMinor: 10900,

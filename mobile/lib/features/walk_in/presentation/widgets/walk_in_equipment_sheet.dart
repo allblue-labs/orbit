@@ -63,18 +63,10 @@ class _FolhaState extends State<_Folha> {
   final _instalacao = TextEditingController();
   final _garantia = TextEditingController();
   final _specifications = <_TechnicalField>[];
-  String _categoria = 'EQUIPMENT';
   String _tipoIdentificador = 'INTERNAL_CODE';
   DateTime? _dataInstalacao;
   DateTime? _dataGarantia;
 
-  static const _categorias = {
-    'EQUIPMENT': 'Equipamento',
-    'TOOL': 'Ferramenta',
-    'VEHICLE': 'Veículo',
-    'FACILITY': 'Instalação',
-    'OTHER': 'Outro',
-  };
   static const _identificadores = {
     'INTERNAL_CODE': 'Código interno',
     'SERIAL_NUMBER': 'Número de série',
@@ -180,7 +172,7 @@ class _FolhaState extends State<_Folha> {
     if (_saving || !_valido) return;
     final draft = WalkInEquipmentDraft(
       name: _nome.text,
-      category: _categoria,
+      category: 'EQUIPMENT',
       manufacturer: _marca.text,
       model: _modelo.text,
       serialNumber: _serie.text,
@@ -246,15 +238,13 @@ class _FolhaState extends State<_Folha> {
             onChanged: (_) => setState(() {}),
           ),
           DropdownButtonFormField<String>(
-            initialValue: _categoria,
+            initialValue: 'EQUIPMENT',
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Categoria'),
-            items: [
-              for (final entry in _categorias.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            items: const [
+              DropdownMenuItem(value: 'EQUIPMENT', child: Text('Equipamento')),
             ],
-            onChanged: (value) =>
-                setState(() => _categoria = value ?? 'EQUIPMENT'),
+            onChanged: null,
           ),
           const SizedBox(height: OrbitSpacing.ms),
           WalkInField(

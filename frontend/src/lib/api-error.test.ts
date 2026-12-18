@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  edgeResponseError,
   ApiError,
   FALLBACK_MESSAGE,
   parseErrorEnvelope,
@@ -62,6 +63,29 @@ describe("parseErrorEnvelope", () => {
     expect(parseErrorEnvelope("<html>502 Bad Gateway</html>").message).toBe(
       FALLBACK_MESSAGE,
     );
+  });
+});
+
+describe("Cloudflare edge responses", () => {
+  it.each([403, 429])(
+    "normalizes an HTML response with status %i",
+    (status) => {
+      const response = new Response("<html>upstream content</html>", {
+        status,
+        headers: { "content-type": "text/html" },
+      });
+      expect(edgeResponseError(response)).toMatchObject({ status });
+      expect(edgeResponseError(response)?.message).not.toContain("upstream");
+    },
+  );
+
+  it("leaves structured signup and rate limit errors intact", () => {
+    expect(
+      edgeResponseError(Response.json({}, { status: 403 })),
+    ).toBeUndefined();
+    expect(
+      edgeResponseError(Response.json({}, { status: 429 })),
+    ).toBeUndefined();
   });
 });
 

@@ -157,6 +157,7 @@ export interface QuoteReadModel {
    * não releem o documento; quem precisa dele relê a proposta.
    */
   document: QuoteDocumentReadModel | null;
+  customerAccepted: boolean;
   convertedAt: string | null;
   sentAt: string | null;
   sentBy: QuoteActorReadModel | null;

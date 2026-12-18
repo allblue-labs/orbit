@@ -12,3 +12,5 @@
 export * from "./timezone";
 export * from "./view-window";
 export * from "./normalize";
+export * from "./period";
+export * from "./lanes";

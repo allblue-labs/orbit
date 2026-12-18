@@ -174,7 +174,7 @@ function Body({ summary }: { summary: QuoteSummary }) {
           {/* Emitida, a proposta é o documento oficial — o mesmo arquivo que
               o cliente recebe, para baixar ou compartilhar. Antes disso, o PDF
               de conferência continua disponível. */}
-          {quote.document ? (
+          {quote.document && !quote.customerAccepted ? (
             <IssuedDocumentActions
               executionId={quote.document.executionId}
               renderStatus={quote.document.renderStatus}
@@ -194,7 +194,11 @@ function Body({ summary }: { summary: QuoteSummary }) {
               ) : (
                 <FileDown className="size-4" />
               )}
-              {download.isPending ? "Gerando documento…" : "Baixar PDF"}
+              {download.isPending
+                ? "Gerando documento…"
+                : quote.customerAccepted
+                  ? "Baixar orçamento assinado"
+                  : "Baixar PDF"}
             </Button>
           )}
         </div>

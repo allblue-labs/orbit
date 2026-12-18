@@ -322,24 +322,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      // Os avisos abrem o registro diretamente, sem empilhar o menu do owner.
-      OrbitPageRoute(
-        path: '${OrbitRoutes.ownerArea}/planos-pmoc/:planId/contrato',
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => OwnerNotificationRecordScreen(
-          recordId: state.pathParameters['planId']!,
-          kind: OwnerNotificationRecordKind.pmocContract,
-        ),
-      ),
-      OrbitPageRoute(
-        path: '${OrbitRoutes.ownerArea}/orcamentos/:quoteId/resposta',
-        parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => OwnerNotificationRecordScreen(
-          recordId: state.pathParameters['quoteId']!,
-          kind: OwnerNotificationRecordKind.quoteResponse,
-        ),
-      ),
-
       /// O PMOC abre **por cima** do shell, como a caixa de avisos.
       ///
       /// Não é aba: as cinco estão ocupadas, e nenhuma delas vale trocar por
@@ -398,6 +380,30 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'area-proprietario',
                 parentNavigatorKey: rootNavigatorKey,
                 builder: (context, state) => const OwnerScreen(),
+                routes: [
+                  OrbitPageRoute(
+                    path: 'planos-pmoc/:planId/contrato',
+                    /* Na pilha de cima, com a Área do proprietário: sem a
+                       chave, a tela abria no navegador do shell, por baixo
+                       da área, e parecia voltar para ela. */
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => OwnerNotificationRecordScreen(
+                      recordId: state.pathParameters['planId']!,
+                      kind: OwnerNotificationRecordKind.pmocContract,
+                    ),
+                  ),
+                  OrbitPageRoute(
+                    path: 'orcamentos/:quoteId/resposta',
+                    /* Na pilha de cima, com a Área do proprietário: sem a
+                       chave, a tela abria no navegador do shell, por baixo
+                       da área, e parecia voltar para ela. */
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => OwnerNotificationRecordScreen(
+                      recordId: state.pathParameters['quoteId']!,
+                      kind: OwnerNotificationRecordKind.quoteResponse,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

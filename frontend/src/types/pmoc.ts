@@ -24,6 +24,7 @@ import type {
   PmocContractSignatureResultReadModel,
   PmocPublicContractReadModel,
   PmocSignatureLinkReadModel,
+  PmocSignatureRequestReadModel,
   PmocSignatureLinkStateReadModel,
   PmocPreviewReadModel,
   PmocPreviewMatrixRowReadModel,
@@ -56,6 +57,7 @@ export type PmocEquipmentExecution = PmocEquipmentExecutionReadModel;
 /* ---------------------------------------------------------------- */
 
 export type PmocSignatureLink = PmocSignatureLinkReadModel;
+export type PmocSignatureRequest = PmocSignatureRequestReadModel;
 export type PmocSignatureLinkState = PmocSignatureLinkStateReadModel;
 export type PmocPublicContract = PmocPublicContractReadModel;
 export type PmocContractSignatureResult = PmocContractSignatureResultReadModel;

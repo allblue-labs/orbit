@@ -7,7 +7,9 @@ import { EnvironmentProvider } from '../src/providers';
 describe('production runtime database role', () => {
   const role = `runtime_probe_${randomBytes(6).toString('hex')}`;
   const password = randomBytes(32).toString('hex');
-  const admin = new Client({ connectionString: process.env.DIRECT_DATABASE_URL });
+  const admin = new Client({
+    connectionString: process.env.DIRECT_DATABASE_URL,
+  });
   let db: PrismaService;
 
   beforeAll(async () => {

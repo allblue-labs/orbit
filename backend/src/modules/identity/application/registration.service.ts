@@ -42,7 +42,7 @@ export class RegistrationService {
     }
     const normalized = {
       ...input,
-      email: input.email.trim().toLowerCase(),
+      email: input.email.trim(),
       documentNumber: normalizeBrazilianDocument(input.documentNumber),
     };
     const slug = SlugHelper.create(input.organizationName);

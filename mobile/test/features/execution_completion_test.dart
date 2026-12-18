@@ -9,6 +9,7 @@ import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/orbit_api_client.dart';
 import 'package:orbit_operator/core/observability/orbit_logger.dart';
 import 'package:orbit_operator/features/evidence/application/evidence_providers.dart';
+import 'package:orbit_operator/features/evidence/presentation/widgets/evidence_section.dart';
 import 'package:orbit_operator/features/field/application/execution_controller.dart';
 import 'package:orbit_operator/features/field/data/field_operation_repository.dart';
 import 'package:orbit_operator/features/sync/application/sync_controller.dart';
@@ -172,11 +173,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('INÍCIO DO ATENDIMENTO PENDENTE'), findsOneWidget);
-      expect(find.text('Sem checklist previsto'), findsNothing);
+      expect(find.byType(EvidenceSection), findsNothing);
       backend.failStart = false;
       await tester.tap(find.text('Tentar novamente'));
       await tester.pumpAndSettle();
-      expect(find.text('Sem checklist previsto'), findsOneWidget);
+      expect(find.byType(EvidenceSection), findsOneWidget);
+      expect(find.text('Sem checklist previsto'), findsNothing);
       expect(backend.commands, hasLength(2));
       expect(
         backend.commands[1]['commandId'],
@@ -207,7 +209,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(backend.commands.single['commandType'], 'OPERATION_START');
       expect(backend.status, 'IN_PROGRESS');
-      expect(find.text('Sem checklist previsto'), findsOneWidget);
+      expect(find.byType(EvidenceSection), findsOneWidget);
+      expect(find.text('Sem checklist previsto'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
