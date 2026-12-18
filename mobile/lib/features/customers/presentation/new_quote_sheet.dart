@@ -518,6 +518,14 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
     ],
   );
 
+  Widget _errorText() => Padding(
+    padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+    child: OrbitCard(
+      tone: OrbitTone.danger,
+      child: Text(_error!, style: TextStyle(color: context.orbit.danger)),
+    ),
+  );
+
   Widget _wizardContent(Map<String, dynamic> options) {
     final members = _rows(options, 'responsibles');
     final sessionUserId = ref.read(sessionProvider)?.user.id;
@@ -527,6 +535,7 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
     return OrbitWizard(
       key: _wizard,
       preserveStepState: true,
+      leading: [if (_error != null) _errorText()],
       contentPadding: const EdgeInsets.symmetric(
         horizontal: OrbitSpacing.gutter,
       ),
@@ -853,51 +862,44 @@ class _QuoteWizardState extends ConsumerState<_QuoteWizard> {
         appBar: AppBar(title: const Text('Novo orçamento')),
         body: SafeArea(
           top: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom + OrbitSpacing.lg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_busy) const LinearProgressIndicator(),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(OrbitSpacing.gutter),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: context.orbit.danger),
-                    ),
-                  ),
-                if (_quote != null)
-                  Padding(
-                    padding: const EdgeInsets.all(OrbitSpacing.gutter),
-                    child: _completed(),
-                  )
-                else
-                  options.when(
-                    data: _wizardContent,
-                    loading: () => const Padding(
-                      padding: EdgeInsets.all(48),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                    error: (error, _) => Padding(
-                      padding: const EdgeInsets.all(OrbitSpacing.gutter),
-                      child: Column(
-                        children: [
-                          Text(OrbitException.publicCopyForAny(error)),
-                          TextButton(
-                            onPressed: () => ref.invalidate(
-                              mobileQuoteOptionsProvider(widget.cliente.id),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              Expanded(
+                child: _quote != null
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(OrbitSpacing.gutter),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_error != null) _errorText(),
+                            _completed(),
+                          ],
+                        ),
+                      )
+                    /* O roteiro ocupa a tela inteira: cabeçalho e ações fixos,
+                       só o conteúdo da etapa rola. O erro do envio entra
+                       acima do conteúdo, onde a pessoa está olhando. */
+                    : options.when(
+                        data: _wizardContent,
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
+                        error: (error, _) => ListView(
+                          padding: const EdgeInsets.all(OrbitSpacing.gutter),
+                          children: [
+                            Text(OrbitException.publicCopyForAny(error)),
+                            TextButton(
+                              onPressed: () => ref.invalidate(
+                                mobileQuoteOptionsProvider(widget.cliente.id),
+                              ),
+                              child: const Text('Tentar novamente'),
                             ),
-                            child: const Text('Tentar novamente'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

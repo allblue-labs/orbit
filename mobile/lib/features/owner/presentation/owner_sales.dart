@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/contracts/mobile_field_artifact_contracts.dart';
 import '../../../core/design/orbit_primitives.dart';
+import '../../../core/design/orbit_sheet.dart';
+import '../../../core/design/orbit_wizard.dart';
 import '../../../core/network/orbit_interceptors.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../documents/application/document_sharing.dart';
@@ -93,16 +95,12 @@ Future<bool> _newSale(
   OwnerTools tools,
   DocumentSharing sharing,
 ) async {
-  final sale = await showModalBottomSheet<OwnerRow>(
+  final sale = await showOrbitSheet<OwnerRow>(
     context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
+    fullHeight: true,
     isDismissible: false,
     enableDrag: false,
-    builder: (_) => FractionallySizedBox(
-      heightFactor: .92,
-      child: _SaleWizard(tools: tools),
-    ),
+    builder: (_) => _SaleWizard(tools: tools),
   );
   if (sale == null || !context.mounted) return false;
   await _openSale(context, tools, sharing, sale);
@@ -634,65 +632,24 @@ class _SaleWizardState extends State<_SaleWizard> {
       2 => _paymentFields(),
       _ => _review(),
     };
+    final ultimo = _step == _steps.length - 1;
     return PopScope(
       canPop: !_saving,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+      child: OrbitSheetScaffold(
+        leading: const OwnerIconTile(icon: Icons.point_of_sale_outlined),
+        title: 'Registrar venda',
+        subtitle: widget.tools.session.businessUnit?.name,
+        closeEnabled: !_saving,
+        headerBottom: OrbitWizardHeader(
+          current: _step,
+          total: _steps.length,
+          title: _steps[_step],
+          boxed: false,
         ),
-        child: Column(
+        /* A barra do roteiro já vem emoldurada; fica no pé do corpo. */
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.gutter,
-                OrbitSpacing.md,
-                OrbitSpacing.sm,
-                0,
-              ),
-              child: Row(
-                children: [
-                  const OwnerIconTile(icon: Icons.point_of_sale_outlined),
-                  const SizedBox(width: OrbitSpacing.ms),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Registrar venda',
-                          style: OrbitType.sectionTitle.copyWith(
-                            color: context.orbit.ink,
-                          ),
-                        ),
-                        Text(
-                          [
-                            '${_steps[_step]} · Etapa ${_step + 1} de ${_steps.length}',
-                            ?widget.tools.session.businessUnit?.name,
-                          ].join(' · '),
-                          style: OrbitType.caption.copyWith(
-                            color: context.orbit.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Fechar',
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: ownerPadding,
-              child: ClipRRect(
-                borderRadius: OrbitRadius.pill,
-                child: LinearProgressIndicator(
-                  minHeight: 6,
-                  value: (_step + 1) / _steps.length,
-                ),
-              ),
-            ),
             Expanded(
               child: ListView.separated(
                 key: ValueKey(_step),
@@ -705,58 +662,38 @@ class _SaleWizardState extends State<_SaleWizard> {
                 itemCount: fields.length,
               ),
             ),
-            if (_error case final message?)
-              Padding(
-                padding: ownerPadding,
-                child: OwnerNote(
+            OrbitWizardBar(
+              showBack: _step > 0,
+              onBack: _saving
+                  ? null
+                  : () => setState(() {
+                      _step--;
+                      _error = null;
+                    }),
+              forwardLabel: _saving
+                  ? 'Registrando…'
+                  : ultimo
+                  ? 'Confirmar venda'
+                  : 'Avançar',
+              forwardIsAction: ultimo,
+              onForward: !_canContinue || _saving
+                  ? null
+                  : () {
+                      FocusScope.of(context).unfocus();
+                      if (ultimo) {
+                        unawaited(_submit());
+                      } else {
+                        setState(() => _step++);
+                      }
+                    },
+              above: switch (_error) {
+                final String message => OwnerNote(
                   icon: Icons.error_outline,
                   tone: OrbitTone.danger,
                   text: message,
                 ),
-              ),
-            SafeArea(
-              top: false,
-              minimum: ownerPadding,
-              child: Row(
-                children: [
-                  if (_step > 0) ...[
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                _step--;
-                                _error = null;
-                              }),
-                        child: const Text('Voltar'),
-                      ),
-                    ),
-                    const SizedBox(width: OrbitSpacing.sm),
-                  ],
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: !_canContinue || _saving
-                          ? null
-                          : () {
-                              FocusScope.of(context).unfocus();
-                              if (_step == _steps.length - 1) {
-                                unawaited(_submit());
-                              } else {
-                                setState(() => _step++);
-                              }
-                            },
-                      child: Text(
-                        _saving
-                            ? 'Registrando…'
-                            : _step == _steps.length - 1
-                            ? 'Confirmar venda'
-                            : 'Avançar',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                null => null,
+              },
             ),
           ],
         ),

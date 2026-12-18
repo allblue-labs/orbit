@@ -42,6 +42,12 @@ OrbitWizardStep step(
   child: Text('conteúdo de $title'),
 );
 
+/// Abre a lista de etapas — o caminho para ir direto a uma delas.
+Future<void> verEtapas(WidgetTester tester) async {
+  await tester.tap(find.text('Ver etapas'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   Object? layoutError;
   setUp(() {
@@ -181,6 +187,7 @@ void main() {
 
       /// Tocar na etapa travada é a única forma de descobrir o motivo — antes o
       /// toque era ignorado, e o motivo não existia em lugar nenhum.
+      await verEtapas(tester);
       await tester.tap(find.text('Execução'));
       await tester.pumpAndSettle();
       expect(find.text('Etapa 2 de 2'), findsOneWidget);
@@ -196,6 +203,7 @@ void main() {
         ]),
       );
 
+      await verEtapas(tester);
       await tester.tap(find.text('Evidências'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Voltar'));
@@ -209,6 +217,7 @@ void main() {
       host([step('Preparação'), step('Execução'), step('Evidências')]),
     );
 
+    await verEtapas(tester);
     await tester.tap(find.text('Evidências'));
     await tester.pumpAndSettle();
     expect(find.text('Etapa 3 de 3'), findsOneWidget);
@@ -240,6 +249,8 @@ void main() {
       host([step('Preparação', complete: true), step('Execução')]),
     );
 
+    expect(find.bySemanticsLabel('Etapa 1 de 2'), findsWidgets);
+    await verEtapas(tester);
     expect(
       find.bySemanticsLabel('Preparação, etapa 1 de 2, concluída'),
       findsOneWidget,
@@ -430,6 +441,83 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Concluir atendimento'), findsOneWidget);
+    });
+  });
+
+  /// A altura é a do espaço reservado, não a do conteúdo da etapa.
+  group('altura inteira', () {
+    Widget bounded(
+      List<OrbitWizardStep> steps, {
+      List<Widget> leading = const [],
+    }) => MaterialApp(
+      theme: OrbitTheme.light(),
+      home: Scaffold(
+        body: OrbitWizard(steps: steps, leading: leading),
+      ),
+    );
+
+    testWidgets('com pouco conteúdo, a barra fica no pé da tela', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(bounded([step('Preparação'), step('Execução')]));
+
+      final barra = tester.getBottomLeft(find.byType(OrbitWizardBar));
+      expect(barra.dy, 800);
+      expect(find.byType(Scrollable), findsOneWidget);
+    });
+
+    testWidgets('a altura não muda entre etapas de tamanhos diferentes', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        bounded([
+          step('Curta'),
+          OrbitWizardStep(
+            title: 'Longa',
+            child: Column(
+              children: [
+                for (var i = 0; i < 40; i++)
+                  SizedBox(height: 60, child: Text('linha $i')),
+              ],
+            ),
+          ),
+        ]),
+      );
+      final antes = tester.getRect(find.byType(OrbitWizardBar));
+
+      await tester.tap(find.text('Avançar · Longa'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(OrbitWizardBar)), antes);
+
+      /* Só o conteúdo rola: a barra continua no mesmo lugar. */
+      await tester.drag(find.text('linha 3'), const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(find.text('linha 3').hitTestable(), findsNothing);
+      expect(tester.getRect(find.byType(OrbitWizardBar)), antes);
+      expect(find.text('Etapa 2 de 2'), findsOneWidget);
+
+      /* Voltar começa a etapa do topo. */
+      await tester.tap(find.text('Voltar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Avançar · Longa'));
+      await tester.pumpAndSettle();
+      expect(find.text('linha 0').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('avisos do roteiro ficam acima do conteúdo', (tester) async {
+      await tester.pumpWidget(
+        bounded([step('Preparação')], leading: [const Text('aviso geral')]),
+      );
+      expect(
+        tester.getTopLeft(find.text('aviso geral')).dy,
+        lessThan(tester.getTopLeft(find.text('conteúdo de Preparação')).dy),
+      );
     });
   });
 }

@@ -398,51 +398,51 @@ class _OwnerOperationWizardState extends State<OwnerOperationWizard> {
           behavior: HitTestBehavior.translucent,
           onTap: () => FocusScope.of(context).unfocus(),
           child: SafeArea(
-            child: SingleChildScrollView(
-              padding: ownerPadding,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: OrbitWizard(
-                preserveStepState: true,
-                onBeforeStepChanged: (current, next) async {
-                  if (_saving) return false;
-                  if (next > current) {
-                    for (var step = current; step < next; step++) {
-                      if (_issue(step) case final issue?) {
-                        setState(() => _error = issue);
-                        return false;
-                      }
+            bottom: false,
+            /* O roteiro ocupa o corpo inteiro: cabeçalho e ações fixos, só o
+               conteúdo da etapa rola. */
+            child: OrbitWizard(
+              preserveStepState: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.gutter,
+              ),
+              onBeforeStepChanged: (current, next) async {
+                if (_saving) return false;
+                if (next > current) {
+                  for (var step = current; step < next; step++) {
+                    if (_issue(step) case final issue?) {
+                      setState(() => _error = issue);
+                      return false;
                     }
                   }
-                  if (_error != null) setState(() => _error = null);
-                  return true;
-                },
-                footer: _error == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(color: palette.danger),
-                        ),
+                }
+                if (_error != null) setState(() => _error = null);
+                return true;
+              },
+              footer: _error == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: OrbitSpacing.md),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: palette.danger),
                       ),
-                steps: [
-                  for (final (index, (title, hint, child)) in steps.indexed)
-                    OrbitWizardStep(
-                      title: title,
-                      hint: hint,
-                      child: child,
-                      forward: index == steps.length - 1
-                          ? OrbitWizardForward(
-                              label: creating
-                                  ? 'Criar OS'
-                                  : 'Salvar alterações',
-                              onPressed: _save,
-                              pending: _saving,
-                            )
-                          : null,
                     ),
-                ],
-              ),
+              steps: [
+                for (final (index, (title, hint, child)) in steps.indexed)
+                  OrbitWizardStep(
+                    title: title,
+                    hint: hint,
+                    child: child,
+                    forward: index == steps.length - 1
+                        ? OrbitWizardForward(
+                            label: creating ? 'Criar OS' : 'Salvar alterações',
+                            onPressed: _save,
+                            pending: _saving,
+                          )
+                        : null,
+                  ),
+              ],
             ),
           ),
         ),

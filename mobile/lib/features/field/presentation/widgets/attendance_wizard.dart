@@ -23,8 +23,14 @@ class AttendanceWizard extends ConsumerStatefulWidget {
     this.onBeforeStepChanged,
     this.onStepChanged,
     this.evidenceTarget,
+    this.leading = const [],
+    this.onRefresh,
   });
   final List<OrbitWizardStep> steps;
+
+  /// Avisos do roteiro inteiro, acima do conteúdo (ver [OrbitWizard.leading]).
+  final List<Widget> leading;
+  final Future<void> Function()? onRefresh;
   final int confirmationStep;
   final String? operationId;
   final int initialStep;
@@ -163,6 +169,8 @@ class _AttendanceWizardState extends ConsumerState<AttendanceWizard> {
     }).toList(),
     initialStep: widget.initialStep,
     preserveStepState: true,
+    leading: widget.leading,
+    onRefresh: widget.onRefresh,
     onBeforeStepChanged: (from, to) async {
       if (widget.onComplete != null &&
           to > widget.confirmationStep &&
