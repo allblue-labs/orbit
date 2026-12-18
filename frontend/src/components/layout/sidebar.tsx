@@ -197,9 +197,18 @@ export const defaultNavigation: { group: string; items: NavItem[] }[] = [
         label: "Orbit Connect",
         icon: Store,
         to: ROUTES.connect,
+        /* Quem gerencia o perfil ou quem só atende oportunidades (CN-03). */
         access: {
-          permission: "connect.profile.read",
-          capability: "connect.profile.read",
+          anyOf: [
+            {
+              permission: "connect.profile.read",
+              capability: "connect.profile.read",
+            },
+            {
+              permission: "connect.request.read",
+              capability: "connect.request.read",
+            },
+          ],
         },
       },
     ],

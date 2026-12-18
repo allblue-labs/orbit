@@ -489,9 +489,15 @@ describe('CN-03 — solicitações diretas e oportunidades (e2e)', () => {
 
     const incomplete = await submit(created.version).expect(400);
     expect(code(incomplete)).toBe('CONNECT_REQUEST_INCOMPLETE');
-    // O catálogo público não expõe detalhes internos; o app valida o
-    // formulário (público) antes de enviar.
-    expect((incomplete.body as Body).error!.details).toBeUndefined();
+    // Só os caminhos de campo saem, tipados como na validação de DTO —
+    // nenhum valor, mensagem interna ou outro dado do `details`.
+    expect((incomplete.body as Body).error!.details).toEqual([
+      {
+        field: 'details.urgency',
+        code: 'REQUIRED',
+        message: 'Este campo é obrigatório.',
+      },
+    ]);
 
     const edited = data(
       await as(party.accessToken)
@@ -625,6 +631,11 @@ describe('CN-03 — solicitações diretas e oportunidades (e2e)', () => {
     expect(mine).toHaveLength(1);
     expect(mine[0]!.body).toContain(sent.code);
     expect(JSON.stringify(mine)).not.toContain(DESCRIPTION);
+    // Navegação direta: referência de recurso, sem texto do pedido.
+    expect(mine[0]!.payload).toMatchObject({
+      entityType: 'connect-opportunity',
+      entityId: opportunity.id,
+    });
   });
 
   it('isola consumidores e empresas (API e RLS do runtime)', async () => {
@@ -1140,6 +1151,10 @@ describe('CN-03 — solicitações diretas e oportunidades (e2e)', () => {
       .post('/api/v1/connect/requests', regional, `c-${randomUUID()}`)
       .expect(429);
     expect(code(limited)).toBe('CONNECT_REQUEST_LIMIT_REACHED');
+    expect(limited.headers['retry-after']).toBe('3600');
+    expect((limited.body as Body).error!.details).toEqual({
+      retryAfterSeconds: 3600,
+    });
   });
 
   it('conversão em conta preserva as solicitações (inclusive de outro aparelho)', async () => {

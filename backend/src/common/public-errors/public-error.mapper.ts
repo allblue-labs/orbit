@@ -12,6 +12,25 @@ import {
 const knownCodes = new Set<string>(PUBLIC_ERROR_CODES);
 
 /**
+ * Códigos de domínio que dizem **quais campos** recusaram.
+ *
+ * A exceção carrega `details.field` / `details.fields` com caminhos do
+ * contrato (`details.voltage`, `site`), nunca valores. Só estes códigos
+ * repassam esses caminhos: o resto do `details` de uma exceção é interno e
+ * não sai — o cliente recebe a lista no mesmo formato da validação de DTO.
+ */
+const FIELD_ISSUE_CODES: Readonly<
+  Partial<Record<PublicErrorCode, PublicValidationCode>>
+> = {
+  CONNECT_REQUEST_INCOMPLETE: 'REQUIRED',
+  CONNECT_TAXONOMY_INVALID: 'INVALID_VALUE',
+  CONNECT_LOCATION_INVALID: 'INVALID_VALUE',
+};
+
+/** Caminho de campo do contrato: letras, dígitos, `_`, `-` e pontos. */
+const FIELD_PATH = /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/;
+
+/**
  * O status de um erro que não é `HttpException`, mas declara um.
  *
  * `body-parser` e o resto da pilha do Express usam `http-errors`: corpo grande
@@ -50,6 +69,19 @@ export class PublicErrorMapper {
       exception instanceof HttpException
         ? exception.getStatus()
         : (exposedClientStatus(exception) ?? HttpStatus.INTERNAL_SERVER_ERROR);
+
+    /* Indisponibilidade **de domínio** (503 com código registrado) é um
+       estado que o cliente sabe tratar — "tente mais tarde" com texto
+       próprio. Qualquer outro 5xx continua genérico. */
+    if (
+      status === Number(HttpStatus.SERVICE_UNAVAILABLE) &&
+      exception instanceof BaseException &&
+      knownCodes.has(exception.code) &&
+      publicErrorDefinition(exception.code as PublicErrorCode).status ===
+        Number(HttpStatus.SERVICE_UNAVAILABLE)
+    ) {
+      return this.fromCode(exception.code as PublicErrorCode, status);
+    }
 
     if (status >= 500) {
       return this.fromCode(
@@ -182,17 +214,51 @@ export class PublicErrorMapper {
     exception?: unknown,
   ): PublicErrorReadModel {
     const definition = publicErrorDefinition(code);
+    const details =
+      exception instanceof BaseException ? exception.details : undefined;
+    /* Espera sugerida: qualquer recusa 429 com número limitado (1 s a 1 dia). */
     const retryAfterSeconds =
-      code === 'RATE_LIMITED' && exception instanceof BaseException
-        ? exception.details?.retryAfterSeconds
+      status === Number(HttpStatus.TOO_MANY_REQUESTS) &&
+      typeof details?.retryAfterSeconds === 'number' &&
+      Number.isInteger(details.retryAfterSeconds) &&
+      details.retryAfterSeconds > 0 &&
+      details.retryAfterSeconds <= 86_400
+        ? details.retryAfterSeconds
         : undefined;
+    if (retryAfterSeconds !== undefined)
+      return { ...definition, status, details: { retryAfterSeconds } };
+    const issues = this.fieldIssues(code, details);
     return {
       ...definition,
       status,
-      ...(typeof retryAfterSeconds === 'number'
-        ? { details: { retryAfterSeconds } }
-        : {}),
+      ...(issues.length > 0 ? { details: issues } : {}),
     };
+  }
+
+  /** Campos recusados por um código de domínio da lista permitida. */
+  private fieldIssues(
+    code: PublicErrorCode,
+    details: Record<string, unknown> | undefined,
+  ): PublicValidationIssueReadModel[] {
+    const issueCode = FIELD_ISSUE_CODES[code];
+    if (!issueCode || !details) return [];
+    const raw: unknown[] = [
+      ...(Array.isArray(details.fields) ? (details.fields as unknown[]) : []),
+      ...(typeof details.field === 'string' ? [details.field] : []),
+    ];
+    const fields = [
+      ...new Set(
+        raw.filter(
+          (field): field is string =>
+            typeof field === 'string' && FIELD_PATH.test(field),
+        ),
+      ),
+    ].slice(0, 20);
+    return fields.map((field) => ({
+      field,
+      code: issueCode,
+      message: this.validationMessage(field, issueCode),
+    }));
   }
 
   private codeForStatus(status: number): PublicErrorCode {

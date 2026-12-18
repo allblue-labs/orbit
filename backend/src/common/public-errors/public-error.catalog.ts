@@ -58,6 +58,11 @@ const entries = [
     'O código expirou. Solicite um novo código.',
   ],
   [
+    'PARTY_ACCOUNT_UNAVAILABLE',
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'A criação de conta está temporariamente indisponível. Continue explorando e tente mais tarde.',
+  ],
+  [
     'PARTY_LEGAL_VERSION_OUTDATED',
     HttpStatus.BAD_REQUEST,
     'Aceite a versão atual dos Termos de Uso e da Política de Privacidade.',

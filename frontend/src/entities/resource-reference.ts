@@ -79,6 +79,8 @@ const TYPE_ALIASES: Readonly<Record<string, EntityId>> = {
   "scheduling-event": "scheduling-event",
   scheduling: "scheduling-event",
   event: "scheduling-event",
+  connect_opportunity: "connect-opportunity",
+  "connect-opportunity": "connect-opportunity",
 };
 
 /** Lê uma referência de um `payload` livre. `null` quando não há uma. */

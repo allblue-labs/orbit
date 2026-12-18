@@ -163,13 +163,20 @@ export class ConnectRequestWorker implements OnModuleInit, OnModuleDestroy {
     const body = delivered
       ? `${service} — protocolo ${item.code}. Responda em até 72 h.`
       : `O consumidor cancelou a solicitação ${item.code} (${service}).`;
+    const opportunityId = item.recipientId ?? '';
+    /* Referência de recurso (entityType/entityId): web e app resolvem a tela
+       pelo próprio registro. O link só identifica; a tela lê o detalhe da
+       API autenticada, que recusa outra organização ou permissão revogada. */
     const payload = {
       kind: delivered
         ? 'CONNECT_REQUEST_RECEIVED'
         : 'CONNECT_REQUEST_CANCELLED',
-      opportunityId: item.recipientId ?? '',
+      opportunityId,
       businessUnitId: item.businessUnitId,
       code: item.code,
+      ...(opportunityId
+        ? { entityType: 'connect-opportunity', entityId: opportunityId }
+        : {}),
     };
     let sent = 0;
     for (const person of people) {
@@ -187,7 +194,10 @@ export class ConnectRequestWorker implements OnModuleInit, OnModuleDestroy {
         });
         await this.push.sendToUser(person.userId, title, body, {
           connectKind: payload.kind,
-          connectOpportunityId: payload.opportunityId,
+          connectOpportunityId: opportunityId,
+          ...(opportunityId
+            ? { deepLink: connectOpportunityDeepLink(opportunityId) }
+            : {}),
         });
         sent += 1;
       } catch (error) {
@@ -240,4 +250,14 @@ export class ConnectRequestWorker implements OnModuleInit, OnModuleDestroy {
       locale: 'pt-BR',
     });
   }
+}
+
+/**
+ * Destino canônico da oportunidade no app profissional.
+ *
+ * Segue o vocabulário `/field/...` dos avisos (o app traduz para a rota da
+ * tela). Só carrega o id — nada do pedido vai no payload do push.
+ */
+export function connectOpportunityDeepLink(opportunityId: string): string {
+  return `/field/connect/opportunities/${opportunityId}`;
 }

@@ -229,7 +229,136 @@ async function seedRequests(env, primary, web) {
       .map((item) => `${item.request.code}=${item.status}`)
       .join(", ")}`,
   );
-  return { fresh: fresh.code };
+  return { fresh: fresh.code, freshId: (await opportunity(fresh.code)).id };
+}
+
+/**
+ * Atendente só com `connect.request.read` (CN-03, fechamento): sem gestão do
+ * perfil, o portal precisa abrir o Connect direto na caixa de oportunidades.
+ */
+async function seedRequestReader(env, primary, web) {
+  const api = client(env);
+  const roles = await api("GET", "/organizations/current/roles", {
+    token: web,
+  });
+  const list = Array.isArray(roles) ? roles : (roles?.items ?? []);
+  const role =
+    list.find((item) => !/owner|propriet/i.test(`${item.key} ${item.name}`)) ??
+    list[0];
+  const email = `atendimento.${randomUUID().slice(0, 8)}@orbit.local`;
+  const created = await api("POST", "/organizations/current/team/members", {
+    token: web,
+    body: {
+      email,
+      firstName: "Atendimento",
+      lastName: "Connect",
+      roleId: role.id,
+      businessUnitIds: [primary.unitId],
+      useRoleDefaults: false,
+      permissions: ["connect.request.read"],
+      allowedSurfaces: ["WEB"],
+    },
+  });
+  const password = `Orbit#${randomUUID().replaceAll("-", "")}A1`;
+  const first = await api("POST", "/identity/login", {
+    body: { email, password: created.temporaryPassword, client: "WEB" },
+  });
+  await api("POST", "/identity/me/password", {
+    token: first.accessToken,
+    body: { currentPassword: created.temporaryPassword, newPassword: password },
+  });
+  const session = await api("POST", "/identity/login", {
+    body: { email, password, client: "WEB" },
+  });
+  // A API confirma o corte: lê oportunidades, não lê o perfil comercial.
+  const q = `?businessUnitId=${primary.unitId}`;
+  await api("GET", `/connect/company/opportunities${q}`, {
+    token: session.accessToken,
+  });
+  const profile = await fetch(
+    `${env.ORBIT_API_URL}/connect/company/profile${q}`,
+    { headers: { authorization: `Bearer ${session.accessToken}` } },
+  );
+  console.log(`atendente só-leitura: perfil → ${profile.status}`);
+  if (profile.ok) throw new Error("Atendente não pode ler o perfil comercial.");
+  return { email, password };
+}
+
+async function signIn(page, email, password) {
+  await page.goto("/login");
+  await page.getByLabel(/e-?mail/i).fill(email);
+  await page.getByLabel(/senha/i).first().fill(password);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  // O destino depende do papel (painel, operações…): basta sair do login.
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
+    timeout: 60_000,
+  });
+  await page.waitForLoadState("networkidle");
+}
+
+async function dismissBiometrics(page) {
+  const later = page.getByRole("button", { name: "Agora não" });
+  await later
+    .waitFor({ timeout: 15_000 })
+    .then(() => later.click())
+    .catch(() => {});
+}
+
+/** Fechamento do CN-03: link direto e acesso só por `connect.request.read`. */
+async function closingEvidence(env, codes, reader) {
+  const require = createRequire(resolve(root, "frontend/package.json"));
+  const { chromium } = require("@playwright/test");
+  const browser = await chromium
+    .launch()
+    .catch(() => chromium.launch({ channel: "chrome" }));
+  try {
+    const context = await browser.newContext({
+      baseURL: env.ORBIT_WEB_URL,
+      locale: "pt-BR",
+      viewport: { width: 1440, height: 960 },
+    });
+    const page = await context.newPage();
+    await signIn(page, reader.email, reader.password);
+    // Primeiro acesso: o guia de boas-vindas cobre a tela.
+    const guide = page.getByRole("dialog", { name: "Seu espaço começa aqui" });
+    await guide
+      .waitFor({ timeout: 15_000 })
+      .then(() =>
+        guide.getByRole("button", { name: "Pular e fazer depois" }).click(),
+      )
+      .catch(() => {});
+    if (new URL(page.url()).pathname !== "/connect")
+      throw new Error(`Atendente entrou por ${page.url()}, não pelo Connect.`);
+    // Menu recolhido: o item é o link para /connect (rótulo em dica).
+    const nav = page.locator('nav a[href="/connect"]').first();
+    await nav.waitFor({ timeout: 30_000 }).catch(async (error) => {
+      console.log(
+        `atendente: sem menu Connect em ${new URL(page.url()).pathname}`,
+      );
+      await page.screenshot({
+        path: `${out}/web-erro-atendente.png`,
+        fullPage: true,
+      });
+      throw error;
+    });
+    // Link de notificação: abre a oportunidade, sem passar pela lista.
+    await page.goto(`/connect?oportunidade=${codes.freshId}`);
+    await dismissBiometrics(page);
+    await page
+      .getByText("Descrição do consumidor")
+      .waitFor({ timeout: 60_000 });
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(800);
+    if (await page.getByRole("tab", { name: "Perfil" }).count())
+      throw new Error("Atendente não pode ver as abas do perfil.");
+    await page.screenshot({
+      path: `${out}/web-05-atendente-link-direto.png`,
+      fullPage: true,
+    });
+    console.log("portal (atendente): menu Connect + link direto");
+  } finally {
+    await browser.close();
+  }
 }
 
 async function webEvidence(env, codes) {
@@ -321,8 +450,11 @@ await withIntegrationEnvironment(async ({ env, compiled }) => {
     const { companies, web } = await seedCompanies(stack);
     const primary = companies.find((company) => company.primary);
     const codes = await seedRequests(stack, primary, web);
-    if (process.env.ORBIT_HOMOLOGATION_SKIP_WEB !== "1")
+    const reader = await seedRequestReader(stack, primary, web);
+    if (process.env.ORBIT_HOMOLOGATION_SKIP_WEB !== "1") {
       await webEvidence(stack, codes);
+      await closingEvidence(stack, codes, reader);
+    }
     if (process.env.ORBIT_HOMOLOGATION_HOLD === "1") {
       await writeFile(
         `${out}/stack.json`,

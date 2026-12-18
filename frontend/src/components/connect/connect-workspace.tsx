@@ -152,6 +152,48 @@ function readFile(file: File): Promise<string> {
 }
 
 export function ConnectWorkspace() {
+  const session = useSession();
+  const canManageProfile =
+    session.hasPermission("connect.profile.read") &&
+    session.hasCapability("connect.profile.read");
+  // Sem o perfil, a tela é só a caixa de oportunidades (CN-03): ninguém
+  // precisa gerenciar a presença comercial para atender um pedido.
+  if (!canManageProfile) return <OpportunitiesOnly />;
+  return <ProfileWorkspace />;
+}
+
+/** Atendimento sem gestão do perfil: a caixa, e nada do que exige o perfil. */
+function OpportunitiesOnly() {
+  const session = useSession();
+  const { businessUnitId } = useActiveScope();
+  const taxonomy = useApiQuery(
+    connectService.keys.taxonomy(),
+    (options) => connectService.taxonomy(options),
+    { staleTime: 60 * 60 * 1000 },
+  );
+  if (!session.hasCapability("connect.request.read"))
+    return (
+      <section className="glass-panel rounded-xl p-6 text-sm text-muted-foreground">
+        O plano atual não inclui as oportunidades do Orbit Connect.
+      </section>
+    );
+  if (taxonomy.isLoading) return <PanelSkeleton />;
+  if (taxonomy.error)
+    return (
+      <section className="glass-panel rounded-xl p-6">
+        <MutationError error={taxonomy.error} />
+      </section>
+    );
+  if (!taxonomy.data) return null;
+  return (
+    <ConnectOpportunities
+      businessUnitId={businessUnitId}
+      taxonomy={taxonomy.data}
+    />
+  );
+}
+
+function ProfileWorkspace() {
   const { businessUnitId } = useActiveScope();
   const eligibility = useApiQuery(
     connectService.keys.eligibility(businessUnitId),

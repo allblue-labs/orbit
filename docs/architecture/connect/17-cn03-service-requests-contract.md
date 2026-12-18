@@ -165,8 +165,22 @@ Company (`@MobileManagement('connect')`, organization bearer, unit scope):
 | POST | `/connect/company/opportunities/:id/acknowledge` | `connect.request.respond` + plan capability; re-checks eligibility (`CONNECT_NOT_ELIGIBLE` 403) |
 | POST | `/connect/company/opportunities/:id/decline` | idem; `reason` ∈ `OUTSIDE_AREA`, `NO_CAPACITY`, `SERVICE_NOT_PROVIDED`, `INSUFFICIENT_INFORMATION`, `OTHER`; optional `note` ≤ 500 |
 
-Error codes (public mapper keeps `code` + message; `details` are not
-exposed): `CONNECT_REQUEST_NOT_FOUND` 404, `CONNECT_REQUEST_INCOMPLETE` 400,
+Error codes. The public mapper sends `code` plus the catalog message, never
+the exception text, stack or internal `details`. Two typed `details` shapes
+are allowlisted (CN-03 closing):
+
+- **field issues** for `CONNECT_REQUEST_INCOMPLETE` (`REQUIRED`),
+  `CONNECT_TAXONOMY_INVALID` and `CONNECT_LOCATION_INVALID`
+  (`INVALID_VALUE`): `[{field, code, message}]`, the same shape as DTO
+  validation. Only contract field paths (`^[A-Za-z][A-Za-z0-9_.-]{0,79}$`,
+  max 20) are kept; values are never echoed.
+- **`{retryAfterSeconds}`** for any 429 with an integer wait of 1 s to 1 day,
+  plus the `Retry-After` header (`CONNECT_REQUEST_LIMIT_REACHED`: 3600).
+
+A 503 that carries a registered domain code (`PARTY_ACCOUNT_UNAVAILABLE`)
+keeps that code. Any other 5xx stays generic. A spec scans the connect and
+party modules and fails if a thrown `CONNECT_*` / `PARTY_*` code is missing
+from the catalog. Codes: `CONNECT_REQUEST_NOT_FOUND` 404, `CONNECT_REQUEST_INCOMPLETE` 400,
 `CONNECT_REQUEST_VERSION_CONFLICT` 409, `CONNECT_REQUEST_TRANSITION_INVALID`
 409, `CONNECT_REQUEST_DUPLICATE_OPEN` 409, `CONNECT_REQUEST_NOT_ACCEPTING`
 422, `CONNECT_REQUEST_SERVICE_NOT_OFFERED` 422,
@@ -184,7 +198,24 @@ outbox → purge storage tombstones. Each notice goes to the unit's owner and
 members with `connect.request.read` (or `*`) and an active unit membership
 (max 50): in-app notification `CONNECT_REQUEST_RECEIVED` /
 `CONNECT_REQUEST_CANCELLED` plus transactional push (`connectKind`,
-`connectOpportunityId`; no deep link — the push allowlist is `/field/` only).
+`connectOpportunityId`, `deepLink`).
+
+Direct navigation (CN-03 closing):
+
+- The in-app payload carries a resource reference: `entityType:
+  "connect-opportunity"`, `entityId: <recipientId>`. The web Entity Registry
+  resolves it to `/connect?oportunidade=<id>`. The app resolves it to the
+  owner area route `…/area-proprietario/connect/oportunidades/<id>`.
+- The push `deepLink` is `/field/connect/opportunities/<id>`, inside the
+  `/field/` vocabulary that the push validation accepts. The app maps it
+  only for a UUID; anything else falls back to the notice inbox.
+- The link carries an id only. The screen reads the detail from the
+  authenticated API, which refuses another organization, a revoked
+  permission or (on mobile) a user outside the `connect` management area.
+  Push taps for another user or tenant are already discarded by
+  `PushTap.matches`.
+- Payload and push body never contain the consumer's description, address
+  or contact.
 One notice per person; failures are logged per person and retried by the
 outbox.
 

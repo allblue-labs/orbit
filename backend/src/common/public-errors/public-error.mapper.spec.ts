@@ -10,7 +10,15 @@ import {
   RateLimitException,
   ValidationException,
 } from '../../exceptions';
+import { HttpStatus } from '@nestjs/common';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  BaseException,
+  ServiceUnavailableException as DomainUnavailable,
+} from '../../exceptions';
 import { PublicErrorMapper } from './public-error.mapper';
+import { PUBLIC_ERROR_CODES } from './public-error.read-models';
 
 describe('PublicErrorMapper', () => {
   const mapper = new PublicErrorMapper();
@@ -183,5 +191,119 @@ describe('erro de fora do Nest que declara status', () => {
 
     expect(resultado.status).toBe(500);
     expect(resultado.code).toBe('INTERNAL_SERVER_ERROR');
+  });
+
+  describe('Connect: códigos tipados com detalhes da lista permitida', () => {
+    const mapper = new PublicErrorMapper();
+
+    it('repassa só os caminhos de campo, nunca o resto do details', () => {
+      const result = mapper.map(
+        new ValidationException(
+          'Complete as informações do serviço.',
+          {
+            fields: ['details.voltage', 'site', 'bad field;drop', 42],
+            sql: 'SELECT secret',
+          },
+          'CONNECT_REQUEST_INCOMPLETE',
+        ),
+      );
+      expect(result).toEqual({
+        code: 'CONNECT_REQUEST_INCOMPLETE',
+        message: expect.any(String) as unknown,
+        status: 400,
+        details: [
+          {
+            field: 'details.voltage',
+            code: 'REQUIRED',
+            message: 'Este campo é obrigatório.',
+          },
+          {
+            field: 'site',
+            code: 'REQUIRED',
+            message: 'Este campo é obrigatório.',
+          },
+        ],
+      });
+      expect(JSON.stringify(result)).not.toMatch(/secret|SELECT|drop/);
+    });
+
+    it('limite de solicitações devolve a espera e mais nada', () => {
+      const result = mapper.map(
+        new BaseException(
+          {
+            code: 'CONNECT_REQUEST_LIMIT_REACHED',
+            message: 'internal',
+            details: { retryAfterSeconds: 3600, partyId: 'p-1' },
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+      );
+      expect(result).toEqual({
+        code: 'CONNECT_REQUEST_LIMIT_REACHED',
+        message: expect.any(String) as unknown,
+        status: 429,
+        details: { retryAfterSeconds: 3600 },
+      });
+    });
+
+    it('espera fora do intervalo não sai', () => {
+      expect(
+        mapper.map(
+          new BaseException(
+            {
+              code: 'CONNECT_REQUEST_LIMIT_REACHED',
+              message: 'x',
+              details: { retryAfterSeconds: 10_000_000 },
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          ),
+        ).details,
+      ).toBeUndefined();
+    });
+
+    it('código sem lista de campos não repassa details', () => {
+      expect(
+        mapper.map(new ConflictException('x', 'CONNECT_REQUEST_DUPLICATE_OPEN'))
+          .details,
+      ).toBeUndefined();
+    });
+
+    it('indisponibilidade de domínio mantém o código; 500 continua genérico', () => {
+      expect(
+        mapper.map(
+          new DomainUnavailable(
+            'smtp down at 10.0.0.3',
+            'PARTY_ACCOUNT_UNAVAILABLE',
+          ),
+        ),
+      ).toMatchObject({ code: 'PARTY_ACCOUNT_UNAVAILABLE', status: 503 });
+      expect(
+        mapper.map(
+          new BaseException(
+            { code: 'PARTY_ACCOUNT_UNAVAILABLE', message: 'x' },
+            500,
+          ),
+        ),
+      ).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', status: 500 });
+    });
+
+    it('todo código lançado por Connect e Party está no catálogo público', () => {
+      const root = join(__dirname, '..', '..', 'modules');
+      const files = ['connect', 'party'].flatMap((dir) =>
+        readdirSync(join(root, dir))
+          .filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'))
+          .map((f) => readFileSync(join(root, dir, f), 'utf8')),
+      );
+      const thrown = new Set<string>();
+      for (const source of files) {
+        for (const match of source.matchAll(
+          /(?:Exception\(|code:\s*)[^;]*?'((?:CONNECT|PARTY)_[A-Z_]+)'/gs,
+        ))
+          thrown.add(match[1]!);
+      }
+      const known = new Set<string>(PUBLIC_ERROR_CODES);
+      expect(thrown.size).toBeGreaterThan(10);
+      expect([...thrown].filter((code) => !known.has(code))).toEqual([]);
+    });
   });
 });

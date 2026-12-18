@@ -67,6 +67,8 @@ export interface WorkspacePageProps {
    * painel dentro da tela, que é como o backend também decide.
    */
   readonly permission?: string;
+  /** Alternativa a `permission`: basta uma destas permissões. */
+  readonly anyPermission?: readonly string[];
   /**
    * Exige assinatura ativa.
    *
@@ -115,6 +117,7 @@ export function WorkspacePage({
   description,
   capability,
   permission,
+  anyPermission,
   subscription = true,
   activeLabel,
   breadcrumb,
@@ -148,30 +151,33 @@ export function WorkspacePage({
    * isso precisa ser Client Component. Forçar uma moldura vazia acima dele
    * criaria dois cabeçalhos empilhados.
    */
-  const chrome = header && heading ? (
-    <>
-      <ContentContainer
-        size="wide"
-        className={contained && spacing === "normal" ? "space-y-8" : undefined}
-      >
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
-          <div className="space-y-2">
-            <h1 className="font-display text-3xl font-bold tracking-tight">
-              {heading}
-            </h1>
-            {subtitle ? (
-              <p className="text-sm text-muted-foreground">{subtitle}</p>
-            ) : null}
-          </div>
-          {action}
-        </header>
-        {contained ? body : null}
-      </ContentContainer>
-      {contained ? null : body}
-    </>
-  ) : (
-    body
-  );
+  const chrome =
+    header && heading ? (
+      <>
+        <ContentContainer
+          size="wide"
+          className={
+            contained && spacing === "normal" ? "space-y-8" : undefined
+          }
+        >
+          <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+            <div className="space-y-2">
+              <h1 className="font-display text-3xl font-bold tracking-tight">
+                {heading}
+              </h1>
+              {subtitle ? (
+                <p className="text-sm text-muted-foreground">{subtitle}</p>
+              ) : null}
+            </div>
+            {action}
+          </header>
+          {contained ? body : null}
+        </ContentContainer>
+        {contained ? null : body}
+      </>
+    ) : (
+      body
+    );
 
   const shell = (
     <AppShell
@@ -189,6 +195,10 @@ export function WorkspacePage({
    */
   const guarded = permission ? (
     <RequirePermission permission={permission}>{shell}</RequirePermission>
+  ) : anyPermission && anyPermission.length > 0 ? (
+    <RequirePermission permission={anyPermission} mode="any">
+      {shell}
+    </RequirePermission>
   ) : required ? (
     <RequireCapability capability={required}>{shell}</RequireCapability>
   ) : (

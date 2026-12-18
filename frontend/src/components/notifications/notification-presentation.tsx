@@ -23,6 +23,7 @@ import {
   CreditCard,
   Cpu,
   FileText,
+  Inbox,
   Plug,
   Workflow,
   type LucideProps,
@@ -68,6 +69,16 @@ const CATEGORIES: Readonly<Record<string, CategoryPresentation>> = {
   SUBSCRIPTION: { label: "Plano", icon: CreditCard, color: "text-sky-400" },
   INTEGRATION: { label: "Integração", icon: Plug, color: "text-fuchsia-400" },
   AI: { label: "Inteligência", icon: Cpu, color: "text-amber-400" },
+  CONNECT_REQUEST_RECEIVED: {
+    label: "Nova oportunidade no Connect",
+    icon: Inbox,
+    color: "text-emerald-400",
+  },
+  CONNECT_REQUEST_CANCELLED: {
+    label: "Oportunidade cancelada",
+    icon: Inbox,
+    color: "text-muted-foreground",
+  },
   QUOTE_CUSTOMER_APPROVED: {
     label: "Orçamento aprovado",
     icon: ClipboardCheck,

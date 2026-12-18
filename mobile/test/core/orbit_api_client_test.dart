@@ -470,6 +470,45 @@ void main() {
     },
   );
 
+  test('lê campos e espera tipados de códigos de domínio do Connect', () {
+    final incomplete = OrbitException.fromEnvelope(
+      status: 400,
+      body: const {
+        'success': false,
+        'error': {
+          'code': 'CONNECT_REQUEST_INCOMPLETE',
+          'message': 'Complete as informações do serviço.',
+          'status': 400,
+          'details': [
+            {
+              'field': 'details.voltage',
+              'code': 'REQUIRED',
+              'message': 'Este campo é obrigatório.',
+            },
+          ],
+        },
+      },
+    );
+    expect(incomplete.code, 'CONNECT_REQUEST_INCOMPLETE');
+    expect(incomplete.invalidFields, ['details.voltage']);
+    expect(incomplete.retryAfter, isNull);
+
+    final limited = OrbitException.fromEnvelope(
+      status: 429,
+      body: const {
+        'success': false,
+        'error': {
+          'code': 'CONNECT_REQUEST_LIMIT_REACHED',
+          'message': 'Você atingiu o limite de solicitações.',
+          'status': 429,
+          'details': {'retryAfterSeconds': 3600},
+        },
+      },
+    );
+    expect(limited.retryAfter, const Duration(hours: 1));
+    expect(limited.invalidFields, isEmpty);
+  });
+
   test('envia x-request-id e o token guardado', () async {
     final storage = InMemoryTokenStorage(
       const TokenPair(

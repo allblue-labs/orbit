@@ -178,7 +178,7 @@ class _ConnectRequestWizardState extends ConsumerState<ConnectRequestWizard> {
         sending = false;
         error = failure.isOffline
             ? 'Sem conexão. Seus dados continuam aqui; tente de novo quando a internet voltar.'
-            : failure.publicMessage;
+            : _withWait(failure);
       });
     } on Object {
       if (!mounted) return;
@@ -1069,4 +1069,13 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A mensagem do servidor, com a espera sugerida quando há uma.
+String _withWait(OrbitException failure) {
+  final wait = failure.retryAfter;
+  if (wait == null) return failure.publicMessage;
+  final minutes = (wait.inSeconds / 60).ceil();
+  final when = minutes >= 60 ? '${(minutes / 60).ceil()} h' : '$minutes min';
+  return '${failure.publicMessage} Tente novamente em cerca de $when.';
 }

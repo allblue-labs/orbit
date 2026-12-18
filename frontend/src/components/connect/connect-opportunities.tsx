@@ -10,6 +10,7 @@
  * etapa (sem nome, contato ou endereço).
  */
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
@@ -78,6 +79,10 @@ const STATUS_TONE: Record<ConnectOpportunityStatus, string> = {
 
 const ALL = "__all__";
 
+/** UUID; qualquer outra coisa no parâmetro é ignorada. */
+const OPPORTUNITY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function ConnectOpportunities({
   businessUnitId,
   taxonomy,
@@ -88,7 +93,12 @@ export function ConnectOpportunities({
   const [status, setStatus] = useState<ConnectOpportunityStatus | undefined>();
   const [serviceCode, setServiceCode] = useState<string | undefined>();
   const [cursors, setCursors] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // Link de notificação: `?oportunidade=<id>` abre o detalhe. O id só
+  // escolhe o que pedir à API — quem decide se a organização vê é ela.
+  const linked = useSearchParams().get("oportunidade");
+  const [selected, setSelected] = useState<string | null>(() =>
+    linked && OPPORTUNITY_ID.test(linked) ? linked : null,
+  );
   const cursor = cursors[cursors.length - 1];
   const filters = { status, serviceCode, cursor };
   const page = useApiQuery(

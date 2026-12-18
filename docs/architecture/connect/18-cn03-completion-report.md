@@ -205,14 +205,14 @@ falha igual em `origin/staging` intocado.
 ## 8. Pendências e riscos
 
 - Envio regional e distribuição: CN-07. A flag deve continuar desligada.
-- `details` de erro não saem no payload público (decisão do mapeador
-  global); o app mostra mensagens por código.
-- Quem tem só `connect.request.read` não vê o link `/connect` na barra
-  lateral do portal (ele exige `connect.profile.read`); o ADMINISTRADOR tem
-  as duas. Ajustar ao criar papéis dedicados.
-- A área `connect` da gestão móvel é restrita a proprietário e
-  administradores.
-- Push sem deep link (lista permitida do app é só `/field/`).
+- ~~`details` de erro não saem no payload público~~ — resolvido no
+  fechamento (§10).
+- ~~Quem tem só `connect.request.read` não vê o link `/connect`~~ —
+  resolvido no fechamento (§10).
+- A área `connect` da gestão móvel continua restrita a proprietário e
+  administradores. No app, um atendente que toca no aviso recebe a recusa
+  tipada da API, não o detalhe.
+- ~~Push sem deep link~~ — resolvido no fechamento (§10).
 - Homologação em aparelho físico Android e iOS com atestação real fica para
   o ambiente isolado do doc 16 §5 (não provisionado).
 - Bloqueios herdados: B-05 (planos), B-06 (termos do prestador), B-17
@@ -227,3 +227,45 @@ falha igual em `origin/staging` intocado.
 - Antes de começar: mergear este PR em `integration/connect`; decidir B-05 e
   B-06; definir se a ciência é pré-requisito do orçamento.
 - O CN-04 não foi iniciado.
+
+## 10. Fechamento (ajustes aprovados antes do merge)
+
+**Acesso de quem só lê oportunidades.** O item "Orbit Connect" da barra
+lateral usa `anyOf`, uma alternativa nova de `AccessRequirement`:
+`connect.profile.read` **ou** `connect.request.read`, cada uma com permissão
+e capability. A página `/connect` aceita qualquer das duas permissões
+(`WorkspacePage.anyPermission`, que usa `RequirePermission mode="any"`).
+Sem o perfil, o workspace mostra só a caixa de oportunidades e não consulta
+elegibilidade nem perfil. Também havia uma lacuna anterior: sem
+`dashboard.read` o login levava a Operações, e sem `operations.read`
+Operações recusava a tela inteira, sem menu. Agora
+`entryWithoutDashboard` leva essa pessoa ao Connect.
+
+**Navegação direta pelos avisos.** Há uma entidade `connect-opportunity` no
+Entity Registry (`/connect?oportunidade=<id>`) e o detalhe é pré-selecionado
+pelo parâmetro, que só aceita UUID. No app, o push leva
+`/field/connect/opportunities/<id>` e o aviso leva `entityType/entityId`.
+Ambos abrem `ConnectOpportunityScreen`. O sino do portal traduz
+`CONNECT_REQUEST_RECEIVED` e `CONNECT_REQUEST_CANCELLED`. Detalhes no
+doc 17 §8.
+
+**Erros tipados.** A lista permitida de `details` está no doc 17 §7: campos
+do formulário e `retryAfterSeconds` com cabeçalho `Retry-After`. O código
+`PARTY_ACCOUNT_UNAVAILABLE` (503) faltava no catálogo e chegava como
+`SERVICE_UNAVAILABLE` genérico; um spec agora garante que todo código do
+Connect/Party está no catálogo. Os clientes leem os dados tipados com
+`ApiError.invalidFields` / `retryAfterSeconds` no portal e
+`OrbitException.invalidFields` / `retryAfter` no app. No envio do pedido, o
+assistente diz em quanto tempo tentar de novo. OpenAPI regenerado.
+
+**Verificações direcionadas.**
+
+| Alvo | Resultado |
+|---|---|
+| Backend: mapeador, filtro e aviso (unitários) | 23/23 |
+| Backend e2e `connect-requests` (banco descartável) | 11/11 (asserções novas: `details` tipados, `Retry-After`, referência no aviso) |
+| Backend e2e `party-identity` | 9/9 |
+| Portal: `tsc`, eslint dos arquivos alterados, vitest (acesso, rotas, avisos, erros, guards) | ok; 198 + 87 + 14 |
+| App: `flutter analyze`; testes de Connect, deep link, erros e cópia pública | sem avisos; 91/91 |
+| `scripts/homologate-connect-requests.mjs` (estendido) | ok: atendente só-leitura recebe 403 no perfil, entra por `/connect`, vê o menu e abre o link direto (`web-05-atendente-link-direto.png`) |
+| `scripts/homologate-connect-profiles.mjs` (CN-02, peças comuns) | ok, 7 capturas (reexecutado após a extração) |

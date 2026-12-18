@@ -127,7 +127,7 @@ class _OpportunitiesState
                             onTap: () async {
                               await Navigator.of(context).push<void>(
                                 MaterialPageRoute(
-                                  builder: (_) => _OpportunityScreen(
+                                  builder: (_) => ConnectOpportunityScreen(
                                     id: item['id'] as String,
                                   ),
                                 ),
@@ -229,15 +229,20 @@ class _OpportunityTile extends StatelessWidget {
   }
 }
 
-class _OpportunityScreen extends ConsumerStatefulWidget {
-  const _OpportunityScreen({required this.id});
+/// Uma oportunidade. Também é o destino do aviso de nova solicitação: o id
+/// vem do link, e o detalhe vem da API, que recusa outra organização ou
+/// permissão revogada.
+class ConnectOpportunityScreen extends ConsumerStatefulWidget {
+  const ConnectOpportunityScreen({required this.id, super.key});
   final String id;
 
   @override
-  ConsumerState<_OpportunityScreen> createState() => _OpportunityScreenState();
+  ConsumerState<ConnectOpportunityScreen> createState() =>
+      _ConnectOpportunityScreenState();
 }
 
-class _OpportunityScreenState extends ConsumerState<_OpportunityScreen> {
+class _ConnectOpportunityScreenState
+    extends ConsumerState<ConnectOpportunityScreen> {
   bool busy = false;
   String? ackKey;
   String? declineKey;
