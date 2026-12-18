@@ -9,7 +9,7 @@ with flags off, existing behaviour is unchanged.
 
 | Rule | Detail |
 |---|---|
-| Branching | Chained from the previous CN branch, starting at the CN-00.A tip brought up to `origin/staging` by the integrator (00 §2.5). Commit and push at the end of each PR |
+| Branching | From CN-03 on, each PR branches from **`integration/connect`** (or from the previous CN branch built on it) and targets it; `origin/staging` and `infra/*` are merged into that line (merge only, no rebase or force push). Connect reaches `staging` only as its own release ([16](16-integration-and-independent-releases.md)). Commit and push at the end of each PR |
 | Migrations | Additive: new tables, functions, policies, the `postgis` schema/extension (CN-01 only). No change to existing columns or policies except appending RLS keys (09 §4.1) |
 | RLS | New tables `ENABLE` + `FORCE`; one cross-tenant/party matrix E2E spec, extended per PR |
 | Contracts | Read models + mappers; `contracts:sync`; mobile mirrors `party_contracts.dart`, `connect_contracts.dart`; `contracts:guard`, `lint:public-errors` pass [OBSERVED scripts] |

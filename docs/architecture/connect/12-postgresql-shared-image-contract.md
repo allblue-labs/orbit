@@ -9,6 +9,14 @@ made in one PR reviewed by both.
 Nothing here was published to a registry or applied to staging or
 production. §7 is the procedure for doing so.
 
+> 2026-12-18: the general part of this contract (image, extensions, grants,
+> backup, CI) was separated from Connect into
+> `infra/postgres-imagem-compartilhada`, based on `staging`, because the
+> Toolkit already depends on it. The neutral contract is
+> [platform/postgresql-shared-image.md](../platform/postgresql-shared-image.md);
+> this document keeps the Connect-specific parts (Party RLS checks, function
+> grants). See [16](16-integration-and-independent-releases.md).
+
 ## 1. Image
 
 | Item | Value |
