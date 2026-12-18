@@ -66,7 +66,12 @@ export class ToolkitAccess {
       )
     );
   }
-  run<T>(req: IdentityRequest, editor: boolean, work: Work<T>): Promise<T> {
+  run<T>(
+    req: IdentityRequest,
+    editor: boolean,
+    work: Work<T>,
+    preflight = false,
+  ): Promise<T> {
     if (
       process.env.ORBIT_TOOLKIT_ENABLED !== 'true' ||
       (editor && process.env.ORBIT_TOOLKIT_EDITOR_ENABLED !== 'true')
@@ -109,7 +114,8 @@ export class ToolkitAccess {
       if (editor)
         await tx.$queryRaw`SELECT set_config('app.tk_editor','yes',true)`;
       else await tx.$queryRaw`SELECT set_config('app.tk_reader',${org},true)`;
-      if (!editor || req.method === 'GET') return work(tx, identity.id);
+      if (preflight || !editor || req.method === 'GET')
+        return work(tx, identity.id);
       const key = req.header('idempotency-key');
       if (!key || !isUuidV7(key))
         throw new ValidationException(

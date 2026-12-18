@@ -1,3 +1,5 @@
+import { ProcessingController } from './processing/processing.controller';
+import { ProcessingService } from './processing/processing.service';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -354,4 +356,280 @@ integration('TK-02 | fila e armazenamento privado', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     fetch.mockRestore();
   });
+
+  const live = process.env.TK_WIKIDATA === 'true' ? it : it.skip;
+  live(
+    'TK-03 Wikidata: aquisição até revisão sem publicar',
+    async () => {
+      process.env.ORBIT_TOOLKIT_PROCESSING_ENABLED = 'true';
+      const service = new ProcessingService(
+        rls,
+        jobs,
+        registry,
+        objects,
+        intake,
+        tk,
+      );
+      service.onModuleInit();
+      const fluid = process.env.TK_FLUID === 'true';
+      const item = fluid ? 'Q423029' : 'Q1157589';
+      const url =
+        'https://www.wikidata.org/wiki/Special:EntityData/' + item + '.json';
+      const proof = 'CC0 https://www.wikidata.org/wiki/Help:Data_access';
+      const reviewer = generateUuidV7();
+      const sourceId = await edit(async (tx) => {
+        const { id } = await tk.source(tx, userId, {
+          url,
+          owner: 'Wikidata',
+          reason,
+        });
+        await intake.policy(tx, userId, org, id, {
+          domain: 'www.wikidata.org',
+          contentType: fluid ? 'wikidata-refrigerant' : 'wikidata-manufacturer',
+          market: 'GLOBAL',
+          language: 'pt',
+          territory: 'GLOBAL',
+          terms: proof,
+          format: 'JSON',
+          connector: 'api-v1',
+          urls: [url],
+          intervalSeconds: 1,
+          retentionDays: 1,
+          reason,
+        });
+        await intake.approve(tx, reviewer, id, { state: 'APPROVED', reason });
+        for (const purpose of [
+          'STORAGE',
+          'FETCH',
+          'EXTRACTION',
+          'DERIVATIVE',
+          'DISPLAY',
+        ] as const)
+          await tk.grant(tx, userId, id, {
+            purpose,
+            proof,
+            expiresAt: '2099-01-01T00:00:00Z',
+            reason,
+          });
+        return id;
+      });
+      const run = await processOne((await start(sourceId, false)).id);
+      if (run.state !== 'COMPLETE') throw Error(JSON.stringify(run.attempts));
+      const m = run.items[0]!;
+      const enqueue = () =>
+        edit((tx) => service.start(tx, userId, m.id, reason));
+      const batch = await enqueue();
+      const job = await jobs.claim(
+        groupOf(service.queue),
+        [service.queue],
+        'test',
+      );
+      if (!job || job.correlationId !== batch.id) throw Error('job');
+      await storage.run(context(false), () => service.process(job));
+      await jobs.succeed(job);
+      expect(await enqueue()).toEqual({ id: batch.id, complete: true });
+      const list = await edit((tx) => service.list(tx, batch.id, -1));
+      const id = list.items![0]!.id;
+      const candidate = await edit((tx) => service.inspect(tx, id));
+      expect(candidate.identifier).toBe(item);
+      if (fluid) {
+        const claims = (
+          candidate.fields as { key: string; raw: string; path: string }[]
+        ).filter((f) => f.key.startsWith('p2'));
+        expect(claims.some((f) => f.key === 'p274')).toBe(true);
+        expect(candidate.issues).toContain('TECHNICAL_REVIEW');
+        await expect(
+          edit((tx) => service.decide(tx, reviewer, id, 'APPROVED', reason)),
+        ).rejects.toThrow();
+        process.stdout.write(
+          JSON.stringify({
+            bytes: m.bytes,
+            hash: m.sha256,
+            candidate: id,
+            claims: claims.map(({ key, path, raw }) => ({ key, path, raw })),
+          }) + '\n',
+        );
+        return;
+      }
+      expect(candidate.issues).toEqual([]);
+      expect(JSON.stringify(candidate.fields)).toContain('Daikin');
+      await expect(
+        edit((tx) => service.decide(tx, userId, id, 'APPROVED', reason)),
+      ).rejects.toThrow();
+      await edit((tx) => service.decide(tx, reviewer, id, 'APPROVED', reason));
+      expect((await edit((tx) => service.inspect(tx, id))).decision).toBe(
+        'APPROVED',
+      );
+      process.stdout.write(
+        JSON.stringify({
+          hash: m.sha256,
+          bytes: m.bytes,
+          batch: batch.id,
+          candidate: id,
+          fields: (candidate.fields as unknown[]).slice(0, 2),
+        }) + '\n',
+      );
+      await fixtures.tkGrant.updateMany({
+        where: { sourceId, purpose: 'DERIVATIVE' },
+        data: { revokedAt: new Date() },
+      });
+      await expect(edit((tx) => service.inspect(tx, id))).rejects.toThrow();
+    },
+    60000,
+  );
+
+  const documents = process.env.TK_DOCUMENT_TESTS === 'true' ? it : it.skip;
+  documents(
+    'TK-03 binário > 8 MiB, retenção, revisão imutável e encaminhamento',
+    async () => {
+      process.env.ORBIT_TOOLKIT_PROCESSING_ENABLED = 'true';
+      const service = new ProcessingService(
+        rls,
+        jobs,
+        registry,
+        objects,
+        intake,
+        tk,
+      );
+      const module = await Test.createTestingModule({
+        controllers: [ProcessingController],
+        providers: [
+          { provide: ToolkitAccess, useValue: access },
+          { provide: ProcessingService, useValue: service },
+          { provide: AcquisitionService, useValue: intake },
+        ],
+      }).compile();
+      const nest = module.createNestApplication();
+      try {
+        configureApiVersioning(nest);
+        const doc = SwaggerModule.createDocument(
+          nest,
+          new DocumentBuilder().build(),
+        );
+        expect(Object.keys(doc.paths)).toHaveLength(8);
+      } finally {
+        await nest.close();
+      }
+      const sourceId = await source(true);
+      const identifier = generateUuidV7();
+      const body = Buffer.from(
+        JSON.stringify([
+          {
+            kind: 'MANUFACTURER',
+            id: identifier,
+            manufacturer: 'Fixture',
+            name: 'Fixture',
+            conditions: 'teste',
+            market: 'BR',
+            namespace: 'test',
+          },
+        ]) + ' '.repeat(8388608),
+      );
+      const run = await edit(async (tx) => {
+        for (const purpose of ['DERIVATIVE', 'EXTRACTION', 'DISPLAY'] as const)
+          await tk.grant(tx, userId, sourceId, {
+            purpose,
+            proof: 'fixture',
+            expiresAt: '2099-01-01T00:00:00Z',
+            reason,
+          });
+        return intake.start(
+          tx,
+          userId,
+          sourceId,
+          { edition: '1', custody: 'fixture', reason },
+          body,
+        );
+      });
+      const result = await processOne(run.id);
+      const m = result.items[0]!;
+      expect(m.bytes).toBe(body.length);
+      await expect(
+        edit((tx) =>
+          intake.reconcile(tx, userId, sourceId, {
+            grants: result.grantIds,
+            reason,
+            sha256: m.sha256,
+          }),
+        ),
+      ).rejects.toThrow();
+      const batch = await edit((tx) => service.start(tx, userId, m.id, reason));
+      const job = await jobs.claim(
+        groupOf(service.queue),
+        [service.queue],
+        'test',
+      );
+      if (!job || job.correlationId !== batch.id) throw Error('job');
+      await storage.run(context(false), () => service.process(job));
+      await jobs.succeed(job);
+      const list = await edit((tx) => service.list(tx, batch.id, -1));
+      const first = list.items![0]!.id;
+      const { id } = await edit((tx) =>
+        service.decide(tx, userId, first, 'SUPERSEDED', reason, {
+          index: 3,
+          key: 'name',
+          value: 'Corrigido',
+        }),
+      );
+      expect((await edit((tx) => service.inspect(tx, first))).decision).toBe(
+        'SUPERSEDED',
+      );
+      await edit((tx) =>
+        service.decide(tx, generateUuidV7(), id, 'APPROVED', reason),
+      );
+      const revision = await edit((tx) =>
+        service.forward(tx, userId, id, {
+          kind: 'MANUFACTURER',
+          identifier,
+          namespace: 'test',
+          market: 'BR',
+          suffix: '',
+          conditions: 'teste',
+          designation: 'Corrigido',
+          previousVersion: 0,
+          reason,
+          bindings: [
+            '',
+            'identifier',
+            '',
+            'designation',
+            'conditions',
+            'market',
+            'namespace',
+          ].flatMap((field, index) => (field ? [{ field, index }] : [])),
+        }),
+      );
+      expect(
+        await fixtures.tkAssertion.count({
+          where: { revisionId: revision.id },
+        }),
+      ).toBe(5);
+      const same = await fixtures.tkCandidate.findUniqueOrThrow({
+        where: { id },
+      });
+      const other = await fixtures.tkCandidate.create({
+        data: {
+          batchId: same.batchId,
+          position: 9,
+          authorId: userId,
+          version: 1,
+          scope: same.scope,
+          identifier,
+          kind: 'MANUFACTURER',
+          fields: [{ key: 'name', raw: 'Outro', normalized: 'Outro' }],
+          issues: [],
+        },
+      });
+      expect(
+        (await edit((tx) => service.inspect(tx, other.id))).conflicts,
+      ).toContain(id);
+      await expect(
+        edit((tx) =>
+          service.decide(tx, generateUuidV7(), other.id, 'APPROVED', reason),
+        ),
+      ).rejects.toThrow();
+      expect(await fixtures.tkRelease.count()).toBe(0);
+    },
+    30000,
+  );
 });

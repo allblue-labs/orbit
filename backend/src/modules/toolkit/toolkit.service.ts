@@ -61,7 +61,12 @@ function project(row: Detailed, now: Date): Projection {
     const { edition, ...span } = evidence;
     const { document, ...issue } = edition;
     const { source, ...doc } = document;
-    for (const purpose of ['DISPLAY', 'STORAGE', 'EXTRACTION']) {
+    for (const purpose of [
+      'DISPLAY',
+      'STORAGE',
+      'EXTRACTION',
+      ...(span.locator.startsWith('tk3:') ? ['DERIVATIVE'] : []),
+    ]) {
       const grant = source.grants
         .filter(
           (g) => g.purpose === purpose && !g.revokedAt && g.expiresAt > now,
@@ -342,6 +347,28 @@ export class ToolkitService {
     )
       conflict();
     const now = new Date();
+    for (const row of rows) {
+      if (row.assertions.some((a) => a.evidence.locator.startsWith('tk3:'))) {
+        if (
+          row.authorId === actor ||
+          row.decisions.some((d) => d.actorId === actor)
+        )
+          conflict();
+        const candidate = await tx.tkCandidate.findFirst({
+          where: { revisionId: row.id, decision: 'APPROVED' },
+          include: { batch: true },
+        });
+        if (
+          !candidate ||
+          [
+            candidate.authorId,
+            candidate.reviewerId,
+            candidate.batch.actorId,
+          ].includes(actor)
+        )
+          conflict();
+      }
+    }
     const members = rows.map((r) => project(r, now));
     const index = new Map(members.map((m) => [m.revisionId, m]));
     // Fechamento transitivo: expiração ou retirada de um suporte invalida seus dependentes.

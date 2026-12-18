@@ -24,6 +24,21 @@ export class IntakeFailure extends Error {
 export const digest = (data: Buffer | string) =>
   createHash('sha256').update(data).digest('hex');
 const limit = 8388608;
+export function byteLimit(format: TkFormat, source: string, run?: string) {
+  const maximum = Math.min(
+    67108864,
+    Number(process.env['TK_MAX_' + format] ?? 33554432),
+    Number(process.env['TK_SOURCE_' + source.replaceAll('-', '_')] ?? 67108864),
+    Number(
+      run
+        ? (process.env['TK_RUN_' + run.replaceAll('-', '_')] ?? 67108864)
+        : 67108864,
+    ),
+  );
+  if (!Number.isSafeInteger(maximum) || maximum < 1)
+    throw new IntakeFailure('INVALID_LIMIT');
+  return maximum;
+}
 const agent = 'OrbitToolkitBot';
 const invalid = (): never => {
   throw new IntakeFailure('INVALID_CONTENT');
@@ -61,6 +76,8 @@ export function retryAfter(header?: string) {
   return Math.max(0, ms);
 }
 export const mime: Record<TkFormat, string> = {
+  PNG: 'image/png',
+  JPEG: 'image/jpeg',
   JSON: 'application/json',
   CSV: 'text/csv',
   PDF: 'application/pdf',
@@ -111,13 +128,20 @@ export async function validateBytes(
   format: TkFormat,
   body: Buffer,
   declared = mime[format],
+  maximum = limit,
 ) {
   if (
     !body.length ||
-    body.length > limit ||
+    body.length > maximum ||
     declared.toLowerCase().split(';')[0]?.trim() !== mime[format]
   )
     invalid();
+  if (format === 'PNG' || format === 'JPEG') {
+    const magic = format === 'PNG' ? '89504e470d0a1a0a' : 'ffd8ff';
+    if (!body.subarray(0, magic.length / 2).equals(Buffer.from(magic, 'hex')))
+      invalid();
+    return;
+  }
   if (format === 'XLSX') return workbook(body);
   if (format === 'PDF') {
     if (
@@ -232,6 +256,7 @@ export class AcquisitionHttp {
     authorize: () => Promise<void>,
     signal?: AbortSignal,
     interval = 1,
+    maximum = limit,
   ) {
     const url = destination(raw, domain);
     await authorize();
@@ -246,9 +271,9 @@ export class AcquisitionHttp {
     if (seconds > 15) throw new IntakeFailure('SLOW_SOURCE_REVIEW');
     await delay(seconds * 1000, undefined, { signal });
     await authorize();
-    const result = await this.download(url, limit, signal);
+    const result = await this.download(url, maximum, signal);
     await authorize();
-    await validateBytes(format, result.body, result.type);
+    await validateBytes(format, result.body, result.type, maximum);
     return { body: result.body, delay: seconds };
   }
 }

@@ -6087,6 +6087,7 @@ enum TkKind {
 }
 
 enum TkPurpose {
+  DERIVATIVE
   FETCH
   MANUAL
   STORAGE
@@ -6178,6 +6179,7 @@ model TkEntity {
 }
 
 model TkRevision {
+  candidates TkCandidate[]
   id              String        @id @default(uuid(7)) @db.Uuid
   entityId        String        @db.Uuid
   entity          TkEntity      @relation(fields: [entityId], references: [id], onDelete: Restrict)
@@ -6293,6 +6295,8 @@ model TkCommand {
 }
 
 enum TkFormat {
+  PNG
+  JPEG
   JSON
   CSV
   PDF
@@ -6377,6 +6381,7 @@ model TkAttempt {
 }
 
 model TkManifest {
+  batches TkBatch[]
   id          String   @id @default(uuid(7)) @db.Uuid
   runId       String   @db.Uuid
   run         TkRun    @relation(fields: [runId], references: [id], onDelete: Restrict)
@@ -6394,4 +6399,40 @@ model TkManifest {
   @@unique([runId, cursor])
   @@index([sha256])
   @@map("tk_manifests")
+}
+
+model TkBatch {
+  id String @id @default(uuid(7)) @db.Uuid
+  manifestId String @db.Uuid
+  manifest TkManifest @relation(fields:[manifestId],references:[id],onDelete:Restrict)
+  fingerprint String @unique
+  actorId String @db.Uuid
+  extractor String
+  grantIds String[] @db.Uuid
+  complete Boolean @default(false)
+  candidates TkCandidate[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@map("tk_batches")
+}
+
+model TkCandidate {
+  id String @id @default(uuid(7)) @db.Uuid
+  batchId String @db.Uuid
+  batch TkBatch @relation(fields:[batchId],references:[id],onDelete:Restrict)
+  position Int
+  version Int
+  kind TkKind?
+  identifier String
+  scope String
+  authorId String @db.Uuid
+  fields Json
+  issues String[]
+  decision String?
+  reviewerId String? @db.Uuid
+  revisionId String? @db.Uuid
+  revision TkRevision? @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([batchId,position,version])
+  @@index([scope,identifier])
+  @@map("tk_candidates")
 }

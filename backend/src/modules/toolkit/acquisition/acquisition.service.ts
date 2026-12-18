@@ -26,6 +26,7 @@ import {
   destination,
   digest,
   validateBytes,
+  byteLimit,
   mime,
 } from './adapters';
 import type {
@@ -50,7 +51,7 @@ const enabled = () =>
   process.env.ORBIT_TOOLKIT_ENABLED === 'true' &&
   process.env.ORBIT_TOOLKIT_EDITOR_ENABLED === 'true' &&
   process.env.ORBIT_TOOLKIT_ACQUISITION_ENABLED === 'true';
-const hashKey = (source: string, ids: string[], hash: string) =>
+export const hashKey = (source: string, ids: string[], hash: string) =>
   'toolkit/private/' +
   source +
   '/' +
@@ -184,23 +185,87 @@ export class AcquisitionService implements JobProcessor, OnModuleInit {
     } else if (digest(await this.storage.get(ref)) !== digest(body))
       throw new IntakeFailure('HASH_MISMATCH');
   }
-  async start(tx: Tx, actorId: string, sourceId: string, input: StartDto) {
+  async preflight(tx: Tx, sourceId: string, bytes: number) {
+    const policy = await tx.tkPolicy.findUnique({ where: { sourceId } });
+    if (
+      !policy ||
+      policy.state !== 'APPROVED' ||
+      policy.connector !== 'manual-v1'
+    )
+      return denied();
+    await this.rights(tx, sourceId, true);
+    const maximum = byteLimit(policy.format, sourceId);
+    if (!Number.isSafeInteger(maximum) || bytes > maximum)
+      throw new ValidationException('TK_SIZE');
+    return maximum;
+  }
+  async reconcile(
+    tx: Tx,
+    actor: string,
+    sourceId: string,
+    data: { grants: string[]; sha256: string; reason: string },
+  ) {
+    if (
+      !(await tx.tkPolicy.findUnique({ where: { sourceId } })) ||
+      (await tx.tkGrant.count({
+        where: { sourceId, id: { in: data.grants } },
+      })) !== 2
+    )
+      return denied();
+    const objectKey = hashKey(sourceId, data.grants, data.sha256);
+    const ref = { objectKey, bucket: this.storage.defaultBucket };
+    if (
+      (await tx.tkRun.count({
+        where: {
+          sourceId,
+          state: { in: ['READY', 'PAUSED', 'RUNNING', 'FAILED'] },
+        },
+      })) ||
+      (await tx.tkManifest.count({
+        where: {
+          objectKey,
+          OR: [{ retainUntil: { gt: new Date() } }, { batches: { some: {} } }],
+        },
+      })) ||
+      (await tx.tkEdition.count({ where: { sha256: data.sha256 } }))
+    )
+      return conflict();
+    if (await this.storage.head(ref)) await this.storage.remove(ref);
+    return this.audit(
+      tx,
+      actor,
+      sourceId,
+      'reconcile',
+      data.sha256 + ':' + data.reason,
+    );
+  }
+  async start(
+    tx: Tx,
+    actorId: string,
+    sourceId: string,
+    input: StartDto,
+    binary?: Buffer,
+  ) {
     const p = await tx.tkPolicy.findUnique({ where: { sourceId } });
     if (!p || p.state !== 'APPROVED') return denied();
     const manual = p.connector === 'manual-v1';
-    if (manual !== (input.file !== undefined)) conflict();
-    if (manual && (!input.file || input.file.length > 819200))
+    if (manual !== (input.file !== undefined || !!binary)) conflict();
+    if (!binary && manual && (!input.file || input.file.length > 819200))
       throw new ValidationException(
         'Arquivo manual fora do limite',
         undefined,
         'TK_INVALID_FILE',
       );
     const grantIds = (await this.rights(tx, sourceId, manual)).map((g) => g.id);
-    const body = input.file ? Buffer.from(input.file, 'base64') : null;
+    const maximum = binary
+      ? await this.preflight(tx, sourceId, binary.length)
+      : Math.min(8388608, byteLimit(p.format, sourceId));
+    const body =
+      binary ?? (input.file ? Buffer.from(input.file, 'base64') : null);
     const manualHash = body ? digest(body) : null;
     if (body) {
       try {
-        await validateBytes(p.format, body);
+        await validateBytes(p.format, body, undefined, maximum);
       } catch {
         throw new ValidationException(
           'Arquivo incompatível',
@@ -286,7 +351,7 @@ export class AcquisitionService implements JobProcessor, OnModuleInit {
       return work(tx);
     });
   }
-  private async authorize(tx: Tx, r: Run) {
+  async authorize(tx: Tx, r: Run) {
     if (!enabled() || r.policy.state !== 'APPROVED') denied();
     const assignment = await tx.platformRoleAssignment.findFirst({
       where: {
@@ -365,7 +430,12 @@ export class AcquisitionService implements JobProcessor, OnModuleInit {
         if (digest(body) !== r.manualHash)
           throw new IntakeFailure('HASH_MISMATCH');
         await check();
-        await validateBytes(p.format, body);
+        await validateBytes(
+          p.format,
+          body,
+          undefined,
+          byteLimit(p.format, r.sourceId, r.id),
+        );
       } else {
         const data = await this.http.acquire(
           origin,
@@ -374,6 +444,7 @@ export class AcquisitionService implements JobProcessor, OnModuleInit {
           check,
           signal,
           interval,
+          byteLimit(p.format, r.sourceId, r.id),
         );
         body = data.body;
         interval = data.delay;
