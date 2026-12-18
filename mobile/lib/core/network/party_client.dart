@@ -204,6 +204,85 @@ class PartyClient {
     return result;
   }
 
+  /// Chamada autenticada genérica do consumidor (solicitações do CN-03).
+  ///
+  /// [ensure] cria a sessão de visitante quando não há nenhuma — só para
+  /// quem vai gravar algo (criar uma solicitação). Leituras sem sessão
+  /// respondem 401 e a tela mostra o estado vazio.
+  Future<Map<String, dynamic>> send(
+    String method,
+    String path, {
+    Object? data,
+    Map<String, Object?>? query,
+    String? idempotencyKey,
+    bool ensure = false,
+  }) async {
+    if (ensure) await ensureSession();
+    return _authorized(
+      (o) => _dio.request<dynamic>(
+        path,
+        data: data,
+        queryParameters: query,
+        options: o.copyWith(
+          method: method,
+          headers: {
+            ...?o.headers,
+            if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Leitura pública (sem sessão), como os formulários de solicitação.
+  Future<Map<String, dynamic>> fetchPublic(String path) async {
+    try {
+      return _unwrap(await _dio.get<dynamic>(path));
+    } on DioException catch (error) {
+      throw _mapped(error);
+    }
+  }
+
+  /// Binário privado (foto da própria solicitação), sem cache.
+  Future<Uint8List> bytes(String path) async {
+    final response = await _authorizedRaw(
+      (o) => _dio.get<List<int>>(
+        path,
+        options: o.copyWith(responseType: ResponseType.bytes),
+      ),
+    );
+    final data = response.data;
+    return data is List<int> ? Uint8List.fromList(data) : Uint8List(0);
+  }
+
+  Future<Response<T>> _authorizedRaw<T>(
+    Future<Response<T>> Function(Options options) request,
+  ) async {
+    if (_accessToken == null && !await _refresh()) {
+      throw const OrbitException(
+        kind: OrbitErrorKind.unauthorized,
+        publicMessage: 'Sua sessão expirou. Continue explorando normalmente.',
+        status: 401,
+        code: 'PARTY_SESSION_INVALID',
+      );
+    }
+    try {
+      return await request(_bearer());
+    } on DioException catch (error) {
+      final mapped = error.error;
+      if (mapped is OrbitException &&
+          mapped.isUnauthorized &&
+          await _refresh()) {
+        try {
+          return await request(_bearer());
+        } on DioException catch (retry) {
+          throw _mapped(retry);
+        }
+      }
+      throw _mapped(error);
+    }
+  }
+
   /// Eliminação dos dados pessoais deste Party no servidor e no aparelho.
   Future<void> erase() async {
     await _authorized((o) => _dio.delete('/party/me', options: o));

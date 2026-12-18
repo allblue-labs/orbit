@@ -1,8 +1,9 @@
 /// Perfil público de uma empresa no Connect — o que o visitante vê, e o que a
 /// empresa vê na pré-visualização antes de publicar.
 ///
-/// Sem ação simulada: não há "pedir orçamento", "conversar" nem contato. O
-/// fluxo de solicitação é do CN-03; até lá o perfil é vitrine.
+/// Sem ação simulada: não há "pedir orçamento", "conversar" nem contato.
+/// A única ação é "Solicitar serviço" (CN-03), quando o servidor liga as
+/// solicitações e a empresa está aceitando pedidos.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/contracts/connect_directory_contracts.dart';
 import '../../../core/theme/orbit_theme.dart';
+import '../application/connect_availability.dart';
 import '../application/connect_directory.dart';
+import 'requests/connect_request_wizard.dart';
+import 'requests/connect_requests_screen.dart' show openConnectRequest;
 
 /// Abre o perfil público em tela cheia.
 Future<void> openConnectProfile(BuildContext context, String slug) =>
@@ -26,9 +30,16 @@ class ConnectProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(connectPublicProfileProvider(slug));
     final palette = context.orbit;
+    final availability = ref.watch(connectAvailabilityProvider);
+    final requestsOn =
+        availability is ConnectEnabled && availability.config.requests;
+    final loaded = profile.valueOrNull;
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(title: const Text('Perfil da empresa')),
+      bottomNavigationBar: requestsOn && loaded != null
+          ? _RequestBar(profile: loaded)
+          : null,
       body: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => ConnectProfileNotice(
@@ -47,6 +58,50 @@ class ConnectProfileScreen extends ConsumerWidget {
                     'momento.',
               )
             : ConnectProfileView(profile: value),
+      ),
+    );
+  }
+}
+
+/// Ação do perfil: solicitar serviço, ou o motivo de não poder.
+class _RequestBar extends StatelessWidget {
+  const _RequestBar({required this.profile});
+  final ConnectPublicProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final available = profile.acceptingRequests && profile.services.isNotEmpty;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(top: BorderSide(color: palette.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(OrbitSpacing.md),
+          child: available
+              ? FilledButton.icon(
+                  icon: const Icon(Icons.send_outlined),
+                  label: const Text('Solicitar serviço'),
+                  onPressed: () async {
+                    final sent = await openConnectRequestWizard(
+                      context,
+                      profile,
+                    );
+                    if (sent != null && context.mounted) {
+                      await openConnectRequest(context, sent.id);
+                    }
+                  },
+                )
+              : Text(
+                  'Esta empresa não está recebendo novas solicitações no '
+                  'momento.',
+                  textAlign: TextAlign.center,
+                  style: OrbitType.body.copyWith(color: palette.inkSubtle),
+                ),
+        ),
       ),
     );
   }
