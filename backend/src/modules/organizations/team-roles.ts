@@ -241,6 +241,14 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
         'connect.profile.location.manage',
         'Definir localização e áreas de atendimento',
       ),
+      permission(
+        'connect.request.read',
+        'Ver oportunidades recebidas pelo Connect',
+      ),
+      permission(
+        'connect.request.respond',
+        'Responder oportunidades (ciência ou recusa)',
+      ),
     ],
   },
   {

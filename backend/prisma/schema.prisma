@@ -6390,6 +6390,150 @@ model ConnectProfileTransition {
   @@map("connect_profile_transitions")
 }
 
+/// CN-03 — solicitação de serviço de um consumidor (Party). Não é
+/// orçamento, contratação nem OS. RLS: consumidor titular e empresa
+/// destinatária; envio, cancelamento e prazos por funções definer.
+model ConnectRequest {
+  id                   String                                         @id @db.Uuid
+  partyId              String                                         @map("party_id") @db.Uuid
+  code                 String                                         @unique(map: "connect_requests_code_key") @default(dbgenerated("app_connect_request_code()")) @db.VarChar(20)
+  mode                 String                                         @db.VarChar(16)
+  status               String                                         @default("DRAFT") @db.VarChar(20)
+  closeReason          String?                                        @map("close_reason") @db.VarChar(40)
+  targetProfileId      String?                                        @map("target_profile_id") @db.Uuid
+  targetSlug           String?                                        @map("target_slug") @db.VarChar(80)
+  targetName           String?                                        @map("target_name") @db.VarChar(120)
+  serviceCode          String                                         @map("service_code") @db.VarChar(60)
+  taxonomyVersion      String                                         @map("taxonomy_version") @db.VarChar(20)
+  equipmentType        String?                                        @map("equipment_type") @db.VarChar(60)
+  equipmentCount       Int?                                           @map("equipment_count") @db.SmallInt
+  description          String                                         @default("") @db.VarChar(2000)
+  details              Json                                           @default("{}") @db.JsonB
+  formVersion          Int                                            @default(1) @map("form_version") @db.SmallInt
+  localityLabel        String?                                        @map("locality_label") @db.VarChar(120)
+  approxLocation       Unsupported("postgis.geography(Point,4326)")? @map("approx_location")
+  submittedAt          DateTime?                                      @map("submitted_at") @db.Timestamptz(3)
+  expiresAt            DateTime?                                      @map("expires_at") @db.Timestamptz(3)
+  cancelledAt          DateTime?                                      @map("cancelled_at") @db.Timestamptz(3)
+  closedAt             DateTime?                                      @map("closed_at") @db.Timestamptz(3)
+  createIdempotencyKey String                                         @map("create_idempotency_key") @db.VarChar(160)
+  createPayloadHash    String                                         @map("create_payload_hash") @db.Char(64)
+  version              Int                                            @default(1)
+  createdAt            DateTime                                       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                                       @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([partyId, createIdempotencyKey], map: "connect_requests_create_key")
+  @@index([partyId, createdAt(sort: Desc)], map: "connect_requests_party_idx")
+  @@map("connect_requests")
+}
+
+/// Ponto marcado pelo consumidor. Nunca lido por empresa.
+model ConnectRequestSite {
+  requestId String                                       @id @map("request_id") @db.Uuid
+  partyId   String                                       @map("party_id") @db.Uuid
+  point     Unsupported("postgis.geography(Point,4326)")
+  source    String                                       @db.VarChar(16)
+  accuracyM Int?                                         @map("accuracy_m")
+  createdAt DateTime                                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime                                     @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@index([partyId], map: "connect_request_sites_party_idx")
+  @@map("connect_request_sites")
+}
+
+model ConnectRequestRecipient {
+  id                   String    @id @db.Uuid
+  requestId            String    @map("request_id") @db.Uuid
+  partyId              String    @map("party_id") @db.Uuid
+  organizationId       String    @map("organization_id") @db.Uuid
+  businessUnitId       String    @map("business_unit_id") @db.Uuid
+  profileId            String    @map("profile_id") @db.Uuid
+  publicationId        String?   @map("publication_id") @db.Uuid
+  status               String    @default("DELIVERED") @db.VarChar(20)
+  respondBy            DateTime  @map("respond_by") @db.Timestamptz(3)
+  viewedAt             DateTime? @map("viewed_at") @db.Timestamptz(3)
+  acknowledgedAt       DateTime? @map("acknowledged_at") @db.Timestamptz(3)
+  acknowledgedByUserId String?   @map("acknowledged_by_user_id") @db.Uuid
+  declinedAt           DateTime? @map("declined_at") @db.Timestamptz(3)
+  declinedByUserId     String?   @map("declined_by_user_id") @db.Uuid
+  declineReason        String?   @map("decline_reason") @db.VarChar(40)
+  declineNote          String?   @map("decline_note") @db.VarChar(500)
+  closedAt             DateTime? @map("closed_at") @db.Timestamptz(3)
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([requestId, organizationId], map: "connect_request_recipients_org_key")
+  @@index([organizationId, businessUnitId, status, createdAt(sort: Desc)], map: "connect_request_recipients_inbox_idx")
+  @@index([partyId], map: "connect_request_recipients_party_idx")
+  @@map("connect_request_recipients")
+}
+
+model ConnectRequestEvent {
+  id             String   @id @db.Uuid
+  requestId      String   @map("request_id") @db.Uuid
+  recipientId    String?  @map("recipient_id") @db.Uuid
+  partyId        String   @map("party_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  businessUnitId String?  @map("business_unit_id") @db.Uuid
+  actorKind      String   @map("actor_kind") @db.VarChar(10)
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String   @db.VarChar(30)
+  fromStatus     String?  @map("from_status") @db.VarChar(20)
+  toStatus       String?  @map("to_status") @db.VarChar(20)
+  reason         String?  @db.VarChar(40)
+  idempotencyKey String?  @map("idempotency_key") @db.VarChar(160)
+  seq            BigInt   @default(autoincrement())
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@index([requestId, seq], map: "connect_request_events_request_idx")
+  @@map("connect_request_events")
+}
+
+model ConnectRequestAttachment {
+  id        String   @id @db.Uuid
+  requestId String   @map("request_id") @db.Uuid
+  partyId   String   @map("party_id") @db.Uuid
+  bucket    String   @db.VarChar(120)
+  objectKey String   @map("object_key") @db.VarChar(400)
+  mimeType  String   @map("mime_type") @db.VarChar(40)
+  byteSize  Int      @map("byte_size")
+  sha256    String   @db.Char(64)
+  position  Int      @db.SmallInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([bucket, objectKey], map: "connect_request_attachments_object_key")
+  @@unique([requestId, position], map: "connect_request_attachments_position_key")
+  @@map("connect_request_attachments")
+}
+
+model ConnectRequestOutbox {
+  id             String    @id @db.Uuid
+  kind           String    @db.VarChar(30)
+  requestId      String    @map("request_id") @db.Uuid
+  recipientId    String?   @map("recipient_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  businessUnitId String    @map("business_unit_id") @db.Uuid
+  attempts       Int       @default(0) @db.SmallInt
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+  lastError      String?   @map("last_error") @db.VarChar(120)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("connect_request_outbox")
+}
+
+model ConnectStorageTombstone {
+  id        String   @id @db.Uuid
+  bucket    String   @db.VarChar(120)
+  objectKey String   @map("object_key") @db.VarChar(400)
+  attempts  Int      @default(0) @db.SmallInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([bucket, objectKey], map: "connect_storage_tombstones_object_key")
+  @@map("connect_storage_tombstones")
+}
+
 enum TkKind {
   MANUFACTURER
   CATEGORY

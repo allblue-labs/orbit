@@ -42,6 +42,38 @@ describe('SensitiveEndpointRateLimitMiddleware', () => {
       expect(next).toHaveBeenCalledTimes(1);
     },
   );
+  it('limits Connect consumer writes per Party session and origin (CN-03)', async () => {
+    const id = '01a288fc-8a2d-7d32-989a-c2b206ef049b';
+    const next = jest.fn() as NextFunction;
+    for (const path of [
+      '/api/v1/connect/requests',
+      `/api/v1/connect/requests/${id}/submit`,
+      `/api/v1/connect/requests/${id}/cancel`,
+      `/api/v1/connect/requests/${id}/attachments`,
+    ])
+      await middleware.use(
+        {
+          ...request(path),
+          headers: { authorization: 'Bearer party-token' },
+        } as Request,
+        {} as Response,
+        next,
+      );
+    expect(check).toHaveBeenCalledTimes(4);
+    for (const call of check.mock.calls)
+      expect(call).toEqual([
+        'connect/requests',
+        '192.0.2.10',
+        'bearer:Bearer party-token',
+      ]);
+    // Caixa da empresa não entra neste orçamento.
+    await middleware.use(
+      request(`/api/v1/connect/company/opportunities/${id}/acknowledge`),
+      {} as Response,
+      next,
+    );
+    expect(check).toHaveBeenCalledTimes(4);
+  });
   it('does not consume for unrelated APIs or GET', async () => {
     const next = jest.fn() as NextFunction;
     await middleware.use(request('/api/v1/operations'), {} as Response, next);

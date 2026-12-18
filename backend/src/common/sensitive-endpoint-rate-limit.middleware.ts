@@ -8,6 +8,9 @@ const SENSITIVE_PATH =
 
 const PUBLIC_QUOTE =
   /^public\/quotes\/proposals\/([^/]+)\/(response|document\/exports)$/i;
+/** Escritas do consumidor no Connect (CN-03): por sessão Party e por IP. */
+const CONNECT_REQUEST =
+  /^connect\/requests(?:\/[0-9a-f-]{36}\/(?:submit|cancel|attachments))?$/;
 const PASSKEY_CHALLENGE =
   /^(?:identity\/biometrics|portal\/auth\/biometrics)\/(?:webauthn|devices)\/authentication\/options$/;
 
@@ -42,6 +45,15 @@ export class SensitiveEndpointRateLimitMiddleware implements NestMiddleware {
       return next();
     }
     const path = rawPath.toLowerCase();
+    if (CONNECT_REQUEST.test(path)) {
+      const bearer = request.headers.authorization;
+      await this.limits.check(
+        'connect/requests',
+        requestClientIp(request),
+        bearer ? `bearer:${bearer.slice(0, 8192)}` : undefined,
+      );
+      return next();
+    }
     if (PASSKEY_CHALLENGE.test(path)) {
       await this.limits.check('passkey-challenge', requestClientIp(request));
       return next();

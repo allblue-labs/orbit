@@ -7,6 +7,11 @@
  * - CONNECT_PROFILES_ENABLED: presença comercial — gestão pelas empresas e
  *   descoberta pública dos perfis publicados (CN-02). A descoberta pública
  *   exige as duas.
+ * - CONNECT_REQUESTS_ENABLED: solicitações diretas (CN-03) — envio pelo
+ *   consumidor e caixa de oportunidades das empresas. Exige as duas acima e
+ *   a identidade Party (PARTY_IDENTITY_ENABLED).
+ * - CONNECT_REGIONAL_REQUESTS_ENABLED: envio REGIONAL. Desligado até o CN-07
+ *   distribuir de verdade; sem ele, rascunho regional existe mas não sai.
  */
 const on = (value: string | undefined) => (value ?? 'false').trim() === 'true';
 
@@ -18,3 +23,14 @@ export const connectProfilesEnabled = (environment: NodeJS.ProcessEnv) =>
 
 export const connectDiscoveryEnabled = (environment: NodeJS.ProcessEnv) =>
   connectPublicEnabled(environment) && connectProfilesEnabled(environment);
+
+export const connectRequestsEnabled = (environment: NodeJS.ProcessEnv) =>
+  connectDiscoveryEnabled(environment) &&
+  on(environment.PARTY_IDENTITY_ENABLED) &&
+  on(environment.CONNECT_REQUESTS_ENABLED);
+
+export const connectRegionalRequestsEnabled = (
+  environment: NodeJS.ProcessEnv,
+) =>
+  connectRequestsEnabled(environment) &&
+  on(environment.CONNECT_REGIONAL_REQUESTS_ENABLED);

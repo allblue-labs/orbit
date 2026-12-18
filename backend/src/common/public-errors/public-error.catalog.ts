@@ -128,6 +128,61 @@ const entries = [
     'Aproxime o mapa para ver as empresas.',
   ],
   [
+    'CONNECT_REQUEST_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Solicitação não encontrada.',
+  ],
+  [
+    'CONNECT_REQUEST_VERSION_CONFLICT',
+    HttpStatus.CONFLICT,
+    'A solicitação foi alterada em outra tela. Atualize para ver a versão mais recente.',
+  ],
+  [
+    'CONNECT_REQUEST_TRANSITION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta ação não está disponível no estado atual da solicitação.',
+  ],
+  [
+    'CONNECT_REQUEST_INCOMPLETE',
+    HttpStatus.BAD_REQUEST,
+    'Complete a solicitação antes de enviar: serviço, descrição, local no mapa e bairro ou cidade.',
+  ],
+  [
+    'CONNECT_REQUEST_OUTSIDE_COVERAGE',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não atende o local informado. Escolha outra empresa ou ajuste o local.',
+  ],
+  [
+    'CONNECT_REQUEST_SERVICE_NOT_OFFERED',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não oferece o serviço ou o equipamento escolhido.',
+  ],
+  [
+    'CONNECT_REQUEST_NOT_ACCEPTING',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não está recebendo solicitações no momento.',
+  ],
+  [
+    'CONNECT_REQUEST_LIMIT_REACHED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Você atingiu o limite de solicitações por enquanto. Acompanhe as que já enviou ou tente mais tarde.',
+  ],
+  [
+    'CONNECT_REQUEST_DUPLICATE_OPEN',
+    HttpStatus.CONFLICT,
+    'Você já tem uma solicitação aberta para esta empresa. Acompanhe-a na aba Pedidos.',
+  ],
+  [
+    'CONNECT_REQUEST_ATTACHMENT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Envie até 4 fotos válidas (JPEG, PNG, WebP ou HEIC).',
+  ],
+  [
+    'CONNECT_REGIONAL_UNAVAILABLE',
+    HttpStatus.FORBIDDEN,
+    'O pedido para várias empresas da região ainda não está disponível. Escolha uma empresa no mapa.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',
