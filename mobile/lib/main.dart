@@ -24,6 +24,8 @@ import 'features/authentication/domain/session.dart';
 import 'features/equipment/application/equipment_qr_link.dart';
 import 'features/field/application/attendance_resume.dart';
 import 'features/notifications/application/push_providers.dart';
+import 'features/connect/application/party_controller.dart';
+import 'features/connect/application/party_push.dart';
 import 'features/notifications/domain/deep_link.dart';
 import 'features/notifications/presentation/foreground_notifications.dart';
 
@@ -252,6 +254,12 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
   }
 
   void _abrirAviso(String event) {
+    // Aviso do consumidor do Connect: outro público, outra sessão (Party).
+    final party = PartyPushTap.parse(event);
+    if (party != null) {
+      unawaited(_abrirAvisoConnect(party));
+      return;
+    }
     final tap = PushTap.parse(event);
     if (tap == null) return;
     if (ref.read(authControllerProvider) is AuthRestoring) {
@@ -259,6 +267,19 @@ class _OrbitOperatorAppState extends ConsumerState<OrbitOperatorApp>
       return;
     }
     _navigatePush(tap);
+  }
+
+  /// Só navega se o aviso for do Party desta sessão; a conversa ainda
+  /// confere tudo na API.
+  Future<void> _abrirAvisoConnect(PartyPushTap tap) async {
+    if (ref.read(partyControllerProvider) is PartyLoading) {
+      await ref.read(partyControllerProvider.notifier).restore();
+    }
+    final party = ref.read(partyControllerProvider);
+    if (party is! PartyActive || party.me.id != tap.partyId) return;
+    _runtime?.container
+        .read(routerProvider)
+        .go(connectConversationRoute(tap.conversationId));
   }
 
   void _navigatePush(PushTap tap) {

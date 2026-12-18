@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/contracts/party_contracts.dart';
 import '../../../core/network/party_client.dart';
+import 'party_push.dart';
 
 final partyClientProvider = Provider<PartyClient>(
   (ref) => PartyClient.create(ref.watch(environmentProvider)),
@@ -33,11 +34,16 @@ final class PartyActive extends PartyState {
 }
 
 class PartyController extends StateNotifier<PartyState> {
-  PartyController(this._client) : super(const PartyLoading()) {
+  PartyController(this._client, {Future<void> Function()? beforeSignOut})
+    : _beforeSignOut = beforeSignOut,
+      super(const PartyLoading()) {
     restore();
   }
 
   final PartyClient _client;
+
+  /// Desfaz o que depende da sessão (o aparelho para de receber avisos).
+  final Future<void> Function()? _beforeSignOut;
 
   Future<void> restore() async {
     try {
@@ -93,6 +99,7 @@ class PartyController extends StateNotifier<PartyState> {
   }
 
   Future<void> signOut() async {
+    await _beforeSignOut?.call();
     await _client.signOut();
     if (mounted) state = const PartyAnonymous();
   }
@@ -100,5 +107,8 @@ class PartyController extends StateNotifier<PartyState> {
 
 final partyControllerProvider =
     StateNotifierProvider<PartyController, PartyState>(
-      (ref) => PartyController(ref.watch(partyClientProvider)),
+      (ref) => PartyController(
+        ref.watch(partyClientProvider),
+        beforeSignOut: () => ref.read(connectPartyPushProvider).unregister(),
+      ),
     );

@@ -6081,13 +6081,18 @@
           "regionalRequests": {
             "type": "boolean",
             "description": "Envio de solicitação regional (várias empresas). Falso até o CN-07."
+          },
+          "conversations": {
+            "type": "boolean",
+            "description": "Conversas por solicitação e empresa, e o registro do aparelho para avisos (CN-04)."
           }
         },
         "required": [
           "identity",
           "discovery",
           "requests",
-          "regionalRequests"
+          "regionalRequests",
+          "conversations"
         ]
       },
       "ConnectLegalSchema": {

@@ -4,6 +4,9 @@
 /// A empresa lê o serviço, os detalhes, a descrição, as fotos e a região
 /// aproximada, e registra ciência ou recusa. Não é CRM: nada vira cliente,
 /// orçamento ou OS sozinho, e o consumidor não é identificado nesta etapa.
+///
+/// CN-04: cada oportunidade tem a sua conversa com o consumidor, aberta a
+/// partir do detalhe; a solicitação fica visível no topo da conversa.
 library;
 
 import 'dart:typed_data';
@@ -11,11 +14,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../app/providers.dart';
 import '../../../../core/theme/orbit_theme.dart';
+import '../../../authentication/domain/session.dart';
 import '../../../owner/data/owner_repository.dart';
 import '../../../owner/presentation/owner_controls.dart' show ownerError;
 import '../../data/connect_company_repository.dart';
+import '../../data/connect_conversation_repository.dart';
 import '../../data/connect_request_repository.dart' show newIdempotencyKey;
+import '../conversation/connect_conversation_screen.dart';
 
 const _filters = <(String?, String)>[
   (null, 'Todas'),
@@ -68,11 +75,20 @@ class _OpportunitiesState
   Widget build(BuildContext context) {
     final palette = context.orbit;
     final page = ref.watch(_opportunitiesProvider(status));
+    // Não lidas por oportunidade (uma conversa por destinatário).
+    final unread = {
+      for (final c
+          in ref.watch(companyConversationsProvider).valueOrNull?.items ??
+              const [])
+        c.recipientId: c.unreadCount,
+    };
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(title: const Text('Oportunidades')),
       body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(_opportunitiesProvider(status)),
+        onRefresh: () async => ref
+          ..invalidate(_opportunitiesProvider(status))
+          ..invalidate(companyConversationsProvider),
         child: ListView(
           padding: const EdgeInsets.all(OrbitSpacing.gutter),
           children: [
@@ -124,6 +140,7 @@ class _OpportunitiesState
                           ),
                           child: _OpportunityTile(
                             item: item,
+                            unreadMessages: unread[item['id']] ?? 0,
                             onTap: () async {
                               await Navigator.of(context).push<void>(
                                 MaterialPageRoute(
@@ -132,7 +149,9 @@ class _OpportunitiesState
                                   ),
                                 ),
                               );
-                              ref.invalidate(_opportunitiesProvider(status));
+                              ref
+                                ..invalidate(_opportunitiesProvider(status))
+                                ..invalidate(companyConversationsProvider);
                             },
                           ),
                         ),
@@ -163,9 +182,14 @@ String _when(Object? iso) {
 }
 
 class _OpportunityTile extends StatelessWidget {
-  const _OpportunityTile({required this.item, required this.onTap});
+  const _OpportunityTile({
+    required this.item,
+    required this.onTap,
+    this.unreadMessages = 0,
+  });
   final OwnerRow item;
   final VoidCallback onTap;
+  final int unreadMessages;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +245,25 @@ class _OpportunityTile extends StatelessWidget {
                 ].join(' · '),
                 style: OrbitType.caption.copyWith(color: palette.inkSubtle),
               ),
+              if (unreadMessages > 0) ...[
+                const SizedBox(height: OrbitSpacing.xs),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.chat_bubble_outline,
+                      size: 14,
+                      color: palette.accent,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      unreadMessages == 1
+                          ? '1 mensagem nova'
+                          : '$unreadMessages mensagens novas',
+                      style: OrbitType.caption.copyWith(color: palette.accent),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -344,6 +387,8 @@ class _ConnectOpportunityScreenState
                 ),
               ),
               const SizedBox(height: OrbitSpacing.md),
+              _ConversationCard(opportunityId: widget.id, item: item),
+              const SizedBox(height: OrbitSpacing.md),
               if (request['description'] is String)
                 _Block(
                   'Descrição do consumidor',
@@ -407,8 +452,9 @@ class _ConnectOpportunityScreenState
                 ],
                 const SizedBox(height: OrbitSpacing.sm),
                 Text(
-                  'Conversa, orçamento e contratação chegam nas próximas '
-                  'etapas do Connect.',
+                  'Responder pela conversa também registra ciência. '
+                  'Orçamento e contratação chegam nas próximas etapas do '
+                  'Connect.',
                   style: OrbitType.caption.copyWith(color: palette.inkSubtle),
                 ),
               ],
@@ -578,6 +624,108 @@ class _Message extends StatelessWidget {
             const SizedBox(height: OrbitSpacing.md),
             OutlinedButton(onPressed: onAction, child: Text(action!)),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Entrada da conversa com o consumidor, com as não lidas.
+class _ConversationCard extends ConsumerWidget {
+  const _ConversationCard({required this.opportunityId, required this.item});
+  final String opportunityId;
+  final OwnerRow item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = context.orbit;
+    final unread =
+        ref
+            .watch(companyConversationsProvider)
+            .valueOrNull
+            ?.items
+            .where((c) => c.recipientId == opportunityId)
+            .firstOrNull
+            ?.unreadCount ??
+        0;
+    final auth = ref.watch(authControllerProvider);
+    final canSend =
+        auth is AuthAuthenticated &&
+        auth.session.hasPermission('connect.request.respond');
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: OrbitRadius.card,
+        side: BorderSide(color: unread > 0 ? palette.accent : palette.border),
+      ),
+      child: ListTile(
+        key: const Key('opportunity-conversation'),
+        leading: Icon(Icons.chat_bubble_outline, color: palette.accent),
+        title: const Text('Conversa com o consumidor'),
+        subtitle: Text(
+          unread > 0
+              ? (unread == 1 ? '1 mensagem nova' : '$unread mensagens novas')
+              : 'Tire dúvidas sem pedir dados pessoais desnecessários.',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final repository = ref.read(companyConversationRepositoryProvider);
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ConnectConversationScreen(
+                repository: repository,
+                canSend: canSend,
+                load: () => repository.byOpportunity(opportunityId),
+                contextBuilder: (_, _) => _RequestContext(item: item),
+              ),
+            ),
+          );
+          ref
+            ..invalidate(companyConversationsProvider)
+            ..invalidate(_opportunityProvider(opportunityId));
+        },
+      ),
+    );
+  }
+}
+
+/// A solicitação, à vista enquanto a empresa conversa.
+class _RequestContext extends StatelessWidget {
+  const _RequestContext({required this.item});
+  final OwnerRow item;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final request = ownerRow(item['request']);
+    final service = ownerRow(request['service']);
+    return Card(
+      margin: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+      color: palette.surface,
+      child: ExpansionTile(
+        key: const Key('conversation-request-context'),
+        title: Text(
+          service['label'] as String? ?? 'Solicitação',
+          style: OrbitType.itemTitle.copyWith(color: palette.ink),
+        ),
+        subtitle: Text(
+          '${request['code']} · ${item['statusLabel'] ?? ''}',
+          style: OrbitType.caption.copyWith(color: palette.inkSubtle),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.md,
+          0,
+          OrbitSpacing.md,
+          OrbitSpacing.md,
+        ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (request['description'] is String)
+            _Block('Descrição do consumidor', request['description'] as String),
+          for (final line in ownerRows(request['detailLines']))
+            _Block(line['label'] as String, line['value'] as String),
+          if (request['localityLabel'] is String)
+            _Block('Região', request['localityLabel'] as String),
         ],
       ),
     );

@@ -229,7 +229,9 @@ export function ConnectOpportunities({
                     ) : null}
                     {unread.get(item.id) ? (
                       <Badge aria-label="Mensagens não lidas">
-                        {unread.get(item.id)} nova(s) mensagem(ns)
+                        {unread.get(item.id) === 1
+                          ? "1 mensagem nova"
+                          : `${unread.get(item.id)} mensagens novas`}
                       </Badge>
                     ) : null}
                   </div>

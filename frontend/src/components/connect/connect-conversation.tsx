@@ -333,9 +333,11 @@ function Thread({
           {conversation.status === "CLOSED"
             ? "Conversa encerrada."
             : "Conversa somente leitura: a oportunidade não está mais ativa."}
-          {conversation.hiddenMessageCount
-            ? ` ${conversation.hiddenMessageCount} mensagem(ns) do consumidor deixaram de ficar visíveis.`
-            : ""}
+          {conversation.hiddenMessageCount === 1
+            ? " 1 mensagem do consumidor deixou de ficar visível."
+            : conversation.hiddenMessageCount
+              ? ` ${conversation.hiddenMessageCount} mensagens do consumidor deixaram de ficar visíveis.`
+              : ""}
         </p>
       ) : null}
 

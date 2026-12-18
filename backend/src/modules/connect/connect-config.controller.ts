@@ -5,6 +5,7 @@ import { LEGAL_DOCUMENT_VERSION } from '../../contracts/modules/legal/legal.read
 import { Public } from '../../decorators';
 import {
   connectDiscoveryEnabled,
+  connectConversationsEnabled,
   connectRegionalRequestsEnabled,
   connectRequestsEnabled,
 } from './connect-flags';
@@ -34,6 +35,11 @@ class ConnectFeaturesSchema {
       'Envio de solicitação regional (várias empresas). Falso até o CN-07.',
   })
   regionalRequests!: boolean;
+  @ApiProperty({
+    description:
+      'Conversas por solicitação e empresa, e o registro do aparelho para avisos (CN-04).',
+  })
+  conversations!: boolean;
 }
 
 class ConnectLegalSchema {
@@ -77,6 +83,7 @@ export function connectConfig(
       discovery: connectDiscoveryEnabled(environment),
       requests: connectRequestsEnabled(environment),
       regionalRequests: connectRegionalRequestsEnabled(environment),
+      conversations: connectConversationsEnabled(environment),
     },
     legal: {
       termsVersion: LEGAL_DOCUMENT_VERSION,

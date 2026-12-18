@@ -48,6 +48,7 @@ import '../../features/connect/application/connect_availability.dart';
 import '../../features/connect/presentation/company/connect_company_opportunities.dart';
 import '../../features/connect/presentation/connect_shell.dart';
 import '../../features/connect/presentation/connect_tabs.dart';
+import '../../features/connect/presentation/conversation/party_conversations.dart';
 import '../../features/connect/presentation/explore_screen.dart';
 import 'app_shell.dart';
 import 'orbit_page_route.dart';
@@ -351,6 +352,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: ConnectRoutes.requests,
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: RequestsScreen()),
+                routes: [
+                  // Destino do aviso de resposta (CN-04). O id só escolhe o
+                  // que pedir à API, que recusa outro Party.
+                  GoRoute(
+                    path: 'conversas/:conversationId',
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => ConnectThemeScope(
+                      child: PartyConversationScreen(
+                        id: state.pathParameters['conversationId']!,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
