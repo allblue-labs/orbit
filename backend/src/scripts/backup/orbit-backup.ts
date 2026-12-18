@@ -46,7 +46,20 @@ interface Manifest {
   migrations: string[];
   objectOwners: string[];
   retention: { tenantPurges: string; storageDeletions: string };
+  /**
+   * Extensões instaladas (nome, versão e schema). Ausente em backups
+   * anteriores ao CN-01.A; quando presente, a restauração precisa reproduzi-las.
+   */
+  extensions?: ExtensionEntry[];
 }
+interface ExtensionEntry {
+  name: string;
+  version: string;
+  schema: string;
+}
+/** Schemas de extensão do contrato da imagem compartilhada (além de public). */
+const extensionSchemas = ['postgis', 'extensions'] as const;
+const safeIdentifier = /^[a-z_][a-z0-9_]{0,62}$/;
 interface Marker {
   format: typeof format;
   createdAt: string;
@@ -254,6 +267,28 @@ async function encryptDump(directory: string) {
       SELECT (SELECT count(*)::text FROM tenant_data_purges WHERE database_purged_at IS NOT NULL) AS "tenantPurges",
              (SELECT count(*)::text FROM storage_deletion_jobs WHERE reason='RETENTION') AS "storageDeletions"
     `);
+    // Com --schema, o pg_dump omite extensões: elas e seus schemas entram
+    // explicitamente, senão a restauração perde pgcrypto, PostGIS, pgvector
+    // e pg_trgm (e falha em colunas geography/vector).
+    const { rows: extensions } = await client.query<ExtensionEntry>(`
+      SELECT e.extname::text AS name, e.extversion AS version, n.nspname::text AS schema
+      FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+      WHERE e.extname <> 'plpgsql' ORDER BY e.extname
+    `);
+    if (
+      extensions.some(
+        ({ name, schema }) =>
+          !safeIdentifier.test(name) ||
+          !(schema === 'public' || extensionSchemas.some((s) => s === schema)),
+      )
+    )
+      throw new Error('unexpected_extension_schema');
+    const dumpedSchemas = [
+      'public',
+      ...extensionSchemas.filter((schema) =>
+        extensions.some((extension) => extension.schema === schema),
+      ),
+    ];
     manifest = {
       format,
       createdAt,
@@ -263,13 +298,15 @@ async function encryptDump(directory: string) {
       migrations: await migrations(client),
       objectOwners: roleRows.map(({ name }) => name),
       retention: retention!,
+      extensions,
     };
     const pgDump = child(
       'pg_dump',
       [
         '--format=custom',
         '--compress=6',
-        '--schema=public',
+        ...dumpedSchemas.map((schema) => '--schema=' + schema),
+        ...extensions.map(({ name }) => '--extension=' + name),
         '--lock-wait-timeout=10s',
         '--no-password',
         '--snapshot=' + source.snapshot,
@@ -610,6 +647,18 @@ async function restore(
       JSON.stringify(manifest.migrations)
     )
       throw new Error('restored_migrations_mismatch');
+    if (manifest.extensions) {
+      const { rows: restoredExtensions } = await db.query<ExtensionEntry>(`
+        SELECT e.extname::text AS name, e.extversion AS version, n.nspname::text AS schema
+        FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+        WHERE e.extname <> 'plpgsql' ORDER BY e.extname
+      `);
+      if (
+        JSON.stringify(restoredExtensions) !==
+        JSON.stringify(manifest.extensions)
+      )
+        throw new Error('restored_extensions_mismatch');
+    }
     const {
       rows: [proof],
     } = await db.query<{ missing: boolean; invalid: boolean }>(`
@@ -628,6 +677,7 @@ async function restore(
         event: 'orbit_backup_restore_verified',
         criticalTables: critical.length,
         migrations: manifest.migrations.length,
+        extensions: manifest.extensions?.length ?? null,
         createdAt: manifest.createdAt,
         durationMs: Math.round(performance.now() - started),
       }),

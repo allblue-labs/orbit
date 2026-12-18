@@ -131,9 +131,91 @@ RUN go mod download
 COPY ops/backup-crypto/main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /orbit-backup-crypto .
 
-FROM postgres:17.12-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS pg-tools
+# --- Imagem PostgreSQL compartilhada do Orbit (CN-01.A) ----------------------
+# Contrato: docs/architecture/platform/postgresql-shared-image.md.
+# Base = a mesma imagem CloudNativePG de produção (PostgreSQL 17.12, trixie,
+# uid 26, pgvector 0.8.7, contrib com pg_trgm e pgcrypto). Acrescenta só o
+# PostGIS 3.6.4 e o entrypoint oficial (Compose, e2e e restauração).
+# Reprodutível: dependências Debian do mesmo snapshot da base; PostGIS do
+# arquivo permanente do PGDG, em versão exata; nada vem de repositório "vivo".
+# Build: deploy/postgres/build-image.sh (SOURCE_DATE_EPOCH fixo).
+FROM postgres:17.12-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS postgres-official
+
+FROM ghcr.io/cloudnative-pg/postgresql:17.12-202611300810-standard-trixie@sha256:1c5cf41945f978ab5d0147b48f73f5b39baa06c6c7e369726a25645c69db834f AS orbit-postgres
+ARG DEBIAN_SNAPSHOT=20261123T000000Z
+ARG POSTGIS_VERSION=3.6.4+dfsg-2.pgdg13+1
+ARG PGVECTOR_VERSION=0.8.7-2.pgdg13+1
+ARG NSS_WRAPPER_VERSION=1.1.16-1
+USER root
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN set -eux; \
+  mkdir /tmp/apt-sources; mv /etc/apt/sources.list.d/* /tmp/apt-sources/; \
+  printf '%s\n' \
+    'Types: deb' \
+    "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
+    'Suites: trixie trixie-updates' 'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' 'Check-Valid-Until: no' '' \
+    'Types: deb' \
+    "URIs: http://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}" \
+    'Suites: trixie-security' 'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' 'Check-Valid-Until: no' '' \
+    'Types: deb' \
+    'URIs: https://apt-archive.postgresql.org/pub/repos/apt' \
+    'Suites: trixie-pgdg-archive' 'Components: main' \
+    'Signed-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg' \
+    > /etc/apt/sources.list.d/orbit-pinned.sources; \
+  printf '%s\n' \
+    'Package: *' 'Pin: origin apt-archive.postgresql.org' 'Pin-Priority: -1' '' \
+    'Package: postgresql-17-postgis-3 postgresql-17-postgis-3-scripts' \
+    "Pin: version ${POSTGIS_VERSION}" 'Pin-Priority: 1001' \
+    > /etc/apt/preferences.d/orbit-pinned; \
+  apt-get -o Acquire::Retries=5 update; \
+  apt-get install -y --no-install-recommends \
+    "postgresql-17-postgis-3=${POSTGIS_VERSION}" \
+    "postgresql-17-postgis-3-scripts=${POSTGIS_VERSION}" \
+    "libnss-wrapper=${NSS_WRAPPER_VERSION}"; \
+  test "$(dpkg-query -W -f='${Version}' postgresql-17)" = '17.12-1.pgdg13+1'; \
+  test "$(dpkg-query -W -f='${Version}' postgresql-17-pgvector)" = "${PGVECTOR_VERSION}"; \
+  test -f /usr/share/postgresql/17/extension/pg_trgm.control; \
+  apt-mark hold postgresql-17 postgresql-client-17 postgresql-17-pgvector \
+    postgresql-17-postgis-3 postgresql-17-postgis-3-scripts >/dev/null; \
+  rm /etc/apt/sources.list.d/orbit-pinned.sources /etc/apt/preferences.d/orbit-pinned; \
+  mv /tmp/apt-sources/* /etc/apt/sources.list.d/; rmdir /tmp/apt-sources; \
+  rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt /var/log/dpkg.log \
+    /var/log/alternatives.log /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old \
+    /var/lib/dpkg/*-old; \
+  # 1777 como na imagem oficial: volumes e tmpfs novos herdam este modo e o
+  # entrypoint cria/fecha o PGDATA (0700) com o usuário que estiver rodando.
+  install -d -o postgres -g postgres -m 1777 /var/lib/postgresql/data; \
+  install -d -o postgres -g postgres -m 0755 /docker-entrypoint-initdb.d; \
+  # Socket local gravável por qualquer uid, como na imagem oficial (a
+  # restauração roda como 1001). O CNPG usa o próprio diretório de socket.
+  chmod 3777 /var/run/postgresql; \
+  # Igual à imagem oficial: initdb local escuta em todas as interfaces do
+  # contêiner. No CNPG o operador escreve a própria configuração.
+  sed -ri "s!^#?(listen_addresses)\\s*=\\s*\\S+.*!\\1 = '*'!" /usr/share/postgresql/17/postgresql.conf.sample; \
+  grep -F "listen_addresses = '*'" /usr/share/postgresql/17/postgresql.conf.sample
+COPY --from=postgres-official /usr/local/bin/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# Só o caminho do entrypoint lê estas variáveis; no CNPG o operador define
+# o próprio comando e o próprio PGDATA. LANG alinha o initdb local e o da
+# restauração com o C.UTF-8 de produção.
+ENV LANG=C.UTF-8 \
+    PGDATA=/var/lib/postgresql/data
+LABEL org.opencontainers.image.title="orbit-postgres" \
+      org.opencontainers.image.description="PostgreSQL 17.12 + PostGIS 3.6.4 + pgvector 0.8.7 + pg_trgm (Orbit)" \
+      org.opencontainers.image.version="17.12-postgis3.6.4-pgvector0.8.7-r1"
+USER 26
+STOPSIGNAL SIGINT
+EXPOSE 5432
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["postgres"]
+
+# Backup e verificação de restauração usam exatamente o mesmo servidor e as
+# mesmas extensões do banco.
+FROM orbit-postgres AS pg-tools
 
 FROM pg-tools AS backup
+USER root
 ARG ORBIT_COMMIT_SHA=unknown
 ARG ORBIT_BUILD_TIME=unknown
 LABEL org.opencontainers.image.revision=$ORBIT_COMMIT_SHA \

@@ -39,6 +39,10 @@ for group in ["networks", "volumes"]:
     for name, value in config[group].items():
         value["name"] = project + "_" + name
 services = config["services"]
+# B-17: never test the migrator against the legacy staging Compose default.
+services["postgres"]["image"] = os.environ.get(
+    "ORBIT_E2E_POSTGRES_IMAGE", "orbit-postgres:17.12-postgis3.6.4-pgvector0.8.7-r1"
+)
 if args.postgres_tmpfs:
     services["postgres"]["volumes"] = []
     services["postgres"]["tmpfs"] = [
