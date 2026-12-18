@@ -17,11 +17,17 @@ origin/staging 83f9f44f (ERP + Toolkit TK-01…TK-05, PR #118)
  │    9caff754 shared image, extensions, grants, backup, CI
  │    e52a772d Toolkit FKs in the relational inventory
  │
+ ├─ fix/portal-primeiros-passos
+ │    2ce23e67 / 87afd165 / dca7d0ca  uncommitted ERP work, recovered
+ │    aee1890a merge origin/staging
+ │
  └─ (merged into) integration/connect
        52bbc8c8 CN-02 tip (feat/cn-02-presenca-comercial)
        ea6fc608 merge origin/staging
        0cb37f8e fix: CN-02 e2e typing
        726b8d18 merge infra/postgres-imagem-compartilhada
+       80e30b69 docs: this document
+       (this)   merge fix/portal-primeiros-passos
 
 feat/cn-01-party-public-shell 43e6a637  ┐ published, preserved,
 feat/cn-01a-infra-homologacao 47e9a24a  │ never rewritten
@@ -41,6 +47,10 @@ The rules:
 - **Connect reaches `staging` once, as a release.** It is a single PR from
   `integration/connect`, opened only when the Connect release is approved
   (§3.2).
+- **ERP fixes found outside a branch go on `fix/*` branches based on
+  `staging`.** Example: `fix/portal-primeiros-passos`, recovered from the
+  main checkout on 2026-12-18. They are released through `staging` by their
+  own PR, and merged into the integration line so the next CN contains them.
 - **General infra lives on `infra/*` branches based on `staging`.** Those
   branches carry no Party or Connect code, so they can go to `staging`
   without Connect. They reach the integration line by merge, just like

@@ -20,8 +20,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:orbit_operator/core/routing/orbit_router.dart';
+import 'package:orbit_operator/features/notifications/domain/deep_link.dart';
 
 void main() {
+  test('aviso de assinatura resolve direto a tela do contrato PMOC', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = container.read(routerProvider);
+    final destination = routeForNotificationPayload(const {
+      'entityType': 'pmoc-plan',
+      'entityId': 'pmoc-1',
+    })!;
+    final match = router.configuration.findMatch(Uri.parse(destination));
+    expect(match.isError, isFalse);
+    expect(match.pathParameters['planId'], 'pmoc-1');
+    expect(match.last.route.path, endsWith('/:planId/contrato'));
+  });
+
   test('o roteador é construído sem violar nenhuma regra do go_router', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
