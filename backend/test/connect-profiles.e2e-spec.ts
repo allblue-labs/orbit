@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- corpos de resposta dinâmicos */
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import request from 'supertest';
@@ -732,7 +733,11 @@ describe('CN-02 — presença comercial no Orbit Connect (e2e)', () => {
     expect(reasons).toContain('PLAN_EXCLUDES_CONNECT');
     await admin.organizationSubscription.update({
       where: { id: subscription!.id },
-      data: { entitlementsSnapshot: snapshot },
+      // Devolve o snapshot original, sem os casts do teste.
+      data: {
+        entitlementsSnapshot: subscription!
+          .entitlementsSnapshot as Prisma.InputJsonValue,
+      },
     });
     await worker.tick();
     await http().get(`/api/v1/connect/profiles/${slug}`).expect(200);
