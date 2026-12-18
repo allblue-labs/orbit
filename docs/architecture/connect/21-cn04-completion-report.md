@@ -172,9 +172,10 @@ API real — nada simulado.
   publicada e o aceite não é exigido (`CONNECT_PROVIDER_TERMS_REQUIRED=false`).
 - **B-05 (direito comercial)** — decisão comercial em aberto. Conversas não
   são medidas nem limitadas por plano; os limites atuais são antiabuso.
-- **Linhas de sistema contam como não lidas**, inclusive para quem causou o
-  evento (a empresa vê "1 mensagem nova" na oportunidade que ela mesma
-  recusou). É o comportamento coberto pelo e2e; mudar é decisão de produto.
+- ~~Linhas de sistema contam como não lidas para quem causou o evento~~ —
+  **corrigido antes da integração** (coluna `actor_side` na linha de
+  sistema; entrega e cancelamento não contam para o consumidor, recusa não
+  conta para a empresa; e2e cobre os três casos e o filtro "só não lidas").
 - **Migração do Toolkit**: a branch contém `20261218020000_toolkit_retrieval`
   (veio pela linha de integração), a mesma que falhou no staging. Ela aplica
   sem erro no banco local descartável. A migração do CN-04 vem depois dela,

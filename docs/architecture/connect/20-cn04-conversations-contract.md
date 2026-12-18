@@ -117,9 +117,12 @@ records `IMPLICIT_ACKNOWLEDGED`. The web and app footers say so.
   (older, for scrolling back), `limit` ≤ 50. Each page carries `latestSeq`,
   `hasOlder`, the conversation read model and `pollAfterMs`.
 - `POST …/read {seq}` only moves `last_read_seq` forward. Unread count =
-  messages not sent by the reader (other side **and system lines**) with
-  `seq > last_read_seq`. A new conversation therefore starts with 1 unread
-  (the delivery line).
+  messages not sent by the reader (other side and system lines) with
+  `seq > last_read_seq`, **except system lines the reader caused**
+  (`connect_messages.actor_side`): delivery and cancellation are caused by
+  the Party, decline by the company; expiry and retention by the platform
+  (count for both). A new conversation is therefore unread for the company
+  and not for the consumer.
 - `readByOther` (ticks) comes from the other participant's `last_read_seq`.
 
 ## 6. Notifications

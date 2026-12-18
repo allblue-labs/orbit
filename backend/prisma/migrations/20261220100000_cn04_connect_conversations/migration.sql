@@ -102,6 +102,9 @@ CREATE TABLE connect_messages (
   business_unit_id uuid NOT NULL,
   body varchar(2000),
   system_code varchar(40),
+  -- Lado que causou a linha de sistema (NULL = a plataforma). Não conta como
+  -- não lida para quem a causou.
+  actor_side varchar(12),
   client_key varchar(100),
   payload_hash char(64),
   attachment_count smallint NOT NULL DEFAULT 0,
@@ -115,6 +118,8 @@ CREATE TABLE connect_messages (
   CONSTRAINT connect_messages_system_shape_check CHECK ((kind = 'SYSTEM') = (sender_side = 'SYSTEM')
     AND (kind <> 'SYSTEM' OR system_code IS NOT NULL)),
   CONSTRAINT connect_messages_user_shape_check CHECK (sender_side = 'COMPANY' OR sender_user_id IS NULL),
+  CONSTRAINT connect_messages_actor_check CHECK (actor_side IS NULL
+    OR (kind = 'SYSTEM' AND actor_side IN ('PARTY', 'COMPANY'))),
   CONSTRAINT connect_messages_content_check CHECK (kind <> 'TEXT' OR redacted_at IS NOT NULL
     OR body IS NOT NULL OR attachment_count > 0),
   CONSTRAINT connect_messages_attachments_check CHECK (attachment_count BETWEEN 0 AND 3),
@@ -433,8 +438,16 @@ BEGIN
      SET last_seq = last_seq + 1, last_message_at = clock_timestamp(), version = version + 1, updated_at = clock_timestamp()
    WHERE id = p_conversation_id
   RETURNING * INTO c;
-  INSERT INTO connect_messages (id, conversation_id, seq, kind, sender_side, party_id, organization_id, business_unit_id, system_code)
-  VALUES (app_uuid_v7(), c.id, c.last_seq, 'SYSTEM', 'SYSTEM', c.party_id, c.organization_id, c.business_unit_id, p_code);
+  -- Quem causou o fato: a entrega e o cancelamento vêm do consumidor, a
+  -- recusa da empresa; expiração e retenção são da plataforma.
+  INSERT INTO connect_messages (id, conversation_id, seq, kind, sender_side, party_id, organization_id, business_unit_id, system_code, actor_side)
+  VALUES (app_uuid_v7(), c.id, c.last_seq, 'SYSTEM', 'SYSTEM', c.party_id, c.organization_id, c.business_unit_id, p_code,
+          CASE p_code
+            WHEN 'CONVERSATION_STARTED' THEN 'PARTY'
+            WHEN 'READ_ONLY_REQUEST_CANCELLED' THEN 'PARTY'
+            WHEN 'CLOSED_PARTY_ERASED' THEN 'PARTY'
+            WHEN 'READ_ONLY_RECIPIENT_DECLINED' THEN 'COMPANY'
+          END);
   RETURN c.last_seq;
 END $$;
 

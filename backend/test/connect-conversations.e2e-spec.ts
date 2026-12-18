@@ -445,10 +445,11 @@ describe('CN-04 — conversas contextualizadas (e2e)', () => {
       await as(party.accessToken).get(`${P}?requestId=${sent.id}`).expect(200),
     );
     expect(list.items).toHaveLength(1);
+    // A entrega foi o próprio consumidor que causou: não é novidade para ele.
     expect(list.items[0]).toMatchObject({
       id: conversation.id,
       companySlug: a.slug,
-      unreadCount: 1,
+      unreadCount: 0,
     });
     const detail = data(
       await as(party.accessToken).get(`${P}/${conversation.id}`).expect(200),
@@ -977,6 +978,14 @@ describe('CN-04 — conversas contextualizadas (e2e)', () => {
       ]),
     );
     expect(partySide.pollAfterMs).toBe(60000);
+    // Não lidas por ator: a recusa é novidade só para o consumidor; a
+    // entrega, só para a empresa (a mensagem do consumidor ficou oculta).
+    const unreadOf = async (token: string, path: string) =>
+      data(await as(token).get(path).expect(200)).items.find(
+        (item: any) => item.id === id,
+      )?.unreadCount;
+    expect(await unreadOf(party.accessToken, P)).toBe(1);
+    expect(await unreadOf(a.web, C)).toBe(1);
     expect(
       code(
         await say(party.accessToken, P, id, { body: 'e agora?' }).expect(409),
@@ -1004,7 +1013,20 @@ describe('CN-04 — conversas contextualizadas (e2e)', () => {
     expect(cancelled).toMatchObject({
       status: 'READ_ONLY',
       statusReason: 'REQUEST_CANCELLED',
+      // Entrega + cancelamento: ambos causados pelo consumidor.
+      unreadCount: 2,
     });
+    const otherList = data(
+      await as(other.accessToken).get(P).expect(200),
+    ).items.find((item: any) => item.id === cancelled.id);
+    expect(otherList.unreadCount).toBe(0);
+    // O filtro "só não lidas" segue a mesma regra.
+    const onlyUnread = data(
+      await as(other.accessToken).get(`${P}?unread=true`).expect(200),
+    );
+    expect(onlyUnread.items.some((item: any) => item.id === cancelled.id)).toBe(
+      false,
+    );
 
     // Retenção: só leitura antiga é encerrada e o conteúdo apagado.
     await admin.$executeRaw`UPDATE connect_conversations SET read_only_at = now() - interval '91 days' WHERE id = ${id}::uuid`;

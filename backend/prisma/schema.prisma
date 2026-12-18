@@ -6602,6 +6602,7 @@ model ConnectMessage {
   businessUnitId  String    @map("business_unit_id") @db.Uuid
   body            String?   @db.VarChar(2000)
   systemCode      String?   @map("system_code") @db.VarChar(40)
+  actorSide       String?   @map("actor_side") @db.VarChar(12)
   clientKey       String?   @map("client_key") @db.VarChar(100)
   payloadHash     String?   @map("payload_hash") @db.Char(64)
   attachmentCount Int       @default(0) @map("attachment_count") @db.SmallInt

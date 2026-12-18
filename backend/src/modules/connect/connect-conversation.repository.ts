@@ -153,7 +153,11 @@ export class ConnectConversationRepository {
       SELECT ${CONVERSATION_COLUMNS} FROM ${CONVERSATION_FROM}
        WHERE (${filter.requestId ?? null}::uuid IS NULL OR c.request_id = ${filter.requestId ?? null}::uuid)
          AND (${filter.businessUnitId ?? null}::uuid IS NULL OR c.business_unit_id = ${filter.businessUnitId ?? null}::uuid)
-         AND (${filter.unreadOnly ?? false} = false OR c.last_seq > coalesce(${read}, 0))
+         AND (${filter.unreadOnly ?? false} = false OR EXISTS (
+              SELECT 1 FROM connect_messages um
+               WHERE um.conversation_id = c.id AND um.seq > coalesce(${read}, 0)
+                 AND um.sender_side <> ${filter.side}
+                 AND um.actor_side IS DISTINCT FROM ${filter.side}))
          AND (${filter.cursor?.at ?? null}::timestamptz IS NULL
               OR (coalesce(c.last_message_at, c.created_at), c.id)
                  < (${filter.cursor?.at ?? null}::timestamptz, ${filter.cursor?.id ?? null}::uuid))
@@ -162,8 +166,9 @@ export class ConnectConversationRepository {
   }
 
   /**
-   * Não lidas por conversa: mensagens do outro lado (e de sistema) depois do
-   * ponteiro de quem lê. Conta sob RLS — a empresa não conta o que deixou de
+   * Não lidas por conversa: mensagens do outro lado e de sistema depois do
+   * ponteiro de quem lê — menos as linhas de sistema que o próprio leitor
+   * causou (a empresa não recebe "nova mensagem" pela recusa que fez). Conta sob RLS — a empresa não conta o que deixou de
    * ver após o encerramento.
    */
   async unread(
@@ -178,6 +183,7 @@ export class ConnectConversationRepository {
         JOIN connect_conversation_participants p ON p.conversation_id = m.conversation_id AND p.side = ${side}
        WHERE m.conversation_id = ANY(${conversationIds}::uuid[])
          AND m.seq > p.last_read_seq AND m.sender_side <> ${side}
+         AND m.actor_side IS DISTINCT FROM ${side}
        GROUP BY m.conversation_id`;
     return new Map(rows.map((row) => [row.id, row.n]));
   }
@@ -193,6 +199,7 @@ export class ConnectConversationRepository {
         JOIN connect_conversations c ON c.id = m.conversation_id
         JOIN connect_conversation_participants p ON p.conversation_id = m.conversation_id AND p.side = ${side}
        WHERE m.seq > p.last_read_seq AND m.sender_side <> ${side}
+         AND m.actor_side IS DISTINCT FROM ${side}
          AND (${businessUnitId ?? null}::uuid IS NULL OR c.business_unit_id = ${businessUnitId ?? null}::uuid)`;
     return row?.n ?? 0;
   }
