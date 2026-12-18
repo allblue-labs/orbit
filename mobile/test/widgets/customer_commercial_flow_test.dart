@@ -66,6 +66,11 @@ class Backend {
         }),
       );
     }
+    /* A ficha do cliente lê os equipamentos; aqui o que importa é o
+       cadastro. */
+    if (request.method == 'GET' && request.path.endsWith('/equipment')) {
+      return jsonResponse(envelope({'items': <Object>[]}));
+    }
     if (request.path.endsWith('/equipment')) {
       if (failEquipment) {
         return jsonResponse({
@@ -323,8 +328,10 @@ void main() {
         tester,
         find.widgetWithText(FilledButton, 'Cadastrar equipamento'),
       );
+      /* A ficha do cliente também lê os equipamentos (GET); o cadastro é o
+         POST. */
       final created = backend.requests.singleWhere(
-        (r) => r.path.endsWith('/equipment'),
+        (r) => r.method == 'POST' && r.path.endsWith('/equipment'),
       );
       expect(
         created.path,
@@ -375,7 +382,9 @@ void main() {
       );
       expect(find.text('Equipamento preservado'), findsOneWidget);
       expect(
-        backend.requests.where((r) => r.path.endsWith('/equipment')),
+        backend.requests.where(
+          (r) => r.method == 'POST' && r.path.endsWith('/equipment'),
+        ),
         hasLength(2),
       );
       expect(tester.takeException(), isNull);
@@ -397,11 +406,17 @@ void main() {
         'Manutenção corretiva',
       );
       await next(tester, 'Serviços e materiais');
-      await tap(tester, find.text('Adicionar item manual'));
+      /* Itens entram pela folha de serviços e materiais: catálogo ou
+         serviço avulso. */
+      await tap(tester, find.text('Adicionar serviços e materiais'));
+      await tap(tester, find.text('Adicionar serviço avulso'));
       await tester.enterText(field('Descrição'), 'Limpeza completa');
       await tester.enterText(field('Preço unitário'), '300');
       await tester.pump();
-      await tap(tester, find.widgetWithText(FilledButton, 'Adicionar item'));
+      await tap(
+        tester,
+        find.widgetWithText(FilledButton, 'Adicionar 1 item ao orçamento'),
+      );
       await next(tester, 'Valores');
       await next(tester, 'Responsável técnico');
       await next(tester, 'Revisão');

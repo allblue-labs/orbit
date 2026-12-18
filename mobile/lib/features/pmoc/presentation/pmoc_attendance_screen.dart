@@ -449,82 +449,61 @@ class _Body extends ConsumerWidget {
       ),
     ];
 
-    return RefreshIndicator(
+    return AttendanceWizard(
       /// Não recarrega por cima de um comando em voo: a resposta dele é que
       /// define o passo seguinte.
       onRefresh: () async => state.isBusy ? null : controller.load(),
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.only(bottom: OrbitSpacing.xl),
-        children: [
-          if (state.error != null &&
-              execution?.status != PmocEquipmentExecutionStatus.completed)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                0,
-              ),
 
-              /// O erro fica **na tela**, e não num aviso que passa: a recusa de
-              /// atribuição é uma frase que a pessoa precisa ler até o fim para
-              /// saber o que fazer — pedir a atribuição, não tentar de novo.
-              child: SectionError(
-                error: state.error!,
-                onRetry: controller.load,
-              ),
+      /// O erro fica **na tela**, e não num aviso que passa: a recusa de
+      /// atribuição é uma frase que a pessoa precisa ler até o fim para
+      /// saber o que fazer — pedir a atribuição, não tentar de novo.
+      leading: [
+        if (state.error != null &&
+            execution?.status != PmocEquipmentExecutionStatus.completed)
+          SectionError(error: state.error!, onRetry: controller.load),
+      ],
+      operationId: operationId,
+      evidenceTarget: execution == null
+          ? null
+          : FieldEvidenceTargetRef(
+              type: FieldEvidenceTarget.pmocEquipmentExecution,
+              id: execution.id,
             ),
-
-          /// O passo inicial é o do servidor: quem reabre a tela com o
-          /// atendimento em andamento cai no roteiro, não no contexto.
-          AttendanceWizard(
-            operationId: operationId,
-            evidenceTarget: execution == null
-                ? null
-                : FieldEvidenceTargetRef(
-                    type: FieldEvidenceTarget.pmocEquipmentExecution,
-                    id: execution.id,
-                  ),
-            onBeforeStepChanged: (from, to) async {
-              if (from <= 1 && to > 1 && podeConcluir) {
-                if (!hasCompleteProcedure || !hasValidDate) {
-                  final message = !hasCompleteProcedure
-                      ? 'Registre o resultado de cada atividade e justifique as exceções.'
-                      : 'Informe uma data e hora de realização que já tenham ocorrido.';
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(message)));
-                  return false;
-                }
-                final saved = await save();
-                if (saved) onReviewed(true);
-                return saved;
-              }
-              return true;
-            },
-            confirmationStep: 3,
-            completed:
-                execution?.status == PmocEquipmentExecutionStatus.completed,
-            onComplete: () async {
-              if (performedAt == null) return false;
-              return controller.finishAfterConfirmation(performedAt!);
-            },
-            steps: etapas,
-            onStepChanged: onStepChanged,
-            // Retomada depois de o sistema encerrar o app: volta à etapa em
-            // que a pessoa estava, entre o roteiro e a confirmação. Abrir e
-            // concluir continuam sendo decisão do servidor.
-            initialStep: podeAbrir
-                ? 0
-                : podeConcluir
-                ? (resumeStep ?? 1).clamp(1, 3)
-                : execution == null
-                ? 0
-                : 4,
-          ),
-        ],
-      ),
+      onBeforeStepChanged: (from, to) async {
+        if (from <= 1 && to > 1 && podeConcluir) {
+          if (!hasCompleteProcedure || !hasValidDate) {
+            final message = !hasCompleteProcedure
+                ? 'Registre o resultado de cada atividade e justifique as exceções.'
+                : 'Informe uma data e hora de realização que já tenham ocorrido.';
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(message)));
+            return false;
+          }
+          final saved = await save();
+          if (saved) onReviewed(true);
+          return saved;
+        }
+        return true;
+      },
+      confirmationStep: 3,
+      completed: execution?.status == PmocEquipmentExecutionStatus.completed,
+      onComplete: () async {
+        if (performedAt == null) return false;
+        return controller.finishAfterConfirmation(performedAt!);
+      },
+      steps: etapas,
+      onStepChanged: onStepChanged,
+      // Retomada depois de o sistema encerrar o app: volta à etapa em
+      // que a pessoa estava, entre o roteiro e a confirmação. Abrir e
+      // concluir continuam sendo decisão do servidor.
+      initialStep: podeAbrir
+          ? 0
+          : podeConcluir
+          ? (resumeStep ?? 1).clamp(1, 3)
+          : execution == null
+          ? 0
+          : 4,
     );
   }
 }

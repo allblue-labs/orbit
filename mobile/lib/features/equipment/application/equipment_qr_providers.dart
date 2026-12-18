@@ -27,3 +27,11 @@ final equipmentServiceHistoryProvider = FutureProvider.autoDispose
           .watch(equipmentQrRepositoryProvider)
           .history(request.$1, request.$2),
     );
+
+/// O histórico de um equipamento pelo id, página a página.
+final equipmentHistoryByIdProvider = FutureProvider.autoDispose
+    .family<EquipmentServiceHistoryPage, (String, int)>(
+      (ref, request) => ref
+          .watch(equipmentQrRepositoryProvider)
+          .historyById(request.$1, request.$2),
+    );

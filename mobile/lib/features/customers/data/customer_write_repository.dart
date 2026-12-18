@@ -16,8 +16,11 @@ class CustomerWriteRepository {
     String? tradeName,
     String? email,
     String? phone,
+    String? documentNumber,
+    String? notes,
     Map<String, String>? address,
   }) async {
+    final documento = documentNumber?.replaceAll(RegExp(r'\D'), '') ?? '';
     final data = await _client.post<Map<String, dynamic>>(
       '/customers',
       body: {
@@ -27,6 +30,11 @@ class CustomerWriteRepository {
           'tradeName': tradeName.trim(),
         if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
         if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+        if (documento.isNotEmpty) ...{
+          'documentType': documento.length == 11 ? 'CPF' : 'CNPJ',
+          'documentNumber': documento,
+        },
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
         if (address != null && address.isNotEmpty) 'address': address,
       },
     );

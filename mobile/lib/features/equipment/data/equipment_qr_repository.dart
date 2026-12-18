@@ -65,4 +65,15 @@ class EquipmentQrRepository {
     );
     return EquipmentServiceHistoryPage.fromJson(data);
   }
+
+  /// O histórico de um equipamento pelo id — quem chega pela ficha do
+  /// cliente, sem etiqueta na mão. Mesma regra do servidor:
+  /// `assets.read` e `operations.history.read`.
+  Future<EquipmentServiceHistoryPage> historyById(String id, int page) async {
+    final data = await _client.get<Map<String, dynamic>>(
+      '/assets/${Uri.encodeComponent(id)}/service-history',
+      query: {'page': page, 'limit': 10},
+    );
+    return EquipmentServiceHistoryPage.fromJson(data);
+  }
 }

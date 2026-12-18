@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/orbit_primitives.dart';
 import '../../../core/errors/orbit_exception.dart';
+import '../../../core/design/orbit_wizard.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
 import '../application/portal_providers.dart';
@@ -242,39 +243,14 @@ class _ServiceRequestWizardState extends ConsumerState<ServiceRequestWizard> {
         ),
       ),
       body: SafeArea(
+        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.gutter,
-                OrbitSpacing.sm,
-                OrbitSpacing.gutter,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PASSO ${_passo + 1} DE ${_titulos.length}',
-                    style: OrbitType.eyebrow.copyWith(color: palette.inkSubtle),
-                  ),
-                  const SizedBox(height: OrbitSpacing.xs),
-                  ClipRRect(
-                    borderRadius: OrbitRadius.pill,
-                    child: LinearProgressIndicator(
-                      value: (_passo + 1) / _titulos.length,
-                      minHeight: 6,
-                      backgroundColor: palette.surfaceMuted,
-                    ),
-                  ),
-                  const SizedBox(height: OrbitSpacing.md),
-                  Text(
-                    _titulos[_passo],
-                    style: OrbitType.screenTitle.copyWith(color: palette.ink),
-                  ),
-                ],
-              ),
+            OrbitWizardHeader(
+              current: _passo,
+              total: _titulos.length,
+              title: _titulos[_passo],
             ),
             Expanded(
               child: ListView(
@@ -290,25 +266,26 @@ class _ServiceRequestWizardState extends ConsumerState<ServiceRequestWizard> {
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.gutter,
-                OrbitSpacing.ms,
-                OrbitSpacing.gutter,
-                OrbitSpacing.ms,
-              ),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                boxShadow: OrbitShadow.raised,
-              ),
-              /* O aviso fica junto dos botões: no fim da lista ele caía
-                 fora da tela, e "Continuar" parecia não fazer nada. */
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_erro != null) ...[
-                    Row(
+            /* O aviso fica junto dos botões: no fim da lista ele caía fora
+               da tela, e "Continuar" parecia não fazer nada. */
+            OrbitWizardBar(
+              showBack: _passo > 0,
+              onBack: _enviando
+                  ? null
+                  : () => setState(() {
+                      _erro = null;
+                      _passo -= 1;
+                    }),
+              forwardKey: const Key('wizard.next'),
+              forwardLabel: ultimo
+                  ? (_editando ? 'Salvar alterações' : 'Abrir chamado')
+                  : 'Continuar',
+              forwardIsAction: true,
+              pending: _enviando,
+              onForward: ultimo ? _enviar : () => _avancar(equipamentos),
+              above: _erro == null
+                  ? null
+                  : Row(
                       children: [
                         Icon(
                           Icons.error_outline,
@@ -326,62 +303,6 @@ class _ServiceRequestWizardState extends ConsumerState<ServiceRequestWizard> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: OrbitSpacing.sm),
-                  ],
-                  Row(
-                    children: [
-                      if (_passo > 0) ...[
-                        Expanded(
-                          flex: 2,
-                          child: OutlinedButton(
-                            onPressed: _enviando
-                                ? null
-                                : () => setState(() {
-                                    _erro = null;
-                                    _passo -= 1;
-                                  }),
-                            /* Uma linha só: com letra ampliada, "Voltar"
-                               quebrava em "Volta / r". */
-                            child: const Text(
-                              'Voltar',
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.fade,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: OrbitSpacing.ms),
-                      ],
-                      Expanded(
-                        flex: 3,
-                        child: FilledButton(
-                          key: const Key('wizard.next'),
-                          onPressed: _enviando
-                              ? null
-                              : ultimo
-                              ? _enviar
-                              : () => _avancar(equipamentos),
-                          child: _enviando
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  ultimo
-                                      ? (_editando
-                                            ? 'Salvar alterações'
-                                            : 'Abrir chamado')
-                                      : 'Continuar',
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
             ),
           ],
         ),

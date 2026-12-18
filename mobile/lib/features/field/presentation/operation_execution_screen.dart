@@ -516,93 +516,44 @@ class _Body extends StatelessWidget {
       (etapa) => etapa.child is ExecutionSigningSections,
     );
 
-    return RefreshIndicator(
+    /// O roteiro ocupa a tela inteira: os avisos que valem para todas as
+    /// etapas entram acima do conteúdo, na mesma rolagem, e a barra de ações
+    /// fica fixa no pé.
+    return AttendanceWizard(
+      steps: etapas,
+      evidenceTarget: evidenceTarget,
+      confirmationStep: confirmacao,
+      operationId: operationId,
+      completed: preparation.operation.completedAt != null,
+      initialStep: preparation.operation.completedAt != null
+          ? confirmacao + 1
+          // Retomar nunca passa da confirmação: além dela só se chega
+          // com o aceite do cliente.
+          : (resumeStep ?? 0).clamp(0, confirmacao < 0 ? 0 : confirmacao),
+      onStepChanged: onStepChanged,
+      onComplete: () =>
+          controller.finishAfterConfirmation(rvtExecutionId: rvtExecutionId),
+
       /// Não recarrega por cima de um comando em voo: o resultado dele é que
       /// define o estado seguinte.
       onRefresh: () async => state.isBusy ? null : controller.load(),
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.only(bottom: OrbitSpacing.xl),
-        children: [
-          if (state.phase == ExecutionPhase.conflict)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                0,
-              ),
-              child: _ConflictBanner(
-                onRefresh: controller.refreshAfterConflict,
-              ),
-            ),
+      leading: [
+        if (state.phase == ExecutionPhase.conflict)
+          _ConflictBanner(onRefresh: controller.refreshAfterConflict),
+        if (state.phase == ExecutionPhase.error && state.error != null)
+          SectionError(error: state.error!, onRetry: controller.load),
 
-          if (state.phase == ExecutionPhase.error && state.error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                0,
-              ),
-              child: SectionError(
-                error: state.error!,
-                onRetry: controller.load,
-              ),
-            ),
-
-          /// O que a etapa Preparação carregava e ainda importa.
-          ///
-          /// A etapa saiu: a tela de detalhe **é** a preparação, e organizada.
-          /// Repeti-la aqui era mostrar duas vezes o mesmo resumo e, pior, um
-          /// segundo "Iniciar atendimento" depois de a pessoa já ter iniciado.
-          ///
-          /// O que não podia sumir junto são os impedimentos e o que ainda não
-          /// chegou ao servidor: os dois mudam o que a pessoa pode fazer agora,
-          /// e valem para o roteiro inteiro, não para uma etapa.
-          if (state.pendingCommands.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                0,
-              ),
-              child: _PendingIntentions(
-                commands: state.pendingCommands,
-                onOpenSyncCenter: () => context.push(OrbitRoutes.syncCenter),
-              ),
-            ),
-
-          if (!preparation.eligible && preparation.blockers.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                OrbitSpacing.md,
-                0,
-              ),
-              child: _Blockers(blockers: preparation.blockers),
-            ),
-
-          AttendanceWizard(
-            steps: etapas,
-            evidenceTarget: evidenceTarget,
-            confirmationStep: confirmacao,
-            operationId: operationId,
-            completed: preparation.operation.completedAt != null,
-            initialStep: preparation.operation.completedAt != null
-                ? confirmacao + 1
-                // Retomar nunca passa da confirmação: além dela só se chega
-                // com o aceite do cliente.
-                : (resumeStep ?? 0).clamp(0, confirmacao < 0 ? 0 : confirmacao),
-            onStepChanged: onStepChanged,
-            onComplete: () => controller.finishAfterConfirmation(
-              rvtExecutionId: rvtExecutionId,
-            ),
+        /// O que a etapa Preparação carregava e ainda importa: os
+        /// impedimentos e o que ainda não chegou ao servidor. Os dois mudam o
+        /// que a pessoa pode fazer agora, e valem para o roteiro inteiro.
+        if (state.pendingCommands.isNotEmpty)
+          _PendingIntentions(
+            commands: state.pendingCommands,
+            onOpenSyncCenter: () => context.push(OrbitRoutes.syncCenter),
           ),
-        ],
-      ),
+        if (!preparation.eligible && preparation.blockers.isNotEmpty)
+          _Blockers(blockers: preparation.blockers),
+      ],
     );
   }
 }

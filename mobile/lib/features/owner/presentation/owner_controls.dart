@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/design/orbit_primitives.dart';
+import '../../../core/design/orbit_sheet.dart';
 import '../../../core/design/orbit_wizard.dart';
 import '../../../core/errors/orbit_exception.dart';
 import '../../../core/theme/orbit_theme.dart';
@@ -211,11 +212,11 @@ Future<bool> ownerForm(
   OrbitTimezone? zone,
   Map<String, String> sections = const {},
 }) async =>
-    await showModalBottomSheet<bool>(
+    await showOrbitSheet<bool>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
+      /* Em etapas, a folha tem altura fixa: o roteiro não encolhe e cresce
+         a cada passo. Uma etapa só acompanha o conteúdo. */
+      fullHeight: fields.skip(1).any((field) => sections[field.key] != null),
       builder: (_) => _OwnerFormSheet(
         title: title,
         fields: fields,
@@ -325,92 +326,87 @@ class _OwnerFormSheetState extends State<_OwnerFormSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    child: SafeArea(
-      top: false,
-      child: AnimatedPadding(
-        duration: const Duration(milliseconds: 180),
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          controller: _scroll,
-          padding: ownerPadding,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: Column(
+  Widget build(BuildContext context) {
+    final obrigatorios = widget.fields.any((field) => field.required)
+        ? 'Campos com * são obrigatórios.'
+        : 'Preencha o que souber — nada aqui é obrigatório.';
+    if (_steps.length == 1) {
+      return PopScope(
+        canPop: !_saving,
+        child: OrbitSheetScaffold(
+          expand: false,
+          title: widget.title,
+          subtitle: obrigatorios,
+          closeEnabled: !_saving,
+          body: SingleChildScrollView(
+            controller: _scroll,
+            padding: ownerPadding,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: _inputs(0),
+          ),
+          footer: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                widget.title,
-                style: OrbitType.sectionTitle.copyWith(
-                  color: context.orbit.ink,
+              if (_error case final message?) _errorLabel(message),
+              FilledButton(
+                onPressed: _saving ? null : _submit,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
                 ),
+                child: _saving
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(widget.action),
               ),
-              if (_steps.length == 1)
-                Padding(
-                  padding: const EdgeInsets.only(top: OrbitSpacing.xs),
-                  child: Text(
-                    widget.fields.any((field) => field.required)
-                        ? 'Campos com * são obrigatórios.'
-                        : 'Preencha o que souber — nada aqui é obrigatório.',
-                    style: OrbitType.caption.copyWith(
-                      color: context.orbit.inkMuted,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: OrbitSpacing.lg),
-              if (_steps.length == 1) ...[
-                _inputs(0),
-                if (_error case final message?) _errorLabel(message),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(widget.action),
-                ),
-              ] else
-                OrbitWizard(
-                  preserveStepState: true,
-                  onBeforeStepChanged: (current, next) async {
-                    if (_saving || next > current + 1) return false;
-                    final form = _forms[current].currentState;
-                    if (next > current && form?.validate() != true) {
-                      return false;
-                    }
-                    form?.save();
-                    if (_error != null) setState(() => _error = null);
-                    return true;
-                  },
-                  onStepChanged: (_) {
-                    if (_scroll.hasClients) _scroll.jumpTo(0);
-                  },
-                  footer: _error == null ? null : _errorLabel(_error!),
-                  steps: [
-                    for (var index = 0; index < _steps.length; index++)
-                      OrbitWizardStep(
-                        title: _steps[index].title,
-                        child: _inputs(index),
-                        forward: index == _steps.length - 1
-                            ? OrbitWizardForward(
-                                label: widget.action,
-                                onPressed: _submit,
-                                pending: _saving,
-                              )
-                            : null,
-                      ),
-                  ],
-                ),
             ],
           ),
         ),
+      );
+    }
+    return PopScope(
+      canPop: !_saving,
+      child: OrbitSheetScaffold(
+        title: widget.title,
+        subtitle: obrigatorios,
+        closeEnabled: !_saving,
+        body: OrbitWizard(
+          preserveStepState: true,
+          scrollController: _scroll,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.gutter,
+          ),
+          onBeforeStepChanged: (current, next) async {
+            if (_saving || next > current + 1) return false;
+            final form = _forms[current].currentState;
+            if (next > current && form?.validate() != true) {
+              return false;
+            }
+            form?.save();
+            if (_error != null) setState(() => _error = null);
+            return true;
+          },
+          footer: _error == null ? null : _errorLabel(_error!),
+          steps: [
+            for (var index = 0; index < _steps.length; index++)
+              OrbitWizardStep(
+                title: _steps[index].title,
+                child: _inputs(index),
+                forward: index == _steps.length - 1
+                    ? OrbitWizardForward(
+                        label: widget.action,
+                        onPressed: _submit,
+                        pending: _saving,
+                      )
+                    : null,
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _inputs(int index) => Form(
     key: _forms[index],
@@ -1034,8 +1030,9 @@ Future<bool> ownerActions(
     return await selected.run();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(ownerError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(ownerError(error))));
     }
     return false;
   }

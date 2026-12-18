@@ -627,50 +627,41 @@ class _WalkInScreenState extends ConsumerState<WalkInScreen> {
           title: 'Abrindo atendimento',
           message:
               'Salvando os dados do cliente e dos equipamentos. Aguarde um instante.',
-          child: ListView(
-            controller: _scroll,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: OrbitSpacing.xl),
-            children: [
+
+          /// O roteiro ocupa o corpo inteiro; o erro da abertura entra acima
+          /// do conteúdo, na mesma rolagem — que [_scroll] leva ao topo.
+          child: OrbitWizard(
+            key: const ValueKey('walk-in-wizard'),
+            steps: etapas,
+            scrollController: _scroll,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.gutter,
+            ),
+            leading: [
               if (_erro != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    OrbitSpacing.md,
-                    OrbitSpacing.md,
-                    OrbitSpacing.md,
-                    0,
-                  ),
-                  child: _erro!.isConflict
-                      ? OrbitCard(
-                          tone: OrbitTone.warning,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Revise os dados do atendimento',
-                                style: OrbitType.sectionTitle.copyWith(
-                                  color: context.orbit.ink,
-                                ),
+                _erro!.isConflict
+                    ? OrbitCard(
+                        tone: OrbitTone.warning,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Revise os dados do atendimento',
+                              style: OrbitType.sectionTitle.copyWith(
+                                color: context.orbit.ink,
                               ),
-                              const SizedBox(height: OrbitSpacing.sm),
-                              Text(
-                                _erro!.publicMessage,
-                                style: OrbitType.body.copyWith(
-                                  color: context.orbit.inkMuted,
-                                ),
+                            ),
+                            const SizedBox(height: OrbitSpacing.sm),
+                            Text(
+                              _erro!.publicMessage,
+                              style: OrbitType.body.copyWith(
+                                color: context.orbit.inkMuted,
                               ),
-                            ],
-                          ),
-                        )
-                      : SectionError(error: _erro!, onRetry: _abrir),
-                ),
-              OrbitWizard(
-                key: const ValueKey('walk-in-wizard'),
-                steps: etapas,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.gutter,
-                ),
-              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : SectionError(error: _erro!, onRetry: _abrir),
             ],
           ),
         ),
