@@ -23,6 +23,7 @@ import '../../data/connect_company_repository.dart';
 import '../../data/connect_conversation_repository.dart';
 import '../../data/connect_request_repository.dart' show newIdempotencyKey;
 import '../conversation/connect_conversation_screen.dart';
+import 'connect_company_proposals.dart';
 
 const _filters = <(String?, String)>[
   (null, 'Todas'),
@@ -389,6 +390,14 @@ class _ConnectOpportunityScreenState
               const SizedBox(height: OrbitSpacing.md),
               _ConversationCard(opportunityId: widget.id, item: item),
               const SizedBox(height: OrbitSpacing.md),
+              CompanyProposalsSection(
+                opportunityId: widget.id,
+                opportunityOpen: const [
+                  'DELIVERED',
+                  'ACKNOWLEDGED',
+                ].contains(item['status']),
+              ),
+              const SizedBox(height: OrbitSpacing.md),
               if (request['description'] is String)
                 _Block(
                   'Descrição do consumidor',
@@ -452,9 +461,8 @@ class _ConnectOpportunityScreenState
                 ],
                 const SizedBox(height: OrbitSpacing.sm),
                 Text(
-                  'Responder pela conversa também registra ciência. '
-                  'Orçamento e contratação chegam nas próximas etapas do '
-                  'Connect.',
+                  'Responder pela conversa ou enviar uma proposta também '
+                  'registra ciência.',
                   style: OrbitType.caption.copyWith(color: palette.inkSubtle),
                 ),
               ],

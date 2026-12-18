@@ -368,7 +368,7 @@ class _ConnectAnonymousCard extends ConsumerWidget {
               useRootNavigator: true,
               isScrollControlled: true,
               showDragHandle: true,
-              builder: (_) => _AccountSheet(config: config),
+              builder: (_) => ConnectAccountSheet(config: config),
             ),
             icon: const Icon(Icons.mail_outline),
             label: const Text('Criar conta ou entrar com e-mail'),
@@ -472,7 +472,7 @@ class _ConnectActiveCard extends ConsumerWidget {
                 useRootNavigator: true,
                 isScrollControlled: true,
                 showDragHandle: true,
-                builder: (_) => _AccountSheet(config: config),
+                builder: (_) => ConnectAccountSheet(config: config),
               ),
               icon: const Icon(Icons.mail_outline),
               label: const Text('Criar conta ou entrar com e-mail'),
@@ -497,16 +497,22 @@ class _ConnectActiveCard extends ConsumerWidget {
 }
 
 /// E-mail → código de 6 dígitos. A mesma tela cria a conta ou entra numa
-/// existente; o servidor decide e responde igual nos dois casos.
-class _AccountSheet extends ConsumerStatefulWidget {
-  const _AccountSheet({required this.config});
+/// existente; o servidor decide e responde igual nos dois casos. Também é o
+/// passo de conta no aceite de uma proposta (CN-05): pedidos, propostas e
+/// conversas do visitante seguem com a conta.
+class ConnectAccountSheet extends ConsumerStatefulWidget {
+  const ConnectAccountSheet({required this.config, this.reason, super.key});
   final ConnectConfig config;
 
+  /// Por que a conta é pedida agora (ex.: contratar).
+  final String? reason;
+
   @override
-  ConsumerState<_AccountSheet> createState() => _AccountSheetState();
+  ConsumerState<ConnectAccountSheet> createState() =>
+      ConnectAccountSheetState();
 }
 
-class _AccountSheetState extends ConsumerState<_AccountSheet> {
+class ConnectAccountSheetState extends ConsumerState<ConnectAccountSheet> {
   final _email = TextEditingController();
   final _code = TextEditingController();
   String? _challengeId;
@@ -559,7 +565,8 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
           Text(
             waitingCode
                 ? 'Enviamos um código de 6 dígitos para ${_email.text.trim()}.'
-                : 'Sem senha: você recebe um código por e-mail a cada entrada.',
+                : widget.reason ??
+                      'Sem senha: você recebe um código por e-mail a cada entrada.',
             style: OrbitType.body.copyWith(color: palette.inkSubtle),
           ),
           const SizedBox(height: OrbitSpacing.md),

@@ -19,6 +19,8 @@ import '../../data/connect_conversation_repository.dart';
 import '../../data/connect_request_repository.dart';
 import '../connect_shell.dart';
 import '../conversation/party_conversations.dart';
+import '../proposals/party_proposals.dart';
+import '../../data/connect_proposal_repository.dart';
 
 class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
@@ -39,7 +41,9 @@ class RequestsScreen extends ConsumerWidget {
             if (enabled) {
               ref
                 ..invalidate(connectRequestsProvider)
-                ..invalidate(partyConversationsProvider);
+                ..invalidate(partyConversationsProvider)
+                ..invalidate(partyProposalsProvider)
+                ..invalidate(partyContractsProvider);
             }
           },
           child: ListView(
@@ -55,6 +59,7 @@ class RequestsScreen extends ConsumerWidget {
                 style: OrbitType.screenTitle.copyWith(color: palette.ink),
               ),
               const SizedBox(height: OrbitSpacing.lg),
+              if (enabled) const PartyProposalList(),
               if (enabled) const PartyConversationList(),
               if (!enabled)
                 const _Empty(
@@ -343,6 +348,8 @@ class _ConnectRequestDetailScreenState
             const SizedBox(height: OrbitSpacing.md),
             _StatusCard(request: request),
             const SizedBox(height: OrbitSpacing.md),
+            if (request.status != RequestStatus.draft)
+              PartyProposalList(requestId: request.id),
             if (request.status != RequestStatus.draft)
               PartyConversationList(
                 requestId: request.id,
