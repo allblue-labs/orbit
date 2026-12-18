@@ -37,3 +37,26 @@ Solicitar a autorização e, quando o portal não oferecer canal permitido, o fo
 2. Separar autorização para download automatizado (domínios, caminhos, frequência e limites) ou entrega manual, armazenamento privado, extração de fatos, exibição comercial, trechos, embeddings e distribuição offline. Obter autorização específica por finalidade. Não enviar senhas; solicitar canal próprio se houver login, CAPTCHA ou paywall.
 3. Preservar arquivo original sem edição, nome, data, URL, edição, responsável pela entrega e comprovante. Não enviar informações de clientes. Para arquivos além dos limites, pedir partição oficial ou canal compatível; não remover proteções.
 4. Encaminhar à curadoria global para cadastro da fonte, direitos e política. Outro responsável aprova o escopo. Seguir o [contrato de importação](TK-02.md). A recepção não publica dados; sem autorização a etapa correspondente permanece bloqueada.
+
+## TK-04 — ações do proprietário, por prioridade
+
+Atualização de 17/12/2026. O [piloto](TK-04.md) já obteve os recortes EPA e Wikidata. Não solicitar downloads desses itens. O que falta é **decisão do titular ou validação técnica humana**; não é necessário transcrever, converter ou organizar planilhas.
+
+|Prioridade e interlocutor|Pedido específico e utilidade|Canal e condição para prosseguir|
+|---|---|---|
+|P0 · INMETRO/PBE|Exportação IDRS de condicionadores brasileiros, unidades interna e externa, combinações certificadas, tensão, frequência e revisão. Evita transpor registros americanos para o Brasil.|Encaminhar ao responsável pelo [conjunto PBE](https://dados.gov.br/dados/conjuntos-dados/programa-brasileiro-de-etiquetagem-pbe) pedido de licença da edição e canal de obtenção automatizada. Confirmar derivados e exibição em SaaS; depois validar pares com especialista.|
+|P0 · Full Gauge|[MT-512E 2HP, 05T-13888](https://www.fullgauge.com.br/public/uploads/files/products/manual-de-produto-126-108.pdf), revisões de firmware, alarmes e tabelas R/T das sondas homologadas. Não substituir uma sonda por semelhança.|Solicitar ao suporte uma matriz CSV por revisão e autorização de uso do manual e das curvas. Titular e revisor de controles.|
+|P0 · Embraco|[Série NT](https://www.embraco.com/en/products/nt-series): códigos completos, refrigerantes, alimentação, envelopes com condições de ensaio e equivalências explicitamente homologadas.|Pedir à engenharia de aplicação feed ou exportação autorizada para o Brasil. Titular e especialista em compressores.|
+|P1 · LG Brasil|[Códigos CH e E](https://www.lg.com/br/suporte/suporte-ao-producto/solucionar-problemas/help-library/cs-CT52001754-20155399553375/): códigos por linha, placa e firmware, incluindo restrições de segurança.|Solicitar tabela versionada e autorização para citação e fatos derivados ao pós-venda. Titular e técnico qualificado; artigo público não autoriza redistribuição.|
+
+**Revisão do lote existente:** indicar revisor técnico independente para os pares divergentes do TK-04 e aprovar o escopo de visualização editorial antes de abrir as evidências no produto. O piloto não habilitou DISPLAY.
+
+### Modelos para envio pelo proprietário (não enviados)
+
+**Fabricante — autorização de conteúdo**
+
+> Solicitamos autorização escrita para utilizar [produto, documento e edição] no Orbit, SaaS profissional multiempresa. Podem indicar separadamente se permitem armazenamento privado, extração e normalização de fatos, busca, embeddings, exibição comercial de dados e trechos e distribuição offline protegida? Informem mercados, atribuição, vigência, retenção, restrições de marca, atualização e retirada. Não assumiremos direitos não concedidos.
+
+**Fornecedor ou organismo — canal de dados**
+
+> Procuramos [dataset e versão] em CSV, XLSX, JSON ou API oficial para o Orbit. Vocês podem autorizar o fornecimento e indicar titular, licença, campos de terceiros, frequência e limites? Solicitamos manifestação por finalidade: aquisição automatizada, armazenamento, derivados, busca, embeddings, exibição comercial e offline. Caso não possam licenciar algum campo, indiquem o contato do titular ou uma exportação permitida.

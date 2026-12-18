@@ -1,6 +1,6 @@
 import { ProcessingController } from './processing/processing.controller';
 import { ProcessingService } from './processing/processing.service';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AcquisitionService } from './acquisition/acquisition.service';
@@ -39,19 +39,27 @@ import { EntitlementMetrics } from '../subscription-plans/entitlements/entitleme
 
 import { ToolkitAccess } from './toolkit.access';
 
+// Separate persistent pilot: never run synthetic suites against the corpus.
+const pilot = process.env.TK04_CORPUS === 'local-open-v1';
 const integration =
-  process.env.TK_ISOLATED_PG === 'true' ? describe : describe.skip;
+  pilot || process.env.TK_ISOLATED_PG === 'true' ? describe : describe.skip;
 integration('TK-02 | fila e armazenamento privado', () => {
   const connect = (auth: string) =>
     new PrismaClient({
       adapter: new PrismaPg({
         connectionString:
-          'postgresql://' + auth + '@127.0.0.1:55479/tk02_prisma',
+          'postgresql://' +
+          auth +
+          (pilot ? '@127.0.0.1:55484/tk04' : '@127.0.0.1:55479/tk02_prisma'),
         max: 1,
       }),
     });
-  const fixtures = connect('postgres:tk01local');
-  const app = connect('orbit_worker:tk02worker-local');
+  const fixtures = connect(
+    pilot ? 'postgres:tk04-corpus-local' : 'postgres:tk01local',
+  );
+  const app = connect(
+    pilot ? 'orbit_worker:tk04worker-local' : 'orbit_worker:tk02worker-local',
+  );
   const prisma = app as PrismaService;
   const storage = new RequestContextStorage();
   const contexts = new RequestContextService(storage);
@@ -77,7 +85,9 @@ integration('TK-02 | fila e armazenamento privado', () => {
   const registry = new JobProcessorRegistry();
   const jobs = new BackgroundJobQueue(prisma, rls);
   const http = new AcquisitionHttp(new OutboundDns());
-  const root = mkdtempSync(join(tmpdir(), 'orbit-tk02-'));
+  const root = pilot
+    ? join(process.cwd(), 'storage/objects/tk04')
+    : mkdtempSync(join(tmpdir(), 'orbit-tk02-'));
   const objects = new LocalFilesystemStorageProvider(
     'private',
     root,
@@ -94,7 +104,7 @@ integration('TK-02 | fila e armazenamento privado', () => {
   );
   const tk = new ToolkitService();
   const env = process.env;
-  const reason = 'fixture';
+  const reason = pilot ? 'TK04-OPEN-1 | local, sem publicação' : 'fixture';
   const context = (editor: boolean) =>
     new RequestContext({
       requestId: generateUuidV7(),
@@ -126,6 +136,7 @@ integration('TK-02 | fila e armazenamento privado', () => {
       ORBIT_TOOLKIT_ACQUISITION_ENABLED: 'true',
     };
     intake.onModuleInit();
+    if (pilot) mkdirSync(root, { recursive: true, mode: 0o700 });
     const email = userId + '@example.org';
     const plan = await fixtures.plan.findUniqueOrThrow({
       where: { key: 'ESSENTIAL' },
@@ -204,29 +215,30 @@ integration('TK-02 | fila e armazenamento privado', () => {
     process.env = env;
     await fixtures.$disconnect();
     await app.$disconnect();
-    rmSync(root, { recursive: true, force: true });
+    if (!pilot) rmSync(root, { recursive: true, force: true });
   });
-  it('expõe cinco contratos administrativos v1', async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [AcquisitionController],
-      providers: [
-        { provide: AcquisitionService, useValue: intake },
-        { provide: ToolkitAccess, useValue: access },
-      ],
-    }).compile();
-    const nest = moduleRef.createNestApplication();
-    try {
-      configureApiVersioning(nest);
-      const doc = SwaggerModule.createDocument(
-        nest,
-        new DocumentBuilder().addBearerAuth().build(),
-      );
-      expect(Object.keys(doc.paths)).toHaveLength(5);
-      expect(doc.components?.schemas?.StartDto).toBeDefined();
-    } finally {
-      await nest.close();
-    }
-  });
+  if (!pilot)
+    it('expõe cinco contratos administrativos v1', async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [AcquisitionController],
+        providers: [
+          { provide: AcquisitionService, useValue: intake },
+          { provide: ToolkitAccess, useValue: access },
+        ],
+      }).compile();
+      const nest = moduleRef.createNestApplication();
+      try {
+        configureApiVersioning(nest);
+        const doc = SwaggerModule.createDocument(
+          nest,
+          new DocumentBuilder().addBearerAuth().build(),
+        );
+        expect(Object.keys(doc.paths)).toHaveLength(5);
+        expect(doc.components?.schemas?.StartDto).toBeDefined();
+      } finally {
+        await nest.close();
+      }
+    });
   const source = (manual: boolean) =>
     edit(async (tx) => {
       const { id } = await tk.source(tx, userId, {
@@ -287,77 +299,80 @@ integration('TK-02 | fila e armazenamento privado', () => {
       include: { items: true, attempts: true },
     });
   };
-  it('importa duas vezes, armazena um objeto e não publica', async () => {
-    const id = await source(true);
-    const put = jest.spyOn(objects, 'put');
-    const first = await processOne((await start(id, true)).id);
-    expect(first.state).toBe('COMPLETE');
-    const second = await processOne((await start(id, true)).id);
-    expect(second.items[0]?.changed).toBe(false);
-    expect(put).toHaveBeenCalledTimes(1);
-    expect(await fixtures.tkRelease.count()).toBe(0);
-    put.mockRestore();
-  });
-  it('preserva cursor em falha e pausa; revogação impede novo download', async () => {
-    const fetch = jest
-      .spyOn(http, 'acquire')
-      .mockRejectedValueOnce(new IntakeFailure('HTTP_429', true, 60000))
-      .mockResolvedValue({ body: Buffer.from('{}'), delay: 1 });
-    const sourceId = await source(false);
-    const { id } = await start(sourceId, false);
-    const retry = await processOne(id);
-    expect(retry.cursor).toBe(0);
-    expect(
-      retry.attempts.some((a) => a.outcome === 'HTTP_429' && a.retryAt),
-    ).toBe(true);
-    const first = await processOne(id);
-    expect(first.cursor).toBe(1);
-    await edit((tx) =>
-      intake.control(tx, userId, id, { action: 'pause', reason }),
-    );
-    expect((await processOne(id)).state).toBe('PAUSED');
-    await edit((tx) =>
-      intake.control(tx, userId, id, { action: 'resume', reason }),
-    );
-    await fixtures.tkGrant.updateMany({
-      where: { sourceId, purpose: 'FETCH' },
-      data: { revokedAt: new Date() },
+  if (!pilot)
+    it('importa duas vezes, armazena um objeto e não publica', async () => {
+      const id = await source(true);
+      const put = jest.spyOn(objects, 'put');
+      const first = await processOne((await start(id, true)).id);
+      expect(first.state).toBe('COMPLETE');
+      const second = await processOne((await start(id, true)).id);
+      expect(second.items[0]?.changed).toBe(false);
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(await fixtures.tkRelease.count()).toBe(0);
+      put.mockRestore();
     });
-    const last = await processOne(id);
-    expect(last.state).toBe('FAILED');
-    expect(last.items).toHaveLength(1);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    fetch.mockRestore();
-  });
+  if (!pilot)
+    it('preserva cursor em falha e pausa; revogação impede novo download', async () => {
+      const fetch = jest
+        .spyOn(http, 'acquire')
+        .mockRejectedValueOnce(new IntakeFailure('HTTP_429', true, 60000))
+        .mockResolvedValue({ body: Buffer.from('{}'), delay: 1 });
+      const sourceId = await source(false);
+      const { id } = await start(sourceId, false);
+      const retry = await processOne(id);
+      expect(retry.cursor).toBe(0);
+      expect(
+        retry.attempts.some((a) => a.outcome === 'HTTP_429' && a.retryAt),
+      ).toBe(true);
+      const first = await processOne(id);
+      expect(first.cursor).toBe(1);
+      await edit((tx) =>
+        intake.control(tx, userId, id, { action: 'pause', reason }),
+      );
+      expect((await processOne(id)).state).toBe('PAUSED');
+      await edit((tx) =>
+        intake.control(tx, userId, id, { action: 'resume', reason }),
+      );
+      await fixtures.tkGrant.updateMany({
+        where: { sourceId, purpose: 'FETCH' },
+        data: { revokedAt: new Date() },
+      });
+      const last = await processOne(id);
+      expect(last.state).toBe('FAILED');
+      expect(last.items).toHaveLength(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      fetch.mockRestore();
+    });
 
-  it('retoma após desconexão sem repetir o item confirmado e descarta job cancelado', async () => {
-    const fetch = jest
-      .spyOn(http, 'acquire')
-      .mockResolvedValueOnce({ body: Buffer.from('{}'), delay: 1 })
-      .mockRejectedValueOnce(new Error('disconnect'))
-      .mockResolvedValue({ body: Buffer.from('{}'), delay: 1 });
-    const sourceId = await source(false);
-    const { id } = await start(sourceId, false);
-    expect((await processOne(id)).cursor).toBe(1);
-    expect((await processOne(id)).cursor).toBe(1);
-    const done = await processOne(id);
-    expect(done.state).toBe('COMPLETE');
-    expect(done.items).toHaveLength(2);
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      'https://example.org/a',
-      'https://example.org/b',
-      'https://example.org/b',
-    ]);
-    const next = await start(sourceId, false);
-    await edit((tx) =>
-      intake.control(tx, userId, next.id, { action: 'cancel', reason }),
-    );
-    expect((await processOne(next.id)).state).toBe('CANCELLED');
-    expect(fetch).toHaveBeenCalledTimes(3);
-    fetch.mockRestore();
-  });
+  if (!pilot)
+    it('retoma após desconexão sem repetir o item confirmado e descarta job cancelado', async () => {
+      const fetch = jest
+        .spyOn(http, 'acquire')
+        .mockResolvedValueOnce({ body: Buffer.from('{}'), delay: 1 })
+        .mockRejectedValueOnce(new Error('disconnect'))
+        .mockResolvedValue({ body: Buffer.from('{}'), delay: 1 });
+      const sourceId = await source(false);
+      const { id } = await start(sourceId, false);
+      expect((await processOne(id)).cursor).toBe(1);
+      expect((await processOne(id)).cursor).toBe(1);
+      const done = await processOne(id);
+      expect(done.state).toBe('COMPLETE');
+      expect(done.items).toHaveLength(2);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        'https://example.org/a',
+        'https://example.org/b',
+        'https://example.org/b',
+      ]);
+      const next = await start(sourceId, false);
+      await edit((tx) =>
+        intake.control(tx, userId, next.id, { action: 'cancel', reason }),
+      );
+      expect((await processOne(next.id)).state).toBe('CANCELLED');
+      expect(fetch).toHaveBeenCalledTimes(3);
+      fetch.mockRestore();
+    });
 
-  const live = process.env.TK_WIKIDATA === 'true' ? it : it.skip;
+  const live = !pilot && process.env.TK_WIKIDATA === 'true' ? it : it.skip;
   live(
     'TK-03 Wikidata: aquisição até revisão sem publicar',
     async () => {
@@ -478,7 +493,8 @@ integration('TK-02 | fila e armazenamento privado', () => {
     60000,
   );
 
-  const documents = process.env.TK_DOCUMENT_TESTS === 'true' ? it : it.skip;
+  const documents =
+    !pilot && process.env.TK_DOCUMENT_TESTS === 'true' ? it : it.skip;
   documents(
     'TK-03 binário > 8 MiB, retenção, revisão imutável e encaminhamento',
     async () => {
@@ -632,4 +648,157 @@ integration('TK-02 | fila e armazenamento privado', () => {
     },
     30000,
   );
+
+  if (pilot)
+    it('TK-04 | corpus aberto persistente sem decisão editorial', async () => {
+      process.env.ORBIT_TOOLKIT_PROCESSING_ENABLED = 'true';
+      const processing = new ProcessingService(
+        rls,
+        jobs,
+        registry,
+        objects,
+        intake,
+        tk,
+      );
+      processing.onModuleInit();
+      const datasets = [
+        '5xn2-dv4h',
+        'wati-2tfp',
+        'mgiu-hu4z',
+        'Q423029',
+        'Q421742',
+        'Q407225',
+        'Q131189',
+        'Q1157589',
+      ];
+      for (const key of datasets) {
+        const wiki = key.startsWith('Q');
+        const domain = wiki ? 'www.wikidata.org' : 'data.energystar.gov';
+        const url =
+          'https://' +
+          domain +
+          (wiki
+            ? '/wiki/Special:EntityData/' + key + '.json'
+            : '/resource/' + key + '.json?$limit=250&$order=pd_id');
+        const proof = wiki
+          ? 'CC0 https://www.wikidata.org/wiki/Help:Data_access'
+          : 'EPA Open Data https://edg.epa.gov/EPA_Data_License.html dataset ' +
+            key;
+        const prior = await fixtures.tkSource.findUnique({ where: { url } });
+        if (prior) {
+          const ready = await fixtures.tkBatch.findFirst({
+            where: {
+              manifest: { run: { sourceId: prior.id } },
+              complete: true,
+            },
+          });
+          if (ready) continue;
+          throw Error(
+            'Lote incompleto: retomar pela execução existente ' + prior.id,
+          );
+        }
+        const sourceId = await edit(async (tx) => {
+          const { id } = await tk.source(tx, userId, {
+            url,
+            owner: wiki ? 'Wikidata' : 'US EPA ENERGY STAR',
+            reason,
+          });
+          await intake.policy(tx, userId, org, id, {
+            domain,
+            contentType: wiki
+              ? key === 'Q1157589'
+                ? 'wikidata-manufacturer'
+                : 'wikidata-refrigerant'
+              : 'epa:' + key,
+            market: wiki ? 'GLOBAL' : 'AS_REPORTED',
+            language: wiki ? 'mul' : 'en',
+            territory: wiki ? 'GLOBAL' : 'markets',
+            terms: proof,
+            format: 'JSON',
+            connector: 'api-v1',
+            urls: [url],
+            intervalSeconds: 2,
+            retentionDays: 90,
+            reason,
+          });
+          // Local fixture for the acquisition gate only. No review, DISPLAY or release.
+          await intake.approve(tx, generateUuidV7(), id, {
+            state: 'APPROVED',
+            reason:
+              'Política de aquisição isolada, licença aberta; ator de teste',
+          });
+          for (const purpose of [
+            'STORAGE',
+            'FETCH',
+            'EXTRACTION',
+            'DERIVATIVE',
+          ] as const)
+            await tk.grant(tx, userId, id, {
+              purpose,
+              proof,
+              expiresAt: new Date(Date.now() + 90 * 86400000).toISOString(),
+              reason,
+            });
+          return id;
+        });
+        const run = await edit((tx) =>
+          intake.start(tx, userId, sourceId, {
+            edition: 'TK04-OPEN-1:' + key + ':' + new Date().toISOString(),
+            custody: 'HTTPS | ' + domain + ' | TK04 local',
+            reason,
+          }),
+        );
+        const job = await jobs.claim(
+          groupOf(intake.queue),
+          [intake.queue],
+          'tk04-local',
+        );
+        if (!job || job.correlationId !== run.id) throw Error('queue mismatch');
+        await storage.run(context(false), () => intake.process(job));
+        await jobs.succeed(job);
+        const acquired = await fixtures.tkRun.findUniqueOrThrow({
+          where: { id: run.id },
+          include: { items: true, attempts: true },
+        });
+        if (acquired.state !== 'COMPLETE')
+          throw Error(JSON.stringify(acquired.attempts));
+        const m = acquired.items[0]!;
+        const batch = await edit((tx) =>
+          processing.start(tx, userId, m.id, reason),
+        );
+        const work = await jobs.claim(
+          groupOf(processing.queue),
+          [processing.queue],
+          'tk04-local',
+        );
+        if (!work || work.correlationId !== batch.id)
+          throw Error('processing mismatch');
+        await storage.run(context(false), () => processing.process(work));
+        await jobs.succeed(work);
+        expect(
+          await edit((tx) => processing.start(tx, userId, m.id, reason)),
+        ).toEqual({ id: batch.id, complete: true });
+        const count = await fixtures.tkCandidate.count({
+          where: { batchId: batch.id },
+        });
+        expect(count).toBeGreaterThan(0);
+        await expect(
+          edit((tx) => processing.list(tx, batch.id, -1)),
+        ).rejects.toThrow();
+        await expect(
+          edit((tx) =>
+            intake.reconcile(tx, userId, sourceId, {
+              sha256: m.sha256,
+              grants: acquired.grantIds,
+              reason,
+            }),
+          ),
+        ).rejects.toThrow();
+        process.stdout.write(
+          JSON.stringify({ key, count, sha: m.sha256, bytes: m.bytes }) + '\n',
+        );
+      }
+      expect(await fixtures.tkRelease.count()).toBe(0);
+      expect(await fixtures.tkDecision.count()).toBe(0);
+    }, 240000);
 });

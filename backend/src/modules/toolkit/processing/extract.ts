@@ -1,7 +1,8 @@
+import { energyStar } from './energy-star';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { TkKind, type TkFormat } from '@prisma/client';
-export const extractor = 'document-1.hvac-1';
+export const extractor = 'document-1.hvac-2';
 export type Cell = {
   key: string;
   raw: string;
@@ -121,6 +122,7 @@ const expected: Record<string, string> = {
   potência: 'power',
 };
 export function normalize(cells: Cell[], profile: string, market: string) {
+  if (profile.startsWith('epa:')) return energyStar(cells, profile.slice(4));
   const issues = new Set<string>();
   const fields = cells.map((cell, index) => {
     const key = cell.key.trim().toLowerCase();

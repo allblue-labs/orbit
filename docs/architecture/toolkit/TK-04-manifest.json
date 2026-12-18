@@ -1,0 +1,90 @@
+[
+  {
+    "edition": "TK04-OPEN-1:5xn2-dv4h:2026-12-18T00:51:43.054Z",
+    "origin": "https://data.energystar.gov/resource/5xn2-dv4h.json?$limit=250&$order=pd_id",
+    "sha256": "4bb554001e7505e87f423508d18272377d139184c29d0280af241094b352628c",
+    "bytes": 249187,
+    "acquiredAt": "2026-12-18T00:51:46.8+00:00",
+    "retainUntil": "2027-03-18T00:51:43.039+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-340b-76ec-9f26-6cc240c8c1ca",
+    "terms": "EPA Open Data https://edg.epa.gov/EPA_Data_License.html dataset 5xn2-dv4h"
+  },
+  {
+    "edition": "TK04-OPEN-1:Q1157589:2026-12-18T00:52:09.490Z",
+    "origin": "https://www.wikidata.org/wiki/Special:EntityData/Q1157589.json",
+    "sha256": "20e8bb06bb01a712fdddc9034b8485fbb0b5d270545927142063ae246dfece56",
+    "bytes": 51968,
+    "acquiredAt": "2026-12-18T00:52:12.323+00:00",
+    "retainUntil": "2027-03-18T00:52:09.482+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-97b5-74fc-843a-8fa77fc81f93",
+    "terms": "CC0 https://www.wikidata.org/wiki/Help:Data_access"
+  },
+  {
+    "edition": "TK04-OPEN-1:Q131189:2026-12-18T00:52:06.261Z",
+    "origin": "https://www.wikidata.org/wiki/Special:EntityData/Q131189.json",
+    "sha256": "ecd52fa1512c839e3c95fa9cd052a9a55f78fb1933bbc9235aec19269492f63e",
+    "bytes": 129126,
+    "acquiredAt": "2026-12-18T00:52:09.102+00:00",
+    "retainUntil": "2027-03-18T00:52:06.256+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-8b23-73ba-8c3d-5c5bfe8d0b61",
+    "terms": "CC0 https://www.wikidata.org/wiki/Help:Data_access"
+  },
+  {
+    "edition": "TK04-OPEN-1:Q407225:2026-12-18T00:52:02.837Z",
+    "origin": "https://www.wikidata.org/wiki/Special:EntityData/Q407225.json",
+    "sha256": "942352ebce6dae0a84a0ec260d5cd7ef8aa65fdac6ca4b57c7d085f0f5116f98",
+    "bytes": 83930,
+    "acquiredAt": "2026-12-18T00:52:05.895+00:00",
+    "retainUntil": "2027-03-18T00:52:02.831+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-7e95-710b-aa53-d6f4a9174bb0",
+    "terms": "CC0 https://www.wikidata.org/wiki/Help:Data_access"
+  },
+  {
+    "edition": "TK04-OPEN-1:Q421742:2026-12-18T00:51:59.359Z",
+    "origin": "https://www.wikidata.org/wiki/Special:EntityData/Q421742.json",
+    "sha256": "f151347df422301fe8c4e7f19d8d370c7d30ee5bf2e5a49c53c5d9626e3c0fec",
+    "bytes": 57913,
+    "acquiredAt": "2026-12-18T00:52:02.472+00:00",
+    "retainUntil": "2027-03-18T00:51:59.353+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-7135-75a7-ac6a-cee3f4d194cd",
+    "terms": "CC0 https://www.wikidata.org/wiki/Help:Data_access"
+  },
+  {
+    "edition": "TK04-OPEN-1:Q423029:2026-12-18T00:51:56.087Z",
+    "origin": "https://www.wikidata.org/wiki/Special:EntityData/Q423029.json",
+    "sha256": "e566143bb5918187b32be171b9146facdb7e204a0884237db24ecde80e222023",
+    "bytes": 67994,
+    "acquiredAt": "2026-12-18T00:51:58.962+00:00",
+    "retainUntil": "2027-03-18T00:51:56.081+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-6384-752a-98a8-9ab991bc3610",
+    "terms": "CC0 https://www.wikidata.org/wiki/Help:Data_access"
+  },
+  {
+    "edition": "TK04-OPEN-1:mgiu-hu4z:2026-12-18T00:51:51.988Z",
+    "origin": "https://data.energystar.gov/resource/mgiu-hu4z.json?$limit=250&$order=pd_id",
+    "sha256": "9f82f078248c951556cb2940e46afd3ab234992af03b25196ca9159d1f6053ac",
+    "bytes": 196845,
+    "acquiredAt": "2026-12-18T00:51:55.587+00:00",
+    "retainUntil": "2027-03-18T00:51:51.978+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-5656-744e-a74a-188e1c23400b",
+    "terms": "EPA Open Data https://edg.epa.gov/EPA_Data_License.html dataset mgiu-hu4z"
+  },
+  {
+    "edition": "TK04-OPEN-1:wati-2tfp:2026-12-18T00:51:47.609Z",
+    "origin": "https://data.energystar.gov/resource/wati-2tfp.json?$limit=250&$order=pd_id",
+    "sha256": "521430219ca95c446412dd868af457af080a0ed0f27b3715af8aac90275838b8",
+    "bytes": 261582,
+    "acquiredAt": "2026-12-18T00:51:51.452+00:00",
+    "retainUntil": "2027-03-18T00:51:47.604+00:00",
+    "extractor": "document-1.hvac-2",
+    "batch": "01a286a2-462d-75fd-b0e6-cc79a48d019c",
+    "terms": "EPA Open Data https://edg.epa.gov/EPA_Data_License.html dataset wati-2tfp"
+  }
+]

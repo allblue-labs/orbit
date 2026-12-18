@@ -1,0 +1,49 @@
+{
+  "id": "TK04-OPEN-1",
+  "state": "DRAFT_BLOCKED",
+  "manifest": "TK-04-manifest.json",
+  "retrievableRevisionIds": [],
+  "authorizedText": [],
+  "requirements": [
+    "editorial display clearance",
+    "technical review",
+    "approved TK-01 revision",
+    "independent publication",
+    "valid rights and dependency closure"
+  ],
+  "retrievalFields": [
+    "entityId",
+    "kind",
+    "namespace",
+    "identifier",
+    "market",
+    "suffix",
+    "conditions",
+    "revisionId",
+    "releaseId",
+    "attributes[].field",
+    "attributes[].original",
+    "attributes[].normalized",
+    "attributes[].unit",
+    "attributes[].evidenceId",
+    "evidence.sourceId",
+    "evidence.edition",
+    "evidence.sha256",
+    "evidence.locator",
+    "evidence.page",
+    "evidence.table",
+    "grantIds",
+    "expiresAt",
+    "publicationState",
+    "authorizedText"
+  ],
+  "denyOn": [
+    "not_published",
+    "withdrawn",
+    "unresolved_conflict",
+    "missing_evidence",
+    "expired_or_revoked_right",
+    "ineligible_user",
+    "unapproved_use"
+  ]
+}
