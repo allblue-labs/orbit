@@ -10,6 +10,8 @@
  * - CONNECT_REQUESTS_ENABLED: solicitações diretas (CN-03) — envio pelo
  *   consumidor e caixa de oportunidades das empresas. Exige as duas acima e
  *   a identidade Party (PARTY_IDENTITY_ENABLED).
+ * - CONNECT_CONVERSATIONS_ENABLED: conversas por solicitação e destinatário
+ *   (CN-04). Exige CONNECT_REQUESTS_ENABLED.
  * - CONNECT_REGIONAL_REQUESTS_ENABLED: envio REGIONAL. Desligado até o CN-07
  *   distribuir de verdade; sem ele, rascunho regional existe mas não sai.
  */
@@ -34,3 +36,7 @@ export const connectRegionalRequestsEnabled = (
 ) =>
   connectRequestsEnabled(environment) &&
   on(environment.CONNECT_REGIONAL_REQUESTS_ENABLED);
+
+export const connectConversationsEnabled = (environment: NodeJS.ProcessEnv) =>
+  connectRequestsEnabled(environment) &&
+  on(environment.CONNECT_CONVERSATIONS_ENABLED);

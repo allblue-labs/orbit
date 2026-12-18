@@ -6534,6 +6534,181 @@ model ConnectStorageTombstone {
   @@map("connect_storage_tombstones")
 }
 
+/// CN-04: aceite versionado dos termos do prestador (só inclusão).
+model ConnectProviderTermsAcceptance {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  termsVersion   String   @map("terms_version") @db.VarChar(40)
+  termsSha256    String   @map("terms_sha256") @db.Char(64)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(160)
+  acceptedAt     DateTime @default(dbgenerated("clock_timestamp()")) @map("accepted_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, termsVersion], map: "connect_provider_terms_version_key")
+  @@unique([organizationId, idempotencyKey], map: "connect_provider_terms_idempotency_key")
+  @@map("connect_provider_terms_acceptances")
+}
+
+/// CN-04: uma conversa por destinatário de solicitação.
+model ConnectConversation {
+  id                  String    @id @db.Uuid
+  requestId           String    @map("request_id") @db.Uuid
+  recipientId         String    @unique(map: "connect_conversations_recipient_key") @map("recipient_id") @db.Uuid
+  partyId             String    @map("party_id") @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  businessUnitId      String    @map("business_unit_id") @db.Uuid
+  status              String    @default("OPEN") @db.VarChar(16)
+  statusReason        String?   @map("status_reason") @db.VarChar(40)
+  lastSeq             BigInt    @default(0) @map("last_seq")
+  lastMessageAt       DateTime? @map("last_message_at") @db.Timestamptz(3)
+  partyMessageCount   Int       @default(0) @map("party_message_count")
+  companyMessageCount Int       @default(0) @map("company_message_count")
+  readOnlyAt          DateTime? @map("read_only_at") @db.Timestamptz(3)
+  closedAt            DateTime? @map("closed_at") @db.Timestamptz(3)
+  contractVersion     Int       @default(1) @map("contract_version") @db.SmallInt
+  version             Int       @default(1)
+  createdAt           DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+
+  @@index([requestId], map: "connect_conversations_request_idx")
+  @@map("connect_conversations")
+}
+
+model ConnectConversationParticipant {
+  conversationId   String    @map("conversation_id") @db.Uuid
+  side             String    @db.VarChar(12)
+  partyId          String    @map("party_id") @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  businessUnitId   String    @map("business_unit_id") @db.Uuid
+  lastReadSeq      BigInt    @default(0) @map("last_read_seq")
+  lastReadAt       DateTime? @map("last_read_at") @db.Timestamptz(3)
+  lastReadByUserId String?   @map("last_read_by_user_id") @db.Uuid
+  joinedAt         DateTime  @default(dbgenerated("clock_timestamp()")) @map("joined_at") @db.Timestamptz(3)
+
+  @@id([conversationId, side], map: "connect_conversation_participants_pkey")
+  @@index([partyId], map: "connect_conversation_participants_party_idx")
+  @@map("connect_conversation_participants")
+}
+
+model ConnectMessage {
+  id              String    @id @db.Uuid
+  conversationId  String    @map("conversation_id") @db.Uuid
+  seq             BigInt
+  kind            String    @db.VarChar(10)
+  senderSide      String    @map("sender_side") @db.VarChar(12)
+  senderUserId    String?   @map("sender_user_id") @db.Uuid
+  partyId         String    @map("party_id") @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  businessUnitId  String    @map("business_unit_id") @db.Uuid
+  body            String?   @db.VarChar(2000)
+  systemCode      String?   @map("system_code") @db.VarChar(40)
+  clientKey       String?   @map("client_key") @db.VarChar(100)
+  payloadHash     String?   @map("payload_hash") @db.Char(64)
+  attachmentCount Int       @default(0) @map("attachment_count") @db.SmallInt
+  redactedAt      DateTime? @map("redacted_at") @db.Timestamptz(3)
+  redactionReason String?   @map("redaction_reason") @db.VarChar(40)
+  contractVersion Int       @default(1) @map("contract_version") @db.SmallInt
+  createdAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([conversationId, seq], map: "connect_messages_seq_key")
+  @@index([partyId], map: "connect_messages_party_idx")
+  @@index([conversationId, senderSide, createdAt], map: "connect_messages_rate_idx")
+  @@map("connect_messages")
+}
+
+model ConnectMessageAttachment {
+  id             String   @id @db.Uuid
+  messageId      String   @map("message_id") @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderSide     String   @map("sender_side") @db.VarChar(12)
+  partyId        String   @map("party_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  bucket         String   @db.VarChar(120)
+  objectKey      String   @map("object_key") @db.VarChar(400)
+  mimeType       String   @map("mime_type") @db.VarChar(40)
+  byteSize       Int      @map("byte_size")
+  sha256         String   @db.Char(64)
+  fileName       String   @map("file_name") @db.VarChar(120)
+  pageCount      Int?     @map("page_count") @db.SmallInt
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([bucket, objectKey], map: "connect_message_attachments_object_key")
+  @@index([messageId], map: "connect_message_attachments_message_idx")
+  @@index([conversationId, createdAt], map: "connect_message_attachments_conversation_idx")
+  @@index([partyId], map: "connect_message_attachments_party_idx")
+  @@map("connect_message_attachments")
+}
+
+model ConnectConversationEvent {
+  id              String   @id @db.Uuid
+  conversationId  String   @map("conversation_id") @db.Uuid
+  partyId         String   @map("party_id") @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  businessUnitId  String   @map("business_unit_id") @db.Uuid
+  actorSide       String   @map("actor_side") @db.VarChar(12)
+  actorUserId     String?  @map("actor_user_id") @db.Uuid
+  action          String   @db.VarChar(30)
+  messageId       String?  @map("message_id") @db.Uuid
+  reason          String?  @db.VarChar(40)
+  contractVersion Int      @default(1) @map("contract_version") @db.SmallInt
+  seq             BigInt   @default(autoincrement())
+  createdAt       DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@index([conversationId, seq], map: "connect_conversation_events_conversation_idx")
+  @@index([partyId], map: "connect_conversation_events_party_idx")
+  @@map("connect_conversation_events")
+}
+
+model ConnectConversationReport {
+  id             String   @id @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  messageId      String?  @map("message_id") @db.Uuid
+  reporterSide   String   @map("reporter_side") @db.VarChar(12)
+  reporterUserId String?  @map("reporter_user_id") @db.Uuid
+  partyId        String   @map("party_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  reason         String   @db.VarChar(30)
+  note           String?  @db.VarChar(500)
+  status         String   @default("OPEN") @db.VarChar(12)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(160)
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([conversationId, reporterSide, idempotencyKey], map: "connect_conversation_reports_key")
+  @@index([partyId], map: "connect_conversation_reports_party_idx")
+  @@map("connect_conversation_reports")
+}
+
+model ConnectConversationOutbox {
+  id             String    @id @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  audience       String    @db.VarChar(10)
+  lastSeq        BigInt    @map("last_seq")
+  attempts       Int       @default(0) @db.SmallInt
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+  lastError      String?   @map("last_error") @db.VarChar(120)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("connect_conversation_outbox")
+}
+
+model ConnectPartyDevice {
+  id               String   @id @db.Uuid
+  partyId          String   @map("party_id") @db.Uuid
+  deviceInstanceId String   @unique(map: "connect_party_devices_instance_key") @map("device_instance_id") @db.VarChar(120)
+  platform         String   @db.VarChar(20)
+  pushProvider     String   @map("push_provider") @db.VarChar(30)
+  pushToken        String   @map("push_token")
+  pushTokenHash    String   @map("push_token_hash") @db.Char(64)
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+
+  @@map("connect_party_devices")
+}
+
 enum TkKind {
   MANUFACTURER
   CATEGORY

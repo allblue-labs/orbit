@@ -188,6 +188,61 @@ const entries = [
     'O pedido para várias empresas da região ainda não está disponível. Escolha uma empresa no mapa.',
   ],
   [
+    'CONNECT_CONVERSATION_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Conversa não encontrada.',
+  ],
+  [
+    'CONNECT_CONVERSATION_READ_ONLY',
+    HttpStatus.CONFLICT,
+    'Esta conversa está somente para leitura.',
+  ],
+  [
+    'CONNECT_MESSAGE_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Confira a mensagem: até 2.000 caracteres e poucos links.',
+  ],
+  [
+    'CONNECT_MESSAGE_RATE_LIMITED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Muitas mensagens em pouco tempo. Aguarde um pouco para enviar de novo.',
+  ],
+  [
+    'CONNECT_MESSAGE_AWAITING_REPLY',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Aguarde a resposta da empresa antes de enviar mais mensagens.',
+  ],
+  [
+    'CONNECT_ATTACHMENT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Envie uma imagem (JPEG, PNG, WebP ou HEIC) ou um PDF sem senha, de até 700 KB e 20 páginas.',
+  ],
+  [
+    'CONNECT_ATTACHMENT_LIMIT_REACHED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Limite diário de anexos desta conversa atingido.',
+  ],
+  [
+    'CONNECT_REPORT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Escolha um motivo e, se quiser, uma mensagem da outra parte desta conversa.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Aceite os termos do prestador do Orbit Connect para continuar.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_NOT_PUBLISHED',
+    HttpStatus.CONFLICT,
+    'Os termos do prestador ainda não foram publicados.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_VERSION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta versão dos termos não é a vigente. Atualize a página.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',

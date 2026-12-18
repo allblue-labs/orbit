@@ -1,6 +1,6 @@
 /**
  * Exporta o OpenAPI das rotas do Connect (CN-01 Party/config, CN-02
- * presença comercial e CN-03 solicitações diretas) a partir dos
+ * presença comercial, CN-03 solicitações diretas e CN-04 conversas) a partir dos
  * decorators reais. Não sobe banco nem depende de credenciais: os
  * controladores são montados com serviços vazios, só para leitura de metadados.
  *
@@ -30,6 +30,12 @@ import {
   ConnectRequestFormsController,
 } from '../src/modules/connect/connect-request.controller';
 import { ConnectRequestService } from '../src/modules/connect/connect-request.service';
+import {
+  ConnectCompanyConversationsController,
+  ConnectPartyConversationsController,
+} from '../src/modules/connect/connect-conversation.controller';
+import { ConnectConversationService } from '../src/modules/connect/connect-conversation.service';
+import { ConnectProviderTermsService } from '../src/modules/connect/connect-provider-terms.service';
 
 const OUTPUT = resolve(
   __dirname,
@@ -48,6 +54,8 @@ async function main(): Promise<void> {
       ConnectRequestFormsController,
       ConnectPartyRequestsController,
       ConnectCompanyOpportunitiesController,
+      ConnectPartyConversationsController,
+      ConnectCompanyConversationsController,
     ],
     providers: [
       { provide: PartyService, useValue: {} },
@@ -56,16 +64,18 @@ async function main(): Promise<void> {
       { provide: PartyRepository, useValue: {} },
       { provide: ConnectProfileService, useValue: {} },
       { provide: ConnectRequestService, useValue: {} },
+      { provide: ConnectConversationService, useValue: {} },
+      { provide: ConnectProviderTermsService, useValue: {} },
     ],
   }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
   app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
   const config = new DocumentBuilder()
     .setTitle(
-      'Orbit Connect — Party, configuração, presença comercial e solicitações',
+      'Orbit Connect — Party, configuração, presença comercial, solicitações e conversas',
     )
     .setVersion(
-      'party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0',
+      'party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0',
     )
     .addBearerAuth(
       { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
