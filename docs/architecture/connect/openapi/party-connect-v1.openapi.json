@@ -2112,12 +2112,1666 @@
           "Connect — Público"
         ]
       }
+    },
+    "/api/v1/connect/request-forms": {
+      "get": {
+        "operationId": "ConnectRequestFormsController_forms_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestFormsReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Informações adicionais por categoria de serviço e aviso de privacidade",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests": {
+      "get": {
+        "operationId": "ConnectPartyRequestsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Cursor opaco da página anterior.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestPageReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      },
+      "post": {
+        "operationId": "ConnectPartyRequestsController_create_api/v1",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o resultado já gravado.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Cria um rascunho (DIRECT para uma empresa publicada; REGIONAL só rascunho)",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}": {
+      "get": {
+        "operationId": "ConnectPartyRequestsController_get_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      },
+      "patch": {
+        "operationId": "ConnectPartyRequestsController_update_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Edita o rascunho (concorrência otimista)",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}/site": {
+      "put": {
+        "operationId": "ConnectPartyRequestsController_site_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetConnectRequestSiteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Local do atendimento (pino ou GPS). Nunca compartilhado com a empresa.",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}/attachments": {
+      "post": {
+        "operationId": "ConnectPartyRequestsController_attach_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRequestAttachmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Anexa uma foto ao rascunho (até 4)",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}/attachments/{attachmentId}": {
+      "delete": {
+        "operationId": "ConnectPartyRequestsController_detach_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "in": "query",
+            "description": "Versão lida; diferente da atual = 409.",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      },
+      "get": {
+        "operationId": "ConnectPartyRequestsController_attachment_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo da foto (privado, sem cache)."
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}/submit": {
+      "post": {
+        "operationId": "ConnectPartyRequestsController_submit_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o resultado já gravado.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRequestVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Envia à empresa, revalidando publicação, elegibilidade, catálogo e cobertura",
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/requests/{id}/cancel": {
+      "post": {
+        "operationId": "ConnectPartyRequestsController_cancel_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o resultado já gravado.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRequestVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectRequestReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Solicitações"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities": {
+      "get": {
+        "operationId": "ConnectCompanyOpportunitiesController_inbox_api/v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Cursor opaco da página anterior.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Filtra pelo estado da oportunidade.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DELIVERED",
+                "ACKNOWLEDGED",
+                "DECLINED",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "serviceCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AC_INSTALLATION",
+                "AC_UNINSTALLATION",
+                "AC_CLEANING",
+                "AC_PREVENTIVE_MAINTENANCE",
+                "AC_CORRECTIVE_MAINTENANCE",
+                "HVAC_DIAGNOSIS",
+                "CENTRAL_SYSTEM_INSTALLATION",
+                "CENTRAL_SYSTEM_MAINTENANCE",
+                "COMMERCIAL_REFRIGERATION_INSTALLATION",
+                "COMMERCIAL_REFRIGERATION_MAINTENANCE",
+                "INDUSTRIAL_REFRIGERATION_MAINTENANCE",
+                "HVAC_TECHNICAL_PROJECT",
+                "PMOC_PROGRAM",
+                "AIR_QUALITY_REPORT",
+                "TECHNICAL_INSPECTION"
+              ]
+            }
+          },
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOpportunityPageReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Oportunidades"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}": {
+      "get": {
+        "operationId": "ConnectCompanyOpportunitiesController_detail_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOpportunityReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Detalhe e histórico; marca como visualizada",
+        "tags": [
+          "Connect — Oportunidades"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "ConnectCompanyOpportunitiesController_attachment_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Foto (só enquanto a oportunidade está ativa)."
+          }
+        },
+        "tags": [
+          "Connect — Oportunidades"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/acknowledge": {
+      "post": {
+        "operationId": "ConnectCompanyOpportunitiesController_acknowledge_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o resultado já gravado.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectRequestVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOpportunityReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Registra ciência (revalida a elegibilidade comercial)",
+        "tags": [
+          "Connect — Oportunidades"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/decline": {
+      "post": {
+        "operationId": "ConnectCompanyOpportunitiesController_decline_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve o resultado já gravado.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineConnectOpportunityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectOpportunityReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Oportunidades"
+        ]
+      }
     }
   },
   "info": {
-    "title": "Orbit Connect — Party, configuração e presença comercial",
+    "title": "Orbit Connect — Party, configuração, presença comercial e solicitações",
     "description": "",
-    "version": "party-identity 2.0.0 · connect-profiles 1.0.0",
+    "version": "party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0",
     "contact": {}
   },
   "tags": [],
@@ -2204,6 +3858,17 @@
               "CONNECT_TRANSITION_INVALID",
               "CONNECT_VIEWPORT_INVALID",
               "CONNECT_VIEWPORT_TOO_LARGE",
+              "CONNECT_REQUEST_NOT_FOUND",
+              "CONNECT_REQUEST_VERSION_CONFLICT",
+              "CONNECT_REQUEST_TRANSITION_INVALID",
+              "CONNECT_REQUEST_INCOMPLETE",
+              "CONNECT_REQUEST_OUTSIDE_COVERAGE",
+              "CONNECT_REQUEST_SERVICE_NOT_OFFERED",
+              "CONNECT_REQUEST_NOT_ACCEPTING",
+              "CONNECT_REQUEST_LIMIT_REACHED",
+              "CONNECT_REQUEST_DUPLICATE_OPEN",
+              "CONNECT_REQUEST_ATTACHMENT_INVALID",
+              "CONNECT_REGIONAL_UNAVAILABLE",
               "ACCOUNT_LOCKED",
               "MFA_REQUIRED",
               "MFA_INVALID",
@@ -2824,13 +4489,18 @@
           },
           "requests": {
             "type": "boolean",
-            "description": "Pedidos de orçamento (CN-03+)."
+            "description": "Solicitações diretas a uma empresa e a aba Pedidos (CN-03)."
+          },
+          "regionalRequests": {
+            "type": "boolean",
+            "description": "Envio de solicitação regional (várias empresas). Falso até o CN-07."
           }
         },
         "required": [
           "identity",
           "discovery",
-          "requests"
+          "requests",
+          "regionalRequests"
         ]
       },
       "ConnectLegalSchema": {
@@ -4690,6 +6360,955 @@
           "type",
           "features",
           "truncated"
+        ]
+      },
+      "ConnectRequestFormsReadModel": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "byCategory": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ConnectRequestFormFieldReadModel"
+              }
+            },
+            "description": "Campos por categoria de serviço da taxonomia."
+          },
+          "privacyNotice": {
+            "type": "string",
+            "description": "Aviso de privacidade exibido junto da descrição e das fotos."
+          },
+          "maxAttachments": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version",
+          "byCategory",
+          "privacyNotice",
+          "maxAttachments"
+        ]
+      },
+      "ConnectRequestTargetReadModel": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ]
+      },
+      "ConnectCodeLabelReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      },
+      "ConnectRequestDetailLineReadModel": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "Valor já em texto, pronto para exibir."
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ]
+      },
+      "ConnectRequestSiteReadModel": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MAP_PIN",
+              "DEVICE_GPS"
+            ]
+          },
+          "accuracyM": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "source"
+        ]
+      },
+      "ConnectRequestAttachmentReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "number"
+          },
+          "byteSize": {
+            "type": "number"
+          },
+          "mimeType": {
+            "type": "string",
+            "example": "image/webp"
+          },
+          "contentPath": {
+            "type": "string",
+            "description": "Caminho da API (com a mesma credencial) para baixar o conteúdo. Nunca uma URL pública."
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "byteSize",
+          "mimeType",
+          "contentPath"
+        ]
+      },
+      "ConnectRequestRecipientReadModel": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DELIVERED",
+              "ACKNOWLEDGED",
+              "DECLINED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "company": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectRequestTargetReadModel"
+              }
+            ]
+          },
+          "respondBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "viewedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "acknowledgedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "declinedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "declineReason": {
+            "type": "string",
+            "enum": [
+              "OUTSIDE_AREA",
+              "NO_CAPACITY",
+              "SERVICE_NOT_PROVIDED",
+              "INSUFFICIENT_INFORMATION",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "declineNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "statusLabel",
+          "respondBy"
+        ]
+      },
+      "ConnectRequestHistoryReadModel": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Frase pronta para exibir."
+          },
+          "actor": {
+            "type": "string",
+            "enum": [
+              "CONSUMER",
+              "COMPANY",
+              "SYSTEM"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "actor",
+          "at"
+        ]
+      },
+      "ConnectRequestReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "CN-2026-000123"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DIRECT",
+              "REGIONAL"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "CANCELLED",
+              "EXPIRED",
+              "CLOSED"
+            ]
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "closeReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "NOT_SENT",
+              "DELIVERED",
+              "AWAITING_DISTRIBUTION",
+              "ENDED"
+            ],
+            "description": "Se alguma empresa foi de fato notificada. REGIONAL sem distribuição = AWAITING_DISTRIBUTION, nunca DELIVERED."
+          },
+          "version": {
+            "type": "number"
+          },
+          "target": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectRequestTargetReadModel"
+              }
+            ]
+          },
+          "service": {
+            "$ref": "#/components/schemas/ConnectCodeLabelReadModel"
+          },
+          "equipment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectCodeLabelReadModel"
+              }
+            ]
+          },
+          "equipmentCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "detailLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestDetailLineReadModel"
+            }
+          },
+          "localityLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "site": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectRequestSiteReadModel"
+              }
+            ]
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestAttachmentReadModel"
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestRecipientReadModel"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestHistoryReadModel"
+            }
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "EDIT",
+                "SUBMIT",
+                "CANCEL"
+              ]
+            }
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "mode",
+          "status",
+          "statusLabel",
+          "delivery",
+          "version",
+          "service",
+          "description",
+          "details",
+          "detailLines",
+          "attachments",
+          "recipients",
+          "allowedActions",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ConnectRequestPageReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestReadModel"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ConnectRequestSiteInputDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "example": -8.1189
+          },
+          "longitude": {
+            "type": "number",
+            "example": -34.9047
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MAP_PIN",
+              "DEVICE_GPS"
+            ]
+          },
+          "accuracyM": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Obrigatória com DEVICE_GPS (≤ 100 m)."
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "source"
+        ]
+      },
+      "CreateConnectRequestDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "enum": [
+              "AC_INSTALLATION",
+              "AC_UNINSTALLATION",
+              "AC_CLEANING",
+              "AC_PREVENTIVE_MAINTENANCE",
+              "AC_CORRECTIVE_MAINTENANCE",
+              "HVAC_DIAGNOSIS",
+              "CENTRAL_SYSTEM_INSTALLATION",
+              "CENTRAL_SYSTEM_MAINTENANCE",
+              "COMMERCIAL_REFRIGERATION_INSTALLATION",
+              "COMMERCIAL_REFRIGERATION_MAINTENANCE",
+              "INDUSTRIAL_REFRIGERATION_MAINTENANCE",
+              "HVAC_TECHNICAL_PROJECT",
+              "PMOC_PROGRAM",
+              "AIR_QUALITY_REPORT",
+              "TECHNICAL_INSPECTION"
+            ]
+          },
+          "equipmentType": {
+            "type": "string",
+            "enum": [
+              "SPLIT_HI_WALL",
+              "SPLIT_CASSETTE",
+              "SPLIT_FLOOR_CEILING",
+              "SPLIT_DUCTED",
+              "WINDOW_AC",
+              "PORTABLE_AC",
+              "VRF",
+              "CHILLER",
+              "SELF_CONTAINED",
+              "FAN_COIL",
+              "ROOFTOP",
+              "COLD_ROOM",
+              "REFRIGERATED_DISPLAY",
+              "ICE_MACHINE",
+              "INDUSTRIAL_REFRIGERATION_PLANT"
+            ]
+          },
+          "equipmentCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "O que precisa ser feito. Sem endereço, telefone ou documentos: a empresa recebe este texto."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Informações adicionais do formulário do serviço (GET /connect/request-forms). Só chaves e opções da lista."
+          },
+          "localityLabel": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Boa Viagem, Recife — PE",
+            "description": "Bairro e cidade, como o consumidor quiser escrever."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DIRECT",
+              "REGIONAL"
+            ],
+            "description": "DIRECT: uma empresa escolhida no mapa. REGIONAL: rascunho aceito; o envio depende do CN-07."
+          },
+          "targetSlug": {
+            "type": "string",
+            "description": "Slug público da empresa (obrigatório em DIRECT).",
+            "example": "clima-recife"
+          },
+          "site": {
+            "$ref": "#/components/schemas/ConnectRequestSiteInputDto"
+          }
+        },
+        "required": [
+          "serviceCode",
+          "mode"
+        ]
+      },
+      "UpdateConnectRequestDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "enum": [
+              "AC_INSTALLATION",
+              "AC_UNINSTALLATION",
+              "AC_CLEANING",
+              "AC_PREVENTIVE_MAINTENANCE",
+              "AC_CORRECTIVE_MAINTENANCE",
+              "HVAC_DIAGNOSIS",
+              "CENTRAL_SYSTEM_INSTALLATION",
+              "CENTRAL_SYSTEM_MAINTENANCE",
+              "COMMERCIAL_REFRIGERATION_INSTALLATION",
+              "COMMERCIAL_REFRIGERATION_MAINTENANCE",
+              "INDUSTRIAL_REFRIGERATION_MAINTENANCE",
+              "HVAC_TECHNICAL_PROJECT",
+              "PMOC_PROGRAM",
+              "AIR_QUALITY_REPORT",
+              "TECHNICAL_INSPECTION"
+            ]
+          },
+          "equipmentType": {
+            "type": "string",
+            "enum": [
+              "SPLIT_HI_WALL",
+              "SPLIT_CASSETTE",
+              "SPLIT_FLOOR_CEILING",
+              "SPLIT_DUCTED",
+              "WINDOW_AC",
+              "PORTABLE_AC",
+              "VRF",
+              "CHILLER",
+              "SELF_CONTAINED",
+              "FAN_COIL",
+              "ROOFTOP",
+              "COLD_ROOM",
+              "REFRIGERATED_DISPLAY",
+              "ICE_MACHINE",
+              "INDUSTRIAL_REFRIGERATION_PLANT"
+            ]
+          },
+          "equipmentCount": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "O que precisa ser feito. Sem endereço, telefone ou documentos: a empresa recebe este texto."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Informações adicionais do formulário do serviço (GET /connect/request-forms). Só chaves e opções da lista."
+          },
+          "localityLabel": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Boa Viagem, Recife — PE",
+            "description": "Bairro e cidade, como o consumidor quiser escrever."
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "serviceCode",
+          "expectedVersion"
+        ]
+      },
+      "SetConnectRequestSiteDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "example": -8.1189
+          },
+          "longitude": {
+            "type": "number",
+            "example": -34.9047
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MAP_PIN",
+              "DEVICE_GPS"
+            ]
+          },
+          "accuracyM": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Obrigatória com DEVICE_GPS (≤ 100 m)."
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "source",
+          "expectedVersion"
+        ]
+      },
+      "ConnectRequestAttachmentDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "dataUri": {
+            "type": "string",
+            "description": "data:image/(jpeg|png|webp|heic);base64,… — reduzida no aparelho. O servidor reprocessa e remove metadados (EXIF/GPS)."
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "dataUri"
+        ]
+      },
+      "ConnectRequestVersionDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "ConnectApproxLocationReadModel": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "precisionM": {
+            "type": "number",
+            "example": 1100,
+            "description": "Lado aproximado da célula (m)."
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "precisionM"
+        ]
+      },
+      "ConnectOpportunityRequestReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "CN-2026-000123"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "CANCELLED",
+              "EXPIRED",
+              "CLOSED"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DIRECT",
+              "REGIONAL"
+            ]
+          },
+          "service": {
+            "$ref": "#/components/schemas/ConnectCodeLabelReadModel"
+          },
+          "equipment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectCodeLabelReadModel"
+              }
+            ]
+          },
+          "equipmentCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disponível enquanto a oportunidade está ativa."
+          },
+          "detailLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestDetailLineReadModel"
+            }
+          },
+          "localityLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "approxLocation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectApproxLocationReadModel"
+              }
+            ]
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "closeReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "mode",
+          "service",
+          "detailLines"
+        ]
+      },
+      "ConnectOpportunityReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessUnitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DELIVERED",
+              "ACKNOWLEDGED",
+              "DECLINED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "consumerLabel": {
+            "type": "string",
+            "example": "Consumidor do Orbit Connect",
+            "description": "Pseudônimo. Contatos só depois de uma contratação (CN-05)."
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "respondBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "viewedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "acknowledgedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "declinedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "declineReason": {
+            "type": "string",
+            "enum": [
+              "OUTSIDE_AREA",
+              "NO_CAPACITY",
+              "SERVICE_NOT_PROVIDED",
+              "INSUFFICIENT_INFORMATION",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "declineNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "request": {
+            "$ref": "#/components/schemas/ConnectOpportunityRequestReadModel"
+          },
+          "attachmentCount": {
+            "type": "number"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestAttachmentReadModel"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectRequestHistoryReadModel"
+            }
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ACKNOWLEDGE",
+                "DECLINE"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "businessUnitId",
+          "status",
+          "statusLabel",
+          "version",
+          "consumerLabel",
+          "receivedAt",
+          "respondBy",
+          "request",
+          "attachmentCount",
+          "allowedActions"
+        ]
+      },
+      "ConnectOpportunityPageReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectOpportunityReadModel"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "DeclineConnectOpportunityDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "OUTSIDE_AREA",
+              "NO_CAPACITY",
+              "SERVICE_NOT_PROVIDED",
+              "INSUFFICIENT_INFORMATION",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Mensagem opcional ao consumidor."
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason"
         ]
       }
     }
