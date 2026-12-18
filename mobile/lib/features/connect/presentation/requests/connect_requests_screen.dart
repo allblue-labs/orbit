@@ -2,8 +2,9 @@
 /// conta), com detalhe, histórico e cancelamento.
 ///
 /// Estados reais: carregando, sem conexão, erro, vazio e "ainda não
-/// disponível" (flag do servidor). Nada de chat, orçamento ou contrato
-/// simulado — essas etapas chegam no CN-04 e no CN-05.
+/// disponível" (flag do servidor). As conversas com as empresas (CN-04)
+/// aparecem acima dos pedidos e no detalhe de cada um; orçamento e contrato
+/// chegam nas próximas etapas.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,8 +15,10 @@ import '../../../../core/contracts/connect_request_contracts.dart';
 import '../../../../core/errors/orbit_exception.dart';
 import '../../../../core/theme/orbit_theme.dart';
 import '../../application/connect_availability.dart';
+import '../../data/connect_conversation_repository.dart';
 import '../../data/connect_request_repository.dart';
 import '../connect_shell.dart';
+import '../conversation/party_conversations.dart';
 
 class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
@@ -33,7 +36,11 @@ class RequestsScreen extends ConsumerWidget {
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async {
-            if (enabled) ref.invalidate(connectRequestsProvider);
+            if (enabled) {
+              ref
+                ..invalidate(connectRequestsProvider)
+                ..invalidate(partyConversationsProvider);
+            }
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
@@ -48,6 +55,7 @@ class RequestsScreen extends ConsumerWidget {
                 style: OrbitType.screenTitle.copyWith(color: palette.ink),
               ),
               const SizedBox(height: OrbitSpacing.lg),
+              if (enabled) const PartyConversationList(),
               if (!enabled)
                 const _Empty(
                   icon: Icons.receipt_long_outlined,
@@ -335,6 +343,11 @@ class _ConnectRequestDetailScreenState
             const SizedBox(height: OrbitSpacing.md),
             _StatusCard(request: request),
             const SizedBox(height: OrbitSpacing.md),
+            if (request.status != RequestStatus.draft)
+              PartyConversationList(
+                requestId: request.id,
+                title: 'Conversa com a empresa',
+              ),
             _Section(
               title: 'O que você pediu',
               children: [

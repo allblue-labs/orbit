@@ -33,6 +33,7 @@ class ConnectConfig {
     required this.identity,
     required this.discovery,
     required this.requests,
+    this.conversations = false,
     required this.termsVersion,
     required this.privacyVersion,
   });
@@ -52,6 +53,7 @@ class ConnectConfig {
       identity: features['identity'] == true,
       discovery: features['discovery'] == true,
       requests: features['requests'] == true,
+      conversations: features['conversations'] == true,
       termsVersion: legal['termsVersion'] as String? ?? '',
       privacyVersion: legal['privacyVersion'] as String? ?? '',
     );
@@ -71,6 +73,9 @@ class ConnectConfig {
   final bool identity;
   final bool discovery;
   final bool requests;
+
+  /// Conversas com as empresas (CN-04). Desligado: a tela não aparece.
+  final bool conversations;
   final String termsVersion;
   final String privacyVersion;
 
@@ -83,6 +88,7 @@ class ConnectConfig {
       'identity': identity,
       'discovery': discovery,
       'requests': requests,
+      'conversations': conversations,
     },
     'legal': {'termsVersion': termsVersion, 'privacyVersion': privacyVersion},
   };

@@ -3766,12 +3766,1587 @@
           "Connect — Oportunidades"
         ]
       }
+    },
+    "/api/v1/connect/conversations": {
+      "get": {
+        "operationId": "ConnectPartyConversationsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": false,
+            "in": "query",
+            "description": "Só as conversas desta solicitação.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Unidade (empresa).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationPageReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/conversations/{id}": {
+      "get": {
+        "operationId": "ConnectPartyConversationsController_get_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/conversations/{id}/messages": {
+      "get": {
+        "operationId": "ConnectPartyConversationsController_messages_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Consulta incremental: mensagens com seq maior que este.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "Páginas anteriores: mensagens com seq menor que este.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectMessagePageReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Histórico paginado (`before`) ou consulta incremental (`after`), em ordem crescente de seq",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      },
+      "post": {
+        "operationId": "ConnectPartyConversationsController_send_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve a mensagem já gravada, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendConnectMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectSentMessageReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/conversations/{id}/read": {
+      "post": {
+        "operationId": "ConnectPartyConversationsController_read_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkConnectConversationReadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/conversations/{id}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "ConnectPartyConversationsController_attachment_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo privado (sem cache)."
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/conversations/{id}/reports": {
+      "post": {
+        "operationId": "ConnectPartyConversationsController_report_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve a mensagem já gravada, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportConnectConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReportReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Denuncia comunicação abusiva",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/devices": {
+      "put": {
+        "operationId": "ConnectPartyConversationsController_registerDevice_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterConnectPartyDeviceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "summary": "Registra o aparelho para avisos de mensagem (sinalização, sem conteúdo)",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/devices/{deviceInstanceId}": {
+      "delete": {
+        "operationId": "ConnectPartyConversationsController_removeDevice_api/v1",
+        "parameters": [
+          {
+            "name": "deviceInstanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "party": []
+          }
+        ],
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/conversations": {
+      "get": {
+        "operationId": "ConnectCompanyConversationsController_list_api/v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": false,
+            "in": "query",
+            "description": "Só as conversas desta solicitação.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Unidade (empresa).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationPageReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/opportunities/{id}/conversation": {
+      "get": {
+        "operationId": "ConnectCompanyConversationsController_byOpportunity_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Conversa da oportunidade (destinatário)",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/conversations/{id}/messages": {
+      "get": {
+        "operationId": "ConnectCompanyConversationsController_messages_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Consulta incremental: mensagens com seq maior que este.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "Páginas anteriores: mensagens com seq menor que este.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectMessagePageReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Conversas"
+        ]
+      },
+      "post": {
+        "operationId": "ConnectCompanyConversationsController_send_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve a mensagem já gravada, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendConnectMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectSentMessageReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Envia mensagem (revalida elegibilidade; a primeira registra ciência implícita)",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/conversations/{id}/read": {
+      "post": {
+        "operationId": "ConnectCompanyConversationsController_read_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkConnectConversationReadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/conversations/{id}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "ConnectCompanyConversationsController_attachment_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo privado (do consumidor, só com a conversa aberta)."
+          }
+        },
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/conversations/{id}/reports": {
+      "post": {
+        "operationId": "ConnectCompanyConversationsController_report_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve a mensagem já gravada, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportConnectConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectConversationReportReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/provider-terms": {
+      "get": {
+        "operationId": "ConnectCompanyConversationsController_providerTerms_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProviderTermsReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Versão vigente dos termos do prestador e histórico de aceites",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
+    },
+    "/api/v1/connect/company/provider-terms/accept": {
+      "post": {
+        "operationId": "ConnectCompanyConversationsController_acceptTerms_api/v1",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave única por intenção (8–100 caracteres). Repetir a mesma chave devolve a mensagem já gravada, sem duplicar.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptConnectProviderTermsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectProviderTermsReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Aceita a versão vigente (histórico imutável)",
+        "tags": [
+          "Connect — Conversas"
+        ]
+      }
     }
   },
   "info": {
-    "title": "Orbit Connect — Party, configuração, presença comercial e solicitações",
+    "title": "Orbit Connect — Party, configuração, presença comercial, solicitações e conversas",
     "description": "",
-    "version": "party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0",
+    "version": "party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0 · connect-conversations 1.0.0",
     "contact": {}
   },
   "tags": [],
@@ -3870,6 +5445,17 @@
               "CONNECT_REQUEST_DUPLICATE_OPEN",
               "CONNECT_REQUEST_ATTACHMENT_INVALID",
               "CONNECT_REGIONAL_UNAVAILABLE",
+              "CONNECT_CONVERSATION_NOT_FOUND",
+              "CONNECT_CONVERSATION_READ_ONLY",
+              "CONNECT_MESSAGE_INVALID",
+              "CONNECT_MESSAGE_RATE_LIMITED",
+              "CONNECT_MESSAGE_AWAITING_REPLY",
+              "CONNECT_ATTACHMENT_INVALID",
+              "CONNECT_ATTACHMENT_LIMIT_REACHED",
+              "CONNECT_REPORT_INVALID",
+              "CONNECT_PROVIDER_TERMS_REQUIRED",
+              "CONNECT_PROVIDER_TERMS_NOT_PUBLISHED",
+              "CONNECT_PROVIDER_TERMS_VERSION_INVALID",
               "ACCOUNT_LOCKED",
               "MFA_REQUIRED",
               "MFA_INVALID",
@@ -4495,13 +6081,18 @@
           "regionalRequests": {
             "type": "boolean",
             "description": "Envio de solicitação regional (várias empresas). Falso até o CN-07."
+          },
+          "conversations": {
+            "type": "boolean",
+            "description": "Conversas por solicitação e empresa, e o registro do aparelho para avisos (CN-04)."
           }
         },
         "required": [
           "identity",
           "discovery",
           "requests",
-          "regionalRequests"
+          "regionalRequests",
+          "conversations"
         ]
       },
       "ConnectLegalSchema": {
@@ -7310,6 +8901,577 @@
         "required": [
           "expectedVersion",
           "reason"
+        ]
+      },
+      "ConnectConversationRequestRefReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "CN-2026-000001"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "serviceLabel": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "serviceCode",
+          "serviceLabel",
+          "status"
+        ]
+      },
+      "ConnectConversationSummaryReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contractVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "READ_ONLY",
+              "CLOSED"
+            ]
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "canSend": {
+            "type": "boolean",
+            "description": "Quem lê pode enviar agora."
+          },
+          "recipientId": {
+            "type": "string",
+            "description": "Oportunidade (destinatário) desta conversa."
+          },
+          "request": {
+            "$ref": "#/components/schemas/ConnectConversationRequestRefReadModel"
+          },
+          "counterpartLabel": {
+            "type": "string",
+            "description": "Do lado do consumidor: nome comercial da empresa. Do lado da empresa: rótulo neutro do consumidor."
+          },
+          "companySlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastSeq": {
+            "type": "number"
+          },
+          "lastMessageAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "unreadCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "contractVersion",
+          "status",
+          "statusLabel",
+          "canSend",
+          "recipientId",
+          "request",
+          "counterpartLabel",
+          "lastSeq",
+          "unreadCount"
+        ]
+      },
+      "ConnectConversationPageReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectConversationSummaryReadModel"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "unreadTotal": {
+            "type": "number",
+            "description": "Total de mensagens não lidas do lado de quem lê."
+          }
+        },
+        "required": [
+          "items",
+          "unreadTotal"
+        ]
+      },
+      "ConnectConversationLimitsReadModel": {
+        "type": "object",
+        "properties": {
+          "maxBodyLength": {
+            "type": "number"
+          },
+          "maxAttachmentsPerMessage": {
+            "type": "number"
+          },
+          "maxAttachmentBytes": {
+            "type": "number"
+          },
+          "acceptedMimeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "maxBodyLength",
+          "maxAttachmentsPerMessage",
+          "maxAttachmentBytes",
+          "acceptedMimeTypes"
+        ]
+      },
+      "ConnectConversationReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contractVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "READ_ONLY",
+              "CLOSED"
+            ]
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "canSend": {
+            "type": "boolean",
+            "description": "Quem lê pode enviar agora."
+          },
+          "recipientId": {
+            "type": "string",
+            "description": "Oportunidade (destinatário) desta conversa."
+          },
+          "request": {
+            "$ref": "#/components/schemas/ConnectConversationRequestRefReadModel"
+          },
+          "counterpartLabel": {
+            "type": "string",
+            "description": "Do lado do consumidor: nome comercial da empresa. Do lado da empresa: rótulo neutro do consumidor."
+          },
+          "companySlug": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastSeq": {
+            "type": "number"
+          },
+          "lastMessageAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "unreadCount": {
+            "type": "number"
+          },
+          "partyLastReadSeq": {
+            "type": "number"
+          },
+          "companyLastReadSeq": {
+            "type": "number"
+          },
+          "hiddenMessageCount": {
+            "type": "number",
+            "description": "Mensagens do consumidor que a empresa deixou de ver após o encerramento (só do lado da empresa)."
+          },
+          "privacyNotice": {
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ConnectConversationLimitsReadModel"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "contractVersion",
+          "status",
+          "statusLabel",
+          "canSend",
+          "recipientId",
+          "request",
+          "counterpartLabel",
+          "lastSeq",
+          "unreadCount",
+          "partyLastReadSeq",
+          "companyLastReadSeq",
+          "hiddenMessageCount",
+          "privacyNotice",
+          "limits",
+          "version"
+        ]
+      },
+      "ConnectMessageAttachmentReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "application/pdf"
+            ]
+          },
+          "byteSize": {
+            "type": "number"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "pageCount": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "mimeType",
+          "byteSize",
+          "fileName"
+        ]
+      },
+      "ConnectMessageReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contractVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "seq": {
+            "type": "number",
+            "description": "Ordem determinística dentro da conversa."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TEXT",
+              "SYSTEM"
+            ]
+          },
+          "senderSide": {
+            "type": "string",
+            "enum": [
+              "PARTY",
+              "COMPANY",
+              "SYSTEM"
+            ]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Enviada pelo lado de quem lê."
+          },
+          "senderLabel": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "systemCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "systemText": {
+            "type": "string",
+            "nullable": true
+          },
+          "redacted": {
+            "type": "boolean",
+            "description": "Conteúdo removido (retenção ou eliminação)."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectMessageAttachmentReadModel"
+            }
+          },
+          "clientKey": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chave de idempotência do envio — só nas mensagens do próprio lado, para o cliente reconciliar reenvios."
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "contractVersion",
+          "seq",
+          "kind",
+          "senderSide",
+          "mine",
+          "senderLabel",
+          "redacted",
+          "attachments",
+          "createdAt"
+        ]
+      },
+      "ConnectMessagePageReadModel": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectMessageReadModel"
+            }
+          },
+          "hasOlder": {
+            "type": "boolean",
+            "description": "Mensagens anteriores existem: peça `before` = menor `seq` desta página."
+          },
+          "latestSeq": {
+            "type": "number",
+            "description": "Maior sequência da conversa agora."
+          },
+          "conversation": {
+            "$ref": "#/components/schemas/ConnectConversationReadModel"
+          },
+          "pollAfterMs": {
+            "type": "number",
+            "description": "Intervalo sugerido (ms) para a próxima consulta incremental."
+          }
+        },
+        "required": [
+          "items",
+          "hasOlder",
+          "latestSeq",
+          "conversation",
+          "pollAfterMs"
+        ]
+      },
+      "ConnectMessageAttachmentInputDto": {
+        "type": "object",
+        "properties": {
+          "dataUri": {
+            "type": "string",
+            "description": "data:image/jpeg|png|webp|heic;base64,… ou data:application/pdf;base64,…"
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "dataUri"
+        ]
+      },
+      "SendConnectMessageDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "attachment": {
+            "$ref": "#/components/schemas/ConnectMessageAttachmentInputDto"
+          }
+        }
+      },
+      "ConnectSentMessageReadModel": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/ConnectMessageReadModel"
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "Repetição de um envio já gravado."
+          }
+        },
+        "required": [
+          "message",
+          "replayed"
+        ]
+      },
+      "MarkConnectConversationReadDto": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "number",
+            "description": "Maior seq lido (o ponteiro só avança)."
+          }
+        },
+        "required": [
+          "seq"
+        ]
+      },
+      "ReportConnectConversationDto": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SPAM",
+              "HARASSMENT",
+              "FRAUD",
+              "INAPPROPRIATE",
+              "PERSONAL_DATA",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ConnectConversationReportReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "replayed"
+        ]
+      },
+      "RegisterConnectPartyDeviceDto": {
+        "type": "object",
+        "properties": {
+          "deviceInstanceId": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "IOS",
+              "ANDROID"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "Token FCM do aparelho."
+          }
+        },
+        "required": [
+          "deviceInstanceId",
+          "platform",
+          "token"
+        ]
+      },
+      "ConnectProviderTermsHistoryReadModel": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string"
+          },
+          "acceptedByUserId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "version",
+          "acceptedAt"
+        ]
+      },
+      "ConnectProviderTermsReadModel": {
+        "type": "object",
+        "properties": {
+          "currentVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Versão publicada vigente; null enquanto o texto não for publicado (B-06)."
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "O aceite é exigido para agir comercialmente."
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectProviderTermsHistoryReadModel"
+            }
+          }
+        },
+        "required": [
+          "published",
+          "required",
+          "accepted",
+          "history"
+        ]
+      },
+      "AcceptConnectProviderTermsDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "version"
         ]
       }
     }

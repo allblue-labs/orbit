@@ -322,6 +322,95 @@ export interface ConnectOpportunityFilters {
   cursor?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Conversas (CN-04)                                                    */
+/* ------------------------------------------------------------------ */
+
+export type ConnectConversationStatus = "OPEN" | "READ_ONLY" | "CLOSED";
+
+export interface ConnectMessageAttachment {
+  id: string;
+  mimeType: "image/webp" | "application/pdf";
+  byteSize: number;
+  fileName: string;
+  pageCount: number | null;
+}
+
+export interface ConnectMessage {
+  id: string;
+  contractVersion: number;
+  seq: number;
+  kind: "TEXT" | "SYSTEM";
+  senderSide: "PARTY" | "COMPANY" | "SYSTEM";
+  mine: boolean;
+  senderLabel: string;
+  body: string | null;
+  systemCode: string | null;
+  systemText: string | null;
+  redacted: boolean;
+  attachments: ConnectMessageAttachment[];
+  clientKey: string | null;
+  createdAt: string;
+}
+
+export interface ConnectConversationSummary {
+  id: string;
+  contractVersion: number;
+  status: ConnectConversationStatus;
+  statusReason: string | null;
+  statusLabel: string;
+  canSend: boolean;
+  recipientId: string;
+  request: {
+    id: string;
+    code: string;
+    serviceCode: string;
+    serviceLabel: string;
+    status: string;
+  };
+  counterpartLabel: string;
+  companySlug: string | null;
+  lastSeq: number;
+  lastMessageAt: string | null;
+  unreadCount: number;
+}
+
+export interface ConnectConversation extends ConnectConversationSummary {
+  partyLastReadSeq: number;
+  companyLastReadSeq: number;
+  hiddenMessageCount: number;
+  privacyNotice: string;
+  limits: {
+    maxBodyLength: number;
+    maxAttachmentsPerMessage: number;
+    maxAttachmentBytes: number;
+    acceptedMimeTypes: string[];
+  };
+  version: number;
+}
+
+export interface ConnectConversationPage {
+  items: ConnectConversationSummary[];
+  nextCursor: string | null;
+  unreadTotal: number;
+}
+
+export interface ConnectMessagePage {
+  items: ConnectMessage[];
+  hasOlder: boolean;
+  latestSeq: number;
+  conversation: ConnectConversation;
+  pollAfterMs: number;
+}
+
+export type ConnectReportReason =
+  "SPAM" | "HARASSMENT" | "FRAUD" | "INAPPROPRIATE" | "PERSONAL_DATA" | "OTHER";
+
+export interface ConnectOutgoingMessage {
+  body?: string;
+  attachment?: { dataUri: string; fileName?: string };
+}
+
 const RESOURCE = "connect-company";
 
 const unit = (businessUnitId: string | null) =>
@@ -349,6 +438,13 @@ export const connectService = {
       ),
     opportunity: (id: string) =>
       queryKeys.detail(RESOURCE, `opportunity:${id}`),
+    conversation: (opportunityId: string) =>
+      queryKeys.detail(RESOURCE, `conversation:${opportunityId}`),
+    conversations: (businessUnitId: string | null) =>
+      queryKeys.detail(
+        RESOURCE,
+        `conversations:${businessUnitId ?? "default"}`,
+      ),
   },
 
   taxonomy: (options?: RequestOptions) =>
@@ -488,6 +584,82 @@ export const connectService = {
   attachment: async (contentPath: string, signal?: AbortSignal) => {
     const response = await apiClient.raw(
       contentPath.replace(/^\/api\/v1/, ""),
+      { signal },
+    );
+    return response.blob();
+  },
+
+  /** Conversa da oportunidade (uma por destinatário). */
+  conversation: (opportunityId: string, options?: RequestOptions) =>
+    apiClient.get<ConnectConversation>(
+      `/connect/company/opportunities/${opportunityId}/conversation`,
+      options,
+    ),
+
+  /** Não lidas por oportunidade, para os indicadores da caixa. */
+  conversations: (businessUnitId: string | null, options?: RequestOptions) =>
+    apiClient.get<ConnectConversationPage>("/connect/company/conversations", {
+      ...options,
+      query: { ...(businessUnitId ? { businessUnitId } : {}), limit: 50 },
+    }),
+
+  /** Histórico (`before`) ou consulta incremental (`after`). */
+  messages: (
+    conversationId: string,
+    range: { after?: number; before?: number; limit?: number },
+    options?: RequestOptions,
+  ) =>
+    apiClient.get<ConnectMessagePage>(
+      `/connect/company/conversations/${conversationId}/messages`,
+      {
+        ...options,
+        query: {
+          ...(range.after !== undefined ? { after: range.after } : {}),
+          ...(range.before !== undefined ? { before: range.before } : {}),
+          ...(range.limit ? { limit: range.limit } : {}),
+        },
+      },
+    ),
+
+  /**
+   * Envio com a chave do próprio cliente: reenviar depois de uma falha usa a
+   * mesma chave, e o servidor devolve a mensagem já gravada (sem duplicar).
+   */
+  sendMessage: (
+    conversationId: string,
+    clientKey: string,
+    message: ConnectOutgoingMessage,
+  ) =>
+    apiClient.post<{ message: ConnectMessage; replayed: boolean }>(
+      `/connect/company/conversations/${conversationId}/messages`,
+      message,
+      { headers: { "idempotency-key": clientKey }, retries: 1 },
+    ),
+
+  markRead: (conversationId: string, seq: number) =>
+    apiClient.post<ConnectConversation>(
+      `/connect/company/conversations/${conversationId}/read`,
+      { seq },
+      { retries: 1 },
+    ),
+
+  reportConversation: (
+    conversationId: string,
+    input: { reason: ConnectReportReason; messageId?: string; note?: string },
+  ) =>
+    apiClient.postIdempotent<{ id: string; replayed: boolean }>(
+      `/connect/company/conversations/${conversationId}/reports`,
+      input,
+    ),
+
+  /** Anexo privado da conversa (binário pela API autenticada). */
+  conversationFile: async (
+    conversationId: string,
+    attachmentId: string,
+    signal?: AbortSignal,
+  ) => {
+    const response = await apiClient.raw(
+      `/connect/company/conversations/${conversationId}/attachments/${attachmentId}`,
       { signal },
     );
     return response.blob();

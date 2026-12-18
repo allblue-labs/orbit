@@ -3,9 +3,17 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PartyModule } from '../party/party.module';
 import { ConnectCompanyController } from './connect-company.controller';
 import { ConnectConfigController } from './connect-config.controller';
+import {
+  ConnectCompanyConversationsController,
+  ConnectPartyConversationsController,
+} from './connect-conversation.controller';
+import { ConnectConversationRepository } from './connect-conversation.repository';
+import { ConnectConversationService } from './connect-conversation.service';
+import { ConnectConversationWorker } from './connect-conversation.worker';
 import { ConnectEligibilityService } from './connect-eligibility.service';
 import { ConnectEligibilityWorker } from './connect-eligibility.worker';
 import {
+  connectConversationsEnabled,
   connectDiscoveryEnabled,
   connectProfilesEnabled,
   connectPublicEnabled,
@@ -13,6 +21,7 @@ import {
 } from './connect-flags';
 import { ConnectProfileRepository } from './connect-profile.repository';
 import { ConnectProfileService } from './connect-profile.service';
+import { ConnectProviderTermsService } from './connect-provider-terms.service';
 import { ConnectPublicController } from './connect-public.controller';
 import {
   ConnectCompanyOpportunitiesController,
@@ -29,7 +38,9 @@ type ControllerClass =
   | typeof ConnectPublicController
   | typeof ConnectRequestFormsController
   | typeof ConnectPartyRequestsController
-  | typeof ConnectCompanyOpportunitiesController;
+  | typeof ConnectCompanyOpportunitiesController
+  | typeof ConnectPartyConversationsController
+  | typeof ConnectCompanyConversationsController;
 
 /**
  * Rotas do Connect por flag do backend. Rota de flag desligada não existe
@@ -43,6 +54,10 @@ type ControllerClass =
  *   `/connect/requests/*` (consumidor) e `/connect/company/opportunities/*`
  *   (caixa da empresa). O envio regional ainda depende de
  *   CONNECT_REGIONAL_REQUESTS_ENABLED (CN-07), checado no serviço.
+ * - CONNECT_CONVERSATIONS_ENABLED (+ solicitações): `/connect/conversations/*`,
+ *   `/connect/devices` (consumidor), `/connect/company/conversations/*`,
+ *   `/connect/company/opportunities/:id/conversation` e
+ *   `/connect/company/provider-terms` (CN-04).
  */
 export function connectControllers(
   environment: NodeJS.ProcessEnv,
@@ -65,6 +80,12 @@ export function connectControllers(
           ConnectCompanyOpportunitiesController,
         ]
       : []),
+    ...(all || connectConversationsEnabled(environment)
+      ? [
+          ConnectPartyConversationsController,
+          ConnectCompanyConversationsController,
+        ]
+      : []),
   ];
 }
 
@@ -79,6 +100,10 @@ export function connectControllers(
     ConnectRequestRepository,
     ConnectRequestService,
     ConnectRequestWorker,
+    ConnectConversationRepository,
+    ConnectProviderTermsService,
+    ConnectConversationService,
+    ConnectConversationWorker,
   ],
   exports: [ConnectEligibilityService],
 })

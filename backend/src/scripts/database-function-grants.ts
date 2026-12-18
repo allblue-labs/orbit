@@ -81,4 +81,15 @@ export const runtimeDefinerFunctions = new Set([
   'app_connect_storage_forget(text,text)',
   'app_connect_storage_tombstones(integer)',
   'app_connect_storage_tombstone_done(uuid)',
+  // CN-04: conversas.
+  'app_connect_conversation_open(uuid)',
+  'app_connect_message_send(uuid,text,uuid,uuid,uuid,text,text,text,jsonb,jsonb)',
+  'app_connect_conversation_report(uuid,text,uuid,uuid,uuid,uuid,text,text,text)',
+  'app_connect_conversation_retention(integer,integer)',
+  'app_connect_conversation_outbox_claim(integer)',
+  'app_connect_conversation_outbox_done(uuid,text)',
+  'app_connect_conversation_unread(uuid,text,bigint)',
+  'app_connect_party_push_targets(uuid)',
+  'app_connect_party_device_invalid(uuid)',
+  'app_connect_party_device_register(uuid,text,text,text,text)',
 ]);
