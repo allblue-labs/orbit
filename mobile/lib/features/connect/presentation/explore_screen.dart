@@ -3,7 +3,14 @@
 /// Estados cobertos: carregando o mapa, mapa indisponível (sem token, sem
 /// rede ou erro de estilo), sem resultados na região e localização negada.
 /// Em todos eles a navegação manual por cidade continua funcionando.
+///
+/// Os pontos vêm do nosso diretório (`/connect/discovery/viewport`), sempre
+/// da área visível e sem cache local: um perfil pausado, despublicado ou
+/// inelegível some na próxima parada da câmera. Sem mapa, a busca usa a
+/// cidade escolhida.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,20 +18,30 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/contracts/connect_directory_contracts.dart';
 import '../../../core/contracts/party_contracts.dart';
+import '../../../core/network/connect_directory_source.dart';
 import '../../../core/location/location_service.dart';
 import '../../../core/routing/orbit_router.dart' show OrbitRoutes;
 import '../../../core/theme/orbit_theme.dart';
 import '../../authentication/domain/session.dart';
 import '../application/connect_availability.dart';
+import '../application/connect_directory.dart';
 import '../application/party_controller.dart';
 import '../data/connect_areas.dart';
 import 'connect_map.dart';
+import 'connect_profile_view.dart';
 import 'connect_shell.dart';
 
 const _areaKey = 'orbit.connect.area';
 
 enum _MapPhase { loading, ready, unavailable }
+
+/// O que a folha mostra sobre o diretório.
+enum DirectoryPhase { idle, searching, results, tooWide, failed, closed }
+
+/// Maior lado da área consultada, em graus — o mesmo teto do servidor.
+const _maxViewportSpan = 25.0;
 
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
@@ -44,6 +61,13 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   int _mapGeneration = 0;
   late ConnectArea _area = _initialArea();
 
+  MapBounds? _bounds;
+  String? _service;
+  ConnectViewport _viewport = const ConnectViewport([]);
+  DirectoryPhase _directory = DirectoryPhase.idle;
+  Timer? _debounce;
+  int _query = 0;
+
   ConnectArea _initialArea() {
     final party = ref.read(partyControllerProvider);
     final remembered = party is PartyActive
@@ -60,6 +84,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _sheet.removeListener(_syncOrnaments);
     _sheet.dispose();
     super.dispose();
@@ -79,8 +104,98 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       _map = controller;
       _phase = _MapPhase.ready;
     });
-    controller.showPoints(const []);
+    controller.showPoints(_points);
     _syncOrnaments();
+  }
+
+  bool get _discoveryOpen {
+    final availability = ref.read(connectAvailabilityProvider);
+    return availability is ConnectEnabled && availability.config.discovery;
+  }
+
+  List<MapPoint> get _points => [
+    for (final marker in _viewport.markers)
+      MapPoint(
+        id: marker.slug,
+        latitude: marker.latitude,
+        longitude: marker.longitude,
+        label: marker.name,
+      ),
+  ];
+
+  /// Sem mapa, a busca cobre a cidade escolhida (±0,25°).
+  MapBounds? _areaBounds() => identical(_area, connectDefaultArea)
+      ? null
+      : MapBounds(
+          minLatitude: _area.latitude - 0.25,
+          minLongitude: _area.longitude - 0.25,
+          maxLatitude: _area.latitude + 0.25,
+          maxLongitude: _area.longitude + 0.25,
+          zoom: 11,
+        );
+
+  void _onCameraIdle(MapBounds bounds) {
+    _bounds = bounds;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), _search);
+  }
+
+  Future<void> _search() async {
+    if (!mounted) return;
+    final bounds = _phase == _MapPhase.ready ? _bounds : _areaBounds();
+    if (!_discoveryOpen) {
+      setState(() => _directory = DirectoryPhase.closed);
+      return;
+    }
+    if (bounds == null) return;
+    if (bounds.maxLatitude - bounds.minLatitude > _maxViewportSpan ||
+        bounds.maxLongitude - bounds.minLongitude > _maxViewportSpan) {
+      _showViewport(const ConnectViewport([]), DirectoryPhase.tooWide);
+      return;
+    }
+    final query = ++_query;
+    setState(() => _directory = DirectoryPhase.searching);
+    try {
+      final viewport = await ref
+          .read(connectDirectoryProvider)
+          .viewport(bounds.bbox, service: _service);
+      if (!mounted || query != _query) return;
+      _showViewport(viewport, DirectoryPhase.results);
+    } on ConnectViewportTooLarge {
+      if (!mounted || query != _query) return;
+      _showViewport(const ConnectViewport([]), DirectoryPhase.tooWide);
+    } on Object {
+      if (!mounted || query != _query) return;
+      // Falha de rede não inventa resultado: limpa e oferece nova tentativa.
+      _showViewport(const ConnectViewport([]), DirectoryPhase.failed);
+    }
+  }
+
+  void _showViewport(ConnectViewport viewport, DirectoryPhase phase) {
+    setState(() {
+      _viewport = viewport;
+      _directory = phase;
+    });
+    _map?.showPoints(_points);
+  }
+
+  void _chooseService(String? code) {
+    setState(() => _service = code);
+    unawaited(_search());
+  }
+
+  Future<void> _openMarker(String slug) async {
+    final marker = _viewport.markers
+        .where((item) => item.slug == slug)
+        .firstOrNull;
+    if (marker == null) return;
+    final open = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (_) => ConnectMarkerSummary(marker: marker),
+    );
+    if (open == true && mounted) await openConnectProfile(context, slug);
   }
 
   void _retryMap() => setState(() {
@@ -120,6 +235,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       _area = area;
       _locationProblem = null;
     });
+    if (_phase != _MapPhase.ready) unawaited(_search());
     await ref.read(sharedPreferencesProvider).setString(_areaKey, area.code);
     // Só grava no servidor se já houver sessão: escolher cidade não cria uma.
     if (ref.read(partyControllerProvider) is PartyActive) {
@@ -172,8 +288,14 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                   zoom: identical(_area, connectDefaultArea) ? 3.4 : 11,
                   onReady: _onMapReady,
                   onUnavailable: () {
-                    if (mounted) setState(() => _phase = _MapPhase.unavailable);
+                    if (!mounted) return;
+                    setState(() => _phase = _MapPhase.unavailable);
+                    unawaited(_search());
                   },
+                  events: ConnectMapEvents(
+                    onCameraIdle: _onCameraIdle,
+                    onPointTap: _openMarker,
+                  ),
                 ),
               ),
             },
@@ -262,6 +384,15 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                   locating: _locating,
                   onLocate: _phase == _MapPhase.ready ? _locate : null,
                   onChooseArea: _chooseArea,
+                  directory: config?.discovery == true
+                      ? _directory
+                      : DirectoryPhase.closed,
+                  companies: _viewport.companies,
+                  truncated: _viewport.truncated,
+                  service: _service,
+                  onService: _chooseService,
+                  onRetry: _search,
+                  onOpen: (slug) => openConnectProfile(context, slug),
                 ),
               );
             },
@@ -477,6 +608,13 @@ class _ExploreSheet extends StatelessWidget {
     required this.locating,
     required this.onLocate,
     required this.onChooseArea,
+    required this.directory,
+    required this.companies,
+    required this.truncated,
+    required this.service,
+    required this.onService,
+    required this.onRetry,
+    required this.onOpen,
   });
 
   final ScrollController scrollController;
@@ -484,14 +622,13 @@ class _ExploreSheet extends StatelessWidget {
   final bool locating;
   final VoidCallback? onLocate;
   final VoidCallback onChooseArea;
-
-  static const _categories = [
-    (Icons.ac_unit, 'Ar-condicionado'),
-    (Icons.kitchen_outlined, 'Refrigeração'),
-    (Icons.bolt_outlined, 'Elétrica'),
-    (Icons.plumbing_outlined, 'Hidráulica'),
-    (Icons.build_outlined, 'Manutenção'),
-  ];
+  final DirectoryPhase directory;
+  final List<ConnectMarker> companies;
+  final bool truncated;
+  final String? service;
+  final void Function(String? code) onService;
+  final VoidCallback onRetry;
+  final void Function(String slug) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -592,23 +729,71 @@ class _ExploreSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: OrbitSpacing.md),
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _categories.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: OrbitSpacing.sm),
-                  itemBuilder: (_, index) => FilterChip(
-                    avatar: Icon(_categories[index].$1, size: 18),
-                    label: Text(_categories[index].$2),
-                    selected: false,
-                    onSelected: null,
+              if (directory != DirectoryPhase.closed) ...[
+                SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: connectQuickServices.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: OrbitSpacing.sm),
+                    itemBuilder: (_, index) {
+                      final (code, label) = connectQuickServices[index];
+                      return FilterChip(
+                        label: Text(label),
+                        selected: service == code,
+                        onSelected: (selected) =>
+                            onService(selected ? code : null),
+                      );
+                    },
                   ),
                 ),
-              ),
-              const SizedBox(height: OrbitSpacing.lg),
-              _NoResults(onChooseArea: onChooseArea),
+                const SizedBox(height: OrbitSpacing.lg),
+              ],
+              ...switch (directory) {
+                DirectoryPhase.searching when companies.isEmpty => [
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(OrbitSpacing.lg),
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                ],
+                DirectoryPhase.tooWide => [
+                  const _DirectoryNote(
+                    icon: Icons.zoom_in_map_outlined,
+                    title: 'Aproxime o mapa',
+                    text:
+                        'Escolha uma cidade ou aproxime o mapa para ver as '
+                        'empresas da região.',
+                  ),
+                ],
+                DirectoryPhase.failed => [
+                  _DirectoryNote(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Não foi possível buscar empresas agora',
+                    text: 'Verifique a conexão e tente de novo.',
+                    actionLabel: 'Tentar novamente',
+                    onAction: onRetry,
+                  ),
+                ],
+                _ when companies.isNotEmpty => [
+                  Text(
+                    companies.length == 1
+                        ? '1 empresa nesta área'
+                        : '${companies.length} empresas nesta área'
+                              '${truncated ? ' (aproxime para ver todas)' : ''}',
+                    style: OrbitType.caption.copyWith(color: palette.inkSubtle),
+                  ),
+                  const SizedBox(height: OrbitSpacing.sm),
+                  for (final company in companies)
+                    ConnectCompanyTile(
+                      marker: company,
+                      onTap: () => onOpen(company.slug),
+                    ),
+                ],
+                _ => [_NoResults(onChooseArea: onChooseArea)],
+              },
             ],
           ),
         ),
@@ -617,8 +802,7 @@ class _ExploreSheet extends StatelessWidget {
   }
 }
 
-/// Sem perfis publicados na região — é o estado real até o CN-02 abrir a
-/// publicação de empresas. Nada aqui é inventado.
+/// Sem perfis publicados e elegíveis na área. Nada aqui é inventado.
 class _NoResults extends StatelessWidget {
   const _NoResults({required this.onChooseArea});
   final VoidCallback onChooseArea;
@@ -649,7 +833,7 @@ class _NoResults extends StatelessWidget {
         ),
         const SizedBox(height: OrbitSpacing.xs),
         Text(
-          'Empresas verificadas do Orbit vão aparecer no mapa em breve. Enquanto isso, explore outras cidades.',
+          'Quando empresas desta região publicarem o perfil no Orbit Connect, elas aparecem aqui. Enquanto isso, explore outras cidades.',
           textAlign: TextAlign.center,
           style: OrbitType.body.copyWith(color: palette.inkSubtle),
         ),
@@ -660,6 +844,216 @@ class _NoResults extends StatelessWidget {
           label: const Text('Explorar outra cidade'),
         ),
       ],
+    );
+  }
+}
+
+class _DirectoryNote extends StatelessWidget {
+  const _DirectoryNote({
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    return Column(
+      children: [
+        Icon(icon, color: palette.accent, size: 28),
+        const SizedBox(height: OrbitSpacing.sm),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: OrbitType.itemTitle.copyWith(color: palette.ink),
+        ),
+        const SizedBox(height: OrbitSpacing.xs),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: OrbitType.body.copyWith(color: palette.inkSubtle),
+        ),
+        if (actionLabel != null)
+          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+      ],
+    );
+  }
+}
+
+/// Uma empresa na lista da folha.
+class ConnectCompanyTile extends StatelessWidget {
+  const ConnectCompanyTile({
+    super.key,
+    required this.marker,
+    required this.onTap,
+  });
+
+  final ConnectMarker marker;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final specialties = marker.specialties
+        .map((item) => item.label)
+        .join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.sm),
+      child: Material(
+        color: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: OrbitRadius.card,
+          side: BorderSide(color: palette.border),
+        ),
+        child: InkWell(
+          borderRadius: OrbitRadius.card,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(OrbitSpacing.ms),
+            child: Row(
+              children: [
+                ConnectBrandMark(
+                  name: marker.name,
+                  logoUrl: marker.logoUrl,
+                  brandColor: marker.brandColor,
+                  size: 44,
+                ),
+                const SizedBox(width: OrbitSpacing.ms),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        marker.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OrbitType.label.copyWith(color: palette.ink),
+                      ),
+                      Text(
+                        marker.headline ??
+                            (specialties.isEmpty
+                                ? 'Climatização'
+                                : specialties),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: OrbitType.caption.copyWith(
+                          color: palette.inkSubtle,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: palette.inkSubtle),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// O resumo que sobe ao tocar num ponto: identidade e o essencial, com um
+/// único caminho — ver o perfil. Nenhuma ação de contato ou orçamento.
+class ConnectMarkerSummary extends StatelessWidget {
+  const ConnectMarkerSummary({super.key, required this.marker});
+  final ConnectMarker marker;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.orbit;
+    final m = marker;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.md,
+          0,
+          OrbitSpacing.md,
+          OrbitSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ConnectBrandMark(
+                  name: m.name,
+                  logoUrl: m.logoUrl,
+                  brandColor: m.brandColor,
+                  size: 52,
+                ),
+                const SizedBox(width: OrbitSpacing.ms),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        m.name,
+                        style: OrbitType.itemTitle.copyWith(color: palette.ink),
+                      ),
+                      if (m.headline != null)
+                        Text(
+                          m.headline!,
+                          style: OrbitType.body.copyWith(
+                            color: palette.inkMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: OrbitSpacing.ms),
+            Wrap(
+              spacing: OrbitSpacing.xs,
+              runSpacing: OrbitSpacing.xs,
+              children: [
+                for (final item in m.specialties)
+                  ConnectPill(label: item.label, positive: true),
+                ConnectPill(
+                  icon: Icons.handyman_outlined,
+                  label: m.serviceCount == 1
+                      ? '1 serviço'
+                      : '${m.serviceCount} serviços',
+                ),
+                ConnectPill(
+                  icon: m.hasStorefront
+                      ? Icons.storefront_outlined
+                      : Icons.home_repair_service_outlined,
+                  label: m.hasStorefront
+                      ? 'Tem loja'
+                      : 'Atende no local do cliente',
+                ),
+              ],
+            ),
+            if (m.display == 'APPROXIMATE' || m.display == 'AREA') ...[
+              const SizedBox(height: OrbitSpacing.sm),
+              Text(
+                'Posição aproximada da região atendida.',
+                style: OrbitType.caption.copyWith(color: palette.inkSubtle),
+              ),
+            ],
+            const SizedBox(height: OrbitSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Ver perfil'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

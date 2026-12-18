@@ -17,10 +17,17 @@ import 'package:geolocator/geolocator.dart';
 
 /// Coordenada geográfica.
 class GeoPoint {
-  const GeoPoint({required this.latitude, required this.longitude});
+  const GeoPoint({
+    required this.latitude,
+    required this.longitude,
+    this.accuracy,
+  });
 
   final double latitude;
   final double longitude;
+
+  /// Raio de incerteza em metros, quando veio do GPS do aparelho.
+  final double? accuracy;
 
   bool get isValid =>
       latitude.abs() <= 90 &&
@@ -101,7 +108,11 @@ class GeolocatorLocationService implements LocationService {
         ),
       );
       return LocationAvailable(
-        GeoPoint(latitude: position.latitude, longitude: position.longitude),
+        GeoPoint(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
+        ),
       );
     } on Object {
       return const LocationUnavailable(LocationUnavailableReason.failure);

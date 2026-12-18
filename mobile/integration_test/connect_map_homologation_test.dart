@@ -161,6 +161,7 @@ void main() {
         required double zoom,
         required void Function(ConnectMapController controller) onReady,
         required VoidCallback onUnavailable,
+        ConnectMapEvents events = const ConnectMapEvents(),
       }) => MapboxConnectMap.builder(
         styleUri: styleUri,
         latitude: latitude,
@@ -175,6 +176,7 @@ void main() {
           unavailable = true;
           onUnavailable();
         },
+        events: events,
       );
       Future<void> waitReady(int count) async {
         for (var i = 0; i < 300 && ready < count && !unavailable; i++) {

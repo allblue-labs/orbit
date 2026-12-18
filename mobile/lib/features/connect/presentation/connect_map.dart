@@ -2,16 +2,19 @@
 ///
 /// ## Inicialização sob demanda
 ///
-/// O token público é entregue ao SDK só quando a aba Explorar monta o mapa
-/// pela primeira vez. O workspace profissional não importa este arquivo, não
-/// cria `MapWidget` e, portanto, não carrega estilo, tiles nem conta usuário
-/// ativo mensal na Mapbox.
+/// O token público é entregue ao SDK só quando um mapa do Connect é montado
+/// pela primeira vez: a aba Explorar ou, na Área do proprietário, o editor de
+/// localização e áreas do perfil comercial (CN-02). O resto do workspace
+/// profissional não cria `MapWidget` e, portanto, não carrega estilo, tiles
+/// nem conta usuário ativo mensal na Mapbox.
 ///
 /// ## Limites de uso
 ///
 /// A Mapbox desenha e interage — só isso. Nenhuma busca de endereço,
 /// geocodificação, rota ou POI externo é chamada daqui. Os pontos vêm de uma
-/// fonte GeoJSON nossa (vazia até o CN-02 publicar perfis), já com cluster.
+/// fonte GeoJSON nossa — os perfis publicados do Connect (CN-02) — já com
+/// cluster. As áreas de atendimento desenhadas pela empresa vêm de outra
+/// fonte nossa. Nenhum dado do usuário vai para a Mapbox além do tile.
 /// Logo e atribuição ficam ligados, como o SDK exige; só a margem muda para
 /// não ficarem sob a barra flutuante.
 library;
@@ -38,10 +41,55 @@ class MapPoint {
   final String? label;
 }
 
-/// O que a tela Explorar pode pedir ao mapa, sem conhecer o SDK.
+/// Área visível do mapa (graus WGS84).
+class MapBounds {
+  const MapBounds({
+    required this.minLatitude,
+    required this.minLongitude,
+    required this.maxLatitude,
+    required this.maxLongitude,
+    required this.zoom,
+  });
+  final double minLatitude;
+  final double minLongitude;
+  final double maxLatitude;
+  final double maxLongitude;
+  final double zoom;
+
+  /// `minLng,minLat,maxLng,maxLat`, como a API do Connect espera.
+  String get bbox => [
+    minLongitude,
+    minLatitude,
+    maxLongitude,
+    maxLatitude,
+  ].map((value) => value.toStringAsFixed(5)).join(',');
+}
+
+/// Eventos que a tela quer ouvir. Todos opcionais.
+class ConnectMapEvents {
+  const ConnectMapEvents({this.onCameraIdle, this.onPointTap, this.onMapTap});
+
+  /// A câmera parou: hora de buscar os perfis da área visível.
+  final void Function(MapBounds bounds)? onCameraIdle;
+
+  /// Toque num ponto nosso (não em cluster): recebe o `id` do [MapPoint].
+  final void Function(String id)? onPointTap;
+
+  /// Toque fora dos pontos: usado pelo editor de localização e cobertura.
+  final void Function(double latitude, double longitude)? onMapTap;
+}
+
+/// O que as telas podem pedir ao mapa, sem conhecer o SDK.
 abstract interface class ConnectMapController {
   Future<void> moveTo(double latitude, double longitude, {double zoom});
   Future<void> showPoints(List<MapPoint> points);
+
+  /// Áreas (GeoJSON Polygon/MultiPolygon) e marcas de edição (vértices,
+  /// pino). Fonte separada dos pontos públicos.
+  Future<void> showAreas(
+    List<Map<String, Object?>> geometries, {
+    List<MapPoint> marks,
+  });
   Future<void> showUserLocation(bool enabled);
   Future<void> setBottomInset(double inset);
 }
@@ -54,6 +102,7 @@ typedef ConnectMapBuilder =
       required double zoom,
       required void Function(ConnectMapController controller) onReady,
       required VoidCallback onUnavailable,
+      ConnectMapEvents events,
     });
 
 /// Trocável em teste: widget tests não têm a view nativa da Mapbox.
@@ -76,6 +125,7 @@ class MapboxConnectMap extends StatefulWidget {
     required this.zoom,
     required this.onReady,
     required this.onUnavailable,
+    this.events = const ConnectMapEvents(),
   });
 
   static Widget builder({
@@ -85,6 +135,7 @@ class MapboxConnectMap extends StatefulWidget {
     required double zoom,
     required void Function(ConnectMapController controller) onReady,
     required VoidCallback onUnavailable,
+    ConnectMapEvents events = const ConnectMapEvents(),
   }) => MapboxConnectMap(
     styleUri: styleUri,
     latitude: latitude,
@@ -92,6 +143,7 @@ class MapboxConnectMap extends StatefulWidget {
     zoom: zoom,
     onReady: onReady,
     onUnavailable: onUnavailable,
+    events: events,
   );
 
   final String styleUri;
@@ -100,6 +152,7 @@ class MapboxConnectMap extends StatefulWidget {
   final double zoom;
   final void Function(ConnectMapController controller) onReady;
   final VoidCallback onUnavailable;
+  final ConnectMapEvents events;
 
   @override
   State<MapboxConnectMap> createState() => _MapboxConnectMapState();
@@ -138,10 +191,78 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
         center: Point(coordinates: Position(widget.longitude, widget.latitude)),
         zoom: widget.zoom,
       ),
-      onMapCreated: (map) => _map = map,
+      onMapCreated: _created,
       onStyleLoadedListener: (_) => _installOwnLayers(),
       onMapLoadErrorListener: (_) => widget.onUnavailable(),
+      onMapIdleListener: (_) => _idle(),
     );
+  }
+
+  void _created(MapboxMap map) {
+    _map = map;
+    map.addInteraction(TapInteraction.onMap(_tapped));
+  }
+
+  Future<void> _idle() async {
+    final map = _map;
+    final listener = widget.events.onCameraIdle;
+    if (map == null || listener == null) return;
+    try {
+      final camera = await map.getCameraState();
+      final bounds = await map.coordinateBoundsForCamera(
+        camera.toCameraOptions(),
+      );
+      if (!mounted || bounds.infiniteBounds) return;
+      final sw = bounds.southwest.coordinates;
+      final ne = bounds.northeast.coordinates;
+      listener(
+        MapBounds(
+          minLatitude: sw.lat.toDouble(),
+          minLongitude: sw.lng.toDouble(),
+          maxLatitude: ne.lat.toDouble(),
+          maxLongitude: ne.lng.toDouble(),
+          zoom: camera.zoom,
+        ),
+      );
+    } on Object {
+      // Câmera em transição: o próximo idle tenta de novo.
+    }
+  }
+
+  /// Cluster aproxima; ponto abre o resumo; fora deles, toque livre.
+  Future<void> _tapped(MapContentGestureContext context) async {
+    final map = _map;
+    if (map == null) return;
+    final events = widget.events;
+    try {
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenCoordinate(context.touchPosition),
+        RenderedQueryOptions(layerIds: ['orbit-clusters', 'orbit-points']),
+      );
+      for (final hit in hits) {
+        final feature = hit?.queriedFeature.feature;
+        final properties = feature?['properties'];
+        if (properties is! Map) continue;
+        if (properties['cluster'] == true ||
+            properties.containsKey('point_count')) {
+          final camera = await map.getCameraState();
+          await map.flyTo(
+            CameraOptions(center: context.point, zoom: camera.zoom + 2),
+            MapAnimationOptions(duration: 600),
+          );
+          return;
+        }
+        final ref = properties['ref'];
+        if (ref is String && events.onPointTap != null) {
+          events.onPointTap!(ref);
+          return;
+        }
+      }
+    } on Object {
+      // Consulta falhou: trata como toque livre.
+    }
+    final position = context.point.coordinates;
+    events.onMapTap?.call(position.lat.toDouble(), position.lng.toDouble());
   }
 
   Future<void> _installOwnLayers() async {
@@ -205,6 +326,53 @@ class _MapboxConnectMapState extends State<MapboxConnectMap> {
           ),
         );
       }
+      if (!await map.styleSourceExists(_MapboxController.areaSourceId)) {
+        final brand = OrbitColors.brand.toARGB32();
+        await map.addSource(
+          GeoJsonSource(
+            id: _MapboxController.areaSourceId,
+            data: _MapboxController.emptyCollection,
+          ),
+        );
+        await map.addSource(
+          GeoJsonSource(
+            id: _MapboxController.markSourceId,
+            data: _MapboxController.emptyCollection,
+          ),
+        );
+        // Abaixo dos pontos públicos: a área é contexto, o ponto é alvo.
+        await map.addLayer(
+          FillLayer(
+            id: 'orbit-areas-fill',
+            sourceId: _MapboxController.areaSourceId,
+            fillColor: brand,
+            fillOpacity: 0.14,
+            fillEmissiveStrength: 1,
+          ),
+          LayerPosition(below: 'orbit-clusters'),
+        );
+        await map.addLayer(
+          LineLayer(
+            id: 'orbit-areas-line',
+            sourceId: _MapboxController.areaSourceId,
+            lineColor: brand,
+            lineWidth: 2,
+            lineEmissiveStrength: 1,
+          ),
+          LayerPosition(below: 'orbit-clusters'),
+        );
+        await map.addLayer(
+          CircleLayer(
+            id: 'orbit-marks',
+            sourceId: _MapboxController.markSourceId,
+            circleColor: Colors.white.toARGB32(),
+            circleRadius: 6,
+            circleStrokeColor: brand,
+            circleStrokeWidth: 3,
+            circleEmissiveStrength: 1,
+          ),
+        );
+      }
       if (mounted) widget.onReady(_MapboxController(map));
     } on Object {
       if (mounted) widget.onUnavailable();
@@ -217,6 +385,8 @@ class _MapboxController implements ConnectMapController {
   final MapboxMap _map;
 
   static const sourceId = 'orbit-connect-points';
+  static const areaSourceId = 'orbit-connect-areas';
+  static const markSourceId = 'orbit-connect-marks';
   static const emptyCollection = '{"type":"FeatureCollection","features":[]}';
 
   @override
@@ -241,7 +411,7 @@ class _MapboxController implements ConnectMapController {
             {
               'type': 'Feature',
               'id': point.id,
-              'properties': {'label': point.label},
+              'properties': {'ref': point.id, 'label': point.label},
               'geometry': {
                 'type': 'Point',
                 'coordinates': [point.longitude, point.latitude],
@@ -250,6 +420,44 @@ class _MapboxController implements ConnectMapController {
         ],
       }),
     );
+  }
+
+  @override
+  Future<void> showAreas(
+    List<Map<String, Object?>> geometries, {
+    List<MapPoint> marks = const [],
+  }) async {
+    final areas = await _map.getSource(areaSourceId);
+    if (areas is GeoJsonSource) {
+      await areas.updateGeoJSON(
+        jsonEncode({
+          'type': 'FeatureCollection',
+          'features': [
+            for (final geometry in geometries)
+              {'type': 'Feature', 'properties': {}, 'geometry': geometry},
+          ],
+        }),
+      );
+    }
+    final points = await _map.getSource(markSourceId);
+    if (points is GeoJsonSource) {
+      await points.updateGeoJSON(
+        jsonEncode({
+          'type': 'FeatureCollection',
+          'features': [
+            for (final mark in marks)
+              {
+                'type': 'Feature',
+                'properties': {'ref': mark.id},
+                'geometry': {
+                  'type': 'Point',
+                  'coordinates': [mark.longitude, mark.latitude],
+                },
+              },
+          ],
+        }),
+      );
+    }
   }
 
   /// O ponto azul do SDK. Só é ligado depois que o sistema concedeu a

@@ -90,6 +90,11 @@ class _FakeMap implements ConnectMapController {
   @override
   Future<void> showPoints(List<MapPoint> points) async {}
   @override
+  Future<void> showAreas(
+    List<Map<String, Object?>> geometries, {
+    List<MapPoint> marks = const [],
+  }) async {}
+  @override
   Future<void> showUserLocation(bool enabled) async {}
 }
 
@@ -416,6 +421,7 @@ void main() {
                 required zoom,
                 required onReady,
                 required onUnavailable,
+                events = const ConnectMapEvents(),
               }) => _FakeMapWidget(
                 styleUri: styleUri,
                 onReady: () => onReady(map ?? _FakeMap()),

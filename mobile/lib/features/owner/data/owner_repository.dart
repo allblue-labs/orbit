@@ -190,6 +190,21 @@ class OwnerRepository {
     await _client.put<Object?>(path, body: input);
   }
 
+  /// Escrita que devolve o recurso atualizado (o Connect responde com o
+  /// perfil inteiro). `headers` só para idempotência contratada.
+  Future<OwnerRow> write(
+    String method,
+    String path, {
+    OwnerRow input = const {},
+    Map<String, String>? headers,
+  }) async => ownerRow(switch (method) {
+    'POST' => await _client.post<Object?>(path, body: input, headers: headers),
+    'PUT' => await _client.put<Object?>(path, body: input),
+    'PATCH' => await _client.patch<Object?>(path, body: input),
+    'DELETE' => await _client.delete<Object?>(path, headers: headers),
+    _ => throw ArgumentError.value(method, 'method'),
+  });
+
   Future<void> remove(String path) async {
     await _client.delete<Object?>(path);
   }
