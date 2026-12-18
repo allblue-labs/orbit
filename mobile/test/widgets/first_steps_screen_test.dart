@@ -10,6 +10,11 @@ import 'package:orbit_operator/core/theme/orbit_theme.dart';
 import 'package:orbit_operator/features/authentication/application/biometric_login.dart';
 import 'package:orbit_operator/features/onboarding/application/first_steps.dart';
 import 'package:orbit_operator/features/onboarding/presentation/first_steps_screen.dart';
+import 'package:orbit_operator/features/onboarding/presentation/first_steps_gate.dart';
+import 'package:orbit_operator/features/customer_portal/application/portal_providers.dart';
+import 'package:orbit_operator/features/customer_portal/application/portal_session.dart';
+import 'package:orbit_operator/features/customer_portal/data/portal_contracts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fakes.dart';
 import '../support/scripted_adapter.dart';
@@ -22,6 +27,71 @@ const _nada = FirstStepsStatus(
 );
 
 void main() {
+  testWidgets(
+    'primeiro acesso do cliente abre uma vez, após a troca de senha',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'orbit.first_steps.shown.client-id': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      const client = PortalMe(
+        identityId: 'client-id',
+        displayName: 'Maria Cliente',
+        email: 'cliente@example.test',
+        organizationName: 'Teste',
+        organizationSlug: 'teste',
+        customerId: 'customer-id',
+        customerName: 'Cliente',
+        mustChangePassword: false,
+      );
+      final identity = StateProvider(
+        (_) => client.copyWith(mustChangePassword: true),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          portalMeProvider.overrideWith((ref) => ref.watch(identity)),
+          portalProfileProvider.overrideWith((_) async => PortalProfile.empty),
+          customerFirstStepsStatusProvider.overrideWith((_) async => _nada),
+          customerFirstStepsBiometricProvider.overrideWith((_) async => false),
+        ],
+      );
+      addTearDown(container.dispose);
+      Widget host(int key) => UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          key: ValueKey(key),
+          home: const FirstStepsGate(
+            audience: BiometricAudience.customer,
+            child: Scaffold(body: Text('Portal')),
+          ),
+        ),
+      );
+      await tester.pumpWidget(host(0));
+      await tester.pumpAndSettle();
+      expect(find.byType(FirstStepsScreen), findsNothing);
+      container.read(identity.notifier).state = client;
+      await tester.pumpWidget(host(1));
+      await tester.pumpAndSettle();
+      expect(find.text('Boas-vindas ao Orbit, Maria'), findsOneWidget);
+      expect(find.text('Contratos e documentos'), findsOneWidget);
+      expect(find.text('Atendimento guiado'), findsNothing);
+      await tester.tap(find.byKey(const Key('first_steps.next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Assinatura para contratos'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('first_steps.later')));
+      await tester.pumpAndSettle();
+      expect(
+        prefs.getBool('orbit.first_steps.shown.customer.teste.client-id'),
+        isTrue,
+      );
+      await tester.pumpWidget(host(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Portal'), findsOneWidget);
+      expect(find.byType(FirstStepsScreen), findsNothing);
+    },
+  );
+
   testWidgets(
     'pular cada etapa chega à conclusão com o que ficou para depois',
     (tester) async {

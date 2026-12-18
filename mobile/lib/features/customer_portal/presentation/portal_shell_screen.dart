@@ -7,7 +7,7 @@
 library;
 
 import '../../authentication/application/biometric_login.dart';
-import '../../authentication/presentation/biometric_widgets.dart';
+import '../../onboarding/presentation/first_steps_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -43,9 +43,8 @@ class _PortalShellScreenState extends ConsumerState<PortalShellScreen> {
     final me = ref.watch(portalMeProvider);
     final pendentes =
         ref.watch(portalContractsProvider).valueOrNull?.pending.length ?? 0;
-    return BiometricOfferGate(
+    return FirstStepsGate(
       audience: BiometricAudience.customer,
-      settingsHint: 'Perfil → Conta',
       child: Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(

@@ -14,6 +14,8 @@ import '../../../core/errors/orbit_exception.dart';
 import '../../../core/media/media_type.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../legal/presentation/legal_document_screen.dart';
+import '../../onboarding/application/first_steps.dart';
+import '../../onboarding/presentation/first_steps_screen.dart';
 import '../../profile/presentation/avatar_crop_sheet.dart';
 import '../../profile/presentation/edit_profile_sheet.dart'
     show avatarImagePickerProvider;
@@ -62,6 +64,39 @@ Future<void> showPortalProfileSheet(BuildContext context) =>
       builder: (_) => const _ProfileSheet(),
     );
 
+/// A mesma captura e recorte usados no perfil e no primeiro acesso.
+Future<bool> pickAndSavePortalAvatar(
+  BuildContext context,
+  WidgetRef ref,
+  ImageSource source,
+) async {
+  final file = await ref
+      .read(avatarImagePickerProvider)
+      .pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+  if (file == null || !context.mounted) return false;
+  final original = await file.readAsBytes();
+  if (!context.mounted) return false;
+  final cropped = await showAvatarCropSheet(context, bytes: original);
+  if (cropped == null || !context.mounted) return false;
+  final type = detectMimeType(cropped);
+  if (type == null) {
+    throw const OrbitException(
+      kind: OrbitErrorKind.parse,
+      publicMessage: 'Não foi possível preparar a imagem.',
+      code: 'INVALID_IMAGE',
+    );
+  }
+  await ref.read(portalRepositoryProvider).setAvatar(cropped, mimeType: type);
+  if (!context.mounted) return false;
+  ref.invalidate(portalProfileProvider);
+  return true;
+}
+
 class _ProfileSheet extends ConsumerStatefulWidget {
   const _ProfileSheet();
 
@@ -88,31 +123,9 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
   }
 
   Future<void> _trocarFoto(ImageSource origem) async {
+    setState(() => _ocupado = true);
     try {
-      final arquivo = await ref
-          .read(avatarImagePickerProvider)
-          .pickImage(
-            source: origem,
-            maxWidth: 1024,
-            maxHeight: 1024,
-            imageQuality: 85,
-          );
-      if (arquivo == null || !mounted) return;
-      final original = await arquivo.readAsBytes();
-      if (!mounted) return;
-      final recortada = await showAvatarCropSheet(context, bytes: original);
-      if (recortada == null || !mounted) return;
-      final tipo = detectMimeType(recortada);
-      if (tipo == null) {
-        _avisar('Não foi possível preparar a imagem.');
-        return;
-      }
-      await _executar(
-        () => ref
-            .read(portalRepositoryProvider)
-            .setAvatar(recortada, mimeType: tipo),
-        'Não foi possível trocar a foto.',
-      );
+      await pickAndSavePortalAvatar(context, ref, origem);
     } on PlatformException catch (error) {
       final negado =
           error.code.contains('denied') || error.code.contains('restricted');
@@ -121,6 +134,15 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
             ? 'Não foi possível acessar ${origem == ImageSource.camera ? 'a câmera' : 'suas fotos'}. Confira as permissões nas configurações do aparelho.'
             : 'Não foi possível selecionar a foto. Tente novamente.',
       );
+    } on Object catch (error) {
+      _avisar(
+        OrbitException.publicCopyForAny(
+          error,
+          prefixo: 'Não foi possível trocar a foto.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
     }
   }
 
@@ -161,6 +183,25 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
       () => ref.read(portalRepositoryProvider).setSignature(png),
       'Não foi possível salvar a assinatura.',
     );
+  }
+
+  Future<void> _primeirosPassos() async {
+    setState(() => _ocupado = true);
+    try {
+      ref.invalidate(customerFirstStepsStatusProvider);
+      final status = await ref.read(customerFirstStepsStatusProvider.future);
+      if (!mounted) return;
+      await showFirstSteps(
+        context,
+        status: status,
+        onlyPending: false,
+        audience: BiometricAudience.customer,
+      );
+    } on Object catch (error) {
+      _avisar(OrbitException.publicCopyForAny(error));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
   }
 
   Future<void> _sair() async {
@@ -328,6 +369,11 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
             title: 'Conta',
             children: [
               const BiometricSettingsRow(audience: BiometricAudience.customer),
+              OrbitSettingsRow(
+                icon: Icons.rocket_launch_outlined,
+                label: 'Primeiros passos',
+                onTap: _ocupado ? null : _primeirosPassos,
+              ),
               OrbitSettingsRow(
                 icon: Icons.lock_outline,
                 label: 'Trocar senha',

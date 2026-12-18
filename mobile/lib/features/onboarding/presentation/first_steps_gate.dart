@@ -12,13 +12,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../authentication/application/biometric_login.dart';
 import '../../authentication/presentation/biometric_widgets.dart';
+import '../../customer_portal/application/portal_session.dart';
 import '../application/first_steps.dart';
 import 'first_steps_screen.dart';
 
 class FirstStepsGate extends ConsumerStatefulWidget {
-  const FirstStepsGate({super.key, required this.child});
+  const FirstStepsGate({
+    super.key,
+    required this.child,
+    this.audience = BiometricAudience.team,
+  });
 
   final Widget child;
+  final BiometricAudience audience;
 
   @override
   ConsumerState<FirstStepsGate> createState() => _FirstStepsGateState();
@@ -39,7 +45,13 @@ class _FirstStepsGateState extends ConsumerState<FirstStepsGate> {
   static final Set<String> _inFlight = {};
 
   Future<void> _run() async {
-    final userId = ref.read(sessionProvider)?.user.id;
+    if (!mounted) return;
+    final customer = widget.audience == BiometricAudience.customer;
+    final me = customer ? ref.read(portalMeProvider) : null;
+    if (customer && (me == null || me.mustChangePassword)) return;
+    final userId = customer
+        ? 'customer.${me!.organizationSlug}.${me.identityId}'
+        : ref.read(sessionProvider)?.user.id;
     final store = ref.read(firstStepsStoreProvider);
     if (userId != null && userId.isNotEmpty && !store.wasShown(userId)) {
       /* Outra montagem já está cuidando disto. */
@@ -55,8 +67,8 @@ class _FirstStepsGateState extends ConsumerState<FirstStepsGate> {
     await maybeOfferBiometric(
       context,
       ref,
-      audience: BiometricAudience.team,
-      settingsHint: 'Perfil → Configurações',
+      audience: widget.audience,
+      settingsHint: customer ? 'Perfil → Conta' : 'Perfil → Configurações',
     );
   }
 
@@ -67,17 +79,25 @@ class _FirstStepsGateState extends ConsumerState<FirstStepsGate> {
       /// Marca antes de abrir: "só aparece uma vez" vale mesmo se o app for
       /// fechado no meio do assistente.
       await store.markShown(userId);
+      if (!mounted) return;
       await ref.read(biometricLoginProvider).clearPasswordLogin();
       if (!mounted) return;
-      await showFirstSteps(context, status: status, onlyPending: true);
+      await showFirstSteps(
+        context,
+        status: status,
+        onlyPending: true,
+        audience: widget.audience,
+      );
       return;
     }
     if (!mounted) return;
     await maybeOfferBiometric(
       context,
       ref,
-      audience: BiometricAudience.team,
-      settingsHint: 'Perfil → Configurações',
+      audience: widget.audience,
+      settingsHint: widget.audience == BiometricAudience.customer
+          ? 'Perfil → Conta'
+          : 'Perfil → Configurações',
     );
   }
 
@@ -86,6 +106,10 @@ class _FirstStepsGateState extends ConsumerState<FirstStepsGate> {
   /// esteja feito.
   Future<FirstStepsStatus?> _status() async {
     try {
+      if (widget.audience == BiometricAudience.customer) {
+        ref.invalidate(customerFirstStepsStatusProvider);
+        return await ref.read(customerFirstStepsStatusProvider.future);
+      }
       return await readFreshFirstStepsStatus(ref);
     } on Object {
       return null;
