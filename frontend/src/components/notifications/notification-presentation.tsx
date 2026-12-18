@@ -79,6 +79,11 @@ const CATEGORIES: Readonly<Record<string, CategoryPresentation>> = {
     icon: Inbox,
     color: "text-muted-foreground",
   },
+  CONNECT_MESSAGE_RECEIVED: {
+    label: "Nova mensagem no Connect",
+    icon: Inbox,
+    color: "text-emerald-400",
+  },
   QUOTE_CUSTOMER_APPROVED: {
     label: "Orçamento aprovado",
     icon: ClipboardCheck,

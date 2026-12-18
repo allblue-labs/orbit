@@ -45,6 +45,7 @@ import { useApiMutation, useApiQuery } from "@/hooks/api";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/session-provider";
+import { ConnectConversationPanel } from "./connect-conversation";
 import {
   connectService,
   type ConnectDeclineReason,
@@ -105,6 +106,19 @@ export function ConnectOpportunities({
     connectService.keys.opportunities(businessUnitId, filters),
     (options) => connectService.opportunities(businessUnitId, filters, options),
     { refetchInterval: 60_000 },
+  );
+  // Não lidas por oportunidade: indicador da caixa (a conversa em si é
+  // atualizada pelo painel aberto).
+  const conversations = useApiQuery(
+    connectService.keys.conversations(businessUnitId),
+    (options) => connectService.conversations(businessUnitId, options),
+    { refetchInterval: 30_000 },
+  );
+  const unread = new Map(
+    (conversations.data?.items ?? []).map((c) => [
+      c.recipientId,
+      c.unreadCount,
+    ]),
   );
   const { formatDateTime } = useDateFormatters();
 
@@ -209,11 +223,16 @@ export function ConnectOpportunities({
                       ? ` · ${item.request.localityLabel}`
                       : ""}
                   </p>
-                  {!item.viewedAt && item.status === "DELIVERED" ? (
-                    <Badge className="mt-2" variant="secondary">
-                      Não aberta
-                    </Badge>
-                  ) : null}
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {!item.viewedAt && item.status === "DELIVERED" ? (
+                      <Badge variant="secondary">Não aberta</Badge>
+                    ) : null}
+                    {unread.get(item.id) ? (
+                      <Badge aria-label="Mensagens não lidas">
+                        {unread.get(item.id)} nova(s) mensagem(ns)
+                      </Badge>
+                    ) : null}
+                  </div>
                 </button>
               </li>
             ))}
@@ -394,9 +413,17 @@ function OpportunityDetail({ id }: { id: string }) {
       ) : null}
       {acknowledge.error ? <MutationError error={acknowledge.error} /> : null}
       <p className="text-xs text-muted-foreground">
-        Ciência informa ao consumidor que a empresa está analisando. Conversa,
-        orçamento e contratação chegam nas próximas etapas do Connect.
+        Ciência informa ao consumidor que a empresa está analisando; responder
+        pela conversa também registra ciência. Orçamento e contratação chegam
+        nas próximas etapas do Connect.
       </p>
+
+      <div className="border-t pt-4">
+        <ConnectConversationPanel
+          opportunityId={item.id}
+          canSend={canRespond}
+        />
+      </div>
 
       {item.history?.length ? (
         <div className="space-y-2">
