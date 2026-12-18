@@ -32,7 +32,7 @@ export type PlanCode = string;
  * e é isso que impede uma edição de hoje de reescrever o que foi vendido
  * ontem.
  */
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 2;
 
 /* ------------------------------------------------------------------ */
 /* Periodicidade de cobrança                                           */
@@ -105,6 +105,7 @@ export const PlanCapability = literal({
   AUTOMATIONS: 'AUTOMATIONS',
   ANALYTICS: 'ANALYTICS',
   INTEGRATIONS: 'INTEGRATIONS',
+  TOOLKIT: 'TOOLKIT',
   ORBIT_INTELLIGENCE: 'ORBIT_INTELLIGENCE',
   AI_ASSISTANTS: 'AI_ASSISTANTS',
 });
