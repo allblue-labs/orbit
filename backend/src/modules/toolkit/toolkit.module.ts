@@ -1,3 +1,8 @@
+import { SearchController } from './search/search.controller';
+import { SearchService } from './search/search.service';
+import { SearchCache } from './search/cache';
+import { SearchIndexer } from './search/indexer';
+import { Encoder, LocalE5 } from './search/encoder';
 import { ProcessingService } from './processing/processing.service';
 import { ProcessingController } from './processing/processing.controller';
 import { AcquisitionService } from './acquisition/acquisition.service';
@@ -14,12 +19,17 @@ import { ToolkitAccess } from './toolkit.access';
 
 @Module({
   controllers: [
+    SearchController,
     ProcessingController,
     AcquisitionController,
     ToolkitController,
     ToolkitAdminController,
   ],
   providers: [
+    SearchService,
+    SearchCache,
+    SearchIndexer,
+    { provide: Encoder, useClass: LocalE5 },
     ProcessingService,
     AcquisitionHttp,
     OutboundDns,

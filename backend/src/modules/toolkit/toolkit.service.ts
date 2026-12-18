@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { SearchIndexer } from './search/indexer';
 import { Injectable, HttpStatus } from '@nestjs/common';
 import { BaseException, ConflictException } from '../../exceptions';
 import { Prisma, type TkMember } from '@prisma/client';
@@ -101,6 +103,7 @@ function project(row: Detailed, now: Date): Projection {
 
 @Injectable()
 export class ToolkitService {
+  constructor(@Optional() private readonly indexer?: SearchIndexer) {}
   private async audit(
     tx: Tx,
     actorId: string,
@@ -334,6 +337,8 @@ export class ToolkitService {
     });
     await this.audit(tx, publisherId, id, 'release.published', input.reason);
     await this.audit(tx, publisherId, id, 'catalog.invalidate', input.reason);
+    await tx.$queryRaw`SELECT 1 FROM tk_index_release(${id}::uuid)`;
+    await this.indexer?.schedule(tx, id);
     return { id, generation };
   }
   async publish(tx: Tx, actor: string, input: PublishDto) {
