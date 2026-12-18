@@ -258,6 +258,9 @@ another party) · `ACTIVE` → `RESTRICTED` (abuse; writes blocked) · any →
 
 ## 8. Address and contact visibility
 
+> **CN-02:** the implemented subset of this section is specified in
+> [14-cn02-business-profiles-contract.md](14-cn02-business-profiles-contract.md).
+
 | Level | Contents | Who sees it | When |
 |---|---|---|---|
 | L0 | City, state | Any recipient; aggregate analytics | Always |

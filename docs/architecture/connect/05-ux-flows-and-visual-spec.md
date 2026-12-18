@@ -181,6 +181,9 @@ completion.
 
 ## 5. Company journeys
 
+> **CN-02:** the implemented subset of this section is specified in
+> [14-cn02-business-profiles-contract.md](14-cn02-business-profiles-contract.md).
+
 ### 5.1 Web portal (primary management)
 
 1. **Ativar Connect** (`/connect/perfil`): checklist — dados públicos,

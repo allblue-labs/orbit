@@ -15,6 +15,16 @@ node scripts/verify-integrations.mjs browser
 node scripts/verify-integrations.mjs mobile
 ```
 
+Homologação visual do Orbit Connect CN-02 (perfis reais publicados pela API,
+portal e app no mapa real; nada fala com staging/produção; o token Mapbox vai
+só por `--dart-define` e sai mascarado):
+
+```sh
+MAPBOX_ACCESS_TOKEN=pk.… CONNECT_MAPBOX_STYLE_LIGHT=mapbox://styles/… \
+CONNECT_MAPBOX_STYLE_DARK=mapbox://styles/… \
+node scripts/homologate-connect-profiles.mjs <saída> [udid-ou-serial]
+```
+
 Os projetos também expõem `npm run test:e2e`. Argumentos adicionais são
 encaminhados a Jest/Playwright/Flutter. Para escolher outro executável Flutter,
 defina `ORBIT_FLUTTER_BIN=/caminho/flutter`.

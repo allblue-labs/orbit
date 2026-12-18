@@ -600,7 +600,8 @@ class _ConnectCatalogFormState extends ConsumerState<ConnectCatalogForm>
                       onChanged: (value) =>
                           setState(() => item.mode = value ?? item.mode),
                     ),
-                    if (item.needsPrice)
+                    if (item.needsPrice) ...[
+                      const SizedBox(height: OrbitSpacing.sm),
                       TextField(
                         controller: item.price,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -611,6 +612,8 @@ class _ConnectCatalogFormState extends ConsumerState<ConnectCatalogForm>
                           hintText: '150,00',
                         ),
                       ),
+                    ],
+                    const SizedBox(height: OrbitSpacing.sm),
                     TextField(
                       controller: item.description,
                       maxLength: 600,
@@ -853,6 +856,7 @@ class _ConnectCertificationsFormState
                       onChanged: (value) =>
                           setState(() => item.kind = value ?? item.kind),
                     ),
+                    const SizedBox(height: OrbitSpacing.sm),
                     TextField(
                       controller: item.title,
                       maxLength: 160,

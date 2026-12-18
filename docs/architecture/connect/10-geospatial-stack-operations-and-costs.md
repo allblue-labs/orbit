@@ -95,6 +95,9 @@ What changed relative to CN-01:
 
 ## 5. Performance design
 
+> **CN-02:** the implemented subset of this section is specified in
+> [14-cn02-business-profiles-contract.md](14-cn02-business-profiles-contract.md).
+
 | Concern | Design |
 |---|---|
 | Indexes | GiST on `display_location`, `base_location`, `coverage_areas.area`, `request_sites.site_location`; B-tree on publication state and profile flags |

@@ -96,6 +96,12 @@ image stays on PostGIS.
 
 ## CN-02 — Business profiles, coordinates and service areas
 
+> **Delivered (2026-12-17)** on `feat/cn-02-presenca-comercial`. Implemented
+> contract: [14](14-cn02-business-profiles-contract.md); report:
+> [15](15-cn02-completion-report.md). Differences from this plan (no Redis
+> viewport cache, no saved providers, `/connect` web route, approximate
+> reference regions, provisional B-05) are listed in 14 §10.
+
 **Goal.** A company with `CONNECT_MARKETPLACE` manages its profile on web,
 sets its base location and coverage on mobile, publishes, and appears on the
 public map.

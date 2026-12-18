@@ -606,6 +606,45 @@ class _AreaDraft {
   void dispose() => label.dispose();
 }
 
+/// Enquadramento que mostra todas as áreas inteiras, com folga, num mapa
+/// de mais ou menos [width] x [height] pontos. `null` sem coordenadas.
+({_LatLng center, double zoom})? _frame(
+  Iterable<Map<String, Object?>> geometries, {
+  double width = 390,
+  double height = 340,
+}) {
+  double? minLat, maxLat, minLng, maxLng;
+  void visit(Object? node) {
+    if (node is List && node.length >= 2 && node[0] is num && node[1] is num) {
+      final lng = (node[0] as num).toDouble();
+      final lat = (node[1] as num).toDouble();
+      minLat = math.min(minLat ?? lat, lat);
+      maxLat = math.max(maxLat ?? lat, lat);
+      minLng = math.min(minLng ?? lng, lng);
+      maxLng = math.max(maxLng ?? lng, lng);
+    } else if (node is List) {
+      node.forEach(visit);
+    }
+  }
+
+  for (final geometry in geometries) {
+    visit(geometry['coordinates']);
+  }
+  if (minLat == null) return null;
+  final center = (
+    latitude: (minLat! + maxLat!) / 2,
+    longitude: (minLng! + maxLng!) / 2,
+  );
+  // Mercator: 512 pontos por volta do mundo no zoom 0; folga de 25%.
+  final cos = math.cos(center.latitude * math.pi / 180).abs().clamp(0.2, 1.0);
+  final spanLng = math.max(maxLng! - minLng!, 0.01) * 1.25;
+  final spanLat = math.max(maxLat! - minLat!, 0.01) * 1.25 / cos;
+  double fit(double points, double span) =>
+      math.log(points * 360 / (512 * span)) / math.ln2;
+  final zoom = math.min(fit(width, spanLng), fit(height, spanLat));
+  return (center: center, zoom: zoom.clamp(3.0, 15.0).toDouble());
+}
+
 /// Círculo aproximado (48 lados) só para desenho; o servidor gera o real.
 List<List<double>> _circle(_LatLng center, double radiusKm) {
   const earth = 6371.0;
@@ -810,6 +849,14 @@ class _ConnectCoverageEditorState extends ConsumerState<ConnectCoverageEditor>
           onReady: (controller) {
             _map = controller;
             _draw();
+            final frame = _frame([for (final item in _items) ?item.geometry]);
+            if (frame != null) {
+              controller.moveTo(
+                frame.center.latitude,
+                frame.center.longitude,
+                zoom: frame.zoom,
+              );
+            }
           },
           onTap: _tap,
         ),

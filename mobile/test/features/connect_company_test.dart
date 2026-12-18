@@ -112,12 +112,13 @@ class _Gps implements LocationService {
 class _Map implements ConnectMapController {
   List<Map<String, Object?>> areas = const [];
   List<MapPoint> marks = const [];
+  ({double latitude, double longitude, double zoom})? camera;
   @override
   Future<void> moveTo(
     double latitude,
     double longitude, {
     double zoom = 12,
-  }) async {}
+  }) async => camera = (latitude: latitude, longitude: longitude, zoom: zoom);
   @override
   Future<void> setBottomInset(double inset) async {}
   @override
@@ -316,6 +317,27 @@ void main() {
     expect(saved['kind'], 'RADIUS');
     expect(saved['radiusKm'], 10);
     expect(saved['center'], {'latitude': -8.05, 'longitude': -34.9});
+  });
+
+  testWidgets('áreas salvas: a câmera enquadra o raio inteiro', (tester) async {
+    final profile = {
+      ..._profile(),
+      'coverage': [
+        {
+          'kind': 'RADIUS',
+          'label': 'Zona Sul',
+          'center': {'latitude': -8.1194, 'longitude': -34.9006},
+          'radiusKm': 12,
+        },
+      ],
+    };
+    await pump(tester, ConnectCoverageEditor(profile: profile), _Repo());
+    final camera = map.camera!;
+    expect(camera.latitude, closeTo(-8.1194, 0.01));
+    expect(camera.longitude, closeTo(-34.9006, 0.01));
+    // 24 km de diâmetro em ~390 pontos: zoom perto de 9, nunca o 11 que
+    // deixava a borda do círculo fora da tela.
+    expect(camera.zoom, inInclusiveRange(8.5, 9.8));
   });
 }
 

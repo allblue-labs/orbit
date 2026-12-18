@@ -227,6 +227,9 @@ transaction.
 
 ## 9. Geospatial and Mapbox controls (ADR-014)
 
+> **CN-02:** the implemented subset of this section is specified in
+> [14-cn02-business-profiles-contract.md](14-cn02-business-profiles-contract.md).
+
 | Risk | Control |
 |---|---|
 | Token leak from app binary | Public tokens with minimal scopes (`styles:read`, `styles:tiles`, `fonts:read`), one per platform and environment, rotation runbook, usage monitoring |

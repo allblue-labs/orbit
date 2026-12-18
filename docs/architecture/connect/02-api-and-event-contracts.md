@@ -316,6 +316,9 @@ Audit: each submit stores `validation` on the revision, `policyVersion`, and
 
 ## 10. Error codes [PROPOSED]
 
+> **CN-02:** the implemented subset of this section is specified in
+> [14-cn02-business-profiles-contract.md](14-cn02-business-profiles-contract.md).
+
 | Code | HTTP | Meaning |
 |---|---|---|
 | `CONNECT_DISABLED` | 404 | Feature flag off |
