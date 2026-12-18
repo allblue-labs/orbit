@@ -13,13 +13,17 @@ import '../../../core/contracts/connect_directory_contracts.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../application/connect_availability.dart';
 import '../application/connect_directory.dart';
+import 'connect_shell.dart' show ConnectThemeScope;
 import 'requests/connect_request_wizard.dart';
 import 'requests/connect_requests_screen.dart' show openConnectRequest;
 
 /// Abre o perfil público em tela cheia.
 Future<void> openConnectProfile(BuildContext context, String slug) =>
     Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => ConnectProfileScreen(slug: slug)),
+      MaterialPageRoute(
+        builder: (_) =>
+            ConnectThemeScope(child: ConnectProfileScreen(slug: slug)),
+      ),
     );
 
 class ConnectProfileScreen extends ConsumerWidget {

@@ -98,7 +98,12 @@ export function ConnectOpportunities({
   );
   const { formatDateTime } = useDateFormatters();
 
-  const resetPaging = () => setCursors([]);
+  // Filtro novo: volta à primeira página e fecha o detalhe, que podia ser de
+  // um item fora do filtro.
+  const resetPaging = () => {
+    setCursors([]);
+    setSelected(null);
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

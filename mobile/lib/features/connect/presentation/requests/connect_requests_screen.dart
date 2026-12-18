@@ -206,7 +206,10 @@ class _RequestTile extends StatelessWidget {
 
 Future<void> openConnectRequest(BuildContext context, String id) =>
     Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => ConnectRequestDetailScreen(id: id)),
+      MaterialPageRoute(
+        builder: (_) =>
+            ConnectThemeScope(child: ConnectRequestDetailScreen(id: id)),
+      ),
     );
 
 class ConnectRequestDetailScreen extends ConsumerStatefulWidget {

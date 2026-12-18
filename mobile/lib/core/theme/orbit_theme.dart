@@ -179,6 +179,33 @@ class OrbitPalette extends ThemeExtension<OrbitPalette> {
     intelligenceSoft: _Tokens.intelligenceSoft,
   );
 
+  /// Escuro do Orbit Connect (shell público, perfil, pedidos). Não é o tema
+  /// do produto profissional, que segue só claro: o app de campo não foi
+  /// desenhado nem revisado para o escuro.
+  static const connectDark = OrbitPalette(
+    background: Color(0xFF0E131B),
+    surface: Color(0xFF161D28),
+    surfaceMuted: Color(0xFF1B2330),
+    surfaceSunken: Color(0xFF0A0E14),
+    border: Color(0x33DCE6F5),
+    borderStrong: Color(0x4DDCE6F5),
+    ink: Color(0xFFE9EEF5),
+    inkMuted: Color(0xFFC0CAD8),
+    inkSubtle: Color(0xFF97A3B5),
+    inkDisabled: Color(0xFF5E6A7C),
+    accent: Color(0xFF6AA6FF),
+    accentStrong: Color(0xFF8DBBFF),
+    accentSoft: Color(0xFF15294A),
+    success: Color(0xFF5BD49A),
+    successSoft: Color(0xFF10301F),
+    warning: Color(0xFFF2C25B),
+    warningSoft: Color(0xFF35290C),
+    danger: Color(0xFFFF8A8F),
+    dangerSoft: Color(0xFF3A1619),
+    intelligence: Color(0xFFB3A2FF),
+    intelligenceSoft: Color(0xFF241C45),
+  );
+
   @override
   OrbitPalette copyWith({
     Color? background,
@@ -609,6 +636,115 @@ abstract final class OrbitTheme {
       textTheme: base.textTheme.apply(
         bodyColor: _Tokens.ink,
         displayColor: _Tokens.ink,
+      ),
+    );
+  }
+
+  /// Tema escuro **só** das superfícies públicas do Connect (ver
+  /// `ConnectThemeScope`). Mesmas formas e tipografia do claro.
+  static ThemeData connectDark() {
+    const palette = OrbitPalette.connectDark;
+    final light = OrbitTheme.light();
+    final scheme = ColorScheme.dark(
+      primary: palette.accent,
+      onPrimary: const Color(0xFF0A1830),
+      secondary: palette.accentStrong,
+      onSecondary: const Color(0xFF0A1830),
+      surface: palette.surface,
+      onSurface: palette.ink,
+      surfaceContainerHighest: palette.surfaceMuted,
+      error: palette.danger,
+      onError: const Color(0xFF2A0A0C),
+      outline: palette.border,
+      outlineVariant: palette.borderStrong,
+    );
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: palette.background,
+      fontFamily: OrbitFont.text,
+    );
+    OutlineInputBorder field(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: OrbitRadius.field,
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return base.copyWith(
+      extensions: const [palette],
+      appBarTheme: light.appBarTheme.copyWith(
+        backgroundColor: palette.background,
+        foregroundColor: palette.ink,
+        titleTextStyle: light.appBarTheme.titleTextStyle?.copyWith(
+          color: palette.ink,
+        ),
+      ),
+      cardTheme: light.cardTheme.copyWith(
+        color: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: OrbitRadius.card,
+          side: BorderSide(color: palette.border),
+        ),
+      ),
+      inputDecorationTheme: light.inputDecorationTheme.copyWith(
+        fillColor: palette.surfaceMuted,
+        border: field(palette.borderStrong),
+        enabledBorder: field(palette.borderStrong),
+        focusedBorder: field(palette.accent, 1.6),
+        labelStyle: TextStyle(color: palette.inkMuted),
+        hintStyle: TextStyle(color: palette.inkDisabled),
+        helperStyle: TextStyle(color: palette.inkSubtle),
+        counterStyle: TextStyle(color: palette.inkSubtle),
+      ),
+      filledButtonTheme: light.filledButtonTheme,
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: light.outlinedButtonTheme.style?.copyWith(
+          foregroundColor: WidgetStatePropertyAll(palette.ink),
+          side: WidgetStatePropertyAll(BorderSide(color: palette.borderStrong)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: light.textButtonTheme.style?.copyWith(
+          foregroundColor: WidgetStatePropertyAll(palette.accent),
+        ),
+      ),
+      dividerTheme: light.dividerTheme.copyWith(color: palette.border),
+      chipTheme: light.chipTheme.copyWith(
+        backgroundColor: palette.surface,
+        selectedColor: palette.accentSoft,
+        side: BorderSide(color: palette.border),
+        labelStyle: light.chipTheme.labelStyle?.copyWith(
+          color: palette.inkMuted,
+        ),
+        secondaryLabelStyle: light.chipTheme.secondaryLabelStyle?.copyWith(
+          color: palette.accentStrong,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: palette.inkSubtle,
+        textColor: palette.ink,
+      ),
+      bottomSheetTheme: light.bottomSheetTheme.copyWith(
+        backgroundColor: palette.surface,
+        dragHandleColor: palette.borderStrong,
+      ),
+      dialogTheme: light.dialogTheme.copyWith(
+        backgroundColor: palette.surface,
+        titleTextStyle: OrbitType.sectionTitle.copyWith(color: palette.ink),
+        contentTextStyle: OrbitType.body.copyWith(color: palette.inkMuted),
+      ),
+      snackBarTheme: light.snackBarTheme.copyWith(
+        backgroundColor: palette.ink,
+        contentTextStyle: TextStyle(color: palette.background, fontSize: 14),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: palette.accent,
+        linearTrackColor: palette.surfaceSunken,
+      ),
+      switchTheme: base.switchTheme,
+      textTheme: base.textTheme.apply(
+        bodyColor: palette.ink,
+        displayColor: palette.ink,
       ),
     );
   }

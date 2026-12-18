@@ -24,6 +24,22 @@ bool isConnectPublicPath(String location) => ConnectRoutes.all.any(
   (root) => location == root || location.startsWith('$root/'),
 );
 
+/// Claro ou escuro conforme o aparelho, só nas superfícies públicas do
+/// Connect (shell, perfil, pedidos, assistente). O restante do app segue
+/// no tema claro.
+class ConnectThemeScope extends StatelessWidget {
+  const ConnectThemeScope({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.platformBrightnessOf(context) != Brightness.dark) {
+      return child;
+    }
+    return Theme(data: OrbitTheme.connectDark(), child: child);
+  }
+}
+
 /// Altura reservada à barra flutuante (com a margem inferior).
 const connectNavigationReserve = 96.0;
 
@@ -40,7 +56,10 @@ class ConnectShell extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ConnectThemeScope(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     return Scaffold(
       extendBody: true,
       body: Stack(

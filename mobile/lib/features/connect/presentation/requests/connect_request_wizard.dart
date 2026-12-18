@@ -26,6 +26,7 @@ import '../../application/connect_availability.dart';
 import '../../data/connect_areas.dart';
 import '../../data/connect_request_repository.dart';
 import '../connect_map.dart';
+import '../connect_shell.dart' show ConnectThemeScope;
 
 /// Abre o assistente. Devolve a solicitação enviada, se houve envio.
 Future<ConnectServiceRequest?> openConnectRequestWizard(
@@ -38,9 +39,11 @@ Future<ConnectServiceRequest?> openConnectRequestWizard(
   useSafeArea: true,
   showDragHandle: true,
   backgroundColor: context.orbit.surface,
-  builder: (_) => FractionallySizedBox(
-    heightFactor: 0.94,
-    child: ConnectRequestWizard(profile: profile),
+  builder: (_) => ConnectThemeScope(
+    child: FractionallySizedBox(
+      heightFactor: 0.94,
+      child: ConnectRequestWizard(profile: profile),
+    ),
   ),
 );
 
