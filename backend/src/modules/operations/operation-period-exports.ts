@@ -163,6 +163,14 @@ function tooLarge(): DocumentExportRefusal {
   );
 }
 
+function snapshotText(value: unknown, fallback: string): string {
+  return typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+    ? String(value)
+    : fallback;
+}
+
 @Injectable()
 export class OperationPeriodExports
   implements DocumentExportGenerator, OnModuleInit
@@ -391,9 +399,9 @@ export class OperationPeriodExports
       const items = (snapshot.items as unknown[]).map(
         (raw, index): [string, string] => {
           const item = record(raw);
-          const id = String(item.key ?? index);
-          const label = String(item.label ?? id);
-          const type = String(item.type ?? 'BOOLEAN');
+          const id = snapshotText(item.key, String(index));
+          const label = snapshotText(item.label, id);
+          const type = snapshotText(item.type, 'BOOLEAN');
           return [
             label,
             answerText({
@@ -413,7 +421,8 @@ export class OperationPeriodExports
       return [
         {
           title:
-            slot(checklist.serviceSlot) + String(snapshot.name ?? 'Checklist'),
+            slot(checklist.serviceSlot) +
+            snapshotText(snapshot.name, 'Checklist'),
           answers: items,
         },
       ];
