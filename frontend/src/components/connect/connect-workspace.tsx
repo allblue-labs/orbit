@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Orbit Connect — área profissional no portal web (CN-02).
+ * Orbit Connect — área profissional no portal web (CN-02, CN-03).
  *
  * Aqui a empresa adere, monta o perfil comercial, o catálogo HVAC-R, as
  * certificações declaradas e os horários, e decide quando publicar, pausar
@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 
 import { MutationError } from "@/components/artifact-studio/mutation-error";
+import { ConnectOpportunities } from "@/components/connect/connect-opportunities";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,7 @@ import { useApiMutation, useApiQuery } from "@/hooks/api";
 import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { ApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
+import { useSession } from "@/providers/session-provider";
 import { useActiveScope } from "@/providers/use-active-scope";
 import {
   connectService,
@@ -62,10 +64,7 @@ import {
   type ConnectWeekday,
 } from "@/services/connect.service";
 
-const STATUS: Record<
-  ConnectProfileStatus,
-  { label: string; tone: string }
-> = {
+const STATUS: Record<ConnectProfileStatus, { label: string; tone: string }> = {
   DRAFT: { label: "Rascunho", tone: "bg-muted text-muted-foreground" },
   PUBLISHED: {
     label: "Publicado",
@@ -170,8 +169,7 @@ export function ConnectWorkspace() {
     { enabled: hasProfile },
   );
 
-  if (eligibility.isLoading || taxonomy.isLoading)
-    return <PanelSkeleton />;
+  if (eligibility.isLoading || taxonomy.isLoading) return <PanelSkeleton />;
   if (eligibility.error || taxonomy.error)
     return (
       <section className="glass-panel rounded-xl p-6">
@@ -230,8 +228,8 @@ function JoinPanel({
         <p className="text-sm text-muted-foreground">
           O Orbit Connect mostra empresas HVAC-R no mapa do app para quem
           precisa de instalação, manutenção, PMOC e laudos. A participação é
-          voluntária: você monta o perfil comercial, revisa a
-          pré-visualização e só então decide publicar.
+          voluntária: você monta o perfil comercial, revisa a pré-visualização e
+          só então decide publicar.
         </p>
         <ul className="space-y-2 text-sm">
           {[
@@ -250,9 +248,8 @@ function JoinPanel({
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>
-              {reasons.map((reason) => INELIGIBLE[reason]).join(" ")} Você
-              pode preparar o rascunho agora e publicar quando estiver
-              regular.
+              {reasons.map((reason) => INELIGIBLE[reason]).join(" ")} Você pode
+              preparar o rascunho agora e publicar quando estiver regular.
             </span>
           </div>
         )}
@@ -291,11 +288,23 @@ function ProfileManager({
   profile: ConnectCompanyProfile;
   taxonomy: ConnectTaxonomy;
 }) {
+  const session = useSession();
+  // CN-03: pedidos recebidos. Leitura é permissão própria, separada da
+  // gestão do perfil; quem só gerencia o perfil não vê a caixa.
+  const canReadOpportunities =
+    session.hasPermission("connect.request.read") &&
+    session.hasCapability("connect.request.read");
   return (
     <div className="space-y-6">
       <StatusPanel businessUnitId={businessUnitId} profile={profile} />
-      <Tabs defaultValue="perfil" className="space-y-4">
+      <Tabs
+        defaultValue={canReadOpportunities ? "oportunidades" : "perfil"}
+        className="space-y-4"
+      >
         <TabsList className="flex-wrap">
+          {canReadOpportunities ? (
+            <TabsTrigger value="oportunidades">Oportunidades</TabsTrigger>
+          ) : null}
           <TabsTrigger value="perfil">Perfil</TabsTrigger>
           <TabsTrigger value="catalogo">Catálogo</TabsTrigger>
           <TabsTrigger value="certificacoes">Certificações</TabsTrigger>
@@ -304,6 +313,14 @@ function ProfileManager({
           <TabsTrigger value="previa">Pré-visualização</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
+        {canReadOpportunities ? (
+          <TabsContent value="oportunidades">
+            <ConnectOpportunities
+              businessUnitId={businessUnitId}
+              taxonomy={taxonomy}
+            />
+          </TabsContent>
+        ) : null}
         <TabsContent value="perfil">
           <ProfileForm
             key={profile.version}
@@ -374,8 +391,7 @@ function StatusPanel({
     "Perfil atualizado.",
   );
   const status = STATUS[profile.status];
-  const canPublish =
-    profile.completeness.ready && profile.eligibility.eligible;
+  const canPublish = profile.completeness.ready && profile.eligibility.eligible;
   const publishLabel =
     profile.status === "PUBLISHED" || profile.status === "PAUSED"
       ? "Publicar alterações"
@@ -661,12 +677,18 @@ function ProfileForm({
             disabled={profile.slugLocked}
             maxLength={80}
             onChange={(event) =>
-              setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+              setSlug(
+                event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+              )
             }
           />
         </Field>
       </div>
-      <Field label="Chamada" htmlFor="connect-headline" hint={`${headline.length}/160`}>
+      <Field
+        label="Chamada"
+        htmlFor="connect-headline"
+        hint={`${headline.length}/160`}
+      >
         <Input
           id="connect-headline"
           value={headline}
@@ -707,7 +729,9 @@ function ProfileForm({
         <Field label="Como atende" htmlFor="connect-mode">
           <Select
             value={serviceMode}
-            onValueChange={(value) => setServiceMode(value as ConnectServiceMode)}
+            onValueChange={(value) =>
+              setServiceMode(value as ConnectServiceMode)
+            }
           >
             <SelectTrigger id="connect-mode">
               <SelectValue />
@@ -817,7 +841,9 @@ function CatalogForm({
                                   priceFromCents: null,
                                 },
                               ]
-                            : list.filter((e) => e.serviceCode !== service.code),
+                            : list.filter(
+                                (e) => e.serviceCode !== service.code,
+                              ),
                         )
                       }
                     />
@@ -992,12 +1018,14 @@ function CertificationsForm({
   return (
     <section className="glass-panel space-y-4 rounded-xl p-6">
       <p className="text-sm text-muted-foreground">
-        Certificações aparecem como <strong>declaradas pela empresa</strong>.
-        A evidência fica guardada com você e nunca é exibida no perfil
-        público.
+        Certificações aparecem como <strong>declaradas pela empresa</strong>. A
+        evidência fica guardada com você e nunca é exibida no perfil público.
       </p>
       {rows.map((row, index) => (
-        <div key={row.id ?? `new-${index}`} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+        <div
+          key={row.id ?? `new-${index}`}
+          className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
+        >
           <Select
             value={row.kind}
             onValueChange={(kind) => update(index, { kind })}
@@ -1108,7 +1136,9 @@ function CertificationsForm({
         </Button>
         <Button
           onClick={() => save.mutate(undefined)}
-          disabled={save.isPending || rows.some((row) => row.title.trim().length < 2)}
+          disabled={
+            save.isPending || rows.some((row) => row.title.trim().length < 2)
+          }
         >
           Salvar certificações
         </Button>
@@ -1217,9 +1247,8 @@ function AreasSummary({ profile }: { profile: ConnectCompanyProfile }) {
     <section className="glass-panel space-y-4 rounded-xl p-6">
       <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
         <Smartphone className="mt-0.5 size-4 shrink-0" />
-        Localização e áreas de atendimento são definidas no app Orbit
-        (Área do proprietário → Orbit Connect), com mapa e GPS. Aqui você vê
-        o resumo.
+        Localização e áreas de atendimento são definidas no app Orbit (Área do
+        proprietário → Orbit Connect), com mapa e GPS. Aqui você vê o resumo.
       </div>
       <div>
         <h3 className="mb-2 text-sm font-semibold">Áreas de atendimento</h3>
@@ -1254,8 +1283,8 @@ function AreasSummary({ profile }: { profile: ConnectCompanyProfile }) {
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Nenhum ponto definido. Empresas que atendem só no local do
-            cliente podem participar sem expor endereço.
+            Nenhum ponto definido. Empresas que atendem só no local do cliente
+            podem participar sem expor endereço.
           </p>
         )}
       </div>
@@ -1283,13 +1312,20 @@ function PreviewPanel({ businessUnitId }: { businessUnitId: string | null }) {
             className="flex size-12 items-center justify-center overflow-hidden rounded-xl border"
             style={
               profile.brandColor
-                ? { backgroundColor: `${profile.brandColor}1A`, borderColor: profile.brandColor }
+                ? {
+                    backgroundColor: `${profile.brandColor}1A`,
+                    borderColor: profile.brandColor,
+                  }
                 : undefined
             }
           >
             {profile.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- URL assinada do storage
-              <img src={profile.logoUrl} alt="" className="size-full object-cover" />
+              <img
+                src={profile.logoUrl}
+                alt=""
+                className="size-full object-cover"
+              />
             ) : (
               <Store className="size-5 text-muted-foreground" />
             )}
@@ -1297,7 +1333,9 @@ function PreviewPanel({ businessUnitId }: { businessUnitId: string | null }) {
           <div>
             <p className="font-semibold">{profile.displayName}</p>
             {profile.headline ? (
-              <p className="text-sm text-muted-foreground">{profile.headline}</p>
+              <p className="text-sm text-muted-foreground">
+                {profile.headline}
+              </p>
             ) : null}
           </div>
         </div>
@@ -1313,7 +1351,10 @@ function PreviewPanel({ businessUnitId }: { businessUnitId: string | null }) {
         ) : null}
         <div className="space-y-1.5">
           {profile.services.map((service) => (
-            <div key={service.serviceCode} className="flex justify-between gap-2 text-sm">
+            <div
+              key={service.serviceCode}
+              className="flex justify-between gap-2 text-sm"
+            >
               <span>{service.label}</span>
               <span className="text-muted-foreground">
                 {service.priceFromCents != null
@@ -1326,11 +1367,18 @@ function PreviewPanel({ businessUnitId }: { businessUnitId: string | null }) {
         {profile.certifications.length ? (
           <div className="space-y-1 text-sm">
             {profile.certifications.map((c) => (
-              <p key={`${c.kind.code}-${c.title}`} className="flex items-center gap-1.5">
+              <p
+                key={`${c.kind.code}-${c.title}`}
+                className="flex items-center gap-1.5"
+              >
                 <BadgeCheck className="size-4 text-muted-foreground" />
                 {c.title}{" "}
                 <span className="text-xs text-muted-foreground">
-                  ({c.verification === "VERIFIED" ? "verificada" : "declarada pela empresa"})
+                  (
+                  {c.verification === "VERIFIED"
+                    ? "verificada"
+                    : "declarada pela empresa"}
+                  )
                 </span>
               </p>
             ))}
@@ -1343,7 +1391,7 @@ function PreviewPanel({ businessUnitId }: { businessUnitId: string | null }) {
               .map((area) =>
                 area.radiusKm
                   ? `${area.label} (raio de ${area.radiusKm} km)`
-                  : area.regionName ?? area.label,
+                  : (area.regionName ?? area.label),
               )
               .join(" · ")}
           </p>
@@ -1367,7 +1415,9 @@ function HistoryPanel({ businessUnitId }: { businessUnitId: string | null }) {
           <li key={row.id} className="flex items-start gap-3 text-sm">
             <History className="mt-0.5 size-4 text-muted-foreground" />
             <div>
-              <p className="font-medium">{ACTION_LABEL[row.action] ?? row.action}</p>
+              <p className="font-medium">
+                {ACTION_LABEL[row.action] ?? row.action}
+              </p>
               <p className="text-xs text-muted-foreground">
                 {formatDateTime(row.createdAt)}
                 {row.reason ? ` · ${row.reason}` : ""}

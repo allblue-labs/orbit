@@ -37,3 +37,38 @@ it("o portal web não escreve localização nem áreas (só o app)", () => {
   expect(operations).not.toContain("coverage");
   expect(operations).not.toContain("viewport");
 });
+
+it("caixa de oportunidades: filtros na query e respostas idempotentes (CN-03)", async () => {
+  await connectService.opportunities("unit-b", {
+    status: "DELIVERED",
+    serviceCode: "AC_CLEANING",
+  });
+  expect(apiClient.get).toHaveBeenCalledWith("/connect/company/opportunities", {
+    query: {
+      businessUnitId: "unit-b",
+      status: "DELIVERED",
+      serviceCode: "AC_CLEANING",
+    },
+  });
+  await connectService.acknowledge("opp-1", 3);
+  await connectService.decline("opp-1", {
+    expectedVersion: 4,
+    reason: "NO_CAPACITY",
+  });
+  expect(vi.mocked(apiClient.postIdempotent).mock.calls).toEqual([
+    [
+      "/connect/company/opportunities/opp-1/acknowledge",
+      { expectedVersion: 3 },
+    ],
+    [
+      "/connect/company/opportunities/opp-1/decline",
+      { expectedVersion: 4, reason: "NO_CAPACITY" },
+    ],
+  ]);
+});
+
+it("o portal não cria nem converte pedidos (sem CRM paralelo)", () => {
+  const operations = Object.keys(connectService);
+  for (const forbidden of ["createRequest", "convert", "toCustomer", "toOrder"])
+    expect(operations).not.toContain(forbidden);
+});
