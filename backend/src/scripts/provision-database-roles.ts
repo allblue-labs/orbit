@@ -36,6 +36,36 @@ interface RoleAttributes {
   rolcreaterole: boolean;
 }
 
+/**
+ * Schemas de extensão do contrato da imagem compartilhada (CN-01.A):
+ * `postgis` (PostGIS) e `extensions` (pgvector, pg_trgm). Devolve só os que
+ * existem, para o script continuar idempotente em bancos antigos.
+ */
+async function extensionSchemas(admin: Client): Promise<{
+  postgis: boolean;
+  extensions: boolean;
+}> {
+  const result = await admin.query<{ nspname: string }>(
+    "SELECT DISTINCT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE n.nspname IN ('postgis', 'extensions')",
+  );
+  const names = new Set(result.rows.map((row) => row.nspname));
+  return { postgis: names.has('postgis'), extensions: names.has('extensions') };
+}
+
+/** USAGE nos schemas de extensão e leitura do catálogo espacial; sem CREATE. */
+async function grantExtensionUsage(admin: Client, role: string): Promise<void> {
+  const schemas = await extensionSchemas(admin);
+  if (schemas.postgis) {
+    await admin.query(`GRANT USAGE ON SCHEMA postgis TO ${role}`);
+    await admin.query(
+      `GRANT SELECT ON TABLE postgis.spatial_ref_sys TO ${role}`,
+    );
+  }
+  if (schemas.extensions) {
+    await admin.query(`GRANT USAGE ON SCHEMA extensions TO ${role}`);
+  }
+}
+
 async function provision(): Promise<void> {
   const adminUrl = directDatabaseUrl();
   const appUser = required('APP_DATABASE_USER');
@@ -145,6 +175,12 @@ async function provision(): Promise<void> {
     await admin.query(
       `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`,
     );
+    /**
+     * Extensões (CN-01.A) moram em schemas próprios, sem PUBLIC. O runtime só
+     * chama funções e operadores qualificados e lê `spatial_ref_sys`; não
+     * ganha `CREATE` nem escrita ali.
+     */
+    await grantExtensionUsage(admin, role);
     // Reconcile privileges by the effective signature, including on upgrades.
     await admin.query('BEGIN');
     await admin.query('SET LOCAL search_path = pg_catalog, public');
@@ -249,6 +285,7 @@ async function provision(): Promise<void> {
       await admin.query(
         'GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO orbit_backup',
       );
+      await grantExtensionUsage(admin, 'orbit_backup');
     }
 
     /** Cobre o que a próxima migration criar antes deste script rodar de novo. */

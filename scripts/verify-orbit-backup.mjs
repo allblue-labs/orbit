@@ -10,8 +10,6 @@ import {
 } from "./lib/integration-environment.mjs";
 
 const image = process.env.ORBIT_TEST_BACKUP_IMAGE ?? "orbit-backup:etapa04";
-const postgres =
-  "postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0";
 const node =
   "node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee";
 
@@ -106,9 +104,24 @@ await withIntegrationEnvironment(
           "POSTGRES_PASSWORD",
           "--env",
           "POSTGRES_DB",
+          // Igual ao sidecar orbit-backup-verify de produção: o próprio
+          // orbit-backup (mesmas extensões do banco), como uid 1001.
+          "--user",
+          "1001:1001",
+          "--entrypoint",
+          "docker-entrypoint.sh",
+          "--env",
+          "PGDATA=/var/lib/postgresql/data/pgdata",
           "--tmpfs",
           "/var/lib/postgresql/data:rw,size=536870912",
-          postgres,
+          "--tmpfs",
+          "/var/run/postgresql:rw,size=1048576",
+          image,
+          "postgres",
+          "-c",
+          "fsync=off",
+          "-c",
+          "full_page_writes=off",
         ],
         { env: isolatedEnv },
       );
@@ -188,6 +201,34 @@ await withIntegrationEnvironment(
         "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;",
       );
       assert.ok(Number(result) >= 148);
+      // Extensões, schemas e RLS forçado sobrevivem ao ciclo dump/restore.
+      const shape =
+        "SELECT app_database_extensions_ready()::text || ' ' || (SELECT string_agg(extname || '@' || extnamespace::regnamespace || '=' || extversion, ',' ORDER BY extname) FROM pg_extension) || ' ' || (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relforcerowsecurity) || ' ' || (SELECT count(*) FROM pg_policies);";
+      const restored = docker(
+        "exec",
+        db,
+        "psql",
+        "-U",
+        "orbit_restore_admin",
+        "-d",
+        database,
+        "-Atc",
+        shape,
+      ).trim();
+      const source = docker(
+        "exec",
+        container,
+        "psql",
+        "-U",
+        env.POSTGRES_USER,
+        "-d",
+        env.POSTGRES_DB,
+        "-Atc",
+        shape,
+      ).trim();
+      assert.match(restored, /^true /);
+      assert.equal(restored, source);
+      console.log(`[backup] origem e restauração: ${restored}`);
     } finally {
       for (const service of [db, s3]) {
         try {
