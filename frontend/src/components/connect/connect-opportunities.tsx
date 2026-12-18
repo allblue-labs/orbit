@@ -8,6 +8,9 @@
  * aproximada; registra ciência ou recusa. Não é CRM: nada vira cliente,
  * orçamento ou OS automaticamente, e o consumidor não é identificado nesta
  * etapa (sem nome, contato ou endereço).
+ *
+ * CN-05: propostas versionadas e contratação na própria oportunidade; o
+ * contato exato só aparece depois do aceite, para a empresa contratada.
  */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -46,6 +49,7 @@ import { useDateFormatters } from "@/hooks/use-date-formatters";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/providers/session-provider";
 import { ConnectConversationPanel } from "./connect-conversation";
+import { ConnectProposalsPanel } from "./connect-proposals";
 import {
   connectService,
   type ConnectDeclineReason,
@@ -279,6 +283,12 @@ function OpportunityDetail({ id }: { id: string }) {
   const canRespond =
     session.hasPermission("connect.request.respond") &&
     session.hasCapability("connect.request.respond");
+  const canPropose =
+    session.hasPermission("connect.proposal.manage") &&
+    session.hasCapability("connect.proposal.manage");
+  const canConvert =
+    session.hasPermission("connect.contract.convert") &&
+    session.hasCapability("connect.contract.convert");
   const { formatDateTime } = useDateFormatters();
   const [declining, setDeclining] = useState(false);
   const detail = useApiQuery(connectService.keys.opportunity(id), (options) =>
@@ -416,9 +426,19 @@ function OpportunityDetail({ id }: { id: string }) {
       {acknowledge.error ? <MutationError error={acknowledge.error} /> : null}
       <p className="text-xs text-muted-foreground">
         Ciência informa ao consumidor que a empresa está analisando; responder
-        pela conversa também registra ciência. Orçamento e contratação chegam
-        nas próximas etapas do Connect.
+        pela conversa ou enviar a primeira proposta também registra ciência.
       </p>
+
+      <div className="border-t pt-4">
+        <ConnectProposalsPanel
+          opportunityId={item.id}
+          opportunityOpen={
+            item.status === "DELIVERED" || item.status === "ACKNOWLEDGED"
+          }
+          canPropose={canPropose}
+          canConvert={canConvert}
+        />
+      </div>
 
       <div className="border-t pt-4">
         <ConnectConversationPanel
