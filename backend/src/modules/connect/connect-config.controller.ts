@@ -3,7 +3,11 @@ import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ApiPublicErrors } from '../../common/public-errors';
 import { LEGAL_DOCUMENT_VERSION } from '../../contracts/modules/legal/legal.read-models';
 import { Public } from '../../decorators';
-import { connectDiscoveryEnabled } from './connect-flags';
+import {
+  connectDiscoveryEnabled,
+  connectRegionalRequestsEnabled,
+  connectRequestsEnabled,
+} from './connect-flags';
 
 class ConnectMapStylesSchema {
   @ApiProperty({ example: 'mapbox://styles/mapbox/light-v11' }) light!: string;
@@ -21,8 +25,15 @@ class ConnectFeaturesSchema {
   identity!: boolean;
   @ApiProperty({ description: 'Perfis comerciais no mapa (CN-02).' })
   discovery!: boolean;
-  @ApiProperty({ description: 'Pedidos de orçamento (CN-03+).' })
+  @ApiProperty({
+    description: 'Solicitações diretas a uma empresa e a aba Pedidos (CN-03).',
+  })
   requests!: boolean;
+  @ApiProperty({
+    description:
+      'Envio de solicitação regional (várias empresas). Falso até o CN-07.',
+  })
+  regionalRequests!: boolean;
 }
 
 class ConnectLegalSchema {
@@ -64,7 +75,8 @@ export function connectConfig(
       identity:
         (environment.PARTY_IDENTITY_ENABLED ?? 'false').trim() === 'true',
       discovery: connectDiscoveryEnabled(environment),
-      requests: false,
+      requests: connectRequestsEnabled(environment),
+      regionalRequests: connectRegionalRequestsEnabled(environment),
     },
     legal: {
       termsVersion: LEGAL_DOCUMENT_VERSION,

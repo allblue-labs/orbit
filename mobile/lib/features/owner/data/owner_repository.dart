@@ -98,6 +98,16 @@ class OwnerRepository {
     maxBytes: 30 * 1024 * 1024,
   );
 
+  /// Binário privado de gestão (ex.: foto de uma oportunidade do Connect).
+  /// `apiPath` já vem da API com o prefixo `/api/v1`.
+  Future<List<int>> managementBytes(String apiPath) async =>
+      (await _client.getBytes(
+        url: Uri.parse(apiPath),
+        headers: const {'x-orbit-mobile-management': '1'},
+        isPublic: false,
+        maxBytes: 6 * 1024 * 1024,
+      )).bytes;
+
   Future<OwnerPage> list(String path, {OwnerRow? query}) async {
     final response = await _client.get<Object?>(path, query: query);
     if (response is List) return OwnerPage(ownerRows(response));

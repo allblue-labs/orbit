@@ -32,6 +32,8 @@ const OPERATIONAL_ROUTES = [
   'connect.profile.location.manage',
   'connect.profile.manage',
   'connect.profile.read',
+  'connect.request.read',
+  'connect.request.respond',
   'crm.manage',
   'crm.read',
   'customer_service_requests.manage',

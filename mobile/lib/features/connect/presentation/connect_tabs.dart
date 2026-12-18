@@ -17,6 +17,8 @@ import '../application/connect_availability.dart';
 import '../application/party_controller.dart';
 import 'connect_shell.dart';
 
+export 'requests/connect_requests_screen.dart' show RequestsScreen;
+
 /// Cadastro comercial já existente do Orbit (web), com o teste de 15 dias.
 final Uri orbitTrialSignupUri = Uri.https('portal-orbit.com.br', '/cadastro');
 
@@ -86,58 +88,7 @@ class _Card extends StatelessWidget {
 // Pedidos
 // ---------------------------------------------------------------------------
 
-class RequestsScreen extends StatelessWidget {
-  const RequestsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.orbit;
-    return _TabScaffold(
-      title: 'Pedidos',
-      children: [
-        _Card(
-          child: Column(
-            children: [
-              const SizedBox(height: OrbitSpacing.md),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: palette.accentSoft,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.receipt_long_outlined,
-                  color: palette.accent,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: OrbitSpacing.md),
-              Text(
-                'Seus pedidos de orçamento ficam aqui',
-                textAlign: TextAlign.center,
-                style: OrbitType.itemTitle.copyWith(color: palette.ink),
-              ),
-              const SizedBox(height: OrbitSpacing.xs),
-              Text(
-                'Em breve você poderá pedir orçamentos a empresas do mapa e acompanhar as propostas, sem precisar criar conta para começar.',
-                textAlign: TextAlign.center,
-                style: OrbitType.body.copyWith(color: palette.inkSubtle),
-              ),
-              const SizedBox(height: OrbitSpacing.lg),
-              OutlinedButton.icon(
-                onPressed: () => context.go(ConnectRoutes.explore),
-                icon: const Icon(Icons.explore_outlined),
-                label: const Text('Explorar o mapa'),
-              ),
-              const SizedBox(height: OrbitSpacing.sm),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
+// A aba vive em `requests/connect_requests_screen.dart` (CN-03).
 
 // ---------------------------------------------------------------------------
 // Toolkit — vitrine, não funcionalidade.

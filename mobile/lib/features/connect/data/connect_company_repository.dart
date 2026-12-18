@@ -44,6 +44,57 @@ class ConnectCompanyRepository {
   Future<OwnerRow> preview() => _owner.read('$_base/profile/preview');
   Future<List<OwnerRow>> history() => _owner.options('$_base/profile/history');
 
+  /* CN-03 — oportunidades recebidas. */
+
+  static const _inbox = '/connect/company/opportunities';
+
+  /// Página da caixa (mais recentes primeiro), com filtro opcional.
+  Future<({List<OwnerRow> items, String? nextCursor})> opportunities({
+    String? status,
+    String? cursor,
+  }) async {
+    final query = [
+      if (status != null) 'status=$status',
+      if (cursor != null) 'cursor=${Uri.encodeQueryComponent(cursor)}',
+    ].join('&');
+    final page = await _owner.read(query.isEmpty ? _inbox : '$_inbox?$query');
+    return (
+      items: ownerRows(page['items']),
+      nextCursor: page['nextCursor'] as String?,
+    );
+  }
+
+  /// Abre (registra a visualização) e traz histórico e fotos.
+  Future<OwnerRow> opportunity(String id) => _owner.read('$_inbox/$id');
+
+  Future<OwnerRow> acknowledge(String id, int version, String key) =>
+      _owner.write(
+        'POST',
+        '$_inbox/$id/acknowledge',
+        input: {'expectedVersion': version},
+        headers: {'Idempotency-Key': key},
+      );
+
+  Future<OwnerRow> decline(
+    String id,
+    int version,
+    String reason,
+    String? note,
+    String key,
+  ) => _owner.write(
+    'POST',
+    '$_inbox/$id/decline',
+    input: {
+      'expectedVersion': version,
+      'reason': reason,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    },
+    headers: {'Idempotency-Key': key},
+  );
+
+  Future<List<int>> photo(String contentPath) =>
+      _owner.managementBytes(contentPath);
+
   /// Adesão voluntária: cria o rascunho. Idempotente no servidor.
   Future<OwnerRow> join() => _owner.write('POST', '$_base/profile');
 

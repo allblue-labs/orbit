@@ -20,6 +20,7 @@ import '../../../owner/presentation/owner_controls.dart'
 import '../../../owner/presentation/owner_style.dart';
 import '../../data/connect_company_repository.dart';
 import '../connect_profile_view.dart';
+import 'connect_company_opportunities.dart';
 import 'connect_company_forms.dart';
 import 'connect_company_geo.dart';
 
@@ -536,6 +537,16 @@ class _ProfileHub extends StatelessWidget {
         const OwnerGroupLabel('Acompanhar'),
         OwnerTileGroup(
           children: [
+            OwnerTile(
+              icon: Icons.inbox_outlined,
+              label: 'Oportunidades',
+              description: 'Solicitações recebidas pelo Connect',
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => const ConnectCompanyOpportunitiesScreen(),
+                ),
+              ),
+            ),
             OwnerTile(
               icon: Icons.visibility_outlined,
               label: 'Pré-visualização',

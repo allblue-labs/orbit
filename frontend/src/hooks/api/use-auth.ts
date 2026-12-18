@@ -15,7 +15,12 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
 import { queryKeys } from "@/api/query-keys";
-import { ROUTES, canSeeDashboard, homeRouteFor } from "@/lib/routes";
+import {
+  ROUTES,
+  canSeeDashboard,
+  entryWithoutDashboard,
+  homeRouteFor,
+} from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 import {
   authService,
@@ -69,6 +74,9 @@ export function useAuthenticatedRedirect(redirectTo?: string) {
             isPlatformAdmin,
             canSeeDashboard: state.authenticated
               ? canSeeDashboard(state)
+              : undefined,
+            withoutDashboard: state.authenticated
+              ? entryWithoutDashboard(state.permissions)
               : undefined,
           }));
     router.replace(destination);

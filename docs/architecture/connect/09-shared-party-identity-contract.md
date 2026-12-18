@@ -137,6 +137,19 @@ of the guests it absorbed; keeps a `DELETED` row with no personal data and a
 `PARTY_ERASED` audit event. Future Connect tables must be added to this
 function (CN-03+), in the same migration that creates them.
 
+**Connect requests (CN-03, migration `20261219100000`)** — both functions were
+redefined to cover service requests ([17](17-cn03-service-requests-contract.md) §6):
+
+- `MERGED`: the guest's requests, sites, recipients, attachments and events
+  move to the target account in the same transaction, exactly once; colliding
+  idempotency keys get a suffix; each request gets an `OWNERSHIP_MERGED`
+  event. `ATTACHED` keeps the party id, so nothing moves.
+- Erasure: drafts are deleted; open requests are cancelled with
+  `PARTY_ERASED` and their company recipients closed; description, details,
+  locality and approximate cell are blanked; sites and attachments are
+  deleted and the photo objects are tombstoned for storage removal by the
+  request worker.
+
 **Audit actions**: `GUEST_SESSION_CREATED`, `SESSION_FAMILY_REVOKED`,
 `ACCOUNT_ATTACHED`, `ACCOUNT_MERGED`, `ACCOUNT_SIGNED_IN`, `PARTY_ERASED`.
 

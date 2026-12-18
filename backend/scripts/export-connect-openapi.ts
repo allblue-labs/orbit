@@ -1,6 +1,6 @@
 /**
- * Exporta o OpenAPI das rotas do Connect (CN-01 Party/config e CN-02
- * presença comercial) a partir dos
+ * Exporta o OpenAPI das rotas do Connect (CN-01 Party/config, CN-02
+ * presença comercial e CN-03 solicitações diretas) a partir dos
  * decorators reais. Não sobe banco nem depende de credenciais: os
  * controladores são montados com serviços vazios, só para leitura de metadados.
  *
@@ -24,6 +24,12 @@ import { ConnectConfigController } from '../src/modules/connect/connect-config.c
 import { ConnectCompanyController } from '../src/modules/connect/connect-company.controller';
 import { ConnectPublicController } from '../src/modules/connect/connect-public.controller';
 import { ConnectProfileService } from '../src/modules/connect/connect-profile.service';
+import {
+  ConnectCompanyOpportunitiesController,
+  ConnectPartyRequestsController,
+  ConnectRequestFormsController,
+} from '../src/modules/connect/connect-request.controller';
+import { ConnectRequestService } from '../src/modules/connect/connect-request.service';
 
 const OUTPUT = resolve(
   __dirname,
@@ -39,6 +45,9 @@ async function main(): Promise<void> {
       ConnectConfigController,
       ConnectCompanyController,
       ConnectPublicController,
+      ConnectRequestFormsController,
+      ConnectPartyRequestsController,
+      ConnectCompanyOpportunitiesController,
     ],
     providers: [
       { provide: PartyService, useValue: {} },
@@ -46,13 +55,18 @@ async function main(): Promise<void> {
       { provide: PartyTokenService, useValue: {} },
       { provide: PartyRepository, useValue: {} },
       { provide: ConnectProfileService, useValue: {} },
+      { provide: ConnectRequestService, useValue: {} },
     ],
   }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
   app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
   const config = new DocumentBuilder()
-    .setTitle('Orbit Connect — Party, configuração e presença comercial')
-    .setVersion('party-identity 2.0.0 · connect-profiles 1.0.0')
+    .setTitle(
+      'Orbit Connect — Party, configuração, presença comercial e solicitações',
+    )
+    .setVersion(
+      'party-identity 2.0.0 · connect-profiles 1.0.0 · connect-requests 1.0.0',
+    )
     .addBearerAuth(
       { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       'party',

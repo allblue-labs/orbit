@@ -27,12 +27,20 @@ origin/staging 83f9f44f (ERP + Toolkit TK-01…TK-05, PR #118)
        0cb37f8e fix: CN-02 e2e typing
        726b8d18 merge infra/postgres-imagem-compartilhada
        80e30b69 docs: this document
-       (this)   merge fix/portal-primeiros-passos
+       171b39c9 merge fix/portal-primeiros-passos
+            │
+            └─ feat/cn-03-solicitacoes-diretas (CN-03, PR → integration/connect)
+                 ef3f11d7 backend · eb30c283 web · d2edff91 mobile
+                 + evidence, docs (report 18)
 
 feat/cn-01-party-public-shell 43e6a637  ┐ published, preserved,
 feat/cn-01a-infra-homologacao 47e9a24a  │ never rewritten
 feat/cn-02-presenca-comercial 52bbc8c8  ┘
 ```
+
+CN-03 follows the rule below: it branched from `integration/connect`
+(`171b39c9`) and goes back to it by PR; CN-04 starts from the integration line
+after that merge (or from the CN-03 tip, if the merge is still pending).
 
 The rules:
 

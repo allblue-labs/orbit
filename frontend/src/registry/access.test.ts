@@ -85,3 +85,36 @@ describe("accessBlockReason", () => {
     expect(reason).not.toBe("");
   });
 });
+
+describe("anyOf: área servida por mais de uma permissão", () => {
+  const connect = {
+    anyOf: [
+      {
+        permission: "connect.profile.read",
+        capability: "connect.profile.read",
+      },
+      {
+        permission: "connect.request.read",
+        capability: "connect.request.read",
+      },
+    ],
+  };
+
+  it("libera quem só lê oportunidades do Connect", () => {
+    const onlyRequests = session(
+      ["connect.request.read"],
+      ["connect.request.read"],
+    );
+    expect(allowsAccess(connect, onlyRequests)).toBe(true);
+    expect(accessBlockReason(connect, onlyRequests)).toBeNull();
+  });
+
+  it("recusa quando nenhuma alternativa está completa", () => {
+    const noPlan = session(["connect.request.read"], []);
+    expect(allowsAccess(connect, noPlan)).toBe(false);
+    expect(accessBlockReason(connect, noPlan)).toBe(
+      "O plano atual não inclui este recurso.",
+    );
+    expect(allowsAccess(connect, none)).toBe(false);
+  });
+});

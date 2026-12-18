@@ -45,6 +45,7 @@ import '../../features/legal/data/legal_repository.dart';
 import '../../features/legal/presentation/legal_document_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/connect/application/connect_availability.dart';
+import '../../features/connect/presentation/company/connect_company_opportunities.dart';
 import '../../features/connect/presentation/connect_shell.dart';
 import '../../features/connect/presentation/connect_tabs.dart';
 import '../../features/connect/presentation/explore_screen.dart';
@@ -100,6 +101,8 @@ abstract final class OrbitRoutes {
       '$ownerArea/planos-pmoc/${Uri.encodeComponent(planId)}/contrato';
   static String ownerQuoteResponse(String quoteId) =>
       '$ownerArea/orcamentos/${Uri.encodeComponent(quoteId)}/resposta';
+  static String ownerConnectOpportunity(String opportunityId) =>
+      '$ownerArea/connect/oportunidades/${Uri.encodeComponent(opportunityId)}';
 
   static String operationDetail(String id) => '$operations/$id';
 
@@ -492,6 +495,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => OwnerNotificationRecordScreen(
                       recordId: state.pathParameters['quoteId']!,
                       kind: OwnerNotificationRecordKind.quoteResponse,
+                    ),
+                  ),
+                  OrbitPageRoute(
+                    path: 'connect/oportunidades/:opportunityId',
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => ConnectOpportunityScreen(
+                      id: state.pathParameters['opportunityId']!,
                     ),
                   ),
                 ],

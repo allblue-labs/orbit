@@ -12,24 +12,12 @@ import { queryKeys } from "@/api/query-keys";
 import type { RequestOptions } from "@/types/api";
 
 export type ConnectProfileStatus =
-  | "DRAFT"
-  | "PUBLISHED"
-  | "PAUSED"
-  | "UNPUBLISHED";
+  "DRAFT" | "PUBLISHED" | "PAUSED" | "UNPUBLISHED";
 export type ConnectServiceMode = "ON_SITE" | "STOREFRONT" | "BOTH";
 export type ConnectCommercialMode =
-  | "ON_QUOTE"
-  | "VISIT_FEE"
-  | "STARTING_AT"
-  | "CONTRACT";
+  "ON_QUOTE" | "VISIT_FEE" | "STARTING_AT" | "CONTRACT";
 export type ConnectWeekday =
-  | "MON"
-  | "TUE"
-  | "WED"
-  | "THU"
-  | "FRI"
-  | "SAT"
-  | "SUN";
+  "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN";
 export type ConnectIneligibleReason =
   | "SUBSCRIPTION_INACTIVE"
   | "PLAN_EXCLUDES_CONNECT"
@@ -250,6 +238,90 @@ export interface UpdateConnectProfileInput {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* CN-03 — oportunidades recebidas (caixa profissional)               */
+/* ------------------------------------------------------------------ */
+
+export type ConnectOpportunityStatus =
+  "DELIVERED" | "ACKNOWLEDGED" | "DECLINED" | "EXPIRED" | "CANCELLED";
+export type ConnectDeclineReason =
+  | "OUTSIDE_AREA"
+  | "NO_CAPACITY"
+  | "SERVICE_NOT_PROVIDED"
+  | "INSUFFICIENT_INFORMATION"
+  | "OTHER";
+
+export interface ConnectCodeLabel {
+  code: string;
+  label: string;
+}
+
+export interface ConnectOpportunityHistory {
+  action: string;
+  label: string;
+  actor: "CONSUMER" | "COMPANY" | "SYSTEM";
+  reason: string | null;
+  at: string;
+}
+
+export interface ConnectOpportunity {
+  id: string;
+  businessUnitId: string;
+  status: ConnectOpportunityStatus;
+  statusLabel: string;
+  version: number;
+  /** Pseudônimo: o consumidor não é identificado nesta etapa. */
+  consumerLabel: string;
+  receivedAt: string;
+  respondBy: string;
+  viewedAt: string | null;
+  acknowledgedAt: string | null;
+  declinedAt: string | null;
+  declineReason: ConnectDeclineReason | null;
+  declineNote: string | null;
+  request: {
+    code: string;
+    status: string;
+    mode: "DIRECT" | "REGIONAL";
+    service: ConnectCodeLabel;
+    equipment: ConnectCodeLabel | null;
+    equipmentCount: number | null;
+    /** Nula quando a oportunidade deixou de estar ativa. */
+    description: string | null;
+    detailLines: { key: string; label: string; value: string }[];
+    localityLabel: string | null;
+    approxLocation: {
+      latitude: number;
+      longitude: number;
+      precisionM: number;
+    } | null;
+    submittedAt: string | null;
+    expiresAt: string | null;
+    closeReason: string | null;
+  };
+  attachmentCount: number;
+  attachments?: {
+    id: string;
+    position: number;
+    byteSize: number;
+    mimeType: string;
+    contentPath: string;
+  }[];
+  history?: ConnectOpportunityHistory[];
+  allowedActions: ("ACKNOWLEDGE" | "DECLINE")[];
+}
+
+export interface ConnectOpportunityPage {
+  items: ConnectOpportunity[];
+  nextCursor: string | null;
+}
+
+export interface ConnectOpportunityFilters {
+  status?: ConnectOpportunityStatus;
+  serviceCode?: string;
+  cursor?: string;
+}
+
 const RESOURCE = "connect-company";
 
 const unit = (businessUnitId: string | null) =>
@@ -267,6 +339,16 @@ export const connectService = {
     history: (businessUnitId: string | null) =>
       queryKeys.detail(RESOURCE, `history:${businessUnitId ?? "default"}`),
     taxonomy: () => queryKeys.detail("connect-taxonomy", "current"),
+    opportunities: (
+      businessUnitId: string | null,
+      filters: ConnectOpportunityFilters,
+    ) =>
+      queryKeys.detail(
+        RESOURCE,
+        `opportunities:${businessUnitId ?? "default"}:${filters.status ?? "*"}:${filters.serviceCode ?? "*"}:${filters.cursor ?? ""}`,
+      ),
+    opportunity: (id: string) =>
+      queryKeys.detail(RESOURCE, `opportunity:${id}`),
   },
 
   taxonomy: (options?: RequestOptions) =>
@@ -360,6 +442,56 @@ export const connectService = {
       "/connect/company/profile/history",
       { ...options, query: unit(businessUnitId) },
     ),
+
+  opportunities: (
+    businessUnitId: string | null,
+    filters: ConnectOpportunityFilters,
+    options?: RequestOptions,
+  ) =>
+    apiClient.get<ConnectOpportunityPage>("/connect/company/opportunities", {
+      ...options,
+      query: {
+        ...(businessUnitId ? { businessUnitId } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.serviceCode ? { serviceCode: filters.serviceCode } : {}),
+        ...(filters.cursor ? { cursor: filters.cursor } : {}),
+      },
+    }),
+
+  /** Abre a oportunidade (registra a visualização) com histórico e fotos. */
+  opportunity: (id: string, options?: RequestOptions) =>
+    apiClient.get<ConnectOpportunity>(
+      `/connect/company/opportunities/${id}`,
+      options,
+    ),
+
+  acknowledge: (id: string, expectedVersion: number) =>
+    apiClient.postIdempotent<ConnectOpportunity>(
+      `/connect/company/opportunities/${id}/acknowledge`,
+      { expectedVersion },
+    ),
+
+  decline: (
+    id: string,
+    input: {
+      expectedVersion: number;
+      reason: ConnectDeclineReason;
+      note?: string;
+    },
+  ) =>
+    apiClient.postIdempotent<ConnectOpportunity>(
+      `/connect/company/opportunities/${id}/decline`,
+      input,
+    ),
+
+  /** Foto privada: binário pela API (sem URL pública, sem cache). */
+  attachment: async (contentPath: string, signal?: AbortSignal) => {
+    const response = await apiClient.raw(
+      contentPath.replace(/^\/api\/v1/, ""),
+      { signal },
+    );
+    return response.blob();
+  },
 
   /** Transição auditada; a mesma chave de idempotência vale para a nova tentativa. */
   transition: (

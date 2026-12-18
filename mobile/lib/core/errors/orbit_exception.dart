@@ -192,6 +192,27 @@ class OrbitException implements Exception {
   String get publicMessageForCommand =>
       mayHaveBeenApplied ? OrbitPublicCopy.resultUnknown : publicMessage;
 
+  /// Campos recusados, pelo caminho do contrato (`details.voltage`, `site`).
+  ///
+  /// Vêm da mesma lista de validação; servem para levar a pessoa ao passo
+  /// certo do formulário, nunca para compor texto.
+  List<String> get invalidFields {
+    final value = details;
+    if (value is! List) return const [];
+    return value
+        .map((item) => item is Map ? item['field'] : null)
+        .whereType<String>()
+        .toList(growable: false);
+  }
+
+  /// Espera sugerida pelo servidor numa recusa por limite (429).
+  Duration? get retryAfter {
+    final value = details;
+    if (status != 429 || value is! Map) return null;
+    final seconds = value['retryAfterSeconds'];
+    return seconds is int && seconds > 0 ? Duration(seconds: seconds) : null;
+  }
+
   /// Mensagens seguras do contrato estruturado de validação.
   List<String> get validationMessages {
     final value = details;

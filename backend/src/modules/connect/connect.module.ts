@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { PartyModule } from '../party/party.module';
 import { ConnectCompanyController } from './connect-company.controller';
 import { ConnectConfigController } from './connect-config.controller';
 import { ConnectEligibilityService } from './connect-eligibility.service';
@@ -7,15 +9,27 @@ import {
   connectDiscoveryEnabled,
   connectProfilesEnabled,
   connectPublicEnabled,
+  connectRequestsEnabled,
 } from './connect-flags';
 import { ConnectProfileRepository } from './connect-profile.repository';
 import { ConnectProfileService } from './connect-profile.service';
 import { ConnectPublicController } from './connect-public.controller';
+import {
+  ConnectCompanyOpportunitiesController,
+  ConnectPartyRequestsController,
+  ConnectRequestFormsController,
+} from './connect-request.controller';
+import { ConnectRequestRepository } from './connect-request.repository';
+import { ConnectRequestService } from './connect-request.service';
+import { ConnectRequestWorker } from './connect-request.worker';
 
 type ControllerClass =
   | typeof ConnectConfigController
   | typeof ConnectCompanyController
-  | typeof ConnectPublicController;
+  | typeof ConnectPublicController
+  | typeof ConnectRequestFormsController
+  | typeof ConnectPartyRequestsController
+  | typeof ConnectCompanyOpportunitiesController;
 
 /**
  * Rotas do Connect por flag do backend. Rota de flag desligada não existe
@@ -25,6 +39,10 @@ type ControllerClass =
  * - CONNECT_PROFILES_ENABLED: `/connect/company/*` (gestão pelas empresas).
  * - as duas: `/connect/taxonomy`, `/connect/regions`,
  *   `/connect/discovery/*` e `/connect/profiles/*` (leitura pública).
+ * - CONNECT_REQUESTS_ENABLED (+ descoberta e Party): `/connect/request-forms`,
+ *   `/connect/requests/*` (consumidor) e `/connect/company/opportunities/*`
+ *   (caixa da empresa). O envio regional ainda depende de
+ *   CONNECT_REGIONAL_REQUESTS_ENABLED (CN-07), checado no serviço.
  */
 export function connectControllers(
   environment: NodeJS.ProcessEnv,
@@ -40,16 +58,27 @@ export function connectControllers(
     ...(all || connectDiscoveryEnabled(environment)
       ? [ConnectPublicController]
       : []),
+    ...(all || connectRequestsEnabled(environment)
+      ? [
+          ConnectRequestFormsController,
+          ConnectPartyRequestsController,
+          ConnectCompanyOpportunitiesController,
+        ]
+      : []),
   ];
 }
 
 @Module({
+  imports: [PartyModule, NotificationsModule],
   controllers: connectControllers(process.env),
   providers: [
     ConnectProfileRepository,
     ConnectEligibilityService,
     ConnectProfileService,
     ConnectEligibilityWorker,
+    ConnectRequestRepository,
+    ConnectRequestService,
+    ConnectRequestWorker,
   ],
   exports: [ConnectEligibilityService],
 })

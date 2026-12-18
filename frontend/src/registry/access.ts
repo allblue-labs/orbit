@@ -35,6 +35,13 @@ export interface AccessRequirement {
    */
   readonly available?: boolean;
   readonly unavailableReason?: string;
+  /**
+   * Alternativas: basta **uma** delas, além do que estiver declarado acima.
+   *
+   * É o caso de uma área servida por mais de uma permissão — o Orbit Connect
+   * abre para quem gerencia o perfil **ou** só lê as oportunidades.
+   */
+  readonly anyOf?: readonly AccessRequirement[];
 }
 
 /** A parte da sessão que decide visibilidade. */
@@ -70,6 +77,11 @@ export function allowsAccess(
     return false;
   if (requirement.feature && !access.hasFeature?.(requirement.feature))
     return false;
+  if (
+    requirement.anyOf &&
+    !requirement.anyOf.some((option) => allowsAccess(option, access))
+  )
+    return false;
   return true;
 }
 
@@ -99,5 +111,12 @@ export function accessBlockReason(
   if (requirement.permission && !access.hasPermission(requirement.permission)) {
     return "Seu perfil não tem permissão para esta ação.";
   }
+  if (
+    requirement.anyOf &&
+    !requirement.anyOf.some((option) => allowsAccess(option, access))
+  )
+    return requirement.anyOf.length > 0
+      ? accessBlockReason(requirement.anyOf[0], access)
+      : "Seu perfil não tem permissão para esta ação.";
   return null;
 }

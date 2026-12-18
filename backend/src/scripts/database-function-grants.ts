@@ -70,4 +70,15 @@ export const runtimeDefinerFunctions = new Set([
   'app_connect_public_profile(text)',
   'app_connect_eligibility_due(integer)',
   'app_connect_slug_available(text,uuid)',
+  // CN-03 — solicitações. `close_recipients` fica só para o definer.
+  'app_connect_request_visible_to_tenant(uuid,boolean)',
+  'app_connect_request_submit(uuid,uuid,integer,text,timestamp with time zone,timestamp with time zone)',
+  'app_connect_request_cancel(uuid,uuid,integer,text)',
+  'app_connect_request_sync(uuid)',
+  'app_connect_request_expire(integer)',
+  'app_connect_request_outbox_claim(integer)',
+  'app_connect_request_outbox_done(uuid,text)',
+  'app_connect_storage_forget(text,text)',
+  'app_connect_storage_tombstones(integer)',
+  'app_connect_storage_tombstone_done(uuid)',
 ]);

@@ -81,6 +81,35 @@ export class ApiError extends Error {
     return [];
   }
 
+  /** Campos recusados, pelo caminho do contrato (`details.voltage`, `site`). */
+  get invalidFields(): readonly string[] {
+    if (!Array.isArray(this.details)) return [];
+    return this.details.flatMap((item) =>
+      typeof item === "object" &&
+      item !== null &&
+      "field" in item &&
+      typeof item.field === "string"
+        ? [item.field]
+        : [],
+    );
+  }
+
+  /** Espera sugerida pelo servidor numa recusa por limite (429), em segundos. */
+  get retryAfterSeconds(): number | null {
+    if (this.status !== 429) return null;
+    const details = this.details;
+    if (
+      typeof details === "object" &&
+      details !== null &&
+      !Array.isArray(details) &&
+      "retryAfterSeconds" in details &&
+      typeof details.retryAfterSeconds === "number" &&
+      details.retryAfterSeconds > 0
+    )
+      return details.retryAfterSeconds;
+    return null;
+  }
+
   toJSON(): ApiErrorEnvelope {
     return {
       success: false,

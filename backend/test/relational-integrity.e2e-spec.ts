@@ -305,6 +305,22 @@ describe('PR-12 — real PostgreSQL relational boundaries and safe upgrade', () 
         'connect_profile_transitions_publication_id_fkey',
         'connect_publication_points_profile_fk',
         'connect_publication_points_publication_id_fkey',
+        // CN-03 — solicitações e oportunidades do Connect.
+        'connect_request_attachments_request_id_fkey',
+        'connect_request_events_actor_user_id_fkey',
+        'connect_request_events_recipient_id_fkey',
+        'connect_request_events_request_id_fkey',
+        'connect_request_outbox_recipient_id_fkey',
+        'connect_request_outbox_request_id_fkey',
+        'connect_request_recipients_acknowledged_by_user_id_fkey',
+        'connect_request_recipients_declined_by_user_id_fkey',
+        'connect_request_recipients_profile_fk',
+        'connect_request_recipients_publication_id_fkey',
+        'connect_request_recipients_request_id_fkey',
+        'connect_request_recipients_unit_fk',
+        'connect_request_sites_party_id_fkey',
+        'connect_request_sites_request_id_fkey',
+        'connect_requests_party_id_fkey',
         // TK-01…TK-05 — Toolkit (tabelas tk_*). Só existem depois que a imagem
         // compartilhada permite aplicar toolkit_retrieval; antes o CI parava ali.
         'tk_assertions_evidenceId_fkey',
