@@ -54,6 +54,7 @@ const beforeMigrate = async (test) => {
       "orbit_queue_worker",
       "orbit_identity_definer",
       "orbit_export_definer",
+      "orbit_connect_definer",
       "orbit_backup",
     ]),
   ].filter((role) => ![env.POSTGRES_USER, "orbit_app"].includes(role));

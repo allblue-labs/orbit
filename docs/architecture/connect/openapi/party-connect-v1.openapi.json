@@ -1084,12 +1084,1040 @@
           "Connect"
         ]
       }
+    },
+    "/api/v1/connect/company/eligibility": {
+      "get": {
+        "operationId": "ConnectCompanyController_eligibility_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectEligibilityReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Elegibilidade e estado de adesão da unidade",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile": {
+      "get": {
+        "operationId": "ConnectCompanyController_profile_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      },
+      "post": {
+        "operationId": "ConnectCompanyController_create_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Aderir: cria o rascunho (idempotente; repetir devolve o existente)",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      },
+      "patch": {
+        "operationId": "ConnectCompanyController_update_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/logo": {
+      "put": {
+        "operationId": "ConnectCompanyController_setLogo_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLogoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      },
+      "delete": {
+        "operationId": "ConnectCompanyController_removeLogo_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "in": "query",
+            "description": "Versão lida; diferente da atual = 409.",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/services": {
+      "put": {
+        "operationId": "ConnectCompanyController_services_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConnectServicesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/certifications": {
+      "put": {
+        "operationId": "ConnectCompanyController_certifications_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConnectCertificationsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/certifications/{id}/evidence": {
+      "put": {
+        "operationId": "ConnectCompanyController_evidence_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectEvidenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Evidência privada de uma certificação declarada",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/locations": {
+      "put": {
+        "operationId": "ConnectCompanyController_locations_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConnectLocationsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pontos comerciais (só pelo app): pino no mapa ou GPS autorizado, nunca geocodificação",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/coverage": {
+      "put": {
+        "operationId": "ConnectCompanyController_coverage_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConnectCoverageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Áreas de atendimento (só pelo app)",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/regions": {
+      "get": {
+        "operationId": "ConnectCompanyController_regions_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Regiões de referência para cobertura",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/preview": {
+      "get": {
+        "operationId": "ConnectCompanyController_preview_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectPreviewReadModel"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/history": {
+      "get": {
+        "operationId": "ConnectCompanyController_history_api/v1",
+        "parameters": [
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectTransitionReadModel"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/company/profile/{action}": {
+      "post": {
+        "operationId": "ConnectCompanyController_transition_api/v1",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectTransitionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompanyProfileReadModel"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Transição de estado: publish | pause | resume | unpublish (auditada, idempotente com Idempotency-Key)",
+        "tags": [
+          "Connect — Empresa"
+        ]
+      }
+    },
+    "/api/v1/connect/taxonomy": {
+      "get": {
+        "operationId": "ConnectPublicController_taxonomy_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectTaxonomyReadModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Taxonomia HVAC-R versionada",
+        "tags": [
+          "Connect — Público"
+        ]
+      }
+    },
+    "/api/v1/connect/regions": {
+      "get": {
+        "operationId": "ConnectPublicController_regions_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectRegionReadModel"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Connect — Público"
+        ]
+      }
+    },
+    "/api/v1/connect/discovery/viewport": {
+      "get": {
+        "operationId": "ConnectPublicController_viewport_api/v1",
+        "parameters": [
+          {
+            "name": "bbox",
+            "required": true,
+            "in": "query",
+            "description": "minLng,minLat,maxLng,maxLat (WGS84)",
+            "schema": {
+              "example": "-35.1,-8.2,-34.8,-7.9",
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AC_INSTALLATION",
+                "AC_UNINSTALLATION",
+                "AC_CLEANING",
+                "AC_PREVENTIVE_MAINTENANCE",
+                "AC_CORRECTIVE_MAINTENANCE",
+                "HVAC_DIAGNOSIS",
+                "CENTRAL_SYSTEM_INSTALLATION",
+                "CENTRAL_SYSTEM_MAINTENANCE",
+                "COMMERCIAL_REFRIGERATION_INSTALLATION",
+                "COMMERCIAL_REFRIGERATION_MAINTENANCE",
+                "INDUSTRIAL_REFRIGERATION_MAINTENANCE",
+                "HVAC_TECHNICAL_PROJECT",
+                "PMOC_PROGRAM",
+                "AIR_QUALITY_REPORT",
+                "TECHNICAL_INSPECTION"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectViewportReadModel"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Marcadores publicados na área visível (GeoJSON). Só perfis publicados e elegíveis.",
+        "tags": [
+          "Connect — Público"
+        ]
+      }
+    },
+    "/api/v1/connect/profiles/{slug}": {
+      "get": {
+        "operationId": "ConnectPublicController_profile_api/v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectPublicProfileReadModel"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": ""
+          },
+          "400": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso recusado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito de dados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio não atendida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições atingido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna segura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Perfil comercial publicado",
+        "tags": [
+          "Connect — Público"
+        ]
+      }
     }
   },
   "info": {
-    "title": "Orbit Connect — Party e configuração pública (CN-01)",
+    "title": "Orbit Connect — Party, configuração e presença comercial",
     "description": "",
-    "version": "party-identity 2.0.0",
+    "version": "party-identity 2.0.0 · connect-profiles 1.0.0",
     "contact": {}
   },
   "tags": [],
@@ -1097,6 +2125,11 @@
   "components": {
     "securitySchemes": {
       "party": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "organization": {
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "type": "http"
@@ -1158,6 +2191,19 @@
               "PARTY_ACCOUNT_CODE_INVALID",
               "PARTY_ACCOUNT_CODE_EXPIRED",
               "PARTY_LEGAL_VERSION_OUTDATED",
+              "CONNECT_PROFILE_NOT_FOUND",
+              "CONNECT_PROFILE_UNAVAILABLE",
+              "CONNECT_PROFILE_INCOMPLETE",
+              "CONNECT_VERSION_CONFLICT",
+              "CONNECT_NOT_ELIGIBLE",
+              "CONNECT_UNIT_FORBIDDEN",
+              "CONNECT_LOCATION_INVALID",
+              "CONNECT_TAXONOMY_INVALID",
+              "CONNECT_SLUG_TAKEN",
+              "CONNECT_SLUG_LOCKED",
+              "CONNECT_TRANSITION_INVALID",
+              "CONNECT_VIEWPORT_INVALID",
+              "CONNECT_VIEWPORT_TOO_LARGE",
               "ACCOUNT_LOCKED",
               "MFA_REQUIRED",
               "MFA_INVALID",
@@ -1824,6 +2870,1826 @@
           "map",
           "features",
           "legal"
+        ]
+      },
+      "ProfileStubReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "PAUSED",
+              "UNPUBLISHED"
+            ]
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version"
+        ]
+      },
+      "ConnectEligibilityReadModel": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SUBSCRIPTION_INACTIVE",
+                "PLAN_EXCLUDES_CONNECT",
+                "ORGANIZATION_SUSPENDED",
+                "ORGANIZATION_CLOSED",
+                "UNIT_INACTIVE"
+              ]
+            }
+          },
+          "planKey": {
+            "type": "object",
+            "nullable": true
+          },
+          "subscriptionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "businessUnitId": {
+            "type": "string"
+          },
+          "profile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfileStubReadModel"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eligible",
+          "reasons",
+          "planKey",
+          "subscriptionStatus",
+          "validUntil",
+          "businessUnitId",
+          "profile"
+        ]
+      },
+      "HoursIntervalReadModel": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "MON",
+              "TUE",
+              "WED",
+              "THU",
+              "FRI",
+              "SAT",
+              "SUN"
+            ]
+          },
+          "opens": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "closes": {
+            "type": "string",
+            "example": "18:00"
+          }
+        },
+        "required": [
+          "day",
+          "opens",
+          "closes"
+        ]
+      },
+      "BusinessHoursReadModel": {
+        "type": "object",
+        "properties": {
+          "weekly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoursIntervalReadModel"
+            }
+          },
+          "emergency24h": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "weekly",
+          "emergency24h",
+          "note"
+        ]
+      },
+      "CompanyServiceReadModel": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string"
+          },
+          "equipmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "conditions": {
+            "type": "object",
+            "nullable": true
+          },
+          "commercialMode": {
+            "type": "string"
+          },
+          "priceFromCents": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "serviceCode",
+          "equipmentTypes",
+          "description",
+          "conditions",
+          "commercialMode",
+          "priceFromCents"
+        ]
+      },
+      "CompanyCertificationReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "object",
+            "nullable": true
+          },
+          "identifier": {
+            "type": "object",
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "object",
+            "nullable": true,
+            "format": "date"
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "DECLARED",
+              "VERIFIED",
+              "REJECTED"
+            ]
+          },
+          "hasEvidence": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "issuer",
+          "identifier",
+          "validUntil",
+          "verificationStatus",
+          "hasEvidence"
+        ]
+      },
+      "CompanyLocationReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STOREFRONT",
+              "SERVICE_BASE"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "publicDisplay": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "APPROXIMATE",
+              "HIDDEN"
+            ]
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MAP_PIN",
+              "DEVICE_GPS"
+            ]
+          },
+          "accuracyM": {
+            "type": "object",
+            "nullable": true
+          },
+          "addressText": {
+            "type": "object",
+            "nullable": true
+          },
+          "setAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "publicDisplay",
+          "latitude",
+          "longitude",
+          "source",
+          "accuracyM",
+          "addressText",
+          "setAt"
+        ]
+      },
+      "PointReadModel": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ]
+      },
+      "CompanyCoverageReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RADIUS",
+              "POLYGON",
+              "REGION"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "center": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PointReadModel"
+              }
+            ]
+          },
+          "radiusKm": {
+            "type": "object",
+            "nullable": true
+          },
+          "regionCode": {
+            "type": "object",
+            "nullable": true
+          },
+          "regionName": {
+            "type": "object",
+            "nullable": true
+          },
+          "areaKm2": {
+            "type": "number"
+          },
+          "geometry": {
+            "type": "object",
+            "description": "GeoJSON (MultiPolygon) simplificado"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "center",
+          "radiusKm",
+          "regionCode",
+          "regionName",
+          "areaKm2",
+          "geometry"
+        ]
+      },
+      "PublicationStubReadModel": {
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "number"
+          },
+          "profileVersion": {
+            "type": "number"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "sequence",
+          "profileVersion",
+          "publishedAt"
+        ]
+      },
+      "VisibilityReadModel": {
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "VISIBLE",
+              "PAUSED",
+              "NOT_PUBLISHED",
+              "INELIGIBLE"
+            ]
+          }
+        },
+        "required": [
+          "visible",
+          "reason"
+        ]
+      },
+      "CompletenessReadModel": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "missing": {
+            "example": [
+              "description",
+              "services",
+              "coverage"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "missing"
+        ]
+      },
+      "EligibilityBodyReadModel": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SUBSCRIPTION_INACTIVE",
+                "PLAN_EXCLUDES_CONNECT",
+                "ORGANIZATION_SUSPENDED",
+                "ORGANIZATION_CLOSED",
+                "UNIT_INACTIVE"
+              ]
+            }
+          },
+          "planKey": {
+            "type": "object",
+            "nullable": true
+          },
+          "subscriptionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "eligible",
+          "reasons",
+          "planKey",
+          "subscriptionStatus",
+          "validUntil"
+        ]
+      },
+      "ConnectCompanyProfileReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "businessUnitId": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "slugLocked": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "PAUSED",
+              "UNPUBLISHED"
+            ]
+          },
+          "version": {
+            "type": "number",
+            "description": "Use como expectedVersion na próxima escrita."
+          },
+          "taxonomyVersion": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "object",
+            "nullable": true
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "logoUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "brandColor": {
+            "type": "object",
+            "nullable": true
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serviceMode": {
+            "type": "string",
+            "enum": [
+              "ON_SITE",
+              "STOREFRONT",
+              "BOTH"
+            ]
+          },
+          "acceptingRequests": {
+            "type": "boolean"
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/BusinessHoursReadModel"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyServiceReadModel"
+            }
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyCertificationReadModel"
+            }
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyLocationReadModel"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyCoverageReadModel"
+            }
+          },
+          "coverageSummary": {
+            "description": "Resumo textual das áreas.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "publication": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicationStubReadModel"
+              }
+            ]
+          },
+          "hasUnpublishedChanges": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/VisibilityReadModel"
+          },
+          "completeness": {
+            "$ref": "#/components/schemas/CompletenessReadModel"
+          },
+          "eligibility": {
+            "$ref": "#/components/schemas/EligibilityBodyReadModel"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "pausedAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "unpublishedAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "Só na adesão (POST)."
+          }
+        },
+        "required": [
+          "id",
+          "businessUnitId",
+          "slug",
+          "slugLocked",
+          "status",
+          "version",
+          "taxonomyVersion",
+          "displayName",
+          "headline",
+          "description",
+          "logoUrl",
+          "brandColor",
+          "segments",
+          "specialties",
+          "serviceMode",
+          "acceptingRequests",
+          "businessHours",
+          "services",
+          "certifications",
+          "locations",
+          "coverage",
+          "coverageSummary",
+          "publication",
+          "hasUnpublishedChanges",
+          "visibility",
+          "completeness",
+          "eligibility",
+          "updatedAt",
+          "publishedAt",
+          "pausedAt",
+          "unpublishedAt"
+        ]
+      },
+      "CreateConnectProfileDto": {
+        "type": "object",
+        "properties": {
+          "businessUnitId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BusinessHoursIntervalDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "MON",
+              "TUE",
+              "WED",
+              "THU",
+              "FRI",
+              "SAT",
+              "SUN"
+            ]
+          },
+          "opens": {
+            "type": "string",
+            "example": "08:00"
+          },
+          "closes": {
+            "type": "string",
+            "example": "18:00"
+          }
+        },
+        "required": [
+          "day",
+          "opens",
+          "closes"
+        ]
+      },
+      "BusinessHoursDto": {
+        "type": "object",
+        "properties": {
+          "weekly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessHoursIntervalDto"
+            }
+          },
+          "emergency24h": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "weekly",
+          "emergency24h"
+        ]
+      },
+      "UpdateConnectProfileDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "slug": {
+            "type": "string",
+            "description": "Endereço público do perfil; só pode mudar antes da primeira publicação."
+          },
+          "headline": {
+            "type": "object",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "description": {
+            "type": "object",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "brandColor": {
+            "type": "string",
+            "enum": [
+              "#0F6CBD",
+              "#0E7C86",
+              "#2E7D32",
+              "#B45309",
+              "#C2410C",
+              "#B91C1C",
+              "#7C3AED",
+              "#334155"
+            ],
+            "nullable": true
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RESIDENTIAL",
+                "CONDOMINIUM",
+                "OFFICE",
+                "RETAIL",
+                "FOOD_SERVICE",
+                "HEALTHCARE",
+                "EDUCATION",
+                "HOSPITALITY",
+                "INDUSTRY",
+                "PUBLIC_SECTOR"
+              ]
+            }
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RESIDENTIAL_AC",
+                "COMMERCIAL_AC",
+                "COMMERCIAL_REFRIGERATION",
+                "INDUSTRIAL_REFRIGERATION",
+                "CENTRAL_SYSTEMS"
+              ]
+            }
+          },
+          "serviceMode": {
+            "type": "string",
+            "enum": [
+              "ON_SITE",
+              "STOREFRONT",
+              "BOTH"
+            ]
+          },
+          "acceptingRequests": {
+            "type": "boolean",
+            "description": "Disponibilidade declarada para receber solicitações (os pedidos em si chegam no CN-03)."
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/BusinessHoursDto"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "ConnectLogoDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "dataUri": {
+            "type": "string",
+            "description": "data:image/(png|jpeg|webp|heic);base64,…"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "dataUri"
+        ]
+      },
+      "ConnectServiceInputDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "enum": [
+              "AC_INSTALLATION",
+              "AC_UNINSTALLATION",
+              "AC_CLEANING",
+              "AC_PREVENTIVE_MAINTENANCE",
+              "AC_CORRECTIVE_MAINTENANCE",
+              "HVAC_DIAGNOSIS",
+              "CENTRAL_SYSTEM_INSTALLATION",
+              "CENTRAL_SYSTEM_MAINTENANCE",
+              "COMMERCIAL_REFRIGERATION_INSTALLATION",
+              "COMMERCIAL_REFRIGERATION_MAINTENANCE",
+              "INDUSTRIAL_REFRIGERATION_MAINTENANCE",
+              "HVAC_TECHNICAL_PROJECT",
+              "PMOC_PROGRAM",
+              "AIR_QUALITY_REPORT",
+              "TECHNICAL_INSPECTION"
+            ]
+          },
+          "equipmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SPLIT_HI_WALL",
+                "SPLIT_CASSETTE",
+                "SPLIT_FLOOR_CEILING",
+                "SPLIT_DUCTED",
+                "WINDOW_AC",
+                "PORTABLE_AC",
+                "VRF",
+                "CHILLER",
+                "SELF_CONTAINED",
+                "FAN_COIL",
+                "ROOFTOP",
+                "COLD_ROOM",
+                "REFRIGERATED_DISPLAY",
+                "ICE_MACHINE",
+                "INDUSTRIAL_REFRIGERATION_PLANT"
+              ]
+            }
+          },
+          "description": {
+            "type": "object",
+            "maxLength": 600,
+            "nullable": true
+          },
+          "conditions": {
+            "type": "object",
+            "maxLength": 600,
+            "nullable": true
+          },
+          "commercialMode": {
+            "type": "string",
+            "enum": [
+              "ON_QUOTE",
+              "VISIT_FEE",
+              "STARTING_AT",
+              "CONTRACT"
+            ]
+          },
+          "priceFromCents": {
+            "type": "object",
+            "description": "Em centavos; só para VISIT_FEE e STARTING_AT.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "serviceCode",
+          "equipmentTypes",
+          "commercialMode"
+        ]
+      },
+      "ReplaceConnectServicesDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectServiceInputDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "services"
+        ]
+      },
+      "ConnectCertificationInputDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Mantém a evidência já enviada."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NR10",
+              "NR35",
+              "CREA",
+              "CFT",
+              "REFRIGERANT_HANDLING",
+              "MANUFACTURER",
+              "ISO_9001",
+              "OTHER"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "issuer": {
+            "type": "object",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "identifier": {
+            "type": "object",
+            "maxLength": 80,
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "object",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ]
+      },
+      "ReplaceConnectCertificationsDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectCertificationInputDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "certifications"
+        ]
+      },
+      "ConnectEvidenceDto": {
+        "type": "object",
+        "properties": {
+          "dataUri": {
+            "type": "string",
+            "description": "data:(image/png|image/jpeg|image/webp|application/pdf);base64,… — até 5 MB. Nunca é público."
+          }
+        },
+        "required": [
+          "dataUri"
+        ]
+      },
+      "ConnectLocationInputDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STOREFRONT",
+              "SERVICE_BASE"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "publicDisplay": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "APPROXIMATE",
+              "HIDDEN"
+            ],
+            "description": "STOREFRONT é sempre EXACT; SERVICE_BASE é APPROXIMATE ou HIDDEN."
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MAP_PIN",
+              "DEVICE_GPS"
+            ]
+          },
+          "accuracyM": {
+            "type": "number",
+            "description": "Precisão do GPS em metros (≤ 100)."
+          },
+          "addressText": {
+            "type": "object",
+            "maxLength": 240,
+            "description": "Endereço digitado pela empresa. Público apenas no STOREFRONT; nunca geocodificado."
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "publicDisplay",
+          "latitude",
+          "longitude",
+          "source"
+        ]
+      },
+      "ReplaceConnectLocationsDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectLocationInputDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "locations"
+        ]
+      },
+      "ConnectPointDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ]
+      },
+      "ConnectCoverageInputDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RADIUS",
+              "POLYGON",
+              "REGION"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "center": {
+            "$ref": "#/components/schemas/ConnectPointDto"
+          },
+          "radiusKm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 150
+          },
+          "regionCode": {
+            "type": "string",
+            "example": "recife-pe"
+          },
+          "polygon": {
+            "description": "Vértices do polígono (3–200), sem repetir o primeiro.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectPointDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ]
+      },
+      "ReplaceConnectCoverageDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectCoverageInputDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "areas"
+        ]
+      },
+      "CodedReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      },
+      "PublicServiceReadModel": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "category": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodedReadModel"
+              }
+            ]
+          },
+          "equipmentTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodedReadModel"
+            }
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "conditions": {
+            "type": "object",
+            "nullable": true
+          },
+          "commercialMode": {
+            "$ref": "#/components/schemas/CodedReadModel"
+          },
+          "priceFromCents": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "serviceCode",
+          "label",
+          "category",
+          "equipmentTypes",
+          "description",
+          "conditions",
+          "commercialMode",
+          "priceFromCents"
+        ]
+      },
+      "PublicCertificationReadModel": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CodedReadModel"
+          },
+          "title": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "object",
+            "nullable": true
+          },
+          "validUntil": {
+            "type": "object",
+            "nullable": true,
+            "format": "date"
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "DECLARED",
+              "VERIFIED"
+            ],
+            "description": "DECLARED = informada pela empresa, sem conferência do Orbit."
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "issuer",
+          "validUntil",
+          "verification"
+        ]
+      },
+      "PublicStorefrontReadModel": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "address": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "label",
+          "address"
+        ]
+      },
+      "PublicAreaReadModel": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RADIUS",
+              "POLYGON",
+              "REGION"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "radiusKm": {
+            "type": "object",
+            "nullable": true
+          },
+          "regionName": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "radiusKm",
+          "regionName"
+        ]
+      },
+      "PublicPointReadModel": {
+        "type": "object",
+        "properties": {
+          "display": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "APPROXIMATE",
+              "AREA"
+            ],
+            "description": "EXACT = estabelecimento; APPROXIMATE = célula de ~1 km; AREA = centro aproximado da cobertura."
+          },
+          "label": {
+            "type": "object",
+            "nullable": true
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "display",
+          "label",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "ConnectPublicProfileReadModel": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "object",
+            "nullable": true
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "logoUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "brandColor": {
+            "type": "object",
+            "nullable": true
+          },
+          "taxonomyVersion": {
+            "type": "object",
+            "nullable": true
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodedReadModel"
+            }
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodedReadModel"
+            }
+          },
+          "serviceMode": {
+            "type": "string",
+            "enum": [
+              "ON_SITE",
+              "STOREFRONT",
+              "BOTH"
+            ]
+          },
+          "acceptingRequests": {
+            "type": "boolean"
+          },
+          "businessHours": {
+            "$ref": "#/components/schemas/BusinessHoursReadModel"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicServiceReadModel"
+            }
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCertificationReadModel"
+            }
+          },
+          "storefronts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicStorefrontReadModel"
+            }
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicAreaReadModel"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPointReadModel"
+            }
+          },
+          "coverage": {
+            "type": "object",
+            "nullable": true,
+            "description": "Cobertura pública (GeoJSON, simplificada; centros de raio aproximados)."
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "slug",
+          "displayName",
+          "headline",
+          "description",
+          "logoUrl",
+          "brandColor",
+          "taxonomyVersion",
+          "segments",
+          "specialties",
+          "serviceMode",
+          "acceptingRequests",
+          "businessHours",
+          "services",
+          "certifications",
+          "storefronts",
+          "areas",
+          "points",
+          "coverage",
+          "publishedAt"
+        ]
+      },
+      "ConnectPreviewReadModel": {
+        "type": "object",
+        "properties": {
+          "completeness": {
+            "$ref": "#/components/schemas/CompletenessReadModel"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ConnectPublicProfileReadModel"
+          }
+        },
+        "required": [
+          "completeness",
+          "profile"
+        ]
+      },
+      "ConnectTransitionReadModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "PUBLISHED",
+              "REPUBLISHED",
+              "PAUSED",
+              "RESUMED",
+              "UNPUBLISHED"
+            ]
+          },
+          "fromStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "object",
+            "nullable": true
+          },
+          "publicationId": {
+            "type": "object",
+            "nullable": true
+          },
+          "actorUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "fromStatus",
+          "toStatus",
+          "reason",
+          "publicationId",
+          "actorUserId",
+          "createdAt"
+        ]
+      },
+      "ConnectTransitionDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Versão lida; diferente da atual = 409."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "TaxonomyItemReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "RESIDENTIAL_AC"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deprecated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      },
+      "TaxonomyServiceReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "RESIDENTIAL_AC"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deprecated": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "equipmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "category",
+          "specialties",
+          "equipmentTypes"
+        ]
+      },
+      "ConnectTaxonomyReadModel": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "2026.12.1"
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "serviceCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "equipmentTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyServiceReadModel"
+            }
+          },
+          "commercialModes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "certificationKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxonomyItemReadModel"
+            }
+          },
+          "brandColors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "specialties",
+          "segments",
+          "serviceCategories",
+          "equipmentTypes",
+          "services",
+          "commercialModes",
+          "certificationKinds",
+          "brandColors"
+        ]
+      },
+      "ConnectRegionReadModel": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "recife-pe"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stateCode": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "geometryPrecision": {
+            "type": "string",
+            "enum": [
+              "APPROXIMATE",
+              "OFFICIAL"
+            ],
+            "description": "APPROXIMATE = círculo de referência, não o limite oficial."
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "stateCode",
+          "latitude",
+          "longitude",
+          "geometryPrecision"
+        ]
+      },
+      "MarkerGeometryReadModel": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Point"
+            ]
+          },
+          "coordinates": {
+            "example": [
+              -34.877,
+              -8.0476
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ]
+      },
+      "MarkerPropertiesReadModel": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "APPROXIMATE",
+              "AREA"
+            ]
+          },
+          "headline": {
+            "type": "object",
+            "nullable": true
+          },
+          "logoUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "brandColor": {
+            "type": "object",
+            "nullable": true
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodedReadModel"
+            }
+          },
+          "serviceCount": {
+            "type": "number"
+          },
+          "acceptingRequests": {
+            "type": "boolean"
+          },
+          "hasStorefront": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "display",
+          "headline",
+          "logoUrl",
+          "brandColor",
+          "specialties",
+          "serviceCount",
+          "acceptingRequests",
+          "hasStorefront"
+        ]
+      },
+      "MarkerFeatureReadModel": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Feature"
+            ]
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/MarkerGeometryReadModel"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/MarkerPropertiesReadModel"
+          }
+        },
+        "required": [
+          "type",
+          "geometry",
+          "properties"
+        ]
+      },
+      "ConnectViewportReadModel": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "FeatureCollection"
+            ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkerFeatureReadModel"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "true = há mais de 300; aproxime o mapa."
+          }
+        },
+        "required": [
+          "type",
+          "features",
+          "truncated"
         ]
       }
     }

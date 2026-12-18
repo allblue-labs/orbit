@@ -130,6 +130,33 @@ export class SubscriptionPlanService {
     return value;
   }
 
+  /**
+   * Direitos vigentes direto do contrato (sem cache) e o próximo instante em
+   * que podem mudar sozinhos — fim do trial, troca de plano agendada, fim do
+   * período ou da carência. Quem projeta acesso para fora do request (o
+   * Connect, por exemplo) revalida até esse instante, nunca depois.
+   */
+  async entitlementsWithBoundary(
+    organizationId: string,
+    access?: PlanTenantAccess,
+  ): Promise<{
+    entitlements: OrganizationEntitlements;
+    nextBoundaryAt: Date | null;
+  }> {
+    let boundary: number | null = null;
+    const entitlements = await this.loadEntitlements(
+      organizationId,
+      access,
+      (at) => {
+        boundary = boundary === null ? at : Math.min(boundary, at);
+      },
+    );
+    return {
+      entitlements,
+      nextBoundaryAt: boundary === null ? null : new Date(boundary),
+    };
+  }
+
   private async loadEntitlements(
     organizationId: string,
     access?: PlanTenantAccess,

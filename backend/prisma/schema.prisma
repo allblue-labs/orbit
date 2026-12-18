@@ -6198,3 +6198,194 @@ model ConnectPartyPreference {
 
   @@map("connect_party_preferences")
 }
+
+// ---------------------------------------------------------------------------
+// CN-02 — Presença comercial no Orbit Connect. Sem relação Prisma com
+// Organization/BusinessUnit de propósito: as FKs compostas ficam no SQL e o
+// acesso passa pelo RLS. Geometrias (geography) só por SQL qualificado.
+// ---------------------------------------------------------------------------
+model ConnectRegion {
+  code              String                                              @id @db.VarChar(60)
+  kind              String                                              @default("MUNICIPALITY") @db.VarChar(20)
+  name              String                                              @db.VarChar(120)
+  stateCode         String                                              @map("state_code") @db.Char(2)
+  centroid          Unsupported("postgis.geography(Point,4326)")
+  area              Unsupported("postgis.geography(MultiPolygon,4326)")
+  geometryPrecision String                                              @default("APPROXIMATE") @map("geometry_precision") @db.VarChar(20)
+  active            Boolean                                             @default(true)
+
+  @@map("connect_regions")
+}
+
+model ConnectBusinessProfile {
+  id                   String    @id @db.Uuid
+  organizationId       String    @map("organization_id") @db.Uuid
+  businessUnitId       String    @unique(map: "connect_business_profiles_unit_key") @map("business_unit_id") @db.Uuid
+  slug                 String    @unique(map: "connect_business_profiles_slug_key") @db.VarChar(80)
+  slugLocked           Boolean   @default(false) @map("slug_locked")
+  status               String    @default("DRAFT") @db.VarChar(20)
+  displayName          String    @map("display_name") @db.VarChar(120)
+  headline             String?   @db.VarChar(160)
+  description          String?   @db.VarChar(2000)
+  logoRef              String?   @map("logo_ref") @db.Text
+  brandColor           String?   @map("brand_color") @db.VarChar(7)
+  segments             String[]  @default([]) @db.VarChar(40)
+  specialties          String[]  @default([]) @db.VarChar(40)
+  serviceMode          String    @default("ON_SITE") @map("service_mode") @db.VarChar(20)
+  acceptingRequests    Boolean   @default(false) @map("accepting_requests")
+  businessHours        Json      @default("{\"weekly\":[],\"emergency24h\":false}") @map("business_hours") @db.JsonB
+  taxonomyVersion      String    @map("taxonomy_version") @db.VarChar(20)
+  version              Int       @default(1)
+  eligibleUntil        DateTime? @map("eligible_until") @db.Timestamptz(3)
+  eligibilityCheckedAt DateTime? @map("eligibility_checked_at") @db.Timestamptz(3)
+  eligibilityReason    String?   @map("eligibility_reason") @db.VarChar(40)
+  createdByUserId      String?   @map("created_by_user_id") @db.Uuid
+  updatedByUserId      String?   @map("updated_by_user_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  publishedAt          DateTime? @map("published_at") @db.Timestamptz(3)
+  pausedAt             DateTime? @map("paused_at") @db.Timestamptz(3)
+  unpublishedAt        DateTime? @map("unpublished_at") @db.Timestamptz(3)
+
+  services       ConnectProfileService[]
+  certifications ConnectProfileCertification[]
+  transitions    ConnectProfileTransition[]
+
+  @@unique([id, organizationId, businessUnitId], map: "connect_business_profiles_scope_key")
+  @@index([organizationId, status], map: "connect_business_profiles_org_idx")
+  @@map("connect_business_profiles")
+}
+
+model ConnectProfileService {
+  id             String   @id @db.Uuid
+  profileId      String   @map("profile_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  serviceCode    String   @map("service_code") @db.VarChar(60)
+  equipmentTypes String[] @default([]) @map("equipment_types") @db.VarChar(40)
+  description    String?  @db.VarChar(600)
+  conditions     String?  @db.VarChar(600)
+  commercialMode String   @default("ON_QUOTE") @map("commercial_mode") @db.VarChar(20)
+  priceFromCents Int?     @map("price_from_cents")
+  position       Int      @default(0) @db.SmallInt
+
+  profile ConnectBusinessProfile @relation(fields: [profileId, organizationId, businessUnitId], references: [id, organizationId, businessUnitId], onDelete: Cascade, map: "connect_profile_services_profile_fk")
+
+  @@unique([profileId, serviceCode], map: "connect_profile_services_code_key")
+  @@index([serviceCode], map: "connect_profile_services_code_idx")
+  @@map("connect_profile_services")
+}
+
+model ConnectProfileCertification {
+  id                 String    @id @db.Uuid
+  profileId          String    @map("profile_id") @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  businessUnitId     String    @map("business_unit_id") @db.Uuid
+  kind               String    @db.VarChar(40)
+  title              String    @db.VarChar(160)
+  issuer             String?   @db.VarChar(160)
+  identifier         String?   @db.VarChar(80)
+  validUntil         DateTime? @map("valid_until") @db.Date
+  evidenceFileId     String?   @map("evidence_file_id") @db.Uuid
+  verificationStatus String    @default("DECLARED") @map("verification_status") @db.VarChar(20)
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(3)
+  position           Int       @default(0) @db.SmallInt
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profile ConnectBusinessProfile @relation(fields: [profileId, organizationId, businessUnitId], references: [id, organizationId, businessUnitId], onDelete: Cascade, map: "connect_profile_certifications_profile_fk")
+
+  @@map("connect_profile_certifications")
+}
+
+model ConnectProfileLocation {
+  id             String                                       @id @db.Uuid
+  profileId      String                                       @map("profile_id") @db.Uuid
+  organizationId String                                       @map("organization_id") @db.Uuid
+  businessUnitId String                                       @map("business_unit_id") @db.Uuid
+  kind           String                                       @db.VarChar(20)
+  label          String                                       @db.VarChar(80)
+  publicDisplay  String                                       @map("public_display") @db.VarChar(20)
+  point          Unsupported("postgis.geography(Point,4326)")
+  source         String                                       @db.VarChar(20)
+  accuracyM      Decimal?                                     @map("accuracy_m") @db.Decimal(8, 2)
+  addressText    String?                                      @map("address_text") @db.VarChar(240)
+  setByUserId    String?                                      @map("set_by_user_id") @db.Uuid
+  setAt          DateTime                                     @default(now()) @map("set_at") @db.Timestamptz(3)
+  position       Int                                          @default(0) @db.SmallInt
+
+  @@index([profileId, position], map: "connect_profile_locations_profile_idx")
+  @@map("connect_profile_locations")
+}
+
+model ConnectCoverageArea {
+  id             String                                              @id @db.Uuid
+  profileId      String                                              @map("profile_id") @db.Uuid
+  organizationId String                                              @map("organization_id") @db.Uuid
+  businessUnitId String                                              @map("business_unit_id") @db.Uuid
+  kind           String                                              @db.VarChar(20)
+  label          String                                              @db.VarChar(80)
+  center         Unsupported("postgis.geography(Point,4326)")?
+  radiusM        Int?                                                @map("radius_m")
+  regionCode     String?                                             @map("region_code") @db.VarChar(60)
+  area           Unsupported("postgis.geography(MultiPolygon,4326)")
+  position       Int                                                 @default(0) @db.SmallInt
+  createdAt      DateTime                                            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([profileId, position], map: "connect_coverage_areas_profile_idx")
+  @@map("connect_coverage_areas")
+}
+
+model ConnectProfilePublication {
+  id                String                                              @id @db.Uuid
+  profileId         String                                              @map("profile_id") @db.Uuid
+  organizationId    String                                              @map("organization_id") @db.Uuid
+  businessUnitId    String                                              @map("business_unit_id") @db.Uuid
+  sequence          Int
+  profileVersion    Int                                                 @map("profile_version")
+  state             String                                              @default("LIVE") @db.VarChar(20)
+  slug              String                                              @db.VarChar(80)
+  snapshot          Json                                                @db.JsonB
+  serviceCodes      String[]                                            @map("service_codes") @db.VarChar(60)
+  coverage          Unsupported("postgis.geography(MultiPolygon,4326)")
+  publicCoverage    Unsupported("postgis.geography(MultiPolygon,4326)") @map("public_coverage")
+  publishedByUserId String?                                             @map("published_by_user_id") @db.Uuid
+  publishedAt       DateTime                                            @default(now()) @map("published_at") @db.Timestamptz(3)
+  withdrawnAt       DateTime?                                           @map("withdrawn_at") @db.Timestamptz(3)
+
+  @@unique([profileId, sequence], map: "connect_profile_publications_sequence_key")
+  @@map("connect_profile_publications")
+}
+
+model ConnectPublicationPoint {
+  id             String                                       @id @db.Uuid
+  publicationId  String                                       @map("publication_id") @db.Uuid
+  profileId      String                                       @map("profile_id") @db.Uuid
+  organizationId String                                       @map("organization_id") @db.Uuid
+  businessUnitId String                                       @map("business_unit_id") @db.Uuid
+  display        String                                       @db.VarChar(20)
+  label          String?                                      @db.VarChar(80)
+  point          Unsupported("postgis.geography(Point,4326)")
+
+  @@index([publicationId], map: "connect_publication_points_publication_idx")
+  @@map("connect_publication_points")
+}
+
+model ConnectProfileTransition {
+  id             String   @id @db.Uuid
+  profileId      String   @map("profile_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  businessUnitId String   @map("business_unit_id") @db.Uuid
+  action         String   @db.VarChar(30)
+  fromStatus     String?  @map("from_status") @db.VarChar(20)
+  toStatus       String   @map("to_status") @db.VarChar(20)
+  publicationId  String?  @map("publication_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  reason         String?  @db.VarChar(300)
+  idempotencyKey String?  @map("idempotency_key") @db.VarChar(160)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profile ConnectBusinessProfile @relation(fields: [profileId, organizationId, businessUnitId], references: [id, organizationId, businessUnitId], onDelete: Cascade, map: "connect_profile_transitions_profile_fk")
+
+  @@index([profileId, createdAt(sort: Desc)], map: "connect_profile_transitions_profile_idx")
+  @@map("connect_profile_transitions")
+}

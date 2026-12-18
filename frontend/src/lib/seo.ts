@@ -91,6 +91,7 @@ export const DISALLOWED_PREFIXES = [
   "/chamados",
   "/notificacoes",
   "/feedback",
+  "/connect",
   "/pmoc",
   "/rvt",
   "/q/",

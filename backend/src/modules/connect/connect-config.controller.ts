@@ -3,6 +3,7 @@ import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ApiPublicErrors } from '../../common/public-errors';
 import { LEGAL_DOCUMENT_VERSION } from '../../contracts/modules/legal/legal.read-models';
 import { Public } from '../../decorators';
+import { connectDiscoveryEnabled } from './connect-flags';
 
 class ConnectMapStylesSchema {
   @ApiProperty({ example: 'mapbox://styles/mapbox/light-v11' }) light!: string;
@@ -62,7 +63,7 @@ export function connectConfig(
     features: {
       identity:
         (environment.PARTY_IDENTITY_ENABLED ?? 'false').trim() === 'true',
-      discovery: false,
+      discovery: connectDiscoveryEnabled(environment),
       requests: false,
     },
     legal: {

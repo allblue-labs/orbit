@@ -229,6 +229,21 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
+    key: 'connect',
+    label: 'Orbit Connect',
+    permissions: [
+      permission('connect.profile.read', 'Visualizar presença no Connect'),
+      permission(
+        'connect.profile.manage',
+        'Editar e publicar o perfil comercial',
+      ),
+      permission(
+        'connect.profile.location.manage',
+        'Definir localização e áreas de atendimento',
+      ),
+    ],
+  },
+  {
     key: 'intelligence',
     label: 'Orbit Intelligence',
     permissions: [
@@ -309,6 +324,7 @@ export const ASSIGNABLE_TEAM_ROLES: readonly TeamRoleSeed[] = [
       'documents',
       'commercial',
       'management',
+      'connect',
       'intelligence',
     ),
     allowedSurfaces: ['WEB', 'MOBILE'],

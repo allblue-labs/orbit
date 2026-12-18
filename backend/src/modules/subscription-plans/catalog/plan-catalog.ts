@@ -70,6 +70,9 @@ const OPERACIONAL: readonly PlanCapability[] = [
   PlanCapability.AUTOMATIONS,
   PlanCapability.ANALYTICS,
   PlanCapability.INTEGRATIONS,
+  // Decisão B-05 (doc 06): todo plano vigente pode aderir ao Connect.
+  // Restringir a uma oferta = tirar daqui e das rotas do plano.
+  PlanCapability.CONNECT_MARKETPLACE,
 ];
 
 /** A camada de inteligência, que só dois planos compram. */

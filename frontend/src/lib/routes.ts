@@ -98,6 +98,8 @@ export const ROUTES = {
   notifications: "/notificacoes",
   /** Feedback da operação para o time do Orbit. */
   feedback: "/feedback",
+  /** Presença comercial no Orbit Connect (só gestão; sem mapa no web). */
+  connect: "/connect",
   /** Landing do Platform Administrator (painel será implementado adiante). */
   platform: "/plataforma",
   designSystem: "/design-system",
@@ -127,6 +129,7 @@ export const PROTECTED_PREFIXES: readonly string[] = [
   ROUTES.serviceRequests,
   ROUTES.notifications,
   ROUTES.feedback,
+  ROUTES.connect,
   ROUTES.pmoc,
   ROUTES.rvt,
   /**

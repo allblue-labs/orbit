@@ -63,6 +63,71 @@ const entries = [
     'Aceite a versão atual dos Termos de Uso e da Política de Privacidade.',
   ],
   [
+    'CONNECT_PROFILE_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Este perfil não está disponível no Orbit Connect.',
+  ],
+  [
+    'CONNECT_PROFILE_UNAVAILABLE',
+    HttpStatus.FORBIDDEN,
+    'Este perfil não está disponível no Orbit Connect no momento.',
+  ],
+  [
+    'CONNECT_PROFILE_INCOMPLETE',
+    HttpStatus.BAD_REQUEST,
+    'Complete o perfil antes de publicar: descrição, especialidades, serviços, horários e áreas de atendimento.',
+  ],
+  [
+    'CONNECT_VERSION_CONFLICT',
+    HttpStatus.CONFLICT,
+    'O perfil foi alterado em outra tela. Recarregue para ver a versão mais recente.',
+  ],
+  [
+    'CONNECT_NOT_ELIGIBLE',
+    HttpStatus.FORBIDDEN,
+    'A assinatura atual não permite publicar no Orbit Connect.',
+  ],
+  [
+    'CONNECT_UNIT_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Você não tem acesso ao perfil desta unidade.',
+  ],
+  [
+    'CONNECT_LOCATION_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Confira a localização: o ponto ou a área precisa estar no Brasil, formar uma área válida e respeitar os limites de tamanho e de precisão.',
+  ],
+  [
+    'CONNECT_TAXONOMY_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Escolha opções da lista do Orbit Connect.',
+  ],
+  [
+    'CONNECT_SLUG_TAKEN',
+    HttpStatus.CONFLICT,
+    'Este endereço público já está em uso. Escolha outro.',
+  ],
+  [
+    'CONNECT_SLUG_LOCKED',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'O endereço público não muda depois da primeira publicação.',
+  ],
+  [
+    'CONNECT_TRANSITION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta ação não está disponível no estado atual do perfil.',
+  ],
+  [
+    'CONNECT_VIEWPORT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Não foi possível ler a área do mapa.',
+  ],
+  [
+    'CONNECT_VIEWPORT_TOO_LARGE',
+    HttpStatus.BAD_REQUEST,
+    'Aproxime o mapa para ver as empresas.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',

@@ -64,4 +64,10 @@ export const runtimeDefinerFunctions = new Set([
   'app_party_create_account_challenge(uuid,uuid,text,text,timestamp with time zone)',
   'app_party_complete_account(uuid,uuid,text,text,text,integer,timestamp with time zone,uuid)',
   'app_party_erase(uuid,uuid)',
+  // CN-02 — leitura pública do Connect e fila de elegibilidade.
+  'app_connect_profile_discoverable(uuid)',
+  'app_connect_public_viewport(double precision,double precision,double precision,double precision,text,integer)',
+  'app_connect_public_profile(text)',
+  'app_connect_eligibility_due(integer)',
+  'app_connect_slug_available(text,uuid)',
 ]);
