@@ -187,10 +187,22 @@ describe('Stripe plan prices (ADM-11)', () => {
 describe('route permissions of an offer', () => {
   it('derives the seed baseline and adds the intelligence routes only with intelligence capabilities', () => {
     const base = routePermissionsFor(['CUSTOMERS']);
-    expect(base).toHaveLength(57);
+    // 57 rotas operacionais + 7 do Orbit Connect (CN-02, CN-03 e CN-05).
+    expect(base).toHaveLength(64);
+    expect(base).toEqual(
+      expect.arrayContaining([
+        'connect.contract.convert',
+        'connect.profile.location.manage',
+        'connect.profile.manage',
+        'connect.profile.read',
+        'connect.proposal.manage',
+        'connect.request.read',
+        'connect.request.respond',
+      ]),
+    );
     expect(base).not.toContain('ai.agents.manage');
     const intelligence = routePermissionsFor(['CUSTOMERS', 'AI_ASSISTANTS']);
-    expect(intelligence).toHaveLength(62);
+    expect(intelligence).toHaveLength(69);
     expect(intelligence).toEqual([...intelligence].sort());
   });
 });

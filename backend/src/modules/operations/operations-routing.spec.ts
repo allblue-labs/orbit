@@ -11,6 +11,7 @@ import { AuthorizationService } from '../../common/authorization.service';
 import { ChecklistService } from './checklist.service';
 import { OperationCancellationService } from './operation-cancellation.service';
 import { OperationReadModelMapper } from './operation.mapper';
+import { OperationPeriodExports } from './operation-period-exports';
 import { OperationService } from './operation.service';
 import { OperationScheduleService } from './operation-schedule.service';
 import { RecurringAuthorizationService } from './recurring-authorization.service';
@@ -58,6 +59,9 @@ describe('Operations HTTP routing', () => {
         { provide: OperationReadModelMapper, useValue: readModels },
         { provide: ChecklistService, useValue: {} },
         { provide: OperationCancellationService, useValue: cancellations },
+        // Relatório por período (#114): não é exercitado aqui, só registrado
+        // para manter a ordem real dos controllers do módulo.
+        { provide: OperationPeriodExports, useValue: {} },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
