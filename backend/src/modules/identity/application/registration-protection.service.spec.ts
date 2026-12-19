@@ -15,15 +15,13 @@ describe('pre-registration protection', () => {
     jest
       .spyOn(Resolver.prototype, 'resolveMx')
       .mockResolvedValue([{ priority: 10, exchange: 'mx.example.test' }]);
-    jest
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(
-        result({
-          success: true,
-          hostname: 'portal.example.test',
-          action: 'signup',
-        }),
-      );
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      result({
+        success: true,
+        hostname: 'portal.example.test',
+        action: 'signup',
+      }),
+    );
     service = new RegistrationProtectionService();
   });
 

@@ -258,11 +258,24 @@ describe('First owner must prove email ownership before any portal access', () =
     const mailbox = `orbit${randomUUID().replace(/-/g, '')}`;
     const original = `Orbit.${mailbox.slice(5)}+Primeiro@gmail.com`;
     const alias = `${mailbox}+segundo@googlemail.com`;
-    await http().post('/api/v1/identity/register').send({ ...signup(), email: original }).expect(201);
-    const rejected = await http().post('/api/v1/identity/register').send({ ...signup(), email: alias }).expect(409);
+    await http()
+      .post('/api/v1/identity/register')
+      .send({ ...signup(), email: original })
+      .expect(201);
+    const rejected = await http()
+      .post('/api/v1/identity/register')
+      .send({ ...signup(), email: alias })
+      .expect(409);
     expect(error(rejected).code).toBe('REGISTRATION_EMAIL_ALREADY_EXISTS');
-    expect(await admin.user.findUnique({ where: { normalizedEmail: original.toLowerCase() }, select: { email: true } })).toEqual({ email: original });
-    expect(await admin.user.count({ where: { normalizedEmail: alias } })).toBe(0);
+    expect(
+      await admin.user.findUnique({
+        where: { normalizedEmail: original.toLowerCase() },
+        select: { email: true },
+      }),
+    ).toEqual({ email: original });
+    expect(await admin.user.count({ where: { normalizedEmail: alias } })).toBe(
+      0,
+    );
   });
 
   it('admits only one signup when two aliases are submitted concurrently', async () => {
@@ -271,14 +284,20 @@ describe('First owner must prove email ownership before any portal access', () =
       ...signup(),
       email: `${mailbox}+${tag}@example.test`,
     }));
-    const replies = await Promise.all(inputs.map((input) =>
-      http().post('/api/v1/identity/register').send(input),
-    ));
+    const replies = await Promise.all(
+      inputs.map((input) =>
+        http().post('/api/v1/identity/register').send(input),
+      ),
+    );
     expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
     expect(replies.find((reply) => reply.status === 409)?.body).toMatchObject({
       error: { code: 'REGISTRATION_EMAIL_ALREADY_EXISTS' },
     });
-    expect(await admin.user.count({ where: { normalizedEmail: { in: inputs.map(({ email }) => email) } } })).toBe(1);
+    expect(
+      await admin.user.count({
+        where: { normalizedEmail: { in: inputs.map(({ email }) => email) } },
+      }),
+    ).toBe(1);
   });
 
   it('rejects malformed email before persisting a user or sending mail', async () => {

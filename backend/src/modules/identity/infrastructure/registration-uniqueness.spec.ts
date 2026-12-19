@@ -10,9 +10,7 @@ describe('public signup document reservation', () => {
       plan: {
         findFirst: jest.fn().mockResolvedValue({ id: 'plan', commercial: {} }),
       },
-      $queryRaw: jest
-        .fn()
-        .mockResolvedValueOnce([{ reserved: false }]),
+      $queryRaw: jest.fn().mockResolvedValueOnce([{ reserved: false }]),
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
       user: { create: jest.fn() },
     };
@@ -41,7 +39,10 @@ describe('public signup document reservation', () => {
       plan: {
         findFirst: jest.fn().mockResolvedValue({ id: 'plan', commercial: {} }),
       },
-      $queryRaw: jest.fn().mockResolvedValueOnce([{ reserved: true }]).mockResolvedValueOnce([{ available: false }]),
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ reserved: true }])
+        .mockResolvedValueOnce([{ available: false }]),
       $queryRawUnsafe: jest.fn(),
       user: { create: jest.fn() },
     };
@@ -51,7 +52,10 @@ describe('public signup document reservation', () => {
     } as never);
     await expect(
       repository.register(
-        { email: 'Owner+label@example.test', documentNumber: '52998224725' } as RegisterOrganizationDto,
+        {
+          email: 'Owner+label@example.test',
+          documentNumber: '52998224725',
+        } as RegisterOrganizationDto,
         'hash',
         'slug',
         { publicSignup: true },
