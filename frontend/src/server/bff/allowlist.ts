@@ -23,6 +23,12 @@ export const ALLOWED_API_ROOTS: readonly string[] = [
   "checklist-executions",
   "checklist-templates",
   "commissions",
+  /**
+   * Orbit Connect — só a área profissional (`/connect/company/*`) e as
+   * leituras de taxonomia/regiões que o editor usa. Sempre com sessão: o
+   * diretório público é do app móvel, não do portal.
+   */
+  "connect",
   "customer-service-requests",
   "customers",
   "dashboard",

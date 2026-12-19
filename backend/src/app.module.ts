@@ -45,6 +45,8 @@ import { IssuedDocumentModule } from './modules/issued-documents/issued-document
 import { RvtModule } from './modules/rvt/rvt.module';
 import { MobileFieldModule } from './modules/mobile-field/mobile-field.module';
 import { CustomerPortalModule } from './modules/customer-portal/customer-portal.module';
+import { PartyModule } from './modules/party/party.module';
+import { ConnectModule } from './modules/connect/connect.module';
 import { CustomerServiceRequestModule } from './modules/customer-service-requests/customer-service-request.module';
 import { LookupModule } from './modules/lookups/lookup.module';
 import { BillingModule } from './modules/billing/billing.module';
@@ -103,6 +105,8 @@ import {
     RvtModule,
     MobileFieldModule,
     CustomerPortalModule,
+    PartyModule,
+    ConnectModule,
     CustomerServiceRequestModule,
     BillingModule,
     LookupModule,

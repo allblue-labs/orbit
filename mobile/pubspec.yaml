@@ -54,12 +54,18 @@ dependencies:
   cryptography: ^2.9.0
   open_filex: ^5.0.0
   geocoding: ^5.0.1
+  mapbox_maps_flutter: ^3.37.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
   flutter_lints: ^5.0.0
   mocktail: ^1.0.4
+  # Só para a homologação: troca o seletor de fotos do sistema (UI nativa que
+  # o flutter_test não toca) por uma foto gerada; o envio continua real.
+  image_picker_platform_interface: ^2.11.1
 
 flutter:
   uses-material-design: true

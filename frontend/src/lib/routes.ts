@@ -98,6 +98,8 @@ export const ROUTES = {
   notifications: "/notificacoes",
   /** Feedback da operação para o time do Orbit. */
   feedback: "/feedback",
+  /** Presença comercial no Orbit Connect (só gestão; sem mapa no web). */
+  connect: "/connect",
   /** Landing do Platform Administrator (painel será implementado adiante). */
   platform: "/plataforma",
   designSystem: "/design-system",
@@ -127,6 +129,7 @@ export const PROTECTED_PREFIXES: readonly string[] = [
   ROUTES.serviceRequests,
   ROUTES.notifications,
   ROUTES.feedback,
+  ROUTES.connect,
   ROUTES.pmoc,
   ROUTES.rvt,
   /**
@@ -210,12 +213,32 @@ export function homeRouteFor(options: {
   platformMfaRequired?: boolean;
   /** `false` quando a sessão não pode ver a Visão geral. */
   canSeeDashboard?: boolean;
+  /** Entrada de quem não vê a Visão geral (ver `entryWithoutDashboard`). */
+  withoutDashboard?: string;
 }): string {
   if (options.isPlatformAdmin || options.platformMfaRequired)
     return ROUTES.platform;
   return options.canSeeDashboard === false
-    ? ROUTES.operations
+    ? (options.withoutDashboard ?? ROUTES.operations)
     : ROUTES.dashboard;
+}
+
+/**
+ * Entrada de quem não vê a Visão geral.
+ *
+ * Operações, como sempre — exceto para quem só atende o Orbit Connect: sem
+ * `operations.read`, Operações recusa a tela inteira (sem menu), e a pessoa
+ * nunca chegaria à caixa de oportunidades.
+ */
+export function entryWithoutDashboard(
+  permissions: readonly string[] = [],
+): string {
+  const has = (permission: string) =>
+    permissions.includes("*") || permissions.includes(permission);
+  if (has("operations.read")) return ROUTES.operations;
+  if (has("connect.request.read") || has("connect.profile.read"))
+    return ROUTES.connect;
+  return ROUTES.operations;
 }
 
 /** Se a sessão vê a Visão geral: dono, coringa ou `dashboard.read`. */

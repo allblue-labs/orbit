@@ -4,10 +4,13 @@ import { AuthRateLimitService } from './auth-rate-limit.service';
 import { requestClientIp } from './trusted-client-origin';
 
 const SENSITIVE_PATH =
-  /^(?:identity\/(?:login|register|refresh|biometrics\/(?:webauthn\/authentication(?:\/options)?|devices\/(?:login|authentication))|email\/(?:verify|resend)|password\/(?:forgot|reset(?:\/validate)?)|me\/(?:mfa\/(?:enrollment|enable)|biometrics\/devices\/options))|portal\/auth\/(?:login|refresh|biometrics\/(?:webauthn\/authentication(?:\/options)?|devices\/(?:login|authentication))|activate|password\/reset-(?:request|confirm))|portal\/me\/biometrics\/devices\/options|public\/contact|billing\/(?:checkout-session|portal-session))$/;
+  /^(?:identity\/(?:login|register|refresh|biometrics\/(?:webauthn\/authentication(?:\/options)?|devices\/(?:login|authentication))|email\/(?:verify|resend)|password\/(?:forgot|reset(?:\/validate)?)|me\/(?:mfa\/(?:enrollment|enable)|biometrics\/devices\/options))|portal\/auth\/(?:login|refresh|biometrics\/(?:webauthn\/authentication(?:\/options)?|devices\/(?:login|authentication))|activate|password\/reset-(?:request|confirm))|portal\/me\/biometrics\/devices\/options|public\/contact|party\/(?:attestation\/challenges|sessions\/(?:guest|refresh)|accounts\/(?:challenges|complete))|billing\/(?:checkout-session|portal-session))$/;
 
 const PUBLIC_QUOTE =
   /^public\/quotes\/proposals\/([^/]+)\/(response|document\/exports)$/i;
+/** Escritas do consumidor no Connect (CN-03): por sessão Party e por IP. */
+const CONNECT_REQUEST =
+  /^connect\/requests(?:\/[0-9a-f-]{36}\/(?:submit|cancel|attachments))?$/;
 const PASSKEY_CHALLENGE =
   /^(?:identity\/biometrics|portal\/auth\/biometrics)\/(?:webauthn|devices)\/authentication\/options$/;
 
@@ -42,6 +45,15 @@ export class SensitiveEndpointRateLimitMiddleware implements NestMiddleware {
       return next();
     }
     const path = rawPath.toLowerCase();
+    if (CONNECT_REQUEST.test(path)) {
+      const bearer = request.headers.authorization;
+      await this.limits.check(
+        'connect/requests',
+        requestClientIp(request),
+        bearer ? `bearer:${bearer.slice(0, 8192)}` : undefined,
+      );
+      return next();
+    }
     if (PASSKEY_CHALLENGE.test(path)) {
       await this.limits.check('passkey-challenge', requestClientIp(request));
       return next();

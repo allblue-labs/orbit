@@ -108,6 +108,8 @@ export const PlanCapability = literal({
   TOOLKIT: 'TOOLKIT',
   ORBIT_INTELLIGENCE: 'ORBIT_INTELLIGENCE',
   AI_ASSISTANTS: 'AI_ASSISTANTS',
+  /** Presença comercial no Orbit Connect (CN-02): perfil, catálogo e mapa. */
+  CONNECT_MARKETPLACE: 'CONNECT_MARKETPLACE',
 });
 export type PlanCapability =
   (typeof PlanCapability)[keyof typeof PlanCapability];

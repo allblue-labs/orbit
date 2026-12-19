@@ -13,6 +13,7 @@ export interface RlsContext {
   roles: string;
   permissions: string;
   isPlatformAdmin: string;
+  partyId: string;
 }
 
 @Injectable()
@@ -39,6 +40,8 @@ export class RlsContextProvider {
             'PLATFORM_ADMIN',
           ),
       ),
+      // Só um ator PARTY carrega party_id: nenhum outro contexto o herda.
+      partyId: context.actorType === 'PARTY' ? (context.partyId ?? '') : '',
     };
   }
 }

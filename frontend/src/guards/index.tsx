@@ -25,7 +25,13 @@ import { ROUTE_ASSINATURA } from "@/components/billing/subscription-access";
 
 import { useLogout } from "@/hooks/api/use-auth";
 import { useSession } from "@/providers/session-provider";
-import { ROUTES, homeRouteFor, loginUrl, LoginReason } from "@/lib/routes";
+import {
+  ROUTES,
+  entryWithoutDashboard,
+  homeRouteFor,
+  loginUrl,
+  LoginReason,
+} from "@/lib/routes";
 import { PLATFORM_ADMIN_ROLE } from "@/types/session";
 import { SessionGate, type GuardDecision } from "./session-gate";
 import {
@@ -123,6 +129,7 @@ export function RequireGuest({ children }: { children: ReactNode }) {
                   session.session.authenticated &&
                   session.session.platformMfaRequired,
                 canSeeDashboard: session.hasPermission("dashboard.read"),
+                withoutDashboard: entryWithoutDashboard(session.permissions),
               }),
             }
           : ALLOW
@@ -138,7 +145,12 @@ export function RequirePermission({
   children,
   permission,
   fallback,
-}: GuardProps & { permission: string | readonly string[] }) {
+  mode = "all",
+}: GuardProps & {
+  permission: string | readonly string[];
+  /** `any`: basta uma das permissões. */
+  mode?: "all" | "any";
+}) {
   const required = typeof permission === "string" ? [permission] : permission;
   return (
     <SessionGate
@@ -147,9 +159,11 @@ export function RequirePermission({
         if (!session.isAuthenticated) {
           return { kind: "redirect", to: loginUrl(LoginReason.expired) };
         }
-        return required.every(session.hasPermission)
-          ? ALLOW
-          : { kind: "block" };
+        const allowed =
+          mode === "any"
+            ? required.some(session.hasPermission)
+            : required.every(session.hasPermission);
+        return allowed ? ALLOW : { kind: "block" };
       }}
     >
       {children}

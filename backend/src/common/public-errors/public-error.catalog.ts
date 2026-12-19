@@ -33,6 +33,301 @@ const entries = [
   ],
   ['VALIDATION_ERROR', HttpStatus.BAD_REQUEST, 'Revise os campos informados.'],
   [
+    'PARTY_SESSION_INVALID',
+    HttpStatus.UNAUTHORIZED,
+    'Sua sessão expirou. Continue explorando normalmente.',
+  ],
+  [
+    'PARTY_ATTESTATION_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Não foi possível confirmar a integridade deste aplicativo. Atualize o app e tente novamente.',
+  ],
+  [
+    'PARTY_ACCOUNT_CONFLICT',
+    HttpStatus.CONFLICT,
+    'Esta conta já está vinculada a outro e-mail.',
+  ],
+  [
+    'PARTY_ACCOUNT_CODE_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Código inválido. Confira o código enviado para o seu e-mail.',
+  ],
+  [
+    'PARTY_ACCOUNT_CODE_EXPIRED',
+    HttpStatus.BAD_REQUEST,
+    'O código expirou. Solicite um novo código.',
+  ],
+  [
+    'PARTY_ACCOUNT_UNAVAILABLE',
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'A criação de conta está temporariamente indisponível. Continue explorando e tente mais tarde.',
+  ],
+  [
+    'PARTY_LEGAL_VERSION_OUTDATED',
+    HttpStatus.BAD_REQUEST,
+    'Aceite a versão atual dos Termos de Uso e da Política de Privacidade.',
+  ],
+  [
+    'CONNECT_PROFILE_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Este perfil não está disponível no Orbit Connect.',
+  ],
+  [
+    'CONNECT_PROFILE_UNAVAILABLE',
+    HttpStatus.FORBIDDEN,
+    'Este perfil não está disponível no Orbit Connect no momento.',
+  ],
+  [
+    'CONNECT_PROFILE_INCOMPLETE',
+    HttpStatus.BAD_REQUEST,
+    'Complete o perfil antes de publicar: descrição, especialidades, serviços, horários e áreas de atendimento.',
+  ],
+  [
+    'CONNECT_VERSION_CONFLICT',
+    HttpStatus.CONFLICT,
+    'O perfil foi alterado em outra tela. Recarregue para ver a versão mais recente.',
+  ],
+  [
+    'CONNECT_NOT_ELIGIBLE',
+    HttpStatus.FORBIDDEN,
+    'A assinatura atual não permite publicar no Orbit Connect.',
+  ],
+  [
+    'CONNECT_UNIT_FORBIDDEN',
+    HttpStatus.FORBIDDEN,
+    'Você não tem acesso ao perfil desta unidade.',
+  ],
+  [
+    'CONNECT_LOCATION_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Confira a localização: o ponto ou a área precisa estar no Brasil, formar uma área válida e respeitar os limites de tamanho e de precisão.',
+  ],
+  [
+    'CONNECT_TAXONOMY_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Escolha opções da lista do Orbit Connect.',
+  ],
+  [
+    'CONNECT_SLUG_TAKEN',
+    HttpStatus.CONFLICT,
+    'Este endereço público já está em uso. Escolha outro.',
+  ],
+  [
+    'CONNECT_SLUG_LOCKED',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'O endereço público não muda depois da primeira publicação.',
+  ],
+  [
+    'CONNECT_TRANSITION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta ação não está disponível no estado atual do perfil.',
+  ],
+  [
+    'CONNECT_VIEWPORT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Não foi possível ler a área do mapa.',
+  ],
+  [
+    'CONNECT_VIEWPORT_TOO_LARGE',
+    HttpStatus.BAD_REQUEST,
+    'Aproxime o mapa para ver as empresas.',
+  ],
+  [
+    'CONNECT_REQUEST_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Solicitação não encontrada.',
+  ],
+  [
+    'CONNECT_REQUEST_VERSION_CONFLICT',
+    HttpStatus.CONFLICT,
+    'A solicitação foi alterada em outra tela. Atualize para ver a versão mais recente.',
+  ],
+  [
+    'CONNECT_REQUEST_TRANSITION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta ação não está disponível no estado atual da solicitação.',
+  ],
+  [
+    'CONNECT_REQUEST_INCOMPLETE',
+    HttpStatus.BAD_REQUEST,
+    'Complete a solicitação antes de enviar: serviço, descrição, local no mapa e bairro ou cidade.',
+  ],
+  [
+    'CONNECT_REQUEST_OUTSIDE_COVERAGE',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não atende o local informado. Escolha outra empresa ou ajuste o local.',
+  ],
+  [
+    'CONNECT_REQUEST_SERVICE_NOT_OFFERED',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não oferece o serviço ou o equipamento escolhido.',
+  ],
+  [
+    'CONNECT_REQUEST_NOT_ACCEPTING',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Esta empresa não está recebendo solicitações no momento.',
+  ],
+  [
+    'CONNECT_REQUEST_LIMIT_REACHED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Você atingiu o limite de solicitações por enquanto. Acompanhe as que já enviou ou tente mais tarde.',
+  ],
+  [
+    'CONNECT_REQUEST_DUPLICATE_OPEN',
+    HttpStatus.CONFLICT,
+    'Você já tem uma solicitação aberta para esta empresa. Acompanhe-a na aba Pedidos.',
+  ],
+  [
+    'CONNECT_REQUEST_ATTACHMENT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Envie até 4 fotos válidas (JPEG, PNG, WebP ou HEIC).',
+  ],
+  [
+    'CONNECT_REGIONAL_UNAVAILABLE',
+    HttpStatus.FORBIDDEN,
+    'O pedido para várias empresas da região ainda não está disponível. Escolha uma empresa no mapa.',
+  ],
+  [
+    'CONNECT_CONVERSATION_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Conversa não encontrada.',
+  ],
+  [
+    'CONNECT_CONVERSATION_READ_ONLY',
+    HttpStatus.CONFLICT,
+    'Esta conversa está somente para leitura.',
+  ],
+  [
+    'CONNECT_MESSAGE_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Confira a mensagem: até 2.000 caracteres e poucos links.',
+  ],
+  [
+    'CONNECT_MESSAGE_RATE_LIMITED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Muitas mensagens em pouco tempo. Aguarde um pouco para enviar de novo.',
+  ],
+  [
+    'CONNECT_MESSAGE_AWAITING_REPLY',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Aguarde a resposta da empresa antes de enviar mais mensagens.',
+  ],
+  [
+    'CONNECT_ATTACHMENT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Envie uma imagem (JPEG, PNG, WebP ou HEIC) ou um PDF sem senha, de até 700 KB e 20 páginas.',
+  ],
+  [
+    'CONNECT_ATTACHMENT_LIMIT_REACHED',
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Limite diário de anexos desta conversa atingido.',
+  ],
+  [
+    'CONNECT_REPORT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Escolha um motivo e, se quiser, uma mensagem da outra parte desta conversa.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Aceite os termos do prestador do Orbit Connect para continuar.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_NOT_PUBLISHED',
+    HttpStatus.CONFLICT,
+    'Os termos do prestador ainda não foram publicados.',
+  ],
+  [
+    'CONNECT_PROVIDER_TERMS_VERSION_INVALID',
+    HttpStatus.CONFLICT,
+    'Esta versão dos termos não é a vigente. Atualize a página.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Proposta não encontrada.',
+  ],
+  [
+    'CONNECT_PROPOSAL_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise os campos destacados da proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_SENDABLE',
+    HttpStatus.CONFLICT,
+    'A proposta ainda não pode ser enviada. Revise os campos destacados.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_EDITABLE',
+    HttpStatus.CONFLICT,
+    'Esta versão já foi enviada e não pode mais ser alterada. Crie uma nova versão.',
+  ],
+  [
+    'CONNECT_PROPOSAL_STALE',
+    HttpStatus.CONFLICT,
+    'A proposta mudou desde que você abriu. Atualize e confira de novo.',
+  ],
+  [
+    'CONNECT_PROPOSAL_EXPIRED',
+    HttpStatus.CONFLICT,
+    'Esta proposta passou da validade. Peça uma nova versão à empresa.',
+  ],
+  [
+    'CONNECT_PROPOSAL_SUPERSEDED',
+    HttpStatus.CONFLICT,
+    'Existe uma versão mais nova desta proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_WITHDRAWN',
+    HttpStatus.CONFLICT,
+    'A empresa retirou esta proposta.',
+  ],
+  [
+    'CONNECT_PROPOSAL_NOT_LIVE',
+    HttpStatus.CONFLICT,
+    'Esta proposta não está mais aberta.',
+  ],
+  [
+    'CONNECT_OPPORTUNITY_CLOSED',
+    HttpStatus.CONFLICT,
+    'Esta solicitação não está mais aberta.',
+  ],
+  [
+    'CONNECT_OPPORTUNITY_CONTRACTED',
+    HttpStatus.CONFLICT,
+    'Esta solicitação já foi contratada.',
+  ],
+  [
+    'CONNECT_ACCOUNT_REQUIRED',
+    HttpStatus.FORBIDDEN,
+    'Para contratar, confirme seu e-mail e crie sua conta.',
+  ],
+  [
+    'CONNECT_COMPANY_INELIGIBLE',
+    HttpStatus.CONFLICT,
+    'A empresa não pode receber contratações pelo Connect no momento.',
+  ],
+  [
+    'CONNECT_CONTRACT_NOT_FOUND',
+    HttpStatus.NOT_FOUND,
+    'Contratação não encontrada.',
+  ],
+  [
+    'CONNECT_CONTRACT_NOT_ACTIVE',
+    HttpStatus.CONFLICT,
+    'Esta contratação não está mais ativa.',
+  ],
+  [
+    'CONNECT_CONTACT_INVALID',
+    HttpStatus.BAD_REQUEST,
+    'Revise os dados de contato e o endereço.',
+  ],
+  [
+    'CONNECT_ERP_CONVERSION_IN_PROGRESS',
+    HttpStatus.CONFLICT,
+    'Outra conversão desta contratação está em andamento. Aguarde alguns instantes.',
+  ],
+  [
     'SALE_STOCK_INSUFFICIENT',
     HttpStatus.CONFLICT,
     'O estoque de um dos produtos mudou. Confira as quantidades disponíveis nesta unidade e tente novamente.',

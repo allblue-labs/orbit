@@ -14,10 +14,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var deviceBiometrics: DeviceBiometricBridge? = null
+    private var appAttestation: AppAttestationBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         deviceBiometrics = DeviceBiometricBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        appAttestation = AppAttestationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         OrbitPushBridge.register(flutterEngine.dartExecutor.binaryMessenger)
         OrbitPushBridge.createChannel(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "orbit/push").setMethodCallHandler { call, result ->

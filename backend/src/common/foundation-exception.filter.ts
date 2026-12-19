@@ -47,7 +47,7 @@ export class FoundationExceptionFilter implements ExceptionFilter {
         : (exposedClientStatus(exception) ?? HttpStatus.INTERNAL_SERVER_ERROR);
     const payload = this.publicErrors.map(exception);
     if (
-      payload.code === 'RATE_LIMITED' &&
+      payload.status === Number(HttpStatus.TOO_MANY_REQUESTS) &&
       payload.details &&
       'retryAfterSeconds' in payload.details
     ) {

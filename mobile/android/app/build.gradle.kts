@@ -123,4 +123,6 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     // Tema do diálogo de biometria nas versões antigas do Android.
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Atestação do app para a sessão de visitante do Connect (verificada no servidor).
+    implementation("com.google.android.play:integrity:1.7.0")
 }

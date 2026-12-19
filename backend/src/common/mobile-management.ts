@@ -15,7 +15,8 @@ export const MOBILE_DELEGATIONS = [
   'authorization',
 ] as const;
 export type MobileDelegation = (typeof MOBILE_DELEGATIONS)[number];
-export type MobileManagementArea = MobileDelegation | 'team';
+/** Áreas que nunca se delegam a um técnico: só proprietário e administrador. */
+export type MobileManagementArea = MobileDelegation | 'team' | 'connect';
 
 export const MOBILE_MANAGEMENT = Symbol('mobile-management');
 const MOBILE_MANAGEMENT_SHARED = Symbol('mobile-management-shared');
@@ -64,6 +65,7 @@ export const MOBILE_MANAGEMENT_PERMISSIONS: Record<
   rvt: ['rvt.read'],
   authorization: ['operations.assign'],
   team: ['organization.members.update'],
+  connect: ['connect.profile.manage'],
 };
 
 export function mobileManagementAreas(
@@ -82,7 +84,10 @@ export function mobileManagementAreas(
         MOBILE_MANAGEMENT_PERMISSIONS[area].every((permission) =>
           permissions.includes(permission),
         )) ||
-      (field && area !== 'team' && delegations.includes(area)) ||
+      (field &&
+        area !== 'team' &&
+        area !== 'connect' &&
+        delegations.includes(area)) ||
       /* O Responsável técnico acompanha no aplicativo os PMOCs em que é o RT —
          só os dele: ver `PmocResponsibleScopeInterceptor`. Não é a Área do
          proprietário: `/mobile/owner/access` o publica à parte. */

@@ -35,6 +35,7 @@ export type ActorType =
   | 'INTERNAL_USER'
   | 'CUSTOMER_PORTAL'
   | 'CUSTOMER_PORTAL_AUTH'
+  | 'PARTY'
   | 'SYSTEM';
 
 export interface IRequestContext {
@@ -42,6 +43,8 @@ export interface IRequestContext {
   actorType: ActorType;
   userId: Nullable<UUID>;
   portalIdentityId: Nullable<UUID>;
+  /** Identidade pública do Orbit Connect (CN-01). Nunca coexiste com userId. */
+  partyId?: Nullable<UUID>;
   organizationId: Nullable<UUID>;
   customerId: Nullable<UUID>;
   businessUnitId: Nullable<UUID>;

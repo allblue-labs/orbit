@@ -6,6 +6,8 @@
 /// para depois continua no perfil, no mesmo lugar de sempre.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,9 +16,13 @@ import '../../../app/providers.dart';
 import '../../../core/design/orbit_signature_pad.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/orbit_brand.dart';
+import '../../../core/errors/orbit_exception.dart';
 import '../../authentication/application/biometric_login.dart';
 import '../../authentication/domain/session.dart';
 import '../../authentication/presentation/biometric_widgets.dart';
+import '../../customer_portal/application/portal_providers.dart';
+import '../../customer_portal/application/portal_session.dart';
+import '../../customer_portal/presentation/portal_profile.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/presentation/avatar_change.dart';
 import '../../profile/presentation/my_avatar.dart';
@@ -33,12 +39,14 @@ Future<void> showFirstSteps(
   BuildContext context, {
   required FirstStepsStatus status,
   required bool onlyPending,
+  BiometricAudience audience = BiometricAudience.team,
 }) => Navigator.of(context, rootNavigator: true).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
     builder: (_) => FirstStepsScreen(
       steps: firstStepsFor(status, onlyPending: onlyPending),
       initial: status,
+      audience: audience,
     ),
   ),
 );
@@ -48,6 +56,7 @@ class FirstStepsScreen extends ConsumerStatefulWidget {
     super.key,
     required this.steps,
     required this.initial,
+    this.audience = BiometricAudience.team,
   });
 
   final List<FirstStep> steps;
@@ -55,6 +64,7 @@ class FirstStepsScreen extends ConsumerStatefulWidget {
   /// O que estava configurado na abertura. Cada etapa passa a acompanhar o
   /// valor ao vivo assim que ele chega.
   final FirstStepsStatus initial;
+  final BiometricAudience audience;
 
   @override
   ConsumerState<FirstStepsScreen> createState() => _FirstStepsScreenState();
@@ -81,6 +91,19 @@ class _FirstStepsScreenState extends ConsumerState<FirstStepsScreen> {
 
   /// O que está configurado agora — ao vivo, com a abertura como reserva.
   FirstStepsStatus _live() {
+    if (widget.audience == BiometricAudience.customer) {
+      final profile = ref.watch(portalProfileProvider).valueOrNull;
+      final biometric = ref
+          .watch(customerFirstStepsBiometricProvider)
+          .valueOrNull;
+      return FirstStepsStatus(
+        hasSignature:
+            profile?.signature.available ?? widget.initial.hasSignature,
+        hasPhoto: profile?.avatar.available ?? widget.initial.hasPhoto,
+        biometricAvailable: widget.initial.biometricAvailable,
+        biometricEnabled: biometric ?? widget.initial.biometricEnabled,
+      );
+    }
     final signature = ref.watch(signatureStatusProvider).valueOrNull;
     final photo = ref.watch(avatarBytesProvider);
     final biometric = ref.watch(biometricEnabledForMeProvider).valueOrNull;
@@ -137,18 +160,31 @@ class _FirstStepsScreenState extends ConsumerState<FirstStepsScreen> {
                   child: KeyedSubtree(
                     key: ValueKey(step),
                     child: switch (step) {
-                      FirstStep.welcome => const _WelcomeStep(),
+                      FirstStep.welcome => _WelcomeStep(
+                        audience: widget.audience,
+                      ),
+                      FirstStep.signature
+                          when widget.audience == BiometricAudience.customer =>
+                        _PortalSignatureStep(
+                          configured: status.hasSignature,
+                          onSaved: _next,
+                        ),
                       FirstStep.signature => _SignatureStep(
                         configured: status.hasSignature,
                         onSaved: _next,
                       ),
                       FirstStep.photo => _PhotoStep(
                         configured: status.hasPhoto,
+                        audience: widget.audience,
                       ),
                       FirstStep.biometric => _BiometricStep(
                         configured: status.biometricEnabled,
+                        audience: widget.audience,
                       ),
-                      FirstStep.done => _DoneStep(status: status),
+                      FirstStep.done => _DoneStep(
+                        status: status,
+                        audience: widget.audience,
+                      ),
                     },
                   ),
                 ),
@@ -400,43 +436,70 @@ class _ConfiguredChip extends StatelessWidget {
 /* ------------------------------------------------------------------ */
 
 class _WelcomeStep extends ConsumerWidget {
-  const _WelcomeStep();
+  const _WelcomeStep({required this.audience});
+  final BiometricAudience audience;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.orbit;
-    final session = ref.watch(sessionProvider);
-    final firstName = session?.user.firstName?.trim();
+    final customer = audience == BiometricAudience.customer;
+    final session = customer ? null : ref.watch(sessionProvider);
+    final firstName = customer
+        ? ref
+              .watch(portalMeProvider)
+              ?.displayName
+              .trim()
+              .split(RegExp(r'\s+'))
+              .first
+        : session?.user.firstName?.trim();
     final owner = session?.profile == OrbitProfile.owner;
 
-    final features = <(IconData, String, String)>[
-      (
-        Icons.today_outlined,
-        'Seu dia na tela inicial',
-        'Atendimentos de hoje, atrasados, em andamento e os próximos, num só lugar.',
-      ),
-      (
-        Icons.fact_check_outlined,
-        'Atendimento guiado',
-        'Checklist, fotos e a assinatura do cliente em etapas, do início à conclusão.',
-      ),
-      (
-        Icons.cloud_off_outlined,
-        'Funciona sem internet',
-        'O que você registra fica no aparelho e sincroniza sozinho quando a conexão volta.',
-      ),
-      (
-        Icons.qr_code_scanner_rounded,
-        'Etiqueta do equipamento',
-        'Leia o QR Code do equipamento e veja os dados e o histórico dele.',
-      ),
-      if (owner)
-        (
-          Icons.business_center_outlined,
-          'Área do proprietário',
-          'Crie e acompanhe ordens de serviço, clientes, PMOC e o financeiro de onde estiver.',
-        ),
-    ];
+    final features = customer
+        ? const <(IconData, String, String)>[
+            (
+              Icons.support_agent_outlined,
+              'Chamados',
+              'Solicite um atendimento e acompanhe a resposta.',
+            ),
+            (
+              Icons.ac_unit_outlined,
+              'Equipamentos',
+              'Consulte seus equipamentos e o histórico de atendimento.',
+            ),
+            (
+              Icons.description_outlined,
+              'Contratos e documentos',
+              'Leia e assine contratos e acesse os documentos liberados pela empresa.',
+            ),
+          ]
+        : <(IconData, String, String)>[
+            (
+              Icons.today_outlined,
+              'Seu dia na tela inicial',
+              'Atendimentos de hoje, atrasados, em andamento e os próximos, num só lugar.',
+            ),
+            (
+              Icons.fact_check_outlined,
+              'Atendimento guiado',
+              'Checklist, fotos e a assinatura do cliente em etapas, do início à conclusão.',
+            ),
+            (
+              Icons.cloud_off_outlined,
+              'Funciona sem internet',
+              'O que você registra fica no aparelho e sincroniza sozinho quando a conexão volta.',
+            ),
+            (
+              Icons.qr_code_scanner_rounded,
+              'Etiqueta do equipamento',
+              'Leia o QR Code do equipamento e veja os dados e o histórico dele.',
+            ),
+            if (owner)
+              (
+                Icons.business_center_outlined,
+                'Área do proprietário',
+                'Crie e acompanhe ordens de serviço, clientes, PMOC e o financeiro de onde estiver.',
+              ),
+          ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -459,8 +522,10 @@ class _WelcomeStep extends ConsumerWidget {
         ),
         const SizedBox(height: OrbitSpacing.sm),
         Text(
-          'Em poucos passos você deixa o app pronto para o trabalho em campo. '
-          'Tudo é opcional e pode ser feito depois, pelo seu perfil.',
+          customer
+              ? 'Configure seu acesso à área do cliente. Tudo é opcional e pode ser feito depois pelo perfil.'
+              : 'Em poucos passos você deixa o app pronto para o trabalho em campo. '
+                    'Tudo é opcional e pode ser feito depois, pelo seu perfil.',
           style: OrbitType.body.copyWith(color: palette.inkMuted),
         ),
         const SizedBox(height: OrbitSpacing.lg),
@@ -510,6 +575,65 @@ class _WelcomeStep extends ConsumerWidget {
 /* ------------------------------------------------------------------ */
 /* Assinatura                                                          */
 /* ------------------------------------------------------------------ */
+
+class _PortalSignatureStep extends ConsumerStatefulWidget {
+  const _PortalSignatureStep({required this.configured, required this.onSaved});
+  final bool configured;
+  final VoidCallback onSaved;
+
+  @override
+  ConsumerState<_PortalSignatureStep> createState() =>
+      _PortalSignatureStepState();
+}
+
+class _PortalSignatureStepState extends ConsumerState<_PortalSignatureStep> {
+  bool _saving = false;
+
+  Future<void> _capture() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final png = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => const PortalSignatureCaptureScreen(),
+        ),
+      );
+      if (png == null || !mounted) return;
+      await ref.read(portalRepositoryProvider).setSignature(png);
+      if (!mounted) return;
+      ref.invalidate(portalProfileProvider);
+      widget.onSaved();
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(OrbitException.publicCopyForAny(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _StepScaffold(
+    icon: Icons.draw_outlined,
+    title: 'Assinatura para contratos',
+    description:
+        'Guarde sua assinatura para reutilizá-la ao assinar seus contratos no Orbit.',
+    configured: widget.configured,
+    configuredLabel: 'Assinatura cadastrada',
+    children: [
+      FilledButton.icon(
+        onPressed: _saving ? null : _capture,
+        icon: const Icon(Icons.draw_outlined),
+        label: Text(
+          widget.configured ? 'Refazer assinatura' : 'Cadastrar assinatura',
+        ),
+      ),
+    ],
+  );
+}
 
 class _SignatureStep extends ConsumerStatefulWidget {
   const _SignatureStep({required this.configured, required this.onSaved});
@@ -648,9 +772,10 @@ class _SignatureStepState extends ConsumerState<_SignatureStep> {
 /* ------------------------------------------------------------------ */
 
 class _PhotoStep extends ConsumerStatefulWidget {
-  const _PhotoStep({required this.configured});
+  const _PhotoStep({required this.configured, required this.audience});
 
   final bool configured;
+  final BiometricAudience audience;
 
   @override
   ConsumerState<_PhotoStep> createState() => _PhotoStepState();
@@ -663,7 +788,17 @@ class _PhotoStepState extends ConsumerState<_PhotoStep> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await pickCropAndSaveAvatar(context, ref, source);
+      if (widget.audience == BiometricAudience.customer) {
+        await pickAndSavePortalAvatar(context, ref, source);
+      } else {
+        await pickCropAndSaveAvatar(context, ref, source);
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(OrbitException.publicCopyForAny(error))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -671,21 +806,25 @@ class _PhotoStepState extends ConsumerState<_PhotoStep> {
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(sessionProvider);
-    final saving = ref.watch(profileEditControllerProvider).isLoading;
+    final customer = widget.audience == BiometricAudience.customer;
+    final session = customer ? null : ref.watch(sessionProvider);
+    final saving =
+        !customer && ref.watch(profileEditControllerProvider).isLoading;
     final busy = _busy || saving;
 
     return _StepScaffold(
       icon: Icons.account_circle_outlined,
       title: 'Uma foto para o seu perfil',
-      description:
-          'Ajuda a equipe e os clientes a reconhecerem quem está no '
-          'atendimento.',
+      description: customer
+          ? 'Personalize seu perfil no Orbit.'
+          : 'Ajuda a equipe e os clientes a reconhecerem quem está no atendimento.',
       configured: widget.configured,
       configuredLabel: 'Foto cadastrada',
       children: [
         Center(
-          child: MyAvatar(initials: session?.user.initials ?? '?', size: 120),
+          child: customer
+              ? const PortalAvatar(radius: 60)
+              : MyAvatar(initials: session?.user.initials ?? '?', size: 120),
         ),
         const SizedBox(height: OrbitSpacing.lg),
         FilledButton.icon(
@@ -713,9 +852,10 @@ class _PhotoStepState extends ConsumerState<_PhotoStep> {
 /* ------------------------------------------------------------------ */
 
 class _BiometricStep extends ConsumerStatefulWidget {
-  const _BiometricStep({required this.configured});
+  const _BiometricStep({required this.configured, required this.audience});
 
   final bool configured;
+  final BiometricAudience audience;
 
   @override
   ConsumerState<_BiometricStep> createState() => _BiometricStepState();
@@ -726,7 +866,7 @@ class _BiometricStepState extends ConsumerState<_BiometricStep> {
 
   Future<void> _enable() async {
     setState(() => _busy = true);
-    await toggleBiometric(context, ref, BiometricAudience.team, enable: true);
+    await toggleBiometric(context, ref, widget.audience, enable: true);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -741,7 +881,21 @@ class _BiometricStepState extends ConsumerState<_BiometricStep> {
     configuredLabel: 'Biometria ativada neste aparelho',
     children: [
       if (!widget.configured &&
-          (ref.watch(biometricOfAnotherUserProvider).valueOrNull ?? false)) ...[
+          (widget.audience == BiometricAudience.customer
+              ? ref
+                            .watch(
+                              biometricEnabledProvider(
+                                BiometricAudience.customer,
+                              ),
+                            )
+                            .valueOrNull ==
+                        true &&
+                    ref
+                            .watch(customerFirstStepsBiometricProvider)
+                            .valueOrNull ==
+                        false
+              : ref.watch(biometricOfAnotherUserProvider).valueOrNull ==
+                    true)) ...[
         Container(
           padding: const EdgeInsets.all(OrbitSpacing.ms),
           decoration: BoxDecoration(
@@ -780,18 +934,37 @@ class _BiometricStepState extends ConsumerState<_BiometricStep> {
 /* ------------------------------------------------------------------ */
 
 class _DoneStep extends StatelessWidget {
-  const _DoneStep({required this.status});
+  const _DoneStep({required this.status, required this.audience});
 
   final FirstStepsStatus status;
+  final BiometricAudience audience;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.orbit;
     final items = <(FirstStep, String, String)>[
-      (FirstStep.signature, 'Assinatura profissional', 'Perfil → Assinatura'),
-      (FirstStep.photo, 'Foto do perfil', 'Perfil → Meus dados'),
+      (
+        FirstStep.signature,
+        audience == BiometricAudience.customer
+            ? 'Assinatura para contratos'
+            : 'Assinatura profissional',
+        'Perfil → Assinatura',
+      ),
+      (
+        FirstStep.photo,
+        'Foto do perfil',
+        audience == BiometricAudience.customer
+            ? 'Perfil'
+            : 'Perfil → Meus dados',
+      ),
       if (status.biometricAvailable)
-        (FirstStep.biometric, 'Entrar com biometria', 'Perfil → Configurações'),
+        (
+          FirstStep.biometric,
+          'Entrar com biometria',
+          audience == BiometricAudience.customer
+              ? 'Perfil → Conta'
+              : 'Perfil → Configurações',
+        ),
     ];
     final pending = items.where((item) => !status.isConfigured(item.$1));
 
@@ -799,7 +972,9 @@ class _DoneStep extends StatelessWidget {
       icon: Icons.rocket_launch_outlined,
       title: pending.isEmpty ? 'Tudo pronto' : 'Pronto para começar',
       description: pending.isEmpty
-          ? 'Seu app está configurado. Bom trabalho!'
+          ? (audience == BiometricAudience.customer
+                ? 'Sua área do cliente está pronta.'
+                : 'Seu app está configurado. Bom trabalho!')
           : 'O que ficou para depois está no seu perfil, quando você quiser. '
                 'O assistente também pode ser aberto de novo por lá.',
       children: [

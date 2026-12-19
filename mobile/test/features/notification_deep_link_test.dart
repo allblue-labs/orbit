@@ -112,4 +112,26 @@ void main() {
       );
     },
   );
+
+  test('oportunidade do Connect abre pelo push e pela caixa de avisos', () {
+    const id = '019a0000-0000-7000-8000-000000000001';
+    expect(
+      routeForDeepLink('/field/connect/opportunities/$id'),
+      OrbitRoutes.ownerConnectOpportunity(id),
+    );
+    expect(
+      routeForNotificationPayload(const {
+        'kind': 'CONNECT_REQUEST_RECEIVED',
+        'entityType': 'connect-opportunity',
+        'entityId': id,
+      }),
+      OrbitRoutes.ownerConnectOpportunity(id),
+    );
+    // Só um id: qualquer outra coisa cai na caixa de avisos.
+    expect(
+      routeForDeepLink('/field/connect/opportunities/../../perfil'),
+      isNull,
+    );
+    expect(routeForDeepLink('/field/connect/opportunities/abc'), isNull);
+  });
 }

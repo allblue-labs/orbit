@@ -10,5 +10,5 @@
 "NSCameraUsageDescription" = "O Orbit usa a câmera para registrar evidências fotográficas das operações em campo.";
 "NSPhotoLibraryUsageDescription" = "O Orbit acessa suas fotos para anexar evidências às operações.";
 "NSMicrophoneUsageDescription" = "O Orbit usa o microfone ao gravar vídeos de evidência das operações.";
-"NSLocationWhenInUseUsageDescription" = "O Orbit usa sua localização para calcular a distância até o local do atendimento e para registrar onde uma assinatura foi feita, como prova da sua origem.";
+"NSLocationWhenInUseUsageDescription" = "O Orbit usa sua localização para calcular a distância até o local do atendimento, para registrar onde uma assinatura foi feita, como prova da sua origem, e, no Orbit Connect, para centralizar o mapa perto de você quando você pedir. A posição no mapa não é guardada.";
 "NSLocalNetworkUsageDescription" = "O Orbit acessa a rede local para falar com o servidor da sua empresa quando ele está na mesma rede.";

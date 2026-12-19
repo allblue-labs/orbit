@@ -11,12 +11,11 @@ ou de configuração APNs.
 Usar projetos Firebase separados para staging e produção. Em cada ambiente,
 cadastrar os dois apps em **Firebase Console → Configurações do projeto → Geral**:
 
-| Plataforma | Identificador |
-| --- | --- |
-| Android / Google Play | `com.allbluelabs.orbit` |
-| iOS / Apple | `com.allbluelabs.orbit` |
+| Plataforma | Staging | Produção |
+| --- | --- | --- |
+| Android / Google Play | `com.allbluelabs.orbit` | `com.allbluelabs.orbit` |
+| iOS / Apple | `com.allbluelabs.orbit.staging` | `com.allbluelabs.orbit` |
 
-Os dois aplicativos usam o mesmo identificador, cada um em sua plataforma.
 Baixar os arquivos **dos aplicativos**, preservando o nome:
 
 - Android: `mobile/android/app/google-services.json`.
@@ -53,8 +52,8 @@ Após a aprovação da conta, seguir os passos abaixo. Além dos painéis, habil
 o arquivo local do passo 4 e recompilar o iOS; não é necessário alterar o Android
 ou acrescentar uma chave `.p8` às envs do backend.
 
-1. No Apple Developer, habilitar Push Notifications no App ID
-   `com.allbluelabs.orbit` e atualizar o provisioning profile correspondente.
+1. No Apple Developer, habilitar Push Notifications no App ID do ambiente e
+   atualizar o provisioning profile correspondente.
 2. Criar/selecionar uma chave de autenticação APNs para esse app e ambiente, conforme
    a política da conta. Guardar o `.p8`, Key ID e Team ID fora do repositório.
 3. Em **Firebase Console → Configurações do projeto → Cloud Messaging → configuração
@@ -176,6 +175,15 @@ registrada pela API de notificações. O push contém mensagens genéricas e um 
 os detalhes são sempre buscados pela API autenticada. Entregas já em trânsito não
 podem ser recolhidas no aparelho; o toque confere destinatário e organização atuais.
 Notificações antigas sem esses metadados são ignoradas após a atualização.
+
+Se o aviso está na caixa interna mas não chega como push, confira primeiro se o
+técnico tem uma instalação FCM ativa na mesma organização e com a preferência
+de push ligada. Sem instalação ativa, o worker não cria uma entrega. Se houver
+uma entrega com `messaging/third-party-auth-error` no iOS, confira a credencial
+APNs no app iOS correto no Firebase e o ambiente do entitlement assinado:
+`development` (sandbox) para a instalação local de staging e `production`
+para TestFlight/App Store. Após corrigir a chave, crie um evento novo para
+validar; entregas terminais não são reenviadas automaticamente.
 
 Referências oficiais: [Firebase Apple/FCM](https://firebase.google.com/docs/cloud-messaging/ios/get-started),
 [recebimento Android](https://firebase.google.com/docs/cloud-messaging/android/receive-messages),

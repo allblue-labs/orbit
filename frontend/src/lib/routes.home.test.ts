@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ROUTES, canSeeDashboard, homeRouteFor } from "./routes";
+import {
+  ROUTES,
+  canSeeDashboard,
+  entryWithoutDashboard,
+  homeRouteFor,
+} from "./routes";
 
 describe("página inicial", () => {
   it("quem vê a Visão geral entra por ela", () => {
@@ -24,6 +29,21 @@ describe("página inicial", () => {
           permissions: ["operations.read", "pmoc.read", "pmoc.manage"],
         }),
       }),
+    ).toBe(ROUTES.operations);
+  });
+
+  it("quem só atende o Orbit Connect entra pela caixa de oportunidades", () => {
+    const permissions = ["connect.request.read"];
+    expect(
+      homeRouteFor({
+        isPlatformAdmin: false,
+        canSeeDashboard: canSeeDashboard({ permissions }),
+        withoutDashboard: entryWithoutDashboard(permissions),
+      }),
+    ).toBe(ROUTES.connect);
+    // Com Operações, continua entrando por Operações.
+    expect(
+      entryWithoutDashboard(["operations.read", "connect.request.read"]),
     ).toBe(ROUTES.operations);
   });
 

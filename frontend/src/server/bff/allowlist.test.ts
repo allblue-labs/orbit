@@ -95,6 +95,20 @@ describe("inspectPath", () => {
   ] as const)("preserva a sessão para a rota vizinha %s %s", (path, method) => {
     expect(inspectPath(path, method)).toMatchObject({ requiresSession: true });
   });
+  it("encaminha a área profissional do Connect, sempre com sessão", () => {
+    for (const [path, method] of [
+      ["/connect/company/profile", "GET"],
+      ["/connect/company/profile", "PATCH"],
+      ["/connect/company/profile/publish", "POST"],
+      ["/connect/taxonomy", "GET"],
+      ["/connect/discovery/viewport", "GET"],
+    ] as const)
+      expect(inspectPath(path, method)).toEqual({
+        allowed: true,
+        requiresSession: true,
+      });
+  });
+
   it("encaminha o contrato público sem exigir sessão", () => {
     expect(inspectPath(`/public/pmoc/contracts/${TOKEN}`, "GET")).toEqual({
       allowed: true,

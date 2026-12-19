@@ -55,6 +55,8 @@ import { PushNotificationService } from './push-notification.service';
     NotificationService,
     MobileNotificationService,
     PushNotificationService,
+    // Avisos do Orbit Connect ao consumidor (Party), que não tem usuário Orbit.
+    MOBILE_PUSH_PROVIDER,
   ],
 })
 export class NotificationsModule {}

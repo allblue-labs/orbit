@@ -1,3 +1,4 @@
+import { connectProfilesEnabled } from '../../connect/connect-flags';
 import {
   Body,
   Controller,
@@ -88,7 +89,11 @@ export class MobileManagementController {
           request.mobileManagementAreas ?? []
         ).includes('pmoc'),
       };
-    const areas = request.mobileManagementAreas ?? [];
+    /* A área do Connect só aparece com a flag do backend ligada: o app não
+       decide sozinho se a presença comercial existe neste ambiente. */
+    const areas = (request.mobileManagementAreas ?? []).filter(
+      (area) => area !== 'connect' || connectProfilesEnabled(process.env),
+    );
     if (!areas.includes('authorization'))
       return { areas, requiresAuthorization: false };
     const organization = await this.rls.run((tx) =>

@@ -11,7 +11,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
-import { ROUTES } from "@/lib/routes";
+import { entryWithoutDashboard } from "@/lib/routes";
 import { useSession } from "@/providers/session-provider";
 
 export function DashboardEntry({ children }: { children: ReactNode }) {
@@ -21,8 +21,9 @@ export function DashboardEntry({ children }: { children: ReactNode }) {
   const decidido = session.isAuthenticated && !session.isLoading;
 
   useEffect(() => {
-    if (decidido && !pode) router.replace(ROUTES.operations);
-  }, [decidido, pode, router]);
+    if (decidido && !pode)
+      router.replace(entryWithoutDashboard(session.permissions));
+  }, [decidido, pode, router, session.permissions]);
 
   if (!decidido || !pode) return null;
   return children;

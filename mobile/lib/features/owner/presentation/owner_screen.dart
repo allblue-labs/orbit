@@ -5,6 +5,7 @@ import '../../../app/providers.dart';
 import '../../../core/design/orbit_primitives.dart';
 import '../../../core/theme/orbit_theme.dart';
 import '../../../core/widgets/section_states.dart';
+import '../../connect/presentation/company/connect_company_screen.dart';
 import '../../documents/application/document_sharing.dart';
 import '../../documents/application/documents_providers.dart';
 import '../data/owner_repository.dart';
@@ -208,6 +209,17 @@ class _OwnerMenuState extends State<_OwnerMenu> {
               Icons.account_balance_wallet_outlined,
               'Lançamentos da unidade',
               ownerFinance(tools),
+            ),
+          // Só aparece quando o servidor libera (flag, papel e plano).
+          if (areas.contains('connect'))
+            OwnerAction(
+              'Orbit Connect',
+              Icons.storefront_outlined,
+              description: 'Perfil comercial no mapa do app',
+              () async {
+                await openConnectCompany(context);
+                return false;
+              },
             ),
         ],
       ),

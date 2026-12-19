@@ -149,3 +149,33 @@ describe("toApiError", () => {
     expect(toApiError(original)).toBe(original);
   });
 });
+
+describe("detalhes tipados de códigos de domínio", () => {
+  it("lê os campos recusados e a espera do limite", () => {
+    const incomplete = new ApiError({
+      kind: "http",
+      status: 400,
+      code: "CONNECT_REQUEST_INCOMPLETE",
+      message: "Complete as informações do serviço.",
+      details: [
+        {
+          field: "site",
+          code: "REQUIRED",
+          message: "Este campo é obrigatório.",
+        },
+      ],
+    });
+    expect(incomplete.invalidFields).toEqual(["site"]);
+    expect(incomplete.retryAfterSeconds).toBeNull();
+
+    const limited = new ApiError({
+      kind: "http",
+      status: 429,
+      code: "CONNECT_REQUEST_LIMIT_REACHED",
+      message: "Limite atingido.",
+      details: { retryAfterSeconds: 3600 },
+    });
+    expect(limited.retryAfterSeconds).toBe(3600);
+    expect(limited.invalidFields).toEqual([]);
+  });
+});

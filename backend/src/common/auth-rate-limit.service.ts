@@ -21,7 +21,10 @@ export class AuthRateLimitService {
       throw new InfrastructureException(
         'AUTH_RATE_LIMIT_SECRET must be configured',
       );
-    const strict = action.startsWith('public/quotes/');
+    // Códigos de e-mail do Connect: cada chamada pode disparar um envio.
+    const strict =
+      action.startsWith('public/quotes/') ||
+      action.startsWith('party/accounts/');
     const passkeyChallenge = action === 'passkey-challenge';
     const maximum = strict
       ? 8

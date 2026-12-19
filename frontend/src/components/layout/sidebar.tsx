@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  Store,
   LayoutGrid,
   SlidersHorizontal,
   UserCircle,
@@ -190,6 +191,26 @@ export const defaultNavigation: { group: string; items: NavItem[] }[] = [
        * lado de configuração de conta, que é outra tarefa.
        */
       fromEntity("financial-entry"),
+      /* Presença comercial no Orbit Connect: o perfil que a empresa decide
+         publicar no mapa do app. Gestão só — o mapa público vive no app. */
+      {
+        label: "Orbit Connect",
+        icon: Store,
+        to: ROUTES.connect,
+        /* Quem gerencia o perfil ou quem só atende oportunidades (CN-03). */
+        access: {
+          anyOf: [
+            {
+              permission: "connect.profile.read",
+              capability: "connect.profile.read",
+            },
+            {
+              permission: "connect.request.read",
+              capability: "connect.request.read",
+            },
+          ],
+        },
+      },
     ],
   },
   {

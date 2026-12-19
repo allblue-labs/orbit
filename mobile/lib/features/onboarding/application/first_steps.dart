@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../app/providers.dart';
 import '../../../core/security/biometric_vault.dart';
 import '../../authentication/application/biometric_login.dart';
+import '../../customer_portal/application/portal_session.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../signature/application/signature_providers.dart';
 
@@ -99,6 +100,42 @@ class FirstStepsStore {
 final firstStepsStoreProvider = Provider<FirstStepsStore>(
   (ref) => FirstStepsStore(ref.watch(sharedPreferencesProvider)),
 );
+
+final customerFirstStepsBiometricProvider = FutureProvider.autoDispose<bool>((
+  ref,
+) async {
+  final enabled = ref.watch(
+    biometricEnabledProvider(BiometricAudience.customer).future,
+  );
+  final vault = ref.read(biometricVaultProvider);
+  final client = ref.read(portalApiClientProvider);
+  try {
+    if (!await enabled) return false;
+    final stored = await vault.read(BiometricAudience.customer);
+    if (stored == null) return false;
+    final mine = await client.get<List<dynamic>>('/portal/me/biometrics');
+    return mine.any((item) => item is Map && item['id'] == stored.credentialId);
+  } on Object {
+    return false;
+  }
+});
+
+final customerFirstStepsStatusProvider = FutureProvider<FirstStepsStatus>((
+  ref,
+) async {
+  final repository = ref.read(portalRepositoryProvider);
+  final available = ref.read(deviceBiometricsProvider);
+  final profile = await repository.profile();
+  final biometricAvailable = await _orFalse(available.isAvailable());
+  return FirstStepsStatus(
+    hasSignature: profile.signature.available,
+    hasPhoto: profile.avatar.available,
+    biometricAvailable: biometricAvailable,
+    biometricEnabled:
+        biometricAvailable &&
+        await ref.read(customerFirstStepsBiometricProvider.future),
+  );
+});
 
 /// Consulta o que já está configurado.
 ///

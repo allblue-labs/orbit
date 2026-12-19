@@ -40,6 +40,14 @@ String? routeForDeepLink(String? deepLink) {
         : OrbitRoutes.workItemDetail(id);
   }
 
+  // Oportunidade do Orbit Connect: só o id viaja; a tela lê o detalhe da API.
+  final opportunity = RegExp(
+    r'^connect/opportunities/([0-9a-fA-F-]{36})$',
+  ).firstMatch(resto);
+  if (opportunity != null) {
+    return OrbitRoutes.ownerConnectOpportunity(opportunity.group(1)!);
+  }
+
   final document = RegExp(
     r'^artifacts/([A-Za-z0-9_-]{1,120})$',
   ).firstMatch(resto);
@@ -60,6 +68,7 @@ String? routeForNotificationPayload(Map<String, dynamic> payload) {
   return switch (payload['entityType']) {
     'pmoc-plan' => OrbitRoutes.ownerPmocContract(id),
     'quote' => OrbitRoutes.ownerQuoteResponse(id),
+    'connect-opportunity' => OrbitRoutes.ownerConnectOpportunity(id),
     'operation' => OrbitRoutes.workItemDetail('SERVICE_OPERATION:$id'),
     _ => null,
   };

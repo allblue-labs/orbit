@@ -27,6 +27,7 @@
 import type { ComponentType } from "react";
 import {
   LifeBuoy,
+  Inbox,
   Boxes,
   CalendarClock,
   ClipboardCheck,
@@ -94,6 +95,7 @@ export const ENTITY_IDS = [
   "pmoc-plan",
   "rvt-configuration",
   "customer-service-request",
+  "connect-opportunity",
 ] as const;
 export type EntityId = (typeof ENTITY_IDS)[number];
 
@@ -705,7 +707,8 @@ const DEFINITIONS: readonly EntityDefinition[] = [
     id: "customer-service-request",
     label: "Chamado",
     labelPlural: "Chamados",
-    description: "Pedidos que os clientes abrem pelo portal: manutenção, problemas e dúvidas.",
+    description:
+      "Pedidos que os clientes abrem pelo portal: manutenção, problemas e dúvidas.",
     icon: LifeBuoy,
     color: "text-sky-400",
     basePath: ROUTES.serviceRequests,
@@ -719,6 +722,28 @@ const DEFINITIONS: readonly EntityDefinition[] = [
     },
     badges: {},
     href: (id) => `${ROUTES.serviceRequests}?chamado=${id}`,
+  },
+  {
+    /* CN-03: o pedido de um consumidor entregue à empresa. O detalhe abre na
+       caixa do Orbit Connect; o servidor decide o que a organização vê. */
+    id: "connect-opportunity",
+    label: "Oportunidade do Connect",
+    labelPlural: "Oportunidades do Connect",
+    description:
+      "Pedidos de serviço que consumidores do Orbit Connect enviaram à empresa.",
+    icon: Inbox,
+    color: "text-emerald-400",
+    basePath: ROUTES.connect,
+    capability: {
+      read: "connect.request.read",
+      manage: "connect.request.respond",
+    },
+    permissions: {
+      read: "connect.request.read",
+      update: "connect.request.respond",
+    },
+    badges: {},
+    href: (id) => `${ROUTES.connect}?oportunidade=${encodeURIComponent(id)}`,
   },
 ];
 

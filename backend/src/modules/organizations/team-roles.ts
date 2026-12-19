@@ -229,6 +229,37 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
+    key: 'connect',
+    label: 'Orbit Connect',
+    permissions: [
+      permission('connect.profile.read', 'Visualizar presença no Connect'),
+      permission(
+        'connect.profile.manage',
+        'Editar e publicar o perfil comercial',
+      ),
+      permission(
+        'connect.profile.location.manage',
+        'Definir localização e áreas de atendimento',
+      ),
+      permission(
+        'connect.request.read',
+        'Ver oportunidades recebidas pelo Connect',
+      ),
+      permission(
+        'connect.request.respond',
+        'Responder oportunidades (ciência ou recusa)',
+      ),
+      permission(
+        'connect.proposal.manage',
+        'Criar, enviar e retirar propostas do Connect',
+      ),
+      permission(
+        'connect.contract.convert',
+        'Converter contratações do Connect em cliente, orçamento e OS',
+      ),
+    ],
+  },
+  {
     key: 'intelligence',
     label: 'Orbit Intelligence',
     permissions: [
@@ -309,6 +340,7 @@ export const ASSIGNABLE_TEAM_ROLES: readonly TeamRoleSeed[] = [
       'documents',
       'commercial',
       'management',
+      'connect',
       'intelligence',
     ),
     allowedSurfaces: ['WEB', 'MOBILE'],
