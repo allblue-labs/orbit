@@ -9,6 +9,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -337,6 +338,45 @@ Future<void> _foto(WidgetTester tester, String nome) async {
   );
 }
 
+/// Rola a lista que contém [ancora] até [alvo] ser montado e visível.
+///
+/// As páginas são `ListView`: o que fica além da tela (e da área de cache)
+/// não é montado. Com 320 px e texto a 1,3× o conteúdo cresce, e um cartão
+/// que a 390 px já estava montado passa a exigir rolagem, como para a pessoa.
+///
+/// O arrasto parte da margem esquerda da lista, onde não há campo nem área de
+/// assinatura: arrastando pelo centro, quando o quadro de assinatura chega ao
+/// meio da tela o gesto desenha nele em vez de rolar (o que é o comportamento
+/// certo do quadro). `scrollUntilVisible` não permite escolher o ponto de
+/// partida, e com um `Finder.first` vazio lança erro em vez de seguir rolando.
+Future<void> _rolarAte(WidgetTester tester, Finder alvo, Finder ancora) async {
+  // A área rolável é fixada antes de rolar: a âncora sai da área montada
+  // durante a rolagem e deixaria de apontar para ela.
+  final elemento = tester.element(
+    find.ancestor(of: ancora, matching: find.byType(Scrollable)).first,
+  );
+  final area = tester.getRect(
+    find.byElementPredicate((element) => identical(element, elemento)),
+  );
+  final inicio = Offset(area.left + OrbitSpacing.gutter / 2, area.center.dy);
+  for (var i = 0; i < 30 && alvo.evaluate().isEmpty; i++) {
+    await tester.dragFrom(inicio, const Offset(0, -200));
+    await tester.pumpAndSettle();
+  }
+  expect(alvo, findsWidgets);
+  await tester.ensureVisible(alvo.first);
+  await tester.pumpAndSettle();
+}
+
+/// Linhas que um texto ocupou de fato (caixas de seleção com topos distintos).
+int _linhas(WidgetTester tester, Finder texto, String conteudo) {
+  final paragrafo = tester.renderObject<RenderParagraph>(texto);
+  final caixas = paragrafo.getBoxesForSelection(
+    TextSelection(baseOffset: 0, extentOffset: conteudo.length),
+  );
+  return caixas.map((caixa) => caixa.top.round()).toSet().length;
+}
+
 void main() {
   setUpAll(() async {
     /* As capturas mostram o portal, não o assistente do primeiro acesso,
@@ -364,6 +404,31 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _foto(tester, '1_inicio');
+      });
+
+      testWidgets('navegação inferior: rótulos inteiros, em uma linha', (
+        tester,
+      ) async {
+        await carregarFontes();
+        prepararTela(tester);
+        await tester.pumpWidget(
+          _app(const PortalShellScreen(), _repositorio()),
+        );
+        await tester.pumpAndSettle();
+        for (final rotulo in const [
+          'Início',
+          'Chamados',
+          'Equipamentos',
+          'Contratos',
+          'Documentos',
+        ]) {
+          final texto = find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(rotulo),
+          );
+          expect(texto, findsOneWidget, reason: rotulo);
+          expect(_linhas(tester, texto, rotulo), 1, reason: rotulo);
+        }
       });
 
       testWidgets('equipamentos', (tester) async {
@@ -399,11 +464,18 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Documentos').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Revisar e assinar'));
+        // O botão virou "Revisar proposta" em fb7b589f: a revisão também
+        // oferece "Pedir alterações" e "Recusar", não só assinar.
+        await tester.tap(find.text('Revisar proposta'));
         await tester.pumpAndSettle();
         await _foto(tester, '3b_assinatura_orcamento');
-        await tester.drag(find.byType(ListView).last, const Offset(0, -620));
-        await tester.pumpAndSettle();
+        // A distância até o aceite depende da largura e da escala do texto;
+        // um arrasto fixo deixava o botão fora da tela.
+        await _rolarAte(
+          tester,
+          find.text('Assinar e aprovar'),
+          find.text('Conferir PDF'),
+        );
         expect(find.text('Assinar e aprovar'), findsOneWidget);
         await _foto(tester, '3c_aceite_orcamento');
       });
@@ -415,6 +487,11 @@ void main() {
           _app(const PortalShellScreen(), _repositorio()),
         );
         await tester.pumpAndSettle();
+        await _rolarAte(
+          tester,
+          find.textContaining('Limpeza completa'),
+          find.text('Olá,'),
+        );
         await tester.tap(find.textContaining('Limpeza completa').first);
         await tester.pumpAndSettle();
         await _foto(tester, '4_atendimento');
