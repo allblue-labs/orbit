@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:orbit_operator/core/contracts/connect_proposal_contracts.dart';
+import 'package:orbit_operator/core/contracts/connect_request_contracts.dart';
 import 'package:orbit_operator/core/contracts/party_contracts.dart';
 import 'package:orbit_operator/core/errors/orbit_exception.dart';
 import 'package:orbit_operator/core/network/party_client.dart';
@@ -320,6 +321,27 @@ void main() {
         isFalse,
       );
       expect(proposalStatusFromWire('EXPIRED'), ProposalStatus.expired);
+    });
+
+    test('solicitação contratada chega marcada (estado segue enviado)', () {
+      final request = ConnectServiceRequest.fromJson({
+        'id': '019a0000-0000-7000-8000-0000000000q1',
+        'code': 'CN-2026-000042',
+        'status': 'SUBMITTED',
+        'statusLabel': 'Contratada',
+        'contracted': true,
+        'service': {'code': 'AC_CLEANING', 'label': 'Higienização'},
+      });
+      expect(request.contracted, isTrue);
+      expect(request.status, RequestStatus.submitted);
+      expect(
+        ConnectServiceRequest.fromJson({
+          'id': 'x',
+          'status': 'SUBMITTED',
+          'service': {'code': 'AC_CLEANING', 'label': 'Higienização'},
+        }).contracted,
+        isFalse,
+      );
     });
 
     test('contratação mostra o contato só quando liberado', () {

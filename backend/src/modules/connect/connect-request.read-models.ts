@@ -86,6 +86,11 @@ export class ConnectRequestReadModel {
       'Se alguma empresa foi de fato notificada. REGIONAL sem distribuição = AWAITING_DISTRIBUTION, nunca DELIVERED.',
   })
   delivery!: string;
+  @ApiProperty({
+    description:
+      'CN-05: há contratação ativa. A solicitação segue SUBMITTED (o estado do CN-03 não muda); `statusLabel` passa a "Contratada".',
+  })
+  contracted!: boolean;
   @ApiProperty() version!: number;
   @ApiPropertyOptional({ type: ConnectRequestTargetReadModel, nullable: true })
   target!: ConnectRequestTargetReadModel | null;

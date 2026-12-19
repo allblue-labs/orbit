@@ -855,125 +855,129 @@ class _CompanyContractCardState extends ConsumerState<CompanyContractCard> {
     final contact = contract.contact;
     final canManage = _can(ref, 'connect.proposal.manage');
     final canConvert = _can(ref, 'connect.contract.convert');
-    return Container(
+    // Material (não Container decorado): o SwitchListTile de dentro pinta
+    // tinta e fundo no Material mais próximo.
+    return Material(
       key: const Key('company-contract'),
-      padding: const EdgeInsets.all(OrbitSpacing.md),
-      decoration: BoxDecoration(
-        color: palette.successSoft,
-        border: Border.all(color: palette.success),
+      color: palette.successSoft,
+      shape: RoundedRectangleBorder(
         borderRadius: OrbitRadius.card,
+        side: BorderSide(color: palette.success),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.verified_outlined, color: palette.success),
-              const SizedBox(width: OrbitSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Contratado · versão ${contract.proposalVersion}',
-                  style: OrbitType.itemTitle.copyWith(color: palette.ink),
-                ),
-              ),
-              Text(
-                formatBrl(contract.total),
-                style: OrbitType.itemTitle.copyWith(color: palette.ink),
-              ),
-            ],
-          ),
-          Text(
-            '${contract.stageLabel} · aceito ${OrbitFormat.dateHourOf(contract.acceptedAt)}',
-            style: OrbitType.caption.copyWith(color: palette.inkMuted),
-          ),
-          if (contact != null && !contact.redacted) ...[
-            const SizedBox(height: OrbitSpacing.sm),
-            Text(
-              contact.fullName ?? '',
-              style: OrbitType.body.copyWith(color: palette.ink),
-            ),
-            Text(
-              [contact.phone, contact.email].whereType<String>().join(' · '),
-              style: OrbitType.body.copyWith(color: palette.inkMuted),
-            ),
-            Text(
-              contact.addressLine,
-              style: OrbitType.body.copyWith(color: palette.inkMuted),
-            ),
-          ],
-          if (contract.scheduledFor != null)
-            Padding(
-              padding: const EdgeInsets.only(top: OrbitSpacing.xs),
-              child: Text(
-                'Agendado para ${OrbitFormat.dateHourOf(contract.scheduledFor)}',
-                style: OrbitType.body.copyWith(color: palette.ink),
-              ),
-            ),
-          if (canManage && contract.active)
-            Wrap(
-              spacing: OrbitSpacing.xs,
+      child: Padding(
+        padding: const EdgeInsets.all(OrbitSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                TextButton.icon(
-                  onPressed: _busy ? null : _schedule,
-                  icon: const Icon(Icons.event),
-                  label: const Text('Agendar'),
+                Icon(Icons.verified_outlined, color: palette.success),
+                const SizedBox(width: OrbitSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Contratado · versão ${contract.proposalVersion}',
+                    style: OrbitType.itemTitle.copyWith(color: palette.ink),
+                  ),
                 ),
-                TextButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(
-                          () => ref
-                              .read(companyProposalRepositoryProvider)
-                              .stage(contract.id, action: 'COMPLETE'),
-                          'Atendimento concluído.',
-                        ),
-                  icon: const Icon(Icons.task_alt),
-                  label: const Text('Concluir'),
+                Text(
+                  formatBrl(contract.total),
+                  style: OrbitType.itemTitle.copyWith(color: palette.ink),
                 ),
               ],
             ),
-          const Divider(),
-          if (contract.converted)
             Text(
-              [
-                'Registrado no Orbit',
-                if (contract.erpCustomerReused) 'cliente já cadastrado',
-                'orçamento aprovado',
-                if (contract.erpOperationId != null) 'OS criada',
-              ].join(' · '),
-              key: const Key('contract-erp-done'),
-              style: OrbitType.body.copyWith(color: palette.ink),
-            )
-          else if (canConvert && contract.active) ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _withOperation,
-              onChanged: (value) => setState(() => _withOperation = value),
-              title: const Text('Criar também a ordem de serviço'),
+              '${contract.stageLabel} · aceito ${OrbitFormat.dateHourOf(contract.acceptedAt)}',
+              style: OrbitType.caption.copyWith(color: palette.inkMuted),
             ),
-            FilledButton.icon(
-              key: const Key('contract-convert'),
-              onPressed: _busy
-                  ? null
-                  : () => _run(
-                      () => ref
-                          .read(companyProposalRepositoryProvider)
-                          .convert(
-                            contract.id,
-                            createOperation: _withOperation,
+            if (contact != null && !contact.redacted) ...[
+              const SizedBox(height: OrbitSpacing.sm),
+              Text(
+                contact.fullName ?? '',
+                style: OrbitType.body.copyWith(color: palette.ink),
+              ),
+              Text(
+                [contact.phone, contact.email].whereType<String>().join(' · '),
+                style: OrbitType.body.copyWith(color: palette.inkMuted),
+              ),
+              Text(
+                contact.addressLine,
+                style: OrbitType.body.copyWith(color: palette.inkMuted),
+              ),
+            ],
+            if (contract.scheduledFor != null)
+              Padding(
+                padding: const EdgeInsets.only(top: OrbitSpacing.xs),
+                child: Text(
+                  'Agendado para ${OrbitFormat.dateHourOf(contract.scheduledFor)}',
+                  style: OrbitType.body.copyWith(color: palette.ink),
+                ),
+              ),
+            if (canManage && contract.active)
+              Wrap(
+                spacing: OrbitSpacing.xs,
+                children: [
+                  TextButton.icon(
+                    onPressed: _busy ? null : _schedule,
+                    icon: const Icon(Icons.event),
+                    label: const Text('Agendar'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                            () => ref
+                                .read(companyProposalRepositoryProvider)
+                                .stage(contract.id, action: 'COMPLETE'),
+                            'Atendimento concluído.',
                           ),
-                      'Registrado no Orbit: cliente e orçamento aprovado.',
-                    ),
-              icon: const Icon(Icons.account_tree_outlined),
-              label: const Text('Converter em cliente e orçamento'),
-            ),
-            Text(
-              'Reaproveita o cliente com o mesmo e-mail ou telefone. Nenhuma '
-              'cobrança ou pagamento é criado.',
-              style: OrbitType.caption.copyWith(color: palette.inkSubtle),
-            ),
+                    icon: const Icon(Icons.task_alt),
+                    label: const Text('Concluir'),
+                  ),
+                ],
+              ),
+            const Divider(),
+            if (contract.converted)
+              Text(
+                [
+                  'Registrado no Orbit',
+                  if (contract.erpCustomerReused) 'cliente já cadastrado',
+                  'orçamento aprovado',
+                  if (contract.erpOperationId != null) 'OS criada',
+                ].join(' · '),
+                key: const Key('contract-erp-done'),
+                style: OrbitType.body.copyWith(color: palette.ink),
+              )
+            else if (canConvert && contract.active) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _withOperation,
+                onChanged: (value) => setState(() => _withOperation = value),
+                title: const Text('Criar também a ordem de serviço'),
+              ),
+              FilledButton.icon(
+                key: const Key('contract-convert'),
+                onPressed: _busy
+                    ? null
+                    : () => _run(
+                        () => ref
+                            .read(companyProposalRepositoryProvider)
+                            .convert(
+                              contract.id,
+                              createOperation: _withOperation,
+                            ),
+                        'Registrado no Orbit: cliente e orçamento aprovado.',
+                      ),
+                icon: const Icon(Icons.account_tree_outlined),
+                label: const Text('Converter em cliente e orçamento'),
+              ),
+              Text(
+                'Reaproveita o cliente com o mesmo e-mail ou telefone. Nenhuma '
+                'cobrança ou pagamento é criado.',
+                style: OrbitType.caption.copyWith(color: palette.inkSubtle),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

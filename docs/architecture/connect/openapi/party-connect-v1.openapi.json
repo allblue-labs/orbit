@@ -9560,6 +9560,10 @@
             ],
             "description": "Se alguma empresa foi de fato notificada. REGIONAL sem distribuição = AWAITING_DISTRIBUTION, nunca DELIVERED."
           },
+          "contracted": {
+            "type": "boolean",
+            "description": "CN-05: há contratação ativa. A solicitação segue SUBMITTED (o estado do CN-03 não muda); `statusLabel` passa a \"Contratada\"."
+          },
           "version": {
             "type": "number"
           },
@@ -9669,6 +9673,7 @@
           "status",
           "statusLabel",
           "delivery",
+          "contracted",
           "version",
           "service",
           "description",

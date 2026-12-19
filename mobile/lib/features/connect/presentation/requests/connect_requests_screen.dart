@@ -137,6 +137,7 @@ String _headline(ConnectServiceRequest request) {
   final recipient = request.recipients.isEmpty
       ? null
       : request.recipients.first;
+  if (request.contracted) return 'Contratada — acompanhe o atendimento';
   return switch (request.status) {
     RequestStatus.draft => 'Rascunho — ainda não enviado',
     RequestStatus.submitted when recipient != null => recipient.statusLabel,

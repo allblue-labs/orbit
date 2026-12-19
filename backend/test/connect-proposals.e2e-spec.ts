@@ -759,6 +759,10 @@ describe('CN-05 — propostas, negociação e contratação (e2e)', () => {
     const detail = data(
       await as(token).get(`/api/v1/connect/requests/${req.id}`).expect(200),
     );
+    // As ações oferecidas já refletem a contratação.
+    expect(detail.allowedActions).not.toContain('CANCEL');
+    expect(detail.contracted).toBe(true);
+    expect(detail.statusLabel).toBe('Contratada');
     const cancel = await as(token)
       .post(
         `/api/v1/connect/requests/${req.id}/cancel`,
@@ -770,6 +774,7 @@ describe('CN-05 — propostas, negociação e contratação (e2e)', () => {
     const opp = data(
       await as(a.web).get(`${CO}/opportunities/${opportunity.id}`).expect(200),
     );
+    expect(opp.allowedActions).toEqual([]);
     const decline = await as(a.web)
       .post(
         `${CO}/opportunities/${opportunity.id}/decline`,

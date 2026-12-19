@@ -33,6 +33,11 @@ export interface RequestRow {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * CN-05: há contratação ativa visível a quem lê (o consumidor ou a empresa
+   * contratada). Tira recusa e cancelamento das ações oferecidas.
+   */
+  contracted: boolean;
 }
 
 export interface SiteRow {
@@ -116,7 +121,8 @@ const REQUEST_COLUMNS = Prisma.sql`
   postgis.ST_X(r.approx_location::postgis.geometry) AS "approxLongitude",
   r.submitted_at AS "submittedAt", r.expires_at AS "expiresAt", r.cancelled_at AS "cancelledAt",
   r.closed_at AS "closedAt", r.create_payload_hash AS "createPayloadHash", r.version,
-  r.created_at AS "createdAt", r.updated_at AS "updatedAt"`;
+  r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+  EXISTS (SELECT 1 FROM connect_contracts c WHERE c.request_id = r.id AND c.status = 'ACTIVE') AS contracted`;
 
 const RECIPIENT_COLUMNS = Prisma.sql`
   rr.id, rr.request_id AS "requestId", rr.organization_id AS "organizationId",

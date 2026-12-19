@@ -370,7 +370,8 @@ export async function seedCompanies(env) {
 
 /**
  * Roda `test` (caminho relativo a mobile/) no `device`, com os
- * `defines` extras; screenshots em `out`.
+ * `defines` extras; screenshots em `out`. `onLine` recebe cada linha da
+ * saída (já mascarada) e roda na mesma fila dos `SHOT:`.
  */
 export async function runMobileHomologation({
   env,
@@ -379,6 +380,7 @@ export async function runMobileHomologation({
   token,
   test,
   defines = {},
+  onLine,
 }) {
   const isAndroid = await new Promise((done) => {
     const adb = spawn("adb", ["devices"]);
@@ -463,6 +465,8 @@ export async function runMobileHomologation({
       const modeMatch = line.match(/APPEARANCE:(light|dark)/);
       if (shotMatch) pending = pending.then(() => shot(shotMatch[1]));
       if (modeMatch) pending = pending.then(() => appearance(modeMatch[1]));
+      // Pedidos do teste ao roteiro (ex.: CN-05 registra o desafio de conta).
+      if (onLine) pending = pending.then(() => onLine(line));
       console.log(line);
     }
   };

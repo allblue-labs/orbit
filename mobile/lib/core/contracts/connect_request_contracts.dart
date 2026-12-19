@@ -174,6 +174,7 @@ class ConnectServiceRequest {
     required this.allowedActions,
     required this.submittedAt,
     required this.createdAt,
+    this.contracted = false,
   });
 
   factory ConnectServiceRequest.fromJson(Object? json) {
@@ -187,6 +188,7 @@ class ConnectServiceRequest {
       statusLabel: _str(map['statusLabel']) ?? '',
       closeReason: _str(map['closeReason']),
       delivery: _delivery(map['delivery']),
+      contracted: map['contracted'] == true,
       version: _num(map['version'])?.toInt() ?? 1,
       targetSlug: _str(target['slug']),
       targetName: _str(target['name']),
@@ -231,6 +233,9 @@ class ConnectServiceRequest {
   final String statusLabel;
   final String? closeReason;
   final RequestDelivery delivery;
+
+  /// CN-05: há contratação ativa (o estado segue `submitted`).
+  final bool contracted;
   final int version;
   final String? targetSlug;
   final String? targetName;

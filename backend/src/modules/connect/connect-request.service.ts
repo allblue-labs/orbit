@@ -807,11 +807,13 @@ export class ConnectRequestService {
         closeReason: request.closeReason,
       },
       attachmentCount: active ? attachmentCount : 0,
-      allowedActions: open
-        ? recipient.status === 'DELIVERED'
-          ? ['ACKNOWLEDGE', 'DECLINE']
-          : ['DECLINE']
-        : [],
+      // Contratada (CN-05), a oportunidade não é mais recusável.
+      allowedActions:
+        open && !request.contracted
+          ? recipient.status === 'DELIVERED'
+            ? ['ACKNOWLEDGE', 'DECLINE']
+            : ['DECLINE']
+          : [],
     };
   }
 
@@ -843,7 +845,7 @@ export class ConnectRequestService {
               : []),
             'CANCEL',
           ]
-        : row.status === 'SUBMITTED'
+        : row.status === 'SUBMITTED' && !row.contracted
           ? ['CANCEL']
           : [];
     return {
@@ -851,9 +853,12 @@ export class ConnectRequestService {
       code: row.code,
       mode: row.mode,
       status: row.status,
-      statusLabel: REQUEST_STATUS_LABELS[row.status],
+      statusLabel: row.contracted
+        ? 'Contratada'
+        : REQUEST_STATUS_LABELS[row.status],
       closeReason: row.closeReason,
       delivery,
+      contracted: row.contracted,
       version: row.version,
       target,
       service: this.service(row.serviceCode),
